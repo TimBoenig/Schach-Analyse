@@ -1015,12 +1015,12 @@ describe("edit pressure: hit-stop, cuts, strengths, stamps", () => {
     const wide = cam(c.cutIv * 0.9);
     const near = cam(c.cutIv + 0.4);
     expect(near.S).toBeGreaterThan(wide.S * 1.3);
-    // Side angle leans the horizon the other way than top does.
+    // The side angle leans the horizon a little further than top does (always the same way, never across level).
     expect(cam(2 * c.cutIv + 0.4).roll).not.toBeCloseTo(wide.roll, 2);
     const tilted = reelOf([scene({ moves: "1. e4", duration: 2, effects: ["dutch"] })]);
     const plain = reelOf([scene({ moves: "1. e4", duration: 2 })]);
     const rollOf = (q: StudioProject) => reelCamera(frameAt(compile(q), q, 1.9)!, 1080, 1080).roll;
-    expect(Math.abs(rollOf(tilted) - rollOf(plain))).toBeCloseTo((12 * Math.PI) / 180, 3);
+    expect(rollOf(tilted) - rollOf(plain)).toBeCloseTo((8 * Math.PI) / 180, 3);
     // The zoom stays out of the black around the board whatever the cuts do.
     for (let tk = 0.01; tk < c.dur; tk += 0.05) expect(Math.abs(cam(tk).fx)).toBeLessThanOrEqual(3.5);
   });

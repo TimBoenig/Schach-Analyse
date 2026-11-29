@@ -1085,7 +1085,8 @@ function impactAt(timeline: Timeline, project: StudioProject, index: number, rea
       const len = Math.hypot(dx, dy) || 1;
       dx /= len;
       dy /= len;
-      blur = { dx, dy, amount: power * Math.sin(Math.PI * clamp01(k)) ** 1.2 };
+      // The flat reel cuts hard on the beat instead of swinging: the streak is only a short accent there, not seconds of smear.
+      blur = { dx, dy, amount: (reel ? 0.4 : 1) * power * Math.sin(Math.PI * clamp01(k)) ** 1.2 };
     }
   }
   return { age, invert, glitch, stamp, blur };

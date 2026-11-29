@@ -9,7 +9,7 @@
 // instead of gliding when the framing changes clearly: a clean cut reads better than a hurried flight.
 import { powerOf, type CameraPreset, type ReelLook } from "./model";
 import { cinemaWindow } from "./reelStyles";
-import { animDur, squareXZ, WHIP_T, type CompiledScene, type ReelShot } from "./timeline";
+import { animDur, squareXZ, type CompiledScene, type ReelShot } from "./timeline";
 
 const clamp01 = (k: number) => Math.max(0, Math.min(1, k));
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -23,13 +23,15 @@ export const OVERVIEW_HOLD = 0.7;
  * (0 = whole board, 1 = very close; kept at 3 squares or more) and how far the horizon leans.
  */
 export const PRESET_LOOK: Record<CameraPreset, { cl: number; roll: number }> = {
+  // The extra lean always goes the same way as the look's own tilt: a horizon that tips left, then right, then left again was the
+  // seasick part of the old edits.
   white: { cl: 0.2, roll: 0 },
   black: { cl: 0.25, roll: 0 },
   top: { cl: 0.1, roll: 0 },
-  corner: { cl: 0.45, roll: 9 },
-  side: { cl: 0.55, roll: -12 },
-  low: { cl: 0.7, roll: -7 },
-  close: { cl: 0.9, roll: 4 },
+  corner: { cl: 0.45, roll: 4 },
+  side: { cl: 0.55, roll: 6 },
+  low: { cl: 0.7, roll: 3 },
+  close: { cl: 0.9, roll: 2 },
 };
 
 export interface Pose {
@@ -78,12 +80,21 @@ export const GRAMMAR: Record<ReelLook, Grammar> = {
   aura: { glide: 0.9, settle: 0.2, creep: 0.045, lazyZoom: 0.18, lazyShift: 1, cuts: false, open: 1.2, marginX: 0.95, marginZ: 1.2 },
 };
 
+/**
+ * The closest any framing may get, in squares across the picture's shorter side. The viral edits keep the board readable: most of it
+ * stays in the picture, and close-ups are short accents (the showcase move, the portrait cut), not the normal shot. Tighter than this
+ * the viewer loses track of where on the board the action is.
+ */
+export const MIN_ACROSS: Record<ReelLook, number> = { classic: 4.8, close: 4.3, cinema: 5.2, neon: 4.8, comic: 4.8, aura: 5 };
+
 /** The height of the picture the board may use: all of it, except between the cinema look's wide-screen bars. */
 export const visibleHeight = (W: number, H: number, look: ReelLook): number => (look === "cinema" ? cinemaWindow(W, H).h : H);
 
 /** The light sway of the horizon in degrees, on the continuous camera clock so it never jumps. */
 export function sway(look: ReelLook, t: number): number {
-  if (look === "classic") return 13 * Math.sin(t * 0.8) + 7 * Math.sin(t * 0.31 + 1.3);
+  // A steady lean of about ten degrees that drifts slowly, like the tilted boards of the viral edits. It never crosses level: the old
+  // sway rocked between minus and plus twenty degrees and made the board hard to read.
+  if (look === "classic") return 10 + 2.5 * Math.sin(t * 0.3) + 1.2 * Math.sin(t * 0.71 + 1.3);
   if (look === "close") return 1.6 * Math.sin(t * 0.9);
   if (look === "cinema") return 1.4 * Math.sin(t * 0.37 + 0.6);
   // The story clips hang their board crooked and let it drift.
@@ -93,11 +104,11 @@ export function sway(look: ReelLook, t: number): number {
 
 /** Squares across the picture's shorter side for each look's framings: a move, the mating blow, a card, the opening title. */
 const ACROSS: Record<Exclude<ReelLook, "classic">, { move: number; mate: number; card: number; title: number }> = {
-  close: { move: 4.6, mate: 6.2, card: 8.6, title: 6.8 },
-  cinema: { move: 5.8, mate: 7.4, card: 8.6, title: 7.6 },
-  neon: { move: 4.4, mate: 6.4, card: 8.6, title: 7 },
-  comic: { move: 4.8, mate: 6.6, card: 8.6, title: 7 },
-  aura: { move: 5.2, mate: 7, card: 8.6, title: 7.4 },
+  close: { move: 4.9, mate: 6.8, card: 8.6, title: 7 },
+  cinema: { move: 6.6, mate: 7.8, card: 8.6, title: 7.8 },
+  neon: { move: 5.8, mate: 7.2, card: 8.6, title: 7.4 },
+  comic: { move: 6, mate: 7.2, card: 8.6, title: 7.4 },
+  aura: { move: 6.4, mate: 7.6, card: 8.6, title: 7.8 },
 };
 
 /**
@@ -126,15 +137,17 @@ export function framing(shot: ReelShot, m: number, preset: CameraPreset | null, 
     if (sq) [tx, tz] = squareXZ(sq);
   }
   across = Math.min(across, 8.6);
-  // The whole board in view stays centred.
-  const hold = clamp01((8.6 - across) / 2);
+  // The whole board in view stays centred; a closer picture leans toward the action, but only part of the way, so the board's
+  // middle stays in view and the viewer keeps the overview.
+  const hold = 0.7 * clamp01((8.6 - across) / 2);
   return { S: m / across, x: tx * hold, z: tz * hold, roll: preset ? PRESET_LOOK[preset].roll * 0.3 : 0 };
 }
 
 /** The classic tilted look: a moderate framing chosen by what the scene shows (not by its number, which made the picture pump in and out). */
 function classicFraming(shot: ReelShot, m: number, preset: CameraPreset | null): Pose {
   const wide = m / 9.2;
-  const near = m / 2.3;
+  // The closest held framing: about four and a half squares (it was 2.3, a picture in which nobody knew where on the board they were).
+  const near = m / 4.4;
   // The mating blow ends with the whole board in view.
   if (shot.effects.includes("mate") && !shot.move) return { S: wide * 1.12, x: 0, z: 0, roll: 0 };
   let cl = preset ? Math.min(0.55, PRESET_LOOK[preset].cl) : 0.27;
@@ -149,13 +162,15 @@ function classicFraming(shot: ReelShot, m: number, preset: CameraPreset | null):
   if (span) {
     const [ax, az] = squareXZ(span.from);
     const [bx, bz] = squareXZ(span.to);
-    S = Math.min(S, (0.6 * m) / (Math.hypot(bx - ax, bz - az) + 1.6));
+    // Wide enough for both ends of a long move, but never wider than the whole board (the fit below backs off further only if a
+    // square would really fall out).
+    S = Math.min(S, m / Math.min(OVERVIEW_ACROSS, Math.hypot(bx - ax, bz - az) + 2.6));
     [tx, tz] = [(ax + bx) / 2, (az + bz) / 2];
   } else {
     const sq = shot.fxSquare ?? shot.mark;
     if (sq) [tx, tz] = squareXZ(sq);
   }
-  const hold = clamp01(((S - wide) / (near - wide)) * 1.4);
+  const hold = 0.7 * clamp01(((S - wide) / (near - wide)) * 1.4);
   return { S, x: tx * hold, z: tz * hold, roll: preset ? PRESET_LOOK[preset].roll : 0 };
 }
 
@@ -232,7 +247,7 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
   };
   // The centre stays far enough inside that the classic tilted picture shows no black; the other looks may show a little edge.
   // (A move on the edge may show a strip of black: better than cutting the move off.)
-  const limitOf = (S: number) => (look === "classic" ? Math.max(0, 5.2 - (m / 2 / S) * 1.1) : 3.1);
+  const limitOf = (S: number) => (look === "classic" ? Math.max(0, 5.2 - (m / 2 / S) * 1.1) : 2.4);
   // The classic look sways its horizon by up to twenty degrees: it fits into the part of the picture that stays on screen at any tilt.
   const [fw, fh] = look === "classic" ? [m * 0.92, m * 0.92] : [W, H];
   const fit = (p: Pose, sq: string[]) => {
@@ -251,7 +266,10 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
       if (shows(clamped({ ...p, S: mid }), sq, fw, fh, g.marginX, g.marginZ)) lo = mid;
       else hi = mid;
     }
-    return clamped({ ...p, S: lo });
+    const wide = clamped({ ...p, S: lo });
+    // Never wider than the whole board to keep the black off: then a strip of black is the smaller harm (backing out to twelve
+    // squares and pushing back in was a pump right at the hook).
+    return m / wide.S > OVERVIEW_ACROSS ? fitPose(p, sq, fw, fh, g.marginX, g.marginZ, 3.1) : wide;
   };
 
   const overview: Pose = { S: m / OVERVIEW_ACROSS, x: 0, z: 0, roll: 0 };
@@ -270,13 +288,14 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     if (t <= curT) return;
     // Never backs out while holding: a push that would lose a square simply stops.
     // Nor does it slide: the push only goes on while everything stays in the picture where it is.
-    const pushed = g.creep ? fit({ ...cur, S: cur.S * Math.exp(g.creep * (t - curT)) }, curNeed) : cur;
+    const pushed = g.creep ? fit({ ...cur, S: Math.min(m / MIN_ACROSS[look], cur.S * Math.exp(g.creep * (t - curT))) }, curNeed) : cur;
     if (pushed.S >= cur.S && Math.hypot(pushed.x - cur.x, pushed.z - cur.z) < 0.02) cur = { ...cur, S: pushed.S };
     add(t, cur);
     curT = t;
   };
   /** Moves to a new framing: by a glide that ends at `t`, or by a hard cut at `t`. */
-  const go = (t: number, p: Pose, cut = false) => {
+  const go = (t: number, p0: Pose, cut = false) => {
+    const p = { ...p0, S: Math.min(p0.S, m / MIN_ACROSS[look]) };
     if (cut) {
       hold(t);
       add(t, p, true);
@@ -304,15 +323,16 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
       if (s.cameras.length) arrive = Math.min(arrive, Math.max(lastLand + 0.35, T0 + c.cutFrom + (c.cutFrom === 0 ? c.cutIv : 0) - 0.05));
     }
     // The cutting looks alternate tight and wider framings, so a cut always reads as a new picture.
-    if (look === "comic" || look === "neon") alt = shot.moves.length ? (alt === 1 ? 1.35 : 1) : 1;
+    if (look === "comic" || look === "neon") alt = shot.moves.length ? (alt === 1 ? 1.2 : 1) : 1;
     // A scene that cuts between angles is entered on the angle it shows when the camera arrives.
     const local = arrive - T0;
     const preset = s.cameras.length && local >= c.cutFrom ? s.cameras[Math.min(s.cameras.length - 1, Math.floor((local - c.cutFrom) / c.cutIv + 1e-9))] : shot.entryPreset;
     let want = framing(shot, m, preset, look, alt);
-    if (shot.hero) want = heroPose(want, shot.hero.from, shot.hero.to, m, look, 0.25);
+    if (shot.hero) want = heroPose(want, shot.hero.from, shot.hero.to, m, 0.25);
     // Repeated beats on the same picture build up: each one a step closer, never back out (the old cycle pumped in and out).
     if (i > 0 && !shot.moves.length && !shot.move && shot.card === "none" && sameFocus(shot, shots[i - 1])) want = { ...want, S: Math.max(want.S, cur.S * 1.12) };
-    if (s.effects.includes("dutch")) want = { ...want, roll: want.roll + (i % 2 ? -1 : 1) * 12 * powerOf(s, "dutch") };
+    // The dutch angle leans further the way the picture already leans, never the other way.
+    if (s.effects.includes("dutch")) want = { ...want, roll: want.roll + 8 * powerOf(s, "dutch") };
     // The glide starts after the last landing has been watched; if the scene comes too quickly it starts earlier and keeps that landing in the picture.
     const start = Math.max(curT + 0.05, arrive - g.glide);
     const early = start < lastLand + g.settle;
@@ -341,31 +361,40 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
         const since = c.cutFrom + k * c.cutIv;
         if (since >= D) return;
         at(since, () => hold(T0 + since));
-        at(since + WHIP_T, () => go(T0 + since + WHIP_T, fit(framing(shot, m, p, look, alt), need), g.cuts));
+        // A cut on the beat, not a 0.2 s swoop: the swoops between angles were the chaotic part. The centre stays where it is
+        // (only the distance and the lean change), so the eye finds the same square again after the cut.
+        at(since, () => {
+          const f = framing(shot, m, p, look, alt);
+          // A cut to almost the same distance is a jump cut: every beat cut steps clearly in or out (about a third), in when the
+          // picture is still wide, out when it is already close.
+          const mid = (MIN_ACROSS[look] + 8.6) / 2;
+          const S = Math.abs(Math.log(f.S / cur.S)) < 0.22 ? cur.S * (m / cur.S > mid ? 1.32 : 1 / 1.32) : f.S;
+          go(T0 + since, fit({ ...f, S, x: cur.x, z: cur.z }, need), true);
+        });
       });
     }
     // The showcase move: the camera is already close, and slides with the piece from its square to where it lands.
     if (shot.hero) {
       const h = shot.hero;
       at(h.t0, () => hold(T0 + h.t0));
-      at(h.t1, () => go(T0 + h.t1, fit({ ...heroPose(framing(shot, m, preset, look, alt), h.from, h.to, m, look, 0.75), roll: cur.roll, S: cur.S * 1.06 }, need)));
+      at(h.t1, () => go(T0 + h.t1, fit({ ...heroPose(framing(shot, m, preset, look, alt), h.from, h.to, m, 0.75), roll: cur.roll, S: cur.S * 1.06 }, need)));
     }
     const eff = (kind: Parameters<typeof powerOf>[1]) => s.effects.includes(kind);
-    if (eff("punch")) at(0.5, () => go(T0 + 0.5, fit({ ...cur, S: cur.S / (1 - 0.35 * powerOf(s, "punch")) }, need)));
+    if (eff("punch")) at(0.5, () => go(T0 + 0.5, fit({ ...cur, S: cur.S / (1 - 0.22 * powerOf(s, "punch")) }, need)));
     if (eff("riser")) {
       const end = Math.max(0.4, c.fxAt);
-      at(end * 0.55, () => go(T0 + end * 0.55, fit({ ...cur, S: cur.S / (1 - 0.08 * powerOf(s, "riser")) }, need)));
-      at(end, () => go(T0 + end, fit({ ...cur, S: cur.S / (1 - 0.22 * powerOf(s, "riser")) }, need)));
+      at(end * 0.55, () => go(T0 + end * 0.55, fit({ ...cur, S: cur.S / (1 - 0.05 * powerOf(s, "riser")) }, need)));
+      at(end, () => go(T0 + end, fit({ ...cur, S: cur.S / (1 - 0.15 * powerOf(s, "riser")) }, need)));
     }
     if (eff("zoom") && c.fxAt < D) {
       at(c.fxAt, () => hold(T0 + c.fxAt));
-      at(c.fxAt + 0.5, () => go(T0 + c.fxAt + 0.5, fit({ ...cur, S: cur.S * (1 + 0.35 * powerOf(s, "zoom")) }, need), g.cuts));
+      at(c.fxAt + 0.5, () => go(T0 + c.fxAt + 0.5, fit({ ...cur, S: cur.S * (1 + 0.25 * powerOf(s, "zoom")) }, need), g.cuts));
     }
     // The close looks lean into a threat or the mating blow.
     const lean = look !== "classic" && (eff("threat") || eff("mate"));
     if (lean && c.fxAt < D) {
       at(c.fxAt, () => hold(T0 + c.fxAt));
-      at(c.fxAt + 0.6, () => go(T0 + c.fxAt + 0.6, { ...cur, roll: cur.roll + (look === "comic" ? 6 : 12) }));
+      at(c.fxAt + 0.6, () => go(T0 + c.fxAt + 0.6, { ...cur, roll: cur.roll + (look === "comic" ? 3 : 5) }));
     }
     if (need.length < all.length) {
       at(c.annotate, () => {
@@ -398,10 +427,10 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
 }
 
 /** The showcase framing: tight enough to feel the piece, wide enough for both ends of its flight, centred `k` of the way along it. */
-function heroPose(base: Pose, from: string, to: string, m: number, look: ReelLook, k: number): Pose {
+function heroPose(base: Pose, from: string, to: string, m: number, k: number): Pose {
   const [ax, az] = squareXZ(from);
   const [bx, bz] = squareXZ(to);
-  const across = Math.max(look === "classic" ? 4.2 : 4.0, Math.hypot(bx - ax, bz - az) + 2.6);
+  const across = Math.max(5, Math.hypot(bx - ax, bz - az) + 2.6);
   const mid = [(ax + bx) / 2, (az + bz) / 2];
   const toward = [lerp(ax, bx, k), lerp(az, bz, k)];
   return { S: Math.max(base.S, m / across), x: lerp(mid[0], toward[0], 0.5), z: lerp(mid[1], toward[1], 0.5), roll: base.roll };
