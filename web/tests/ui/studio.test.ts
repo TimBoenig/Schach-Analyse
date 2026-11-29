@@ -265,7 +265,7 @@ describe("studio assistant", () => {
     expect(compile(fast).total).toBeLessThan(tl.total);
   });
 
-  it.each(["podium", "table", "neon", "hall", "library"] as const)("builds a valid %s environment", (id) => {
+  it.each(["void", "podium", "table", "neon", "hall", "library"] as const)("builds a valid %s environment", (id) => {
     const env = environment(id, "#6d7cff")!;
     expect(env.parts.length).toBeGreaterThan(0);
     for (const { mesh } of env.parts) {
@@ -273,7 +273,6 @@ describe("studio assistant", () => {
       expect(count).toBeLessThan(65536);
       expect(Math.max(...mesh.indices)).toBeLessThan(count);
     }
-    expect(environment("void", "#6d7cff")).toBeNull();
   });
 
   it("repairs old projects without the new fields", () => {

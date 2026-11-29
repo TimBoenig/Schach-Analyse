@@ -29,9 +29,9 @@ void main() {
 const LIT_FRAG = `
 precision highp float;
 varying vec3 vN, vW, vP; varying vec4 vColor;
-uniform vec3 uEye, uTint, uGlow, uFogColor, uRim;
-uniform vec2 uFog;
-uniform float uUseTint, uMetal, uGloss, uAlpha, uDim, uWood, uSeed;
+uniform vec3 uEye, uTint, uGlow, uFogColor, uRim, uAmb;
+uniform vec2 uFog, uSpot;
+uniform float uUseTint, uMetal, uGloss, uAlpha, uDim, uWood, uSeed, uEnv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -60,7 +60,32 @@ vec3 room(vec3 d) {
   c += vec3(1.0) * 1.2 * smoothstep(0.6, 0.95, dot(d, normalize(RIM)));
   return c;
 }
+// Light inside an environment: its own ambient colour instead of the bright studio, and a pool of light around the board
+// that falls off into the room, so the board is the brightest place and the room has depth instead of flat grey.
+vec3 envShade(vec3 albedo, vec3 n, vec3 v) {
+  float r = length(vW.xz);
+  float pool = exp(-(r * r) / (uSpot.x * uSpot.x));
+  // Walls get a soft wash that fades towards the ceiling, like light thrown up from the table.
+  float wash = 0.55 + 0.45 * smoothstep(14.0, -2.0, vW.y);
+  vec3 key = normalize(KEY);
+  float diff = max(dot(n, key), 0.0);
+  vec3 light = uAmb * (0.9 + 0.5 * (n.y * 0.5 + 0.5)) + vec3(1.0, 0.94, 0.84) * (0.18 + 0.95 * pool * uSpot.y) * (0.35 + 0.65 * diff);
+  vec3 h = normalize(key + v);
+  float spec = pow(max(dot(n, h), 0.0), mix(14.0, 70.0, uGloss)) * uGloss * (0.15 + pool);
+  float facing = max(dot(n, v), 0.0);
+  vec3 refl = uAmb * 1.6 * (0.04 + 0.96 * pow(1.0 - facing, 5.0)) * uGloss;
+  return albedo * light * wash + refl + vec3(1.0, 0.95, 0.88) * spec * 0.5;
+}
 void main() {
+  // Sky and lamps of an environment: their vertex colour is the light they give off (alpha marks them, see environments.ts).
+  if (uEnv > 0.5 && vColor.a >= 1.5) {
+    vec3 e = vColor.rgb * (vColor.a >= 9.0 ? 1.0 : vColor.a - 1.0);
+    e = e / (1.0 + e * 0.25);
+    vec3 eo = pow(e, vec3(1.0 / 2.2));
+    if (vColor.a < 9.0) eo = mix(eo, uFogColor, 0.6 * smoothstep(uFog.x, uFog.y, length(vW.xz)));
+    gl_FragColor = vec4(eo * uAlpha, uAlpha);
+    return;
+  }
   vec3 n = normalize(vN);
   vec3 v = normalize(uEye - vW);
   if (dot(n, v) < 0.0) n = -n;
@@ -81,7 +106,9 @@ void main() {
   float spec = pow(max(dot(n, h), 0.0), mix(18.0, 90.0, uGloss)) * uGloss;
   vec3 light = vec3(0.24) + vec3(1.0, 0.97, 0.92) * 0.82 * max(dot(n, key), 0.0)
     + vec3(0.6, 0.7, 1.0) * 0.22 * max(dot(n, normalize(FILL)), 0.0) + vec3(0.14) * (n.y * 0.5 + 0.5);
-  vec3 color = albedo * light * (1.0 - metal)
+  vec3 color = uEnv > 0.5
+    ? envShade(albedo, n, v) + uGlow
+    : albedo * light * (1.0 - metal)
     + room(reflect(-v, n)) * fresnel * mix(0.25, 1.0, uGloss) * mix(0.75, 1.0, metal)
     + vec3(1.0, 0.98, 0.95) * spec * 0.6 + uGlow
     // Rim light: a thin bright edge so dark pieces stand out from dark squares and backgrounds.
@@ -188,7 +215,7 @@ export class StudioRenderer {
   private frame: GpuMesh | null = null;
   private boardKey = "";
   private envKey = "";
-  private env: { parts: { mesh: GpuMesh; glow?: [number, number, number]; gloss: number }[]; lines: EnvLine[]; fog: [number, number]; fogColor?: string } | null = null;
+  private env: { parts: { mesh: GpuMesh; glow?: [number, number, number]; gloss: number; wood: boolean }[]; lines: EnvLine[]; fog: [number, number]; fogColor?: string; ambient: [number, number, number]; spot: [number, number]; lineColor?: string } | null = null;
   private dyn: WebGLBuffer;
   viewProj: Mat4 = new Float32Array(16);
 
@@ -199,7 +226,7 @@ export class StudioRenderer {
     this.gl = gl;
     this.lit = this.program(LIT_VERT, LIT_FRAG, ["aPos", "aNormal", "aColor"]);
     this.flat = this.program(FLAT_VERT, FLAT_FRAG, ["aPos", "aUV"]);
-    for (const n of ["uModel", "uViewProj", "uEye", "uTint", "uGlow", "uUseTint", "uMetal", "uGloss", "uAlpha", "uDim", "uFogColor", "uFog", "uRim", "uWood", "uSeed"]) this.litU[n] = gl.getUniformLocation(this.lit, n);
+    for (const n of ["uModel", "uViewProj", "uEye", "uTint", "uGlow", "uUseTint", "uMetal", "uGloss", "uAlpha", "uDim", "uFogColor", "uFog", "uRim", "uWood", "uSeed", "uEnv", "uAmb", "uSpot"]) this.litU[n] = gl.getUniformLocation(this.lit, n);
     for (const n of ["uViewProj", "uColor", "uMode", "uParam"]) this.flatU[n] = gl.getUniformLocation(this.flat, n);
     this.dyn = gl.createBuffer()!;
     gl.enable(gl.DEPTH_TEST);
@@ -274,7 +301,15 @@ export class StudioRenderer {
     this.envKey = key;
     const scene = environment(style.environment, style.accent);
     this.env = scene
-      ? { parts: scene.parts.map((p) => ({ mesh: this.upload(p.mesh), glow: p.glow, gloss: p.gloss ?? 0.5 })), lines: scene.lines, fog: scene.fog, fogColor: scene.fogColor }
+      ? {
+          parts: scene.parts.map((p) => ({ mesh: this.upload(p.mesh), glow: p.glow, gloss: p.gloss ?? 0.5, wood: !!p.wood })),
+          lines: scene.lines,
+          fog: scene.fog,
+          fogColor: scene.fogColor,
+          ambient: hexToLinear(scene.ambient ?? "#3a3d48"),
+          spot: scene.spot ?? [14, 1],
+          lineColor: scene.lineColor,
+        }
       : null;
   }
 
@@ -300,7 +335,7 @@ export class StudioRenderer {
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, bytes, 24);
   }
 
-  private drawLit(m: GpuMesh, model: Mat4, o: { tint?: [number, number, number]; metal: number; gloss: number; alpha?: number; dim?: number; glow?: [number, number, number]; wood?: boolean; rim?: [number, number, number]; seed?: number }): void {
+  private drawLit(m: GpuMesh, model: Mat4, o: { tint?: [number, number, number]; metal: number; gloss: number; alpha?: number; dim?: number; glow?: [number, number, number]; wood?: boolean; rim?: [number, number, number]; seed?: number; env?: boolean }): void {
     const gl = this.gl;
     const u = this.litU;
     this.bindLit(m);
@@ -315,6 +350,7 @@ export class StudioRenderer {
     gl.uniform3fv(u.uRim, o.rim ?? [0, 0, 0]);
     gl.uniform1f(u.uWood, o.wood ? 1 : 0);
     gl.uniform1f(u.uSeed, o.seed ?? 0);
+    gl.uniform1f(u.uEnv, o.env ? 1 : 0);
     gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
   }
 
@@ -368,7 +404,8 @@ export class StudioRenderer {
     gl.uniform3fv(this.litU.uFogColor, hexToRgb(fogHex));
     gl.uniform2fv(this.litU.uFog, this.env ? this.env.fog : [1e4, 2e4]);
     const pieceOpts = (p: Frame["pieces"][number]) => ({ tint: p.color === "w" ? tintW : tintB, metal, gloss, alpha: p.alpha, wood, rim: rimOf(p.color), seed: (p.x * 7.3 + p.z * 3.1) % 5 });
-    const yawOf = (p: Frame["pieces"][number]) => (p.color === "b" ? Math.PI : 0);
+    // Knights stand turned a third to the side, as players set them: the horse's profile reads, not a thin edge.
+    const yawOf = (p: Frame["pieces"][number]) => (p.color === "b" ? Math.PI : 0) + (p.type === "n" ? (p.color === "w" ? 1 : -1) * (Math.PI / 3) : 0);
     const modelOf = (p: Frame["pieces"][number], mirror: boolean) => {
       if (!p.tilt) return mirror ? placement([p.x, -p.y, p.z], yawOf(p), p.scale, -p.scale) : placement([p.x, p.y, p.z], yawOf(p), p.scale);
       const m = tiltedPlacement([p.x, p.y, p.z], yawOf(p), p.scale, p.tilt, p.tiltYaw ?? 0);
@@ -397,14 +434,16 @@ export class StudioRenderer {
     // The surroundings go everywhere except inside the board, where the mirror image is.
     if (this.env) {
       gl.stencilFunc(gl.NOTEQUAL, 1, 0xff);
-      for (const part of this.env.parts) this.drawLit(part.mesh, placement([0, 0, 0], 0, 1), { metal: 0, gloss: part.gloss, glow: part.glow });
+      gl.uniform3fv(this.litU.uAmb, this.env.ambient);
+      gl.uniform2fv(this.litU.uSpot, this.env.spot);
+      for (const part of this.env.parts) this.drawLit(part.mesh, placement([0, 0, 0], 0, 1), { metal: 0, gloss: part.gloss, glow: part.glow, wood: part.wood, env: true });
       if (this.env.lines.length) {
         gl.useProgram(this.flat);
         gl.uniformMatrix4fv(this.flatU.uViewProj, false, viewProj);
         gl.depthMask(false);
         const data: number[] = [];
         for (const l of this.env.lines) data.push(...lineQuad(l));
-        this.drawFlat(data, accent, 0.7, 4);
+        this.drawFlat(data, this.env.lineColor ? hexToRgb(this.env.lineColor) : accent, 0.7, 4);
         gl.depthMask(true);
         gl.useProgram(this.lit);
       }
