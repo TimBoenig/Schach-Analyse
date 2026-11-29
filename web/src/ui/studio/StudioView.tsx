@@ -64,6 +64,7 @@ import {
 } from "./model";
 import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
+import { VideoPlan } from "./VideoPlan";
 import { SceneTrack } from "./SceneTrack";
 import { applyFromStart, fromStartState } from "./leadIn";
 import { EditHelp } from "./EditHelp";
@@ -128,7 +129,7 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | null>(null);
   const [exp, setExp] = useState<ExportState | null>(null);
   const [saved, setSaved] = useState<{ state: "saved" | "pending" | "error"; at: number }>({ state: "saved", at: Date.now() });
   const [glError, setGlError] = useState<string | null>(null);
@@ -772,6 +773,9 @@ export function StudioView() {
           </button>
         </div>
         <div class="studio-top-actions">
+          <button class="btn ghost studio-plan-btn" onClick={() => setDialog("plan")} title={t("Fertige Videos für die Woche: aus deinen Partien, Freundes-Partien und bekannten Fallen, mit Beitragstexten")}>
+            {t("Videoplan")}
+          </button>
           <button class="btn ghost studio-ai-btn" onClick={() => setDialog("ai")} title={t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen")}>
             
             {t("✦ Mit KI")}
@@ -1001,9 +1005,25 @@ export function StudioView() {
       </aside>
 
       {dialog === "new" && <Assistant onClose={() => setDialog(null)} onCreate={openProject} onTemplates={() => setDialog("templates")} onAi={() => setDialog("ai")} />}
-      {dialog === "ai" && (
+      {dialog === "plan" && (
+        <VideoPlan
+          projects={projects}
+          onClose={() => setDialog(null)}
+          onOpen={(p, isNew) => {
+            if (isNew) return openProject(p);
+            setProjectId(p.id);
+            setSel(0);
+            setTime(0);
+            setDialog(null);
+          }}
+          onAdd={(list) => setProjects((old) => [...list, ...old])}
+          onAiAnswer={() => setDialog("aiAnswer")}
+        />
+      )}
+      {(dialog === "ai" || dialog === "aiAnswer") && (
         <AiImport
           current={project}
+          initial={dialog === "aiAnswer" ? { scenario: "lesson", step: "answer" } : undefined}
           onClose={() => setDialog(null)}
           onCreate={openProject}
           onReplace={(p) => {
