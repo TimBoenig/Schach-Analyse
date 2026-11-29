@@ -135,6 +135,8 @@ export interface FramePiece {
   tiltYaw?: number;
   /** A piece on its way: progress 0..1 and the square centre it started from (motion trail, spin of the reel look). */
   flight?: { k: number; fromX: number; fromZ: number };
+  /** Height factor on top of `scale`: stretched in flight, squashed for a moment on landing (3D views). */
+  stretch?: number;
 }
 
 export interface FrameArrow {
@@ -797,6 +799,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   const squares = new Map<number, string>(c.before.map((p) => [p.id, p.square]));
   const gone = new Set<number>();
   for (const st of c.steps) if (local >= st.t1 && st.promo) gone.add(st.promo.pawn);
+  // The 3D boards get physical moves: a piece leans into its flight and squashes on landing, a captured piece is knocked off.
+  const lively = project.style.view === "3d" || project.style.view === "billboard";
   for (const p of c.before) {
     let extra: Partial<FramePiece> = {};
     if (c.jumpIn.has(p.id)) extra = { alpha: fade, scale: 0.75 + 0.25 * fade };
@@ -804,15 +808,32 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     let flying: Partial<FramePiece> | null = null;
     for (const st of c.steps) {
       if (st.captured === p.id && local >= st.t0) {
-        // The captured piece waits until the attacker arrives, then sinks away.
-        const k = clamp01((local - (st.t0 + (st.t1 - st.t0) * 0.7)) / 0.3);
-        extra = { alpha: 1 - k, scale: 1 - 0.5 * k };
-        if (k >= 1) gone.add(p.id);
+        const hit = st.t0 + (st.t1 - st.t0) * 0.7;
+        const by = st.movers[0];
+        if (lively && by) {
+          // Knocked away from the attacker: a short hop off its square, tumbling and fading.
+          const k = clamp01((local - hit) / 0.55);
+          const [ax, az] = squareXZ(by.from);
+          const [tx, tz] = squareXZ(sq);
+          const d = Math.hypot(tx - ax, tz - az) || 1;
+          const ux = (tx - ax) / d;
+          const uz = (tz - az) / d;
+          extra = k > 0 ? { x: tx + ux * 1.5 * k, z: tz + uz * 1.5 * k, y: 1.5 * k - 1.1 * k * k, alpha: 1 - k * k, tilt: 2.4 * k, tiltYaw: Math.atan2(ux, uz) } : {};
+          if (k >= 1) gone.add(p.id);
+        } else {
+          // The captured piece waits until the attacker arrives, then sinks away.
+          const k = clamp01((local - hit) / 0.3);
+          extra = { alpha: 1 - k, scale: 1 - 0.5 * k };
+          if (k >= 1) gone.add(p.id);
+        }
       }
       for (const mv of st.movers) {
         if (mv.id !== p.id || local < st.t0) continue;
         if (local >= st.t1) {
           sq = mv.to;
+          // Landing: a quick squash and recovery.
+          const s2 = (local - st.t1) / 0.24;
+          if (lively && s2 < 1) extra = { ...extra, stretch: 1 - 0.13 * Math.sin(Math.PI * s2) * (1 - s2 * 0.5) };
           continue;
         }
         const k = ease((local - st.t0) / (st.t1 - st.t0));
@@ -822,6 +843,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
         const knight = p.type === "n";
         const lift = (knight ? 1.0 : 0.22 + Math.min(0.35, dist * 0.06)) * Math.sin(Math.PI * k);
         flying = { x: ax + (bx - ax) * k, z: az + (bz - az) * k, y: lift, flight: { k, fromX: ax, fromZ: az } };
+        // Leaning into the move and stretched a little at the top of the arc.
+        if (lively) flying = { ...flying, tilt: (knight ? 0.12 : 0.2) * Math.sin(Math.PI * k), tiltYaw: Math.atan2(bx - ax, bz - az), stretch: 1 + 0.07 * Math.sin(Math.PI * k) };
       }
       if (st.promo?.pawn === p.id && local >= st.t1) gone.add(p.id);
     }
@@ -829,6 +852,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     if (flying) {
       const [x0, z0] = squareXZ(sq);
       pieces.push({ id: p.id, type: p.type, color: p.color, x: x0, y: 0, z: z0, scale: 1, alpha: 1, ...extra, ...flying });
+    } else if (extra.x !== undefined) {
+      pieces.push({ id: p.id, type: p.type, color: p.color, x: 0, y: 0, z: 0, scale: 1, alpha: 1, ...extra });
     } else place(p, sq, extra);
   }
   for (const st of c.steps) {

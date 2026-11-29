@@ -3,7 +3,8 @@
 // Pure geometry (no WebGL), so the shapes can be tested; the renderer adds light, the light pool and distance haze.
 //
 // Light that a part gives off itself rides in the vertex alpha (unused by environments otherwise): alpha 1 + s makes the
-// vertex glow with strength s in its own colour (lamps, windows, screens), alpha 9 marks the sky dome (never hazed).
+// vertex glow with strength s in its own colour (windows, screens), alpha 5 + s the same but flickering softly (candles,
+// bulbs, motes; s below 4), alpha 9 marks the sky dome (never hazed).
 import { box, lathe, merge, STRIDE, type Material, type Mesh, type ProfilePoint } from "../three/mesh";
 import type { Environment } from "./model";
 import { extrude, translate } from "./pieces";
@@ -49,8 +50,8 @@ const lin = (hex: string): RGB => {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map((c) => Math.pow(c, 2.2)) as RGB;
 };
 const mat = (hex: string, metal = 0): Material => ({ color: lin(hex), metal });
-/** A material that glows in its own colour with the given strength. */
-const glow = (hex: string, strength = 1.5): Material => ({ color: lin(hex), metal: 1 + strength });
+/** A material that glows in its own colour with the given strength; `flicker` lets it breathe (candles, bulbs, motes). */
+const glow = (hex: string, strength = 1.5, flicker = false): Material => ({ color: lin(hex), metal: (flicker ? 5 : 1) + Math.min(flicker ? 3.9 : 7.9, strength) });
 const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const smooth = (a: number, b: number, x: number) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -246,7 +247,7 @@ function space(accent: string): EnvScene {
     const s = 0.035 + r() * 0.08;
     const tone = r();
     // Round motes: a square speck reads as a pixel error when the camera comes close.
-    motes.push(translate(lathe(arcProfile(s), { color: tone > 0.6 ? acc : tone > 0.3 ? lin("#cfd8ff") : lin("#ffffff"), metal: 1 + 1.5 + r() * 2.5 }, 8), Math.cos(a) * d, y, Math.sin(a) * d));
+    motes.push(translate(lathe(arcProfile(s), { color: tone > 0.6 ? acc : tone > 0.3 ? lin("#cfd8ff") : lin("#ffffff"), metal: 5 + 1.2 + r() * 2.6 }, 8), Math.cos(a) * d, y, Math.sin(a) * d));
   }
   // A faint disc of light far below, as if the board hovered over a lit floor in the dark.
   const pool = paint(
@@ -345,7 +346,7 @@ function table(): EnvScene {
     box([cx - 0.61, top + 0.7, cz - 0.7], [0.04, 0.7, 1.0], mat("#f2f0ea")),
     box([cx - 0.61, top + 0.7, cz + 0.7], [0.04, 0.7, 1.0], mat("#f2f0ea")),
     box([cx, top + 1.27, cz + 0.7], [0.35, 0.16, 0.35], mat("#16171c")),
-    box([cx, top + 1.3, cz - 0.7], [0.35, 0.2, 0.35], glow("#ff6a3a", 1.6)),
+    box([cx, top + 1.3, cz - 0.7], [0.35, 0.2, 0.35], glow("#ff6a3a", 1.6, true)),
   );
   const mug = merge(
     lathe(
@@ -407,7 +408,7 @@ function table(): EnvScene {
       40,
     ),
   );
-  const bulb = translate(lathe(arcProfile(0.5), glow("#ffd59a", 3), 20), 0, lampY + 0.2, 0);
+  const bulb = translate(lathe(arcProfile(0.5), glow("#ffd59a", 3, true), 20), 0, lampY + 0.2, 0);
   const rug = merge(box([0, floorY + 0.03, 0], [26, 0.06, 18], mat("#6a2420")), box([0, floorY + 0.05, 0], [23, 0.06, 15], mat("#8a3a2a")), box([0, floorY + 0.07, 0], [19, 0.06, 11], mat("#5a1c1a")));
   return {
     parts: [
@@ -611,12 +612,12 @@ function library(): EnvScene {
   const candles: Mesh[] = [];
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
-    candles.push(translate(lathe(arcProfile(0.22), glow("#ffcf8a", 3.2), 12), Math.cos(a) * 3.2, chY + 0.6, Math.sin(a) * 3.2));
+    candles.push(translate(lathe(arcProfile(0.22), glow("#ffcf8a", 3.2, true), 12), Math.cos(a) * 3.2, chY + 0.6, Math.sin(a) * 3.2));
   }
   const chandelier = merge(ring(3.2, chY, 0.14, brass, 48), ring(1.6, chY - 0.8, 0.1, brass, 32), box([0, chY + 11, 0], [0.1, 22, 0.1], brass));
   // Sconces on the side walls.
   const sconces: Mesh[] = [];
-  for (const sd of [-1, 1]) for (const z of [-19.2, -6.4, 6.4, 19.2]) sconces.push(box([sd * (dist - 1.4), floorY + 13, z + 3.2], [0.5, 0.8, 0.5], glow("#ffbf73", 2.2)));
+  for (const sd of [-1, 1]) for (const z of [-19.2, -6.4, 6.4, 19.2]) sconces.push(box([sd * (dist - 1.4), floorY + 13, z + 3.2], [0.5, 0.8, 0.5], glow("#ffbf73", 2.2, true)));
   // Rug with a border, a wooden floor and a ceiling with beams.
   const rug = merge(box([0, floorY + 0.03, 0], [26, 0.06, 19], mat("#4a1414")), box([0, floorY + 0.05, 0], [24, 0.06, 17], mat("#8a6a35")), box([0, floorY + 0.07, 0], [23, 0.06, 16], mat("#5c1a1a")), box([0, floorY + 0.09, 0], [14, 0.06, 8], mat("#1f3a2c")));
   const beams: Mesh[] = [];

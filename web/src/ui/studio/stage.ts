@@ -124,7 +124,9 @@ export class StudioStage {
         // In a tall video a camera looking steeply down shows only the floor around the board: a few degrees flatter and the
         // room (walls, window, sky) fills the space above the board instead.
         if (H > W * 1.2 && frame.camera.pitch > 30 && frame.camera.pitch < 80) frame.camera = { ...frame.camera, pitch: frame.camera.pitch - 8 };
-        this.renderer.render(frame, project.style);
+        // The camera breathes: a slow sway of a degree or two, so even a held shot never looks like a still image.
+        frame.camera = { ...frame.camera, yaw: frame.camera.yaw + 1.4 * Math.sin(tk * 0.42), pitch: frame.camera.pitch + 0.7 * Math.sin(tk * 0.31 + 1) };
+        this.renderer.render(frame, project.style, tk);
         vp = this.renderer.viewProj;
         const sprites = project.style.view === "billboard" ? (ctx: CanvasRenderingContext2D) => drawStandees(ctx, frame, vp, this.assets.pieces) : undefined;
         compose(this.ctx, frame, project, this.renderer.canvas, vp, this.assets, opts, sprites);

@@ -31,7 +31,7 @@ precision highp float;
 varying vec3 vN, vW, vP; varying vec4 vColor;
 uniform vec3 uEye, uTint, uGlow, uFogColor, uRim, uAmb;
 uniform vec2 uFog, uSpot;
-uniform float uUseTint, uMetal, uGloss, uAlpha, uDim, uWood, uSeed, uEnv;
+uniform float uUseTint, uMetal, uGloss, uAlpha, uDim, uWood, uSeed, uEnv, uTime;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -79,7 +79,9 @@ vec3 envShade(vec3 albedo, vec3 n, vec3 v) {
 void main() {
   // Sky and lamps of an environment: their vertex colour is the light they give off (alpha marks them, see environments.ts).
   if (uEnv > 0.5 && vColor.a >= 1.5) {
-    vec3 e = vColor.rgb * (vColor.a >= 9.0 ? 1.0 : vColor.a - 1.0);
+    // Lamps, candles, screens and motes breathe a little, each at its own pace, so the room feels alive.
+    float flicker = 1.0 + 0.22 * sin(uTime * (1.6 + fract(vW.x * 1.37 + vW.z * 0.71) * 3.0) + vW.x * 3.1 + vW.z * 2.3 + vW.y * 1.7);
+    vec3 e = vColor.rgb * (vColor.a >= 9.0 ? 1.0 : vColor.a >= 5.0 ? (vColor.a - 5.0) * flicker : vColor.a - 1.0);
     e = e / (1.0 + e * 0.25);
     vec3 eo = pow(e, vec3(1.0 / 2.2));
     if (vColor.a < 9.0) eo = mix(eo, uFogColor, 0.6 * smoothstep(uFog.x, uFog.y, length(vW.xz)));
@@ -226,7 +228,7 @@ export class StudioRenderer {
     this.gl = gl;
     this.lit = this.program(LIT_VERT, LIT_FRAG, ["aPos", "aNormal", "aColor"]);
     this.flat = this.program(FLAT_VERT, FLAT_FRAG, ["aPos", "aUV"]);
-    for (const n of ["uModel", "uViewProj", "uEye", "uTint", "uGlow", "uUseTint", "uMetal", "uGloss", "uAlpha", "uDim", "uFogColor", "uFog", "uRim", "uWood", "uSeed", "uEnv", "uAmb", "uSpot"]) this.litU[n] = gl.getUniformLocation(this.lit, n);
+    for (const n of ["uModel", "uViewProj", "uEye", "uTint", "uGlow", "uUseTint", "uMetal", "uGloss", "uAlpha", "uDim", "uFogColor", "uFog", "uRim", "uWood", "uSeed", "uEnv", "uAmb", "uSpot", "uTime"]) this.litU[n] = gl.getUniformLocation(this.lit, n);
     for (const n of ["uViewProj", "uColor", "uMode", "uParam"]) this.flatU[n] = gl.getUniformLocation(this.flat, n);
     this.dyn = gl.createBuffer()!;
     gl.enable(gl.DEPTH_TEST);
@@ -370,7 +372,7 @@ export class StudioRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, data.length / 5);
   }
 
-  render(frame: Frame, style: StudioStyle): void {
+  render(frame: Frame, style: StudioStyle, time = 0): void {
     const gl = this.gl;
     const { width: w, height: h } = this.canvas;
     gl.viewport(0, 0, w, h);
@@ -400,6 +402,7 @@ export class StudioRenderer {
     gl.useProgram(this.lit);
     gl.uniformMatrix4fv(this.litU.uViewProj, false, viewProj);
     gl.uniform3fv(this.litU.uEye, eye);
+    gl.uniform1f(this.litU.uTime, time);
     const fogHex = this.env?.fogColor ?? mixHex(style.bgTop, style.bgBottom, 0.6);
     gl.uniform3fv(this.litU.uFogColor, hexToRgb(fogHex));
     gl.uniform2fv(this.litU.uFog, this.env ? this.env.fog : [1e4, 2e4]);
@@ -407,8 +410,9 @@ export class StudioRenderer {
     // Knights stand turned a third to the side, as players set them: the horse's profile reads, not a thin edge.
     const yawOf = (p: Frame["pieces"][number]) => (p.color === "b" ? Math.PI : 0) + (p.type === "n" ? (p.color === "w" ? 1 : -1) * (Math.PI / 3) : 0);
     const modelOf = (p: Frame["pieces"][number], mirror: boolean) => {
-      if (!p.tilt) return mirror ? placement([p.x, -p.y, p.z], yawOf(p), p.scale, -p.scale) : placement([p.x, p.y, p.z], yawOf(p), p.scale);
-      const m = tiltedPlacement([p.x, p.y, p.z], yawOf(p), p.scale, p.tilt, p.tiltYaw ?? 0);
+      const sy = p.scale * (p.stretch ?? 1);
+      if (!p.tilt) return mirror ? placement([p.x, -p.y, p.z], yawOf(p), p.scale, -sy) : placement([p.x, p.y, p.z], yawOf(p), p.scale, sy);
+      const m = tiltedPlacement([p.x, p.y, p.z], yawOf(p), p.scale, p.tilt, p.tiltYaw ?? 0, sy);
       if (mirror) for (const i of [1, 5, 9, 13]) m[i] = -m[i];
       return m;
     };
