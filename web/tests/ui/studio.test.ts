@@ -1539,10 +1539,16 @@ describe("the long learning-video prompt", () => {
           expect(raw.szenen.every((x) => (x.sprechtext ?? "").length > 20)).toBe(true);
           expect(raw.einstellungen).toMatchObject({ koordinaten: true, zuganzeige: true, zugInWorten: level === "beginner", lucena: false, effektTon: true });
           expect(raw.design).toMatchObject({ ansicht: "2d", untertitelStil: "kasten", musik: "lofi", figurenRand: true });
-          expect(raw.szenen[0].zug).toBe(language === "en" ? "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7" : "1. e4 e5 2. Sf3 Sc6 3. Lc4 Sf6 4. Sg5 d5 5. exd5 Sxd5 6. Sxf7");
+          // The preview jumps straight to the point and plays only the key move, which the video later explains.
+          expect(raw.szenen[0].zug).toBe(language === "en" ? "6. Nxf7" : "6. Sxf7");
           const r = importAiScript(json);
           expect(r.errors).toEqual([]);
           expect(r.warnings).toEqual([]);
+          const sc = r.project!.scenes;
+          expect([sc[0].fen !== "", sc[0].moves.split(" ").filter((w) => !/^\d/.test(w)).length]).toEqual([true, 1]);
+          expect(sc.slice(2).some((x) => x.moves.includes(sc[0].moves.replace(/^\d+\.+\s*/, "")))).toBe(true);
+          // Three golden rules = three takeaways for the recap.
+          expect(sc.filter((x) => x.takeaway).length).toBe(3);
         }
       }
     } finally {

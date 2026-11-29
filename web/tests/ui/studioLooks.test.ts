@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { buildAiPrompt, importAiScript, toAiScript } from "../../src/ui/studio/aiScript";
 import { tokens } from "../../src/ui/studio/draw2d";
-import { chapterBreak, chaptersOf, currentSentence } from "../../src/ui/studio/lessonLook";
+import { CHAPTER_TITLE, chapterBreak, chaptersOf, currentSentence } from "../../src/ui/studio/lessonLook";
 import { blankProject, scene, type StudioProject } from "../../src/ui/studio/model";
 import { noteFrom, sideToMove, wordTimes } from "../../src/ui/studio/shortLook";
 import { compile } from "../../src/ui/studio/timeline";
@@ -62,6 +62,20 @@ describe("lesson look", () => {
 
   it("holds the chapter title for 1.3 s, then hands the page back over half a second", () => {
     expect([chapterBreak(-0.1), chapterBreak(0), chapterBreak(1.2), chapterBreak(1.55), chapterBreak(1.8), chapterBreak(3)]).toEqual([0, 1, 1, 0.5, 0, 0]);
+  });
+
+  it("starts a chapter's first move only after the chapter title has left the page", () => {
+    const lesson = importAiScript(buildAiPrompt({ topic: "Italienisch", platform: "youtube", length: 240, notes: "", type: "explain" })).project!;
+    const tl = compile(lesson);
+    const starts = new Set(chaptersOf(lesson).map((c) => c.start));
+    const firstMoves = tl.scenes.map((c, i) => [starts.has(i), c.steps[0]?.t0] as const).filter(([, t0]) => t0 !== undefined);
+    // Chapter openers wait for the title, every other scene starts its move right away.
+    expect(firstMoves.filter(([open]) => open).every(([, t0]) => t0! >= CHAPTER_TITLE)).toBe(true);
+    expect(firstMoves.filter(([open]) => !open).every(([, t0]) => t0! < 1)).toBe(true);
+    expect(firstMoves.some(([open]) => open)).toBe(true);
+    // Short videos have no chapter titles and never wait.
+    const short = { ...lesson, video: { ...lesson.video, lesson: false } };
+    expect(compile(short).scenes.every((c) => (c.steps[0]?.t0 ?? 0) < 1)).toBe(true);
   });
 
   it("reads sentence by sentence, giving long sentences more time", () => {

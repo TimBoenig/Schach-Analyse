@@ -261,7 +261,7 @@ export function guessPerspective(content: string): Side {
 
 
 
-const LONG_RULES = () => t("SO WIRD ES EIN GUTES LERNVIDEO\nEin Lernvideo ist kein Lehrbuch: Es soll angeklickt, bis zum Ende geschaut und weitergeschickt werden. Der Ton bleibt ruhig und seriös, aber auf dem Brett passiert ständig etwas.\n1. HOOK (die ersten 15 bis 20 Sekunden, 2 bis 3 Szenen, Payoff first): Fang nicht mit \"In diesem Video schauen wir uns … an\" an. Zeig zuerst die Vorschau auf die stärkste Falle oder die Traumstellung (die Züge dahin als \"zug\", dazu Pfeile und der Effekt \"spotlight\"), stell eine mutige, wahre Behauptung auf (z. B. \"Why 1... d5 beats unprepared 1. e4 players\") und geh erst danach mit \"variante\": { \"zurueck\": n } (n = alle Halbzüge der Vorschau) zur Grundstellung zurück, damit das Video bei Zug 1 weitergeht.\n2. KURZE BEATS: Jede Szene dauert 6 bis 12 Sekunden, nicht länger. Alle paar Sekunden muss auf dem Brett etwas passieren: ein neuer Pfeil (\"idee\" gelb, \"gefahr\" rot, \"gut\" grün), eine Markierung oder ein kurzer Variantenzug. Eine lange Erklärung teilst du in 2 bis 3 Szenen auf derselben Stellung auf (Szenen ohne \"zug\").\n3. OFFENE SCHLEIFEN: Jedes Kapitel endet mit einer offenen Frage oder einer Überleitung, die das nächste Kapitel anteasert (z. B. \"That solves 3. Nc3, but what if White tries to trap your queen with 4. b4? Let's look at that next.\"). Das sagt die letzte Szene des Kapitels im \"sprechtext\".\n4. PAUSE & SOLVE: Alle 90 bis 120 Sekunden kommt eine Szene mit \"karte\": \"frage\" (siehe unten), in der der Zuschauer einen konkreten Plan oder eine Bestrafung finden muss. Die nächste Szene löst mit Pfeilen auf.\n5. AUFBAU eines Eröffnungsvideos: Kapitel 1 ist die Hauptidee und Traumstruktur (warum funktioniert das System?). Kapitel 2 bestraft typische Fehler der Gegner sofort (Taktik-Fallen, die man direkt in eigenen Partien anwenden kann). Kapitel 3 zeigt die wichtigsten Alternativen und Nebenvarianten, damit man sie sicher meistert. Dann das Fazit mit 3 goldenen Regeln und einer konkreten Frage für die Kommentare, dann ein kurzer Abspann. \"kleineZeile\" ist der Kapitelname (z. B. \"Kapitel 2: Fallen bestrafen\") und bleibt über alle Szenen des Kapitels gleich. Bei anderen Themen (Plan, Endspiel, Prinzip) gilt derselbe Bogen: Idee, typische Fehler, Sonderfälle, Fazit.\n6. Erkläre das Warum: Pläne, Bauernstruktur, Zugreihenfolge, die Idee hinter jedem wichtigen Zug. Zeig auch, was passiert, wenn man es falsch macht (als Variante).\n7. \"untertitel\" ist die Erklärung, die rechts neben dem Brett stehen bleibt: 1 bis 3 ganze Sätze, höchstens {lesson} Zeichen. *Sternchen* färben Schlüsselwörter und Felder.\n8. \"sprechtext\": JEDE Szene hat einen, auch die Titel- und die Abspannkarte (außer ich verlange oben keinen). Er ist ausführlicher als der Untertitel, etwa 2,5 Wörter pro Sekunde und passt genau zur \"dauer\" (10 Sekunden sind etwa 25 Wörter).\n9. Pfeile für Pläne und Drohungen, Markierungen für wichtige Felder. Effekte sparsam und nur die aus der Liste unten. Die Kamera bleibt ruhig bei EINER Perspektive.\n10. Keine erfundenen Zahlen, Statistiken oder Partien. Wenn du eine berühmte Partie zeigst, nur mit den echten Zügen.\n");
+const LONG_RULES = () => t("SO WIRD ES EIN GUTES LERNVIDEO\nEin Lernvideo ist kein Lehrbuch: Es soll angeklickt, bis zum Ende geschaut und weitergeschickt werden. Der Ton bleibt ruhig und seriös, aber auf dem Brett passiert ständig etwas.\n1. HOOK (die ersten 15 bis 20 Sekunden, 2 bis 3 Szenen, Payoff first): Fang nicht mit \"In diesem Video schauen wir uns … an\" an. Zeig zuerst die Vorschau auf die stärkste Falle oder die Traumstellung (die Szene startet mit \"fen\" direkt in der Stellung kurz vor der Pointe und spielt nur den Schlüsselzug als \"zug\", dazu Pfeile und der Effekt \"spotlight\"; nie die ganze Eröffnung ab Zug 1), stell eine mutige, wahre Behauptung auf (z. B. \"Why 1... d5 beats unprepared 1. e4 players\") und stell erst danach die Titelkarte mit \"fen\" auf die Grundstellung, damit das Video bei Zug 1 weitergeht. Die Vorschau zeigt eine Pointe, die im Video später wirklich erklärt wird.\n2. KURZE BEATS: Jede Szene dauert 6 bis 12 Sekunden, nicht länger. Alle paar Sekunden muss auf dem Brett etwas passieren: ein neuer Pfeil (\"idee\" gelb, \"gefahr\" rot, \"gut\" grün), eine Markierung oder ein kurzer Variantenzug. Eine lange Erklärung teilst du in 2 bis 3 Szenen auf derselben Stellung auf (Szenen ohne \"zug\").\n3. OFFENE SCHLEIFEN: Jedes Kapitel endet mit einer offenen Frage oder einer Überleitung, die das nächste Kapitel anteasert (z. B. \"That solves 3. Nc3, but what if White tries to trap your queen with 4. b4? Let's look at that next.\"). Das sagt die letzte Szene des Kapitels im \"sprechtext\".\n4. PAUSE & SOLVE: Alle 90 bis 120 Sekunden kommt eine Szene mit \"karte\": \"frage\" (siehe unten), in der der Zuschauer einen konkreten Plan oder eine Bestrafung finden muss. Die nächste Szene löst mit Pfeilen auf.\n5. AUFBAU eines Eröffnungsvideos: Kapitel 1 ist die Hauptidee und Traumstruktur (warum funktioniert das System?). Kapitel 2 bestraft typische Fehler der Gegner sofort (Taktik-Fallen, die man direkt in eigenen Partien anwenden kann). Kapitel 3 zeigt die wichtigsten Alternativen und Nebenvarianten, damit man sie sicher meistert. Dann das Fazit mit 3 goldenen Regeln und einer konkreten Frage für die Kommentare, dann ein kurzer Abspann. \"kleineZeile\" ist der Kapitelname (z. B. \"Kapitel 2: Fallen bestrafen\") und bleibt über alle Szenen des Kapitels gleich. Bei anderen Themen (Plan, Endspiel, Prinzip) gilt derselbe Bogen: Idee, typische Fehler, Sonderfälle, Fazit.\n6. Erkläre das Warum: Pläne, Bauernstruktur, Zugreihenfolge, die Idee hinter jedem wichtigen Zug. Zeig auch, was passiert, wenn man es falsch macht (als Variante).\n7. \"untertitel\" ist die Erklärung, die rechts neben dem Brett stehen bleibt: 1 bis 3 ganze Sätze, höchstens {lesson} Zeichen. *Sternchen* färben Schlüsselwörter und Felder.\n8. \"sprechtext\": JEDE Szene hat einen, auch die Titel- und die Abspannkarte (außer ich verlange oben keinen). Er ist ausführlicher als der Untertitel, etwa 2,5 Wörter pro Sekunde und passt genau zur \"dauer\" (10 Sekunden sind etwa 25 Wörter).\n9. Pfeile für Pläne und Drohungen, Markierungen für wichtige Felder. Effekte sparsam und nur die aus der Liste unten. Die Kamera bleibt ruhig bei EINER Perspektive.\n10. Keine erfundenen Zahlen, Statistiken oder Partien. Wenn du eine berühmte Partie zeigst, nur mit den echten Zügen.\n");
 const LONG_AUDIENCE_BEGINNER = () => t("11. Schreib für Anfänger: nenn die Figur beim Namen und das Feld (\"der Springer zieht nach f3\", \"der Läufer schlägt den Springer auf c6\") statt nur Notation wie \"Sf3\" oder \"Lxc6\". Begriffe wie Gabel, Fesselung oder Rochade erklärst du beim ersten Mal in einem halben Satz.\n");
 const LONG_AUDIENCE_CLUB = () => t("11. Schreib für Vereinsspieler: Standard-Notation im Text ist erlaubt (z. B. \"3... Qa5\" oder \"...Bf5\", einheitlich deutsch oder englisch). Grundbegriffe wie Gabel, Fesselung oder Rochade erklärst du nicht. Konzentrier dich auf Pläne, Bauernstrukturen, Zugreihenfolgen (warum erst dieser Zug und dann jener) und typische Fallen.\n");
 const LONG_SETTINGS = () => t("12. Studio-Einstellungen: Setz oben im JSON \"einstellungen\" und \"design\" genau so, wie im Beispiel unten.\n");
@@ -281,15 +281,15 @@ const SCENARIO_OPENING_LONG = () => t("SZENARIO: ERÖFFNUNG VORSTELLEN (YouTube)
 const VIRAL_LONG = () => t("WAS AUF YOUTUBE FUNKTIONIERT\n- YouTube misst Klickrate und Sehdauer. Die ersten 15 bis 20 Sekunden entscheiden: Vorschau auf die stärkste Stellung, mutige Behauptung, Versprechen (siehe HOOK).\n- Halte das Versprechen von Titel und Vorschaubild früh und vollständig ein.\n- \"titel\" oben im JSON (höchstens 60 Zeichen) verbindet klaren Nutzen mit Neugier, ohne zu lügen (z. B. \"Punish 1. e4 Instantly: Scandinavian Defense Guide\" statt \"Die Skandinavische Eröffnung\"), nie mit erfundenen Zahlen. Er steht in der Sprache der Texte.\n- Ende mit einem klaren nächsten Schritt (eine Übungsfrage für die Kommentare, das nächste Video), nicht mit einer langen Verabschiedung.");
 const LONG_KIND = () => t("ein lehrreiches YouTube-Video im Querformat, das geklickt und bis zum Ende geschaut wird");
 const LONG_POLL_ANSWER = () => t("- Ende das Video mit einer Frage-Karte (\"karte\": \"frage\").");
-const EX_TITLE = (l: Lang) => tr(l, "Italienisch: Diese Falle gewinnt eine Figur");
-const EX_POST = (l: Lang) => tr(l, "Die Italienische Partie: Plan, Falle und drei Merksätze.");
+const EX_TITLE = (l: Lang) => tr(l, "Italienisch: Ein Zug, und der König muss raus");
+const EX_POST = (l: Lang) => tr(l, "Die Italienische Partie: Idee, Falle und drei Merksätze.");
 const EX_COMMENT = (l: Lang) => tr(l, "Welche Eröffnung soll ich als Nächstes erklären?");
-const EX_HOOK_T = (l: Lang) => tr(l, "Der Springer-Trick");
-const EX_HOOK_S = (l: Lang) => tr(l, "Schwarz greift *d5* an und verliert eine Figur.");
-const EX_HOOK_V = (l: Lang) => tr(l, "Dieser Springer-Opfer-Trick schlägt Spieler, die ihre Eröffnung nicht kennen. Bleib dran, am Ende kannst du ihn selbst.");
+const EX_HOOK_T = (l: Lang) => tr(l, "Opfer auf f7");
+const EX_HOOK_S = (l: Lang) => tr(l, "Schwarz schlägt auf *d5* zurück, und der König muss raus.");
+const EX_HOOK_V = (l: Lang) => tr(l, "Ein natürlicher Zug, und der schwarze König steht mitten im Brett. Am Ende weißt du, wie du diese Falle stellst und wie du ihr als Schwarzer entkommst.");
 const EX_CARD_T = (l: Lang) => tr(l, "Italienisch verstehen");
-const EX_CARD_S = (l: Lang) => tr(l, "Plan, Falle und Merksätze");
-const EX_CARD_V = (l: Lang) => tr(l, "Jetzt von vorn: erst die Idee, dann die Falle, dann das Fazit.");
+const EX_CARD_S = (l: Lang) => tr(l, "Idee, Falle und die richtige Antwort");
+const EX_CARD_V = (l: Lang) => tr(l, "Jetzt von vorn: erst die Idee, dann die Falle, dann die richtige Antwort.");
 const EX_K1 = (l: Lang) => tr(l, "Kapitel 1: Das Zentrum");
 const EX_K2 = (l: Lang) => tr(l, "Kapitel 2: Die Falle");
 const EX_K3 = (l: Lang) => tr(l, "Kapitel 3: Das Fazit");
@@ -302,22 +302,32 @@ const EX_S2_V = (l: Lang) => tr(l, "Der Springer auf f3 greift den Bauern auf e5
 const EX_S3_T = (l: Lang) => tr(l, "Ziel: f7");
 const EX_S3_S = (l: Lang) => tr(l, "Läufer und Springer zielen auf *f7*, den schwächsten Punkt von Schwarz.");
 const EX_S3_V = (l: Lang) => tr(l, "Der Läufer schaut auf f7, und jetzt kommt der Springer nach g5 dazu. Zwei Angreifer, aber nur der König deckt f7.");
-const EX_Q_T = (l: Lang) => tr(l, "Wie verteidigt Schwarz?");
-const EX_Q_V = (l: Lang) => tr(l, "Halt das Video kurz an: Wie wehrt Schwarz die Drohung auf f7 am besten ab? Du hast fünf Sekunden.");
-const EX_S4_T = (l: Lang) => tr(l, "Die richtige Antwort");
 const EX_TAKE_2 = (l: Lang) => tr(l, "Zwei Angreifer auf f7: Zähl immer die Verteidiger.");
-const EX_TAKE_4 = (l: Lang) => tr(l, "Gegen Sg5 schlägt d5 sofort im Zentrum zurück.");
-const EX_S4_S = (l: Lang) => tr(l, "Nach *4... d5* ist der Druck auf f7 für den Moment weg.");
-const EX_S4_V = (l: Lang) => tr(l, "Schwarz schlägt im Zentrum zurück: Nach d5 und exd5 ist die Drohung auf f7 erst einmal abgewehrt, aber Vorsicht, die Falle ist noch nicht vorbei.");
-const EX_S5_T = (l: Lang) => tr(l, "Drei Merksätze");
-const EX_S5_S = (l: Lang) => tr(l, "Zentrum besetzen, *f7* im Blick behalten, vor dem Springer-Opfer die Stellung prüfen.");
-const EX_S5_V = (l: Lang) => tr(l, "Erstens: das Zentrum besetzen. Zweitens: f7 immer im Blick behalten. Drittens: vor jedem Opfer die Stellung genau prüfen. Und jetzt du: Wie würdest du die Falle als Schwarzer vermeiden? Schreib es in die Kommentare.");
+const EX_S4_T = (l: Lang) => tr(l, "Der Gegenschlag");
+const EX_S4_S = (l: Lang) => tr(l, "*4... d5* ist richtig: Schwarz schlägt im Zentrum zurück.");
+const EX_S4_V = (l: Lang) => tr(l, "Schwarz schlägt im Zentrum zurück, und nach exd5 greift der Bauer den Springer auf c6 an. Jetzt will Schwarz auf d5 zurückschlagen. Genau hier wartet die Falle.");
+const EX_Q_T = (l: Lang) => tr(l, "Darf Schwarz auf d5 schlagen?");
+const EX_Q_V = (l: Lang) => tr(l, "Halt das Video kurz an: Darf Schwarz mit dem Springer auf d5 zurückschlagen? Du hast fünf Sekunden.");
+const EX_S5_T = (l: Lang) => tr(l, "Nein: das Opfer auf f7");
+const EX_S5_S = (l: Lang) => tr(l, "Nach *Sxd5* opfert Weiß auf *f7* und holt den König mit *Df3+* heraus.");
+const EX_S5_V = (l: Lang) => tr(l, "Weiß opfert den Springer auf f7. Nach Kxf7 kommt die Dame mit Schach nach f3 und greift auch den Springer auf d5 an. Der König steht im Freien.");
+const EX_TAKE_5 = (l: Lang) => tr(l, "Wenn f7 fällt, steht der König im Freien.");
+const EX_S6_T = (l: Lang) => tr(l, "Richtig: 5... Sa5");
+const EX_S6_S = (l: Lang) => tr(l, "Der Springer greift den Läufer auf *c4* an, statt auf *d5* zu schlagen.");
+const EX_S6_V = (l: Lang) => tr(l, "Zurück vor den Fehler: Mit Springer a5 greift Schwarz den Läufer auf c4 an. Der Druck auf f7 verschwindet, und Schwarz bekommt für den Bauern gutes Spiel.");
+const EX_TAKE_6 = (l: Lang) => tr(l, "Nach exd5 erst Sa5, nicht Sxd5.");
+const EX_S7_T = (l: Lang) => tr(l, "Drei Merksätze");
+const EX_S7_S = (l: Lang) => tr(l, "Zähl die Verteidiger auf *f7*, schlag nach *exd5* nicht mit dem Springer zurück, spiel *Sa5*.");
+const EX_S7_V = (l: Lang) => tr(l, "Erstens: Zähl auf f7 immer die Verteidiger. Zweitens: Nach exd5 nicht mit dem Springer zurückschlagen. Drittens: Sa5 greift den Läufer an und nimmt den Druck raus. Und jetzt du: Ist dir diese Falle schon einmal passiert? Schreib es in die Kommentare.");
 const EX_END_T = (l: Lang) => tr(l, "Danke fürs Zuschauen");
 const EX_END_S = (l: Lang) => tr(l, "Im nächsten Video: das Giuoco Piano");
 const EX_END_V = (l: Lang) => tr(l, "Danke fürs Zuschauen. Im nächsten Video schauen wir uns das Giuoco Piano an.");
-const EX_MOVES_HOOK = (l: Lang) => tr(l, "1. e4 e5 2. Sf3 Sc6 3. Lc4 Sf6 4. Sg5 d5 5. exd5 Sxd5 6. Sxf7");
+const EX_MOVES_HOOK = (l: Lang) => tr(l, "6. Sxf7");
 const EX_MOVES_2 = (l: Lang) => tr(l, "2. Sf3 Sc6");
 const EX_MOVES_3 = (l: Lang) => tr(l, "3. Lc4 Sf6 4. Sg5");
+const EX_MOVES_TRAP = (l: Lang) => tr(l, "5... Sxd5 6. Sxf7 Kxf7 7. Df3+");
+const EX_HOOK_FEN = "r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6";
+const EX_MOVES_FIX = (l: Lang) => tr(l, "5... Sa5");
 
 /** Seconds and scenes per part of a long video: a hook, 2 or 3 chapters, a conclusion. One call that has to write 7 minutes loses the board logic in the back chapters, so every part gets its budget up front. */
 export function longBudget(length: number): { intro: number; chapters: { sec: number; scenes: number }[]; outro: number } {
@@ -353,21 +363,24 @@ function LONG_EXAMPLE(platform: Platform, level: Level | undefined, vl: Lang) {
     videoart: "erklaerung",
     titel: EX_TITLE(vl),
     plattform: platform,
-    laenge: 75,
+    laenge: 96,
     perspektive: "weiss",
     look: "turnier",
     design: { ansicht: "2d", untertitelStil: "kasten", musik: "lofi", figurenRand: true },
     einstellungen: { koordinaten: true, zuganzeige: true, zugInWorten: !club, lucena: false, effektTon: true },
     posttext: { text: EX_POST(vl), hashtags: ["#chess", tr(vl, "#schach"), tr(vl, "#eröffnung")], kommentar: EX_COMMENT(vl) },
     szenen: [
-      { zug: EX_MOVES_HOOK(vl), titel: EX_HOOK_T(vl), untertitel: EX_HOOK_S(vl), sprechtext: EX_HOOK_V(vl), pfeile: ["g5-f7 gefahr", "c4-f7 gefahr"], effekte: ["spotlight"], zugtempo: 2, dauer: 10 },
-      { karte: "titel", variante: { zurueck: 11 }, titel: EX_CARD_T(vl), untertitel: EX_CARD_S(vl), sprechtext: EX_CARD_V(vl), dauer: 6 },
-      { kleineZeile: EX_K1(vl), zug: "1. e4 e5", titel: EX_S1_T(vl), untertitel: EX_S1_S(vl), sprechtext: EX_S1_V(vl), markierungen: ["e4 akzent", "e5 akzent"], kamera: "normal", dauer: 9 },
+      // The preview starts right before the point (scene "fen") and plays only the key move; the title card sets the start position again.
+      { fen: EX_HOOK_FEN, zug: EX_MOVES_HOOK(vl), titel: EX_HOOK_T(vl), untertitel: EX_HOOK_S(vl), sprechtext: EX_HOOK_V(vl), pfeile: ["f7-d8 gefahr", "f7-h8 gefahr"], effekte: ["spotlight"], dauer: 8 },
+      { karte: "titel", fen: START_FEN, titel: EX_CARD_T(vl), untertitel: EX_CARD_S(vl), sprechtext: EX_CARD_V(vl), dauer: 6 },
+      { kleineZeile: EX_K1(vl), zug: "1. e4 e5", titel: EX_S1_T(vl), untertitel: EX_S1_S(vl), sprechtext: EX_S1_V(vl), markierungen: ["e4 akzent", "e5 akzent"], kamera: "normal", dauer: 8 },
       { kleineZeile: EX_K1(vl), zug: EX_MOVES_2(vl), titel: EX_S2_T(vl), untertitel: EX_S2_S(vl), sprechtext: EX_S2_V(vl), pfeile: ["f3-e5 idee"], dauer: 8 },
       { kleineZeile: EX_K2(vl), zug: EX_MOVES_3(vl), titel: EX_S3_T(vl), untertitel: EX_S3_S(vl), sprechtext: EX_S3_V(vl), merksatz: EX_TAKE_2(vl), pfeile: ["g5-f7 gefahr", "c4-f7 gefahr"], effekte: ["drohung"], dauer: 9 },
+      { kleineZeile: EX_K2(vl), zug: "4... d5 5. exd5", titel: EX_S4_T(vl), untertitel: EX_S4_S(vl), sprechtext: EX_S4_V(vl), pfeile: ["d5-c6 gefahr"], markierungen: ["d5 akzent"], dauer: 9 },
       { kleineZeile: EX_K2(vl), karte: "frage", titel: EX_Q_T(vl), sprechtext: EX_Q_V(vl), countdown: 5, dauer: 8 },
-      { kleineZeile: EX_K2(vl), zug: "4... d5 5. exd5", titel: EX_S4_T(vl), untertitel: EX_S4_S(vl), sprechtext: EX_S4_V(vl), merksatz: EX_TAKE_4(vl), pfeile: ["d5-c6 gut"], markierungen: ["f7 gefahr"], dauer: 9 },
-      { kleineZeile: EX_K3(vl), titel: EX_S5_T(vl), untertitel: EX_S5_S(vl), sprechtext: EX_S5_V(vl), dauer: 10 },
+      { kleineZeile: EX_K2(vl), zug: EX_MOVES_TRAP(vl), titel: EX_S5_T(vl), untertitel: EX_S5_S(vl), sprechtext: EX_S5_V(vl), merksatz: EX_TAKE_5(vl), pfeile: ["f3-f7 gefahr", "f3-d5 gefahr"], effekte: ["drohung"], dauer: 12 },
+      { kleineZeile: EX_K2(vl), variante: { zurueck: 4 }, zug: EX_MOVES_FIX(vl), titel: EX_S6_T(vl), untertitel: EX_S6_S(vl), sprechtext: EX_S6_V(vl), merksatz: EX_TAKE_6(vl), pfeile: ["a5-c4 gut"], dauer: 10 },
+      { kleineZeile: EX_K3(vl), titel: EX_S7_T(vl), untertitel: EX_S7_S(vl), sprechtext: EX_S7_V(vl), dauer: 12 },
       { karte: "abspann", titel: EX_END_T(vl), untertitel: EX_END_S(vl), sprechtext: EX_END_V(vl), dauer: 6 },
     ],
   };
