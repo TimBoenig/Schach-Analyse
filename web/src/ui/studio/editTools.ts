@@ -12,8 +12,11 @@ import { thinArrows } from "./arrowRules";
 import { applyFromStart } from "./leadIn";
 import { compile } from "./timeline";
 
-/** Target length of an edit: shorter, denser clips are watched to the end and looped far more often. */
-export const EDIT_TARGET_SECONDS: [number, number] = [15, 18];
+/**
+ * Target length of an edit. Nine viral chess clips (Nov 2026) ran 24 to 68 s, most 25 to 45 s: length is fine as long as something
+ * happens every one or two seconds. Dense matters more than short, so the studio aims at 20 to 35 s and strips the empty stretches.
+ */
+export const EDIT_TARGET_SECONDS: [number, number] = [20, 35];
 /** Longest stretch between the sacrifice and the mate before viewers lose interest. */
 export const MIDDLE_MAX_SECONDS = 4.5;
 /** An outro of an edit: just long enough to read the name, then the video loops. */
@@ -99,6 +102,10 @@ export function tightenEdit(input: StudioProject, opts: TightenOptions = {}): Ti
   const changes: string[] = [];
   let project: StudioProject = { ...input, scenes: input.scenes.map((s) => ({ ...s })) };
 
+  // 0. A versus card is the hook of a duel: it stays in front while the build-up behind it is cut.
+  const versus = project.scenes[0]?.card === "versus" ? project.scenes[0] : null;
+  if (versus) project = { ...project, scenes: project.scenes.slice(1) };
+
   // 1. Start in the critical position: the build-up moves before it are left out.
   const crit = project.scenes.findIndex(isImpactScene);
   if (!opts.keepStart && crit > 0) {
@@ -146,6 +153,8 @@ export function tightenEdit(input: StudioProject, opts: TightenOptions = {}): Ti
     project = thin.project;
     changes.push(t("Pfeile nur noch an den wichtigen Momenten ({n} entfernt).", { n: thin.removed }));
   }
+
+  if (versus) project = { ...project, scenes: [{ ...versus, duration: Math.min(versus.duration, 2) }, ...project.scenes] };
 
   // 6. "Start from the starting position" stays on: the fast run from move 1 goes back in front of the new start.
   if (input.video.fromStart) project = applyFromStart(project, true);
@@ -212,8 +221,8 @@ export function captionKit(lang: Lang, key: { label: string; side: "white" | "bl
         text: tr(lang, "Im Edit steht kaum Text. Poste denselben Clip auf Deutsch (weniger Konkurrenz) und auf Englisch (SACRIFICE, CHECKMATE: der Markt ist deutlich größer) und vergleiche die Reichweite."),
       },
       {
-        title: tr(lang, "Kurz halten"),
-        text: tr(lang, "15 bis 18 Sekunden werden häufiger bis zum Ende geschaut und geloopt als 30. Der Abspann ist nur ein Overlay, danach beginnt das Video von vorn."),
+        title: tr(lang, "Dicht halten"),
+        text: tr(lang, "Virale Schach-Clips sind 24 bis 45 Sekunden lang, aber alle 1 bis 2 Sekunden passiert etwas: ein Zug, ein Schnitt, ein Wort. Der Abspann ist nur ein kurzes Overlay, danach beginnt das Video von vorn."),
       },
     ],
   };

@@ -1,7 +1,7 @@
 // The studio's 3D chess set, built from code like the site's other 3D objects
 // (lathe profiles plus one extruded knight head): no model files, nothing to
 // license. Vertex colours are white; the renderer tints each side.
-import { box, lathe, merge, STRIDE, type Material, type Mesh, type ProfilePoint } from "../three/mesh";
+import { lathe, merge, STRIDE, type Material, type Mesh, type ProfilePoint } from "../three/mesh";
 import type { PieceSymbol } from "chess.js";
 
 const WHITE: Material = { color: [1, 1, 1], metal: 0 };
@@ -344,8 +344,14 @@ function king(): Mesh {
     ],
     WHITE,
   );
-  const cross = merge(box([0, 1.36, 0], [0.085, 0.36, 0.085], WHITE), box([0, 1.4, 0], [0.27, 0.085, 0.085], WHITE));
-  return merge(body, cross);
+  // A cross with flared, rounded arms (cross pattée) instead of two sharp boxes; turned so it reads from the front.
+  const w = 0.05;
+  const crossOutline: [number, number][] = [
+    [-w, 1.16], [w, 1.16], [w * 0.8, 1.3], [0.14, 1.35], [0.15, 1.44], [w * 0.8, 1.42], [w * 1.1, 1.55], [-w * 1.1, 1.55],
+    [-w * 0.8, 1.42], [-0.15, 1.44], [-0.14, 1.35], [-w * 0.8, 1.3],
+  ];
+  const cross = extrudeRound(crossOutline, 0.1, 0.035);
+  return merge(body, lathe([[0, 1.15], [0.075, 1.15], [0.085, 1.19], [0.06, 1.22], [0, 1.22]], WHITE, 20), turnQuarter(cross));
 }
 
 function knight(): Mesh {
@@ -363,7 +369,44 @@ function knight(): Mesh {
   ];
   const eyes = [-1, 1].map((side) => recolor(translate(sphere(0.028, 10), side * 0.125, 0.86, -0.08), DETAIL));
   const nostrils = [-1, 1].map((side) => recolor(translate(sphere(0.018, 8), side * 0.09, 0.66, -0.33), DETAIL));
-  return merge(base, extrudeRound(head, 0.27, 0.07), extrudeRound(mane, 0.11, 0.035), ...eyes, ...nostrils);
+  // A real horse head is wide at the jaw and neck and narrow at the muzzle and between the ears: shaping the slab across
+  // turns the flat cut-out into a solid head that also reads from the front.
+  const across = (y: number, z: number) => {
+    const muzzle = Math.min(1, Math.max(0, (-z - 0.12) / 0.22));
+    const neck = Math.min(1, Math.max(0, (0.62 - y) / 0.36));
+    const ears = Math.min(1, Math.max(0, (y - 0.98) / 0.12));
+    return (1 + 0.32 * neck) * (1 - 0.3 * muzzle) * (1 - 0.35 * ears);
+  };
+  const collar = lathe([[0.25, 0.25], [0.27, 0.28], [0.23, 0.33], [0, 0.33]], WHITE, 40);
+  return merge(base, collar, scaleAcross(extrudeRound(head, 0.32, 0.11, WHITE, 6), across), scaleAcross(extrudeRound(mane, 0.13, 0.05), across), ...eyes.map((e) => scaleAcross(e, (y, z) => across(y, z) * 1.18)), ...nostrils.map((e) => scaleAcross(e, across)));
+}
+
+/** Widens or narrows a mesh across (x) by a factor that depends on height and depth, keeping its normals right. */
+function scaleAcross(mesh: Mesh, f: (y: number, z: number) => number): Mesh {
+  const v = mesh.vertices.slice();
+  for (let i = 0; i < v.length; i += STRIDE) {
+    const k = f(v[i + 1], v[i + 2]);
+    v[i] *= k;
+    v[i + 3] /= k;
+    const l = Math.hypot(v[i + 3], v[i + 4], v[i + 5]) || 1;
+    v[i + 3] /= l;
+    v[i + 4] /= l;
+    v[i + 5] /= l;
+  }
+  return { vertices: v, indices: mesh.indices.slice() };
+}
+
+/** Turns a mesh a quarter about the vertical axis: an outline extruded along x then faces the viewer. */
+function turnQuarter(mesh: Mesh): Mesh {
+  const v = mesh.vertices.slice();
+  for (let i = 0; i < v.length; i += STRIDE) {
+    for (const o of [0, 3]) {
+      const x = v[i + o];
+      v[i + o] = v[i + o + 2];
+      v[i + o + 2] = -x;
+    }
+  }
+  return { vertices: v, indices: mesh.indices.slice() };
 }
 
 function recolor(mesh: Mesh, material: Material): Mesh {

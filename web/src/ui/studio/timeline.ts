@@ -135,6 +135,8 @@ export interface FramePiece {
   tiltYaw?: number;
   /** A piece on its way: progress 0..1 and the square centre it started from (motion trail, spin of the reel look). */
   flight?: { k: number; fromX: number; fromZ: number };
+  /** Height factor on top of `scale`: stretched in flight, squashed for a moment on landing (3D views). */
+  stretch?: number;
 }
 
 export interface FrameArrow {
@@ -246,6 +248,10 @@ export interface Frame {
   hints: { square: string; alpha: number }[];
   /** The pointer hand that drags the pieces (close reel look only). */
   hand: HandState | null;
+  /** The scene's reaction emoji with the seconds since the impact (null before it or without one). */
+  react: { emoji: string; age: number } | null;
+  /** The laser of the "beam" effect: from the piece that moved to what it hits, with the seconds since the impact. */
+  beam: { from: string; to: string; age: number } | null;
 }
 
 export interface Impact {
@@ -260,6 +266,10 @@ export interface Impact {
   /** Motion blur of a whip: direction (unit) and strength 0..1. */
   blur: { dx: number; dy: number; amount: number } | null;
 }
+
+/** The close-up cut of the "portrait" effect: starts this long after the impact (the landing is seen first) and holds the piece this long. */
+export const PORTRAIT_AT = 0.3;
+export const PORTRAIT_T = 1.2;
 
 /** Seconds a whip between two camera angles takes. */
 export const WHIP_T = 0.2;
@@ -435,7 +445,9 @@ export function compile(project: StudioProject): Timeline {
     let fxAt = lastStep ? lastStep.t1 : lead;
     // Effects need their moment on screen; the speaker's text needs time to be said.
     // The reel look cuts on the beat: nothing stays on screen longer than it needs.
-    const fxTime = s.effects.includes("mate") ? (reel ? 1.6 : 2.2) : hero && steps.length ? HERO_AFTER : s.effects.includes("confetti") ? 1.4 : s.effects.length ? (reel ? 0.25 : 0.8) : 0;
+    const baseFx = s.effects.includes("mate") ? (reel ? 1.6 : 2.2) : hero && steps.length ? HERO_AFTER : s.effects.includes("confetti") ? 1.4 : s.effects.length ? (reel ? 0.25 : 0.8) : 0;
+    // The viral kit's moments need their own time: the close-up holds the piece, the laser has to be drawn, the emoji has to land.
+    const fxTime = Math.max(baseFx, s.effects.includes("portrait") ? PORTRAIT_AT + PORTRAIT_T : 0, s.effects.includes("beam") ? 0.9 : 0, s.react.trim() ? 0.9 : 0);
     const spoken = s.speech.trim() ? s.speech.trim().split(/\s+/).length / 2.6 + 0.6 : 0;
     // Hit-stop: the picture stands still for a moment at the impact, so the scene is that much longer.
     let hit = s.effects.includes("hitstop") ? fxAt : null;
@@ -497,6 +509,8 @@ export function compile(project: StudioProject): Timeline {
     if (mate) sounds.push({ t: tk + fxAt + 0.85, kind: "boom" });
     if (s.effects.includes("zoom") || s.effects.includes("flash")) sounds.push({ t: tk + Math.max(0, fxAt - 0.15), kind: "whoosh" });
     if (s.effects.includes("confetti")) sounds.push({ t: tk + fxAt, kind: "sparkle" });
+    if (s.effects.includes("portrait")) sounds.push({ t: tk + fxAt + PORTRAIT_AT, kind: "whoosh" });
+    if (s.effects.includes("beam") || s.effects.includes("flare")) sounds.push({ t: tk + fxAt, kind: "whoosh" });
     // Each poll answer that is a legal move here gets its own coloured arrow.
     const poll: CompiledScene["poll"] = [];
     if (s.card === "poll") {
@@ -785,6 +799,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   const squares = new Map<number, string>(c.before.map((p) => [p.id, p.square]));
   const gone = new Set<number>();
   for (const st of c.steps) if (local >= st.t1 && st.promo) gone.add(st.promo.pawn);
+  // The 3D boards get physical moves: a piece leans into its flight and squashes on landing, a captured piece is knocked off.
+  const lively = project.style.view === "3d" || project.style.view === "billboard";
   for (const p of c.before) {
     let extra: Partial<FramePiece> = {};
     if (c.jumpIn.has(p.id)) extra = { alpha: fade, scale: 0.75 + 0.25 * fade };
@@ -792,15 +808,32 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     let flying: Partial<FramePiece> | null = null;
     for (const st of c.steps) {
       if (st.captured === p.id && local >= st.t0) {
-        // The captured piece waits until the attacker arrives, then sinks away.
-        const k = clamp01((local - (st.t0 + (st.t1 - st.t0) * 0.7)) / 0.3);
-        extra = { alpha: 1 - k, scale: 1 - 0.5 * k };
-        if (k >= 1) gone.add(p.id);
+        const hit = st.t0 + (st.t1 - st.t0) * 0.7;
+        const by = st.movers[0];
+        if (lively && by) {
+          // Knocked away from the attacker: a short hop off its square, tumbling and fading.
+          const k = clamp01((local - hit) / 0.55);
+          const [ax, az] = squareXZ(by.from);
+          const [tx, tz] = squareXZ(sq);
+          const d = Math.hypot(tx - ax, tz - az) || 1;
+          const ux = (tx - ax) / d;
+          const uz = (tz - az) / d;
+          extra = k > 0 ? { x: tx + ux * 1.5 * k, z: tz + uz * 1.5 * k, y: 1.5 * k - 1.1 * k * k, alpha: 1 - k * k, tilt: 2.4 * k, tiltYaw: Math.atan2(ux, uz) } : {};
+          if (k >= 1) gone.add(p.id);
+        } else {
+          // The captured piece waits until the attacker arrives, then sinks away.
+          const k = clamp01((local - hit) / 0.3);
+          extra = { alpha: 1 - k, scale: 1 - 0.5 * k };
+          if (k >= 1) gone.add(p.id);
+        }
       }
       for (const mv of st.movers) {
         if (mv.id !== p.id || local < st.t0) continue;
         if (local >= st.t1) {
           sq = mv.to;
+          // Landing: a quick squash and recovery.
+          const s2 = (local - st.t1) / 0.24;
+          if (lively && s2 < 1) extra = { ...extra, stretch: 1 - 0.13 * Math.sin(Math.PI * s2) * (1 - s2 * 0.5) };
           continue;
         }
         const k = ease((local - st.t0) / (st.t1 - st.t0));
@@ -810,6 +843,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
         const knight = p.type === "n";
         const lift = (knight ? 1.0 : 0.22 + Math.min(0.35, dist * 0.06)) * Math.sin(Math.PI * k);
         flying = { x: ax + (bx - ax) * k, z: az + (bz - az) * k, y: lift, flight: { k, fromX: ax, fromZ: az } };
+        // Leaning into the move and stretched a little at the top of the arc.
+        if (lively) flying = { ...flying, tilt: (knight ? 0.12 : 0.2) * Math.sin(Math.PI * k), tiltYaw: Math.atan2(bx - ax, bz - az), stretch: 1 + 0.07 * Math.sin(Math.PI * k) };
       }
       if (st.promo?.pawn === p.id && local >= st.t1) gone.add(p.id);
     }
@@ -817,6 +852,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     if (flying) {
       const [x0, z0] = squareXZ(sq);
       pieces.push({ id: p.id, type: p.type, color: p.color, x: x0, y: 0, z: z0, scale: 1, alpha: 1, ...extra, ...flying });
+    } else if (extra.x !== undefined) {
+      pieces.push({ id: p.id, type: p.type, color: p.color, x: 0, y: 0, z: 0, scale: 1, alpha: 1, ...extra });
     } else place(p, sq, extra);
   }
   for (const st of c.steps) {
@@ -978,11 +1015,28 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     pollMarks,
     hints,
     hand: project.style.view === "reel" && project.style.reelLook === "close" ? handAround(timeline, index, local) : null,
+    react: s.react.trim() && local >= c.fxAt ? { emoji: s.react.trim(), age: local - c.fxAt } : null,
+    beam: s.effects.includes("beam") && local >= c.fxAt ? beamOf(c, local - c.fxAt) : null,
     cut: cutAt(c, local),
     push: pushAt(c, local),
     roll: rollAt(c, index, local),
     impact: impactAt(timeline, project, index, real, local),
   };
+}
+
+/**
+ * Where the laser runs: from the square the last move landed on to the king it checks, else along the scene's first danger arrow
+ * (or first arrow), else to the first threatened square. Without a target there is no laser.
+ */
+export function beamOf(c: Pick<CompiledScene, "steps" | "scene" | "threats" | "fxSquare" | "mate">, age: number): Frame["beam"] {
+  const last = c.steps[c.steps.length - 1];
+  if (last?.check) return { from: last.to, to: last.check, age };
+  if (c.mate && last) return { from: last.to, to: c.mate.king, age };
+  const arrow = c.scene.arrows.find((a) => a.tone === "bad") ?? c.scene.arrows[0];
+  if (arrow) return { from: arrow.from, to: arrow.to, age };
+  const from = last?.to ?? c.fxSquare;
+  const to = c.threats[0];
+  return from && to && from !== to ? { from, to, age } : null;
 }
 
 /** Colour of the stamp: the rating's colour, red for a mate, white otherwise. */

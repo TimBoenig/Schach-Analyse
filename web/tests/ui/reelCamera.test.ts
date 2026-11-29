@@ -1,5 +1,5 @@
 // The planned reel camera (reelRig.ts): it never flies somewhere and straight back, glides without jumps (the cutting looks cut only
-// at scene changes), and keeps every move in the picture in all five cuts. Plus the three newer cuts in the AI format.
+// at scene changes), and keeps every move in the picture in all six cuts. Plus the three newer cuts in the AI format.
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { importAiScript, toAiScript } from "../../src/ui/studio/aiScript";
@@ -119,7 +119,7 @@ describe("the planned reel camera", () => {
     };
     expect(count("neon")).toBeGreaterThanOrEqual(3);
     expect(count("comic")).toBeGreaterThanOrEqual(3);
-    for (const look of ["classic", "close", "cinema"] as ReelLook[]) expect(count(look)).toBe(0);
+    for (const look of ["classic", "close", "cinema", "aura"] as ReelLook[]) expect(count(look)).toBe(0);
   });
 });
 
