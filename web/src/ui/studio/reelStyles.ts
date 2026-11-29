@@ -1,4 +1,4 @@
-// The three newer pictures of the reel (edit) look: cinema, neon and comic. Each is a whole style, not a colour swap: its own board,
+// The newer pictures of the reel (edit) look: cinema, neon, comic and aura. Each is a whole style, not a colour swap: its own board,
 // its own way of drawing a piece in the air, its own light over the finished picture and its own lettering. The camera grammar that
 // belongs to each lives in reelRig.ts (cinema glides slowly, neon and comic cut hard).
 //
@@ -21,8 +21,8 @@ const rnd = (seed: number) => {
   return x - Math.floor(x);
 };
 
-export type StyledLook = Extract<ReelLook, "cinema" | "neon" | "comic">;
-export const isStyled = (look: ReelLook): look is StyledLook => look === "cinema" || look === "neon" || look === "comic";
+export type StyledLook = Extract<ReelLook, "cinema" | "neon" | "comic" | "aura">;
+export const isStyled = (look: ReelLook): look is StyledLook => look === "cinema" || look === "neon" || look === "comic" || look === "aura";
 
 /** Square colours of each look. */
 export const STYLE_BOARD: Record<StyledLook, { light: string; dark: string; onDark: string; onLight: string }> = {
@@ -32,14 +32,20 @@ export const STYLE_BOARD: Record<StyledLook, { light: string; dark: string; onDa
   neon: { light: "#151830", dark: "#07070f", onDark: "rgba(90,240,255,0.75)", onLight: "rgba(255,80,220,0.75)" },
   // Paper and a printed blue.
   comic: { light: "#f7edd3", dark: "#4f78c4", onDark: "rgba(255,255,255,0.9)", onLight: "rgba(20,20,20,0.85)" },
+  // Smoke: two violet greys, the light comes from the fog and the pieces.
+  aura: { light: "#4b4654", dark: "#26222c", onDark: "rgba(220,205,255,0.6)", onLight: "rgba(30,24,40,0.75)" },
 };
 
 /** The neon colours: White's pieces glow cyan, Black's magenta. */
 export const NEON = { w: "#38f3ff", b: "#ff3fd8", grid: "#38f3ff" } as const;
+/** The aura colours (story clips): White's side glows violet, Black's red, the fog is lit by both. */
+export const AURA = { w: "#a58bff", b: "#ff3b5c" } as const;
+/** The side colours a look lights its pieces with, or null when the pieces stay plain. */
+export const sideGlow = (look: StyledLook): { w: string; b: string } | null => (look === "neon" ? NEON : look === "aura" ? AURA : null);
 /** How far a piece in the air grows towards the camera. */
-export const LIFT: Record<StyledLook, number> = { cinema: 0.25, neon: 0.4, comic: 0.55 };
+export const LIFT: Record<StyledLook, number> = { cinema: 0.25, neon: 0.4, comic: 0.55, aura: 0.6 };
 /** The darkness at the picture's edges. */
-export const STYLE_VIGNETTE: Record<StyledLook, number> = { cinema: 0.85, neon: 0.6, comic: 0.18 };
+export const STYLE_VIGNETTE: Record<StyledLook, number> = { cinema: 0.85, neon: 0.6, comic: 0.18, aura: 0.82 };
 
 /** Board-unit extras over the squares: the neon grid, the comic print, the cinema frame. `pulse` 0..1 flashes the neon grid on a landing. */
 export function drawBoardExtras(ctx: CanvasRenderingContext2D, look: StyledLook, S: number, pulse: number): void {
@@ -87,6 +93,14 @@ export function drawBoardExtras(ctx: CanvasRenderingContext2D, look: StyledLook,
     ctx.strokeStyle = "#111111";
     ctx.lineWidth = 0.12;
     ctx.strokeRect(-4.06, -4.06, 8.12, 8.12);
+  } else if (look === "aura") {
+    // The board floats in the smoke: its edge glows red and flares up on every landing.
+    ctx.strokeStyle = AURA.b;
+    ctx.shadowColor = AURA.b;
+    ctx.shadowBlur = (0.35 + 0.5 * pulse) * S;
+    ctx.globalAlpha = 0.55 + 0.35 * pulse;
+    ctx.lineWidth = 0.05;
+    ctx.strokeRect(-4.02, -4.02, 8.04, 8.04);
   } else {
     // Cinema: a dark wooden frame with a thin brass line, so the board reads as an object in a room.
     ctx.strokeStyle = "#2a1d14";
@@ -314,6 +328,8 @@ export function drawStyleLight(ctx: CanvasRenderingContext2D, look: StyledLook, 
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = "source-over";
     }
+  } else if (look === "aura") {
+    drawAuraLight(ctx, frame, W, H, u, hit);
   } else {
     const dots = halftoneCorners(W, H);
     if (dots) {
@@ -334,6 +350,69 @@ export function drawStyleLight(ctx: CanvasRenderingContext2D, look: StyledLook, 
     ctx.strokeRect(g, g, W - 2 * g, H - 2 * g);
   }
   ctx.restore();
+}
+
+/**
+ * Aura: drifting smoke lit violet from one side and red from the other, embers rising through the picture, and at a hit a bloom of its
+ * colour with a pillar of light standing on the square, like the beams of the story clips.
+ */
+function drawAuraLight(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, hit: Hit | null): void {
+  const t = frame.time;
+  const m = Math.min(W, H);
+  // The two side lights.
+  ctx.globalCompositeOperation = "screen";
+  for (const [x0, y0, colour, a] of [
+    [0.05, 0.1, "165,139,255", 0.22],
+    [0.95, 0.9, "255,59,92", 0.2],
+  ] as const) {
+    const g = ctx.createRadialGradient(W * x0, H * y0, 0, W * x0, H * y0, Math.max(W, H) * 0.75);
+    g.addColorStop(0, `rgba(${colour},${a})`);
+    g.addColorStop(1, `rgba(${colour},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  // Smoke: a few soft clouds drifting on their own slow paths.
+  for (let i = 0; i < 6; i++) {
+    const x = W * ((rnd(i * 2.3) + t * (0.012 + 0.01 * rnd(i * 4.1))) % 1.3 - 0.15);
+    const y = H * (0.15 + 0.7 * rnd(i * 6.7)) + Math.sin(t * 0.4 + i) * 30 * u;
+    const r = m * (0.35 + 0.3 * rnd(i * 8.9));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(205,195,225,0.11)");
+    g.addColorStop(1, "rgba(205,195,225,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  // Embers.
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 34; i++) {
+    const speed = 0.04 + rnd(i * 3.7) * 0.07;
+    const y = H * (1.05 - ((rnd(i * 5.1) + t * speed) % 1.1));
+    const x = W * rnd(i * 1.9) + Math.sin(t * 1.3 + i) * 14 * u;
+    const r = (1.5 + rnd(i * 7.3) * 3.5) * u;
+    ctx.fillStyle = `rgba(255,${90 + Math.floor(rnd(i) * 80)},90,${0.35 + 0.45 * rnd(i * 2.2)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // The hit: a bloom and a pillar of light on the square.
+  if (hit && hit.age < 1.1) {
+    const k = 1 - hit.age / 1.1;
+    const glow = ctx.createRadialGradient(hit.x, hit.y, 0, hit.x, hit.y, 360 * u);
+    glow.addColorStop(0, hexA(hit.colour, 0.6 * k));
+    glow.addColorStop(1, hexA(hit.colour, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    const w = (30 + 50 * k) * u;
+    const pillar = ctx.createLinearGradient(hit.x - w, 0, hit.x + w, 0);
+    pillar.addColorStop(0, hexA(hit.colour, 0));
+    pillar.addColorStop(0.5, hexA(hit.colour, 0.55 * k));
+    pillar.addColorStop(1, hexA(hit.colour, 0));
+    ctx.fillStyle = pillar;
+    ctx.fillRect(hit.x - w, 0, 2 * w, hit.y);
+    ctx.fillStyle = `rgba(255,255,255,${0.7 * k})`;
+    ctx.fillRect(hit.x - w * 0.08, 0, w * 0.16, hit.y);
+  }
+  ctx.globalCompositeOperation = "source-over";
 }
 
 /** Comic: the star burst with the move's sign, popping in and fading after a second. */
@@ -436,6 +515,31 @@ export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t
     };
     if (t.title.text.trim() && t.title.alpha > 0.01) sign(t.title.text, (portrait ? 230 : 90) * u, 64 * u * textScale, NEON.b, t.title.alpha, t.title.age);
     if (t.text.text.trim() && t.text.alpha > 0.01) sign(t.text.text, H - (portrait ? 330 : 90) * u, 40 * u * textScale, NEON.w, t.text.alpha, t.text.age);
+  } else if (look === "aura") {
+    // Thin spaced capitals glowing in the smoke at the top, a quiet italic line at the bottom.
+    if (t.title.text.trim() && t.title.alpha > 0.01) {
+      ctx.globalAlpha = t.title.alpha * easeOut(t.title.age / 0.6);
+      const fit = fitText(ctx, tokens(t.title.text.toUpperCase()), maxW, 2, 56 * u * textScale, (sz) => `300 ${sz}px ${SANS}`);
+      ctx.font = `300 ${fit.size}px ${SANS}`;
+      ctx.shadowColor = AURA.b;
+      ctx.shadowBlur = 24 * u;
+      ctx.fillStyle = "#ffffff";
+      const lh = fit.size * 1.15;
+      const y0 = (portrait ? 270 : 110) * u;
+      fit.lines.forEach((line, i) => spaced(ctx, line.map((tk) => tk.word).join(" "), W / 2, y0 + i * lh, fit.size * 0.14));
+      ctx.shadowBlur = 0;
+    }
+    if (t.text.text.trim() && t.text.alpha > 0.01) {
+      ctx.globalAlpha = t.text.alpha * easeOut(t.text.age / 0.4);
+      const fit = fitText(ctx, tokens(t.text.text), maxW, 2, 40 * u * textScale, (sz) => `italic 500 ${sz}px ${SANS}`);
+      ctx.font = `italic 500 ${fit.size}px ${SANS}`;
+      ctx.shadowColor = "rgba(0,0,0,0.9)";
+      ctx.shadowBlur = 16 * u;
+      ctx.fillStyle = "#f1e9ff";
+      const lh = fit.size * 1.2;
+      const y0 = H - (portrait ? 420 : 100) * u - ((fit.lines.length - 1) * lh) / 2;
+      fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), W / 2, y0 + i * lh));
+    }
   } else {
     // Comic captions: a yellow box in the upper left for the title, a white one at the bottom for the line.
     const box = (text: string, x: number, y: number, size: number, fill: string, alpha: number, age: number, anchorTop: boolean) => {

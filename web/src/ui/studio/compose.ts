@@ -208,7 +208,7 @@ export function compose(
 
   // ---- texts: the lesson page, or the short look's headline, move tag and captions
   if (frame.lesson) {
-    if (frame.card.kind !== "none" && frame.card.alpha > 0.01) lessonCard(ctx, frame, project, assets, W, H, u);
+    if (frame.card.kind !== "none" && frame.card.kind !== "versus" && frame.card.alpha > 0.01) lessonCard(ctx, frame, project, assets, W, H, u);
     else if (textAlphaBase > 0.01) lessonPanel(ctx, frame, project, assets, W, H, u, textAlphaBase);
   } else {
     shortText(ctx, frame, project, assets, L, W, textAlphaBase, mateAge !== undefined && mateAge > 0.25);
@@ -239,7 +239,8 @@ export function compose(
   }
 
   // ---- cards
-  if (card.kind !== "none" && cardA > 0.01 && !frame.lesson) shortCard(ctx, frame, project, assets, L, W, H);
+  // The versus card belongs to the viral kit, painted over every look by the stage.
+  if (card.kind !== "none" && card.kind !== "versus" && cardA > 0.01 && !frame.lesson) shortCard(ctx, frame, project, assets, L, W, H);
 
   // ---- confetti burst from the square of the move
   const conf = fxAge("confetti");

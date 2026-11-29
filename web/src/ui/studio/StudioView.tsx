@@ -67,6 +67,7 @@ import { AiImport } from "./AiImport";
 import { SceneTrack } from "./SceneTrack";
 import { applyFromStart, fromStartState } from "./leadIn";
 import { EditHelp } from "./EditHelp";
+import { EDIT_TARGET_SECONDS } from "./editTools";
 import { speechSheet } from "./aiScript";
 import { download, recordVideo, verifyPlayable, videoType } from "./record";
 import { autoScene, distributeScript, fitLength, movesLabel, variationScene, type Cursor, type GameTree } from "./wizard";
@@ -102,6 +103,7 @@ const REEL_LOOK_HINT: Record<ReelLook, () => string> = {
   cinema: () => t("Breitbild mit Balken, warm gegradetes Holzbrett, Filmkorn und Lens-Flares. Die Kamera fährt langsam und lang, ohne Wackeln."),
   neon: () => t("Nachtbrett mit leuchtendem Gitter, glühende Figuren mit Leuchtspur. Harte Schnitte auf den Beat, in jeder Einstellung ein Zoom nach vorn."),
   comic: () => t("Papier mit Rasterpunkten, Figuren mit Tusche-Rand, Speedlines und ein Stern mit dem Zeichen des Zugs (!!, ??, #). Harte Panel-Schnitte."),
+  aura: () => t("Wie die Story-Clips: schräges Rauchbrett, Weiß leuchtet violett, Schwarz rot, Glut steigt auf, bei Treffern eine Lichtsäule. Passt zu Nahaufnahme und Laser."),
 };
 
 function showcase(timeline: Timeline, index: number): number {
@@ -877,8 +879,8 @@ export function StudioView() {
               <span ref={clockRef}>{fmtTime(time)}</span> / {fmtTime(timeline.total)}
             </span>
             {project.style.view === "reel" && (
-              <span class={`studio-len ${timeline.total <= 18.5 ? "ok" : timeline.total <= 22 ? "warn" : "long"}`} title={t("Kurze, dichte Edits werden häufiger bis zum Ende geschaut und geloopt. Der Tab „Edit“ kürzt automatisch.")}>
-                {timeline.total <= 18.5 ? t("Ideale Länge") : t("Ideal: 15 bis 18 s")}
+              <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Die viralen Schach-Clips sind 24 bis 45 Sekunden lang, aber in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
+                {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
               </span>
             )}
             <span class="studio-controls-gap" />
@@ -1450,6 +1452,15 @@ function SceneEditor({
             ))}
           </details>
         )}
+        <Field label={t("Reaktion")} hint={t("Ein Emoji, das im Moment des Aufpralls neben dem Feld aufploppt, z. B. 💀 beim Patzer, 🤯 beim Opfer.")}>
+          <div class="studio-speed wrap studio-presets">
+            {["", "💀", "😱", "🤯", "😭", "🗿", "🔥", "👽", "😳"].map((e) => (
+              <button key={e || "none"} class={scene.react === e ? "on" : ""} onClick={() => onChange({ react: e })} aria-label={e || t("Keine")}>
+                {e || "–"}
+              </button>
+            ))}
+          </div>
+        </Field>
         <Field label={t("Stempel")} hint={t("Ein Wort, riesig über dem Brett, 0,4 s lang im Moment des Aufpralls, z. B. BLUNDER oder ??.")}>
           <input value={scene.stamp} maxLength={14} onInput={(e) => onChange({ stamp: e.currentTarget.value.toUpperCase() })} placeholder={t("Optional")} spellcheck={false} />
         </Field>
@@ -1685,6 +1696,7 @@ function VideoEditor({
           value={v.format}
           options={[
             ["9:16", t("9:16 TikTok/Reels")],
+            ["4:5", t("4:5 Insta-Feed")],
             ["1:1", "1:1"],
             ["16:9", t("16:9 YouTube")],
           ]}
@@ -1702,6 +1714,12 @@ function VideoEditor({
         />
       </Field>
       {v.format === "16:9" && <Toggle label={t("Lernvideo: Brett links, Erklärung und Züge rechts")} checked={v.lesson} onChange={(lesson) => onVideo({ lesson })} />}
+      </Section>
+
+      <Section id="v-hook" title={t("Kopfzeile")} summary={v.headline.trim() || t("keine")}>
+        <Field label={t("Kopfzeile oben")} hint={t("Steht das ganze Video über oben, wie bei den viralen Meme-Clips (z. B. „Die frechste Eröffnung 💀“). Ersetzt die Szenen-Titel, *Sternchen*-Wörter werden rot.")}>
+          <input value={v.headline} maxLength={80} onInput={(e) => onVideo({ headline: e.currentTarget.value })} placeholder={t("Optional")} />
+        </Field>
       </Section>
 
       <Section id="v-tempo" title={t("Tempo")} summary={`${t("Video")} ${String(v.speed).replace(".", dec())}× · ${t("Figuren")} ${String(v.tempo).replace(".", dec())}×`}>

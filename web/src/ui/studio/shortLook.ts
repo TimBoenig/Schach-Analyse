@@ -373,7 +373,8 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   const maxW = L.textMax - (hasLucena ? orb + 20 * u : 0);
   if (showNote) {
     stickyNote(ctx, take, L, W / 2, L.textMax, frame.local - from, base * frame.text.alpha);
-  } else if (frame.text.text.trim()) {
+  } else if (frame.text.text.trim() && st.captionStyle !== "words") {
+    // (Word boxes are the viral kit's, painted over every look by the stage.)
     const a = base * frame.text.alpha * clamp01(frame.text.age / 0.2) * (take ? clamp01((from - frame.local) / 0.2) : 1);
     const h = karaoke(ctx, frame, project, L, cx, maxW, a);
     if (hasLucena) {

@@ -15,11 +15,12 @@ import { softBlob } from "./shadow";
 import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { t } from "../../i18n";
 import { drawCard, fitText, layout, tokens, type Assets } from "./compose";
+import { roundRect } from "./draw2d";
 import { pieceKey } from "./flat";
 import { CLOSE_BADGE, CLOSE_BOARD, CLOSE_RED, CLOSE_SAND, drawDust, drawGlass, drawHand, greyPiece, rgb as rgbOf, wireFlash } from "./closeLook";
 import { powerOf, type Badge, type ReelLook, type Tone, type StudioProject } from "./model";
 import { OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
-import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
+import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, sideGlow, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
 import { animDur, squareXZ, xzSquare, type Frame, type FramePiece, type ReelShot } from "./timeline";
 
 const SANS = '"Geist", -apple-system, "Segoe UI", sans-serif';
@@ -205,6 +206,16 @@ export function reelCamera(frame: Frame, W: number, H: number, look: ReelLook = 
   return { roll, S, fx: tx, fz: tz, shakeX, shakeY, flash: clamp01(flash) };
 }
 
+/** Pixel position of a square's centre in a painted reel picture. */
+export function reelPx(view: ReelView, sq: string): [number, number] {
+  const [x, z] = squareXZ(sq);
+  const bx = (view.dir * x - view.dir * view.fx) * view.S;
+  const bz = (view.dir * z - view.dir * view.fz) * view.S;
+  const c = Math.cos(view.roll);
+  const s = Math.sin(view.roll);
+  return [view.W / 2 + view.shakeX + bx * c - bz * s, view.H / 2 + view.shakeY + bx * s + bz * c];
+}
+
 /** The square under a point of the picture (0..1, y down), for clicks in the editor. */
 export function reelSquareAt(view: ReelView, sx: number, sy: number): string | null {
   const dx = sx * view.W - (view.W / 2 + view.shakeX);
@@ -288,8 +299,29 @@ function closeGlows(frame: Frame): Glow[] {
   return [...out.values()];
 }
 
-/** A thick arrow with a glow around it. Black arrows glow white, coloured ones glow in their own colour. */
-function drawArrow(ctx: CanvasRenderingContext2D, S: number, a: [number, number], b: [number, number], progress: number, fill: string, glow: string, bend: number, alpha: number): void {
+/** A knight's jump (one and two squares) in board units. */
+export const isKnightJump = (a: [number, number], b: [number, number]): boolean => {
+  const dx = Math.round(Math.abs(b[0] - a[0]));
+  const dz = Math.round(Math.abs(b[1] - a[1]));
+  return (dx === 1 && dz === 2) || (dx === 2 && dz === 1);
+};
+
+/**
+ * The points of an L-shaped knight arrow: off the piece along the long leg, round the corner, the tip short of the target's middle.
+ * Like on the big chess sites and in the viral clips: the arrow shows the way the knight really goes.
+ */
+export function knightPath(a: [number, number], b: [number, number]): [number, number][] {
+  const long = Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]) ? "z" : "x";
+  const corner: [number, number] = long === "z" ? [a[0], b[1]] : [b[0], a[1]];
+  const out = (p: [number, number], q: [number, number], d: number): [number, number] => {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    return [p[0] + ((q[0] - p[0]) / l) * d, p[1] + ((q[1] - p[1]) / l) * d];
+  };
+  return [out(a, corner, 0.3), corner, out(b, corner, 0.12)];
+}
+
+/** A thick arrow with a glow around it. Black arrows glow white, coloured ones glow in their own colour. `elbow`: a knight's jump is drawn as an L. */
+function drawArrow(ctx: CanvasRenderingContext2D, S: number, a: [number, number], b: [number, number], progress: number, fill: string, glow: string, bend: number, alpha: number, elbow = false): void {
   const dx = b[0] - a[0];
   const dz = b[1] - a[1];
   const len = Math.hypot(dx, dz) || 1;
@@ -301,10 +333,25 @@ function drawArrow(ctx: CanvasRenderingContext2D, S: number, a: [number, number]
   const p0: [number, number] = [a[0] + ux * 0.3, a[1] + uz * 0.3];
   const p2: [number, number] = [b[0] - ux * 0.12, b[1] - uz * 0.12];
   const ctrl: [number, number] = [(p0[0] + p2[0]) / 2 + nx * bend * len, (p0[1] + p2[1]) / 2 + nz * bend * len];
-  const at = (k: number): [number, number] => [(1 - k) ** 2 * p0[0] + 2 * (1 - k) * k * ctrl[0] + k * k * p2[0], (1 - k) ** 2 * p0[1] + 2 * (1 - k) * k * ctrl[1] + k * k * p2[1]];
+  const curve = (k: number): [number, number] => [(1 - k) ** 2 * p0[0] + 2 * (1 - k) * k * ctrl[0] + k * k * p2[0], (1 - k) ** 2 * p0[1] + 2 * (1 - k) * k * ctrl[1] + k * k * p2[1]];
+  // A knight's arrow runs as an L: the point at k along the two legs by length.
+  const legs = elbow && isKnightJump(a, b) ? knightPath(a, b) : null;
+  const l1 = legs ? Math.hypot(legs[1][0] - legs[0][0], legs[1][1] - legs[0][1]) : 0;
+  const l2 = legs ? Math.hypot(legs[2][0] - legs[1][0], legs[2][1] - legs[1][1]) : 0;
+  const at = (k: number): [number, number] => {
+    if (!legs) return curve(k);
+    const d = k * (l1 + l2);
+    if (d <= l1) return [legs[0][0] + ((legs[1][0] - legs[0][0]) * d) / (l1 || 1), legs[0][1] + ((legs[1][1] - legs[0][1]) * d) / (l1 || 1)];
+    const e = (d - l1) / (l2 || 1);
+    return [legs[1][0] + (legs[2][0] - legs[1][0]) * e, legs[1][1] + (legs[2][1] - legs[1][1]) * e];
+  };
   const head = 0.7;
   const end = clamp01(progress);
   if (end <= 0.02) return;
+  // Where the shaft is sampled: evenly, plus the exact corner of an L so it stays sharp.
+  const ks = Array.from({ length: 23 }, (_, i) => (end * i) / 22);
+  if (legs && l1 / (l1 + l2) < end) ks.push(l1 / (l1 + l2));
+  ks.sort((x, y) => x - y);
   const tip = at(end);
   const before = at(Math.max(0, end - 0.04));
   const tl = Math.hypot(tip[0] - before[0], tip[1] - before[1]) || 1;
@@ -320,11 +367,11 @@ function drawArrow(ctx: CanvasRenderingContext2D, S: number, a: [number, number]
   ctx.fillStyle = glow;
   ctx.lineWidth = 0.36;
   ctx.beginPath();
-  for (let i = 0; i <= 22; i++) {
-    const p = at((end * i) / 22);
+  ks.forEach((k, i) => {
+    const p = at(k);
     if (i === 0) ctx.moveTo(p[0], p[1]);
     else ctx.lineTo(p[0], p[1]);
-  }
+  });
   ctx.lineTo(baseC[0], baseC[1]);
   ctx.stroke();
   ctx.beginPath();
@@ -343,14 +390,13 @@ function drawArrow(ctx: CanvasRenderingContext2D, S: number, a: [number, number]
     ctx.fillStyle = fill;
     ctx.lineWidth = 0.2;
     ctx.beginPath();
-    const steps = 22;
-    for (let i = 0; i <= steps; i++) {
-      const p = at((end * i) / steps);
+    ks.forEach((k, i) => {
+      const p = at(k);
       // The shaft stops where the head starts.
       const d = Math.hypot(p[0] - baseC[0], p[1] - baseC[1]);
       if (i === 0) ctx.moveTo(p[0], p[1]);
-      else if (d > 0.01 || i < steps) ctx.lineTo(p[0], p[1]);
-    }
+      else if (d > 0.01 || i < ks.length - 1) ctx.lineTo(p[0], p[1]);
+    });
     ctx.lineTo(baseC[0], baseC[1]);
     ctx.stroke();
     ctx.beginPath();
@@ -475,7 +521,9 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: FramePiece, frame: Frame, a
   const styled = isStyled(look) ? look : null;
   // Only the classic look throws its pieces like coins; the others lift them.
   const calm = look !== "classic";
-  const img = styled === "comic" ? inkedPiece(plain) : (close || styled === "neon") && p.color === "b" ? greyPiece(plain) : plain;
+  // Neon and aura light every piece in its side's colour.
+  const sides = styled ? sideGlow(styled) : null;
+  const img = styled === "comic" ? inkedPiece(plain) : (close || sides) && p.color === "b" ? greyPiece(plain) : plain;
   const x = dir * p.x;
   const z = dir * p.z;
   let size = 0.96 * p.scale;
@@ -502,7 +550,7 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: FramePiece, frame: Frame, a
   }
   if (flying !== null) {
     // Motion trail: fainter copies back along the path.
-    if (styled === "neon") drawNeonTrail(ctx, x, z, dir * p.flight!.fromX, dir * p.flight!.fromZ, NEON[p.color], S, flying);
+    if (sides) drawNeonTrail(ctx, x, z, dir * p.flight!.fromX, dir * p.flight!.fromZ, sides[p.color], S, flying);
     if (styled === "comic") drawSpeedLines(ctx, x, z, dir * p.flight!.fromX, dir * p.flight!.fromZ, size, flying, p.id);
     if (!calm && w >= 0.6 && flying > 0.05) {
       const [fx0, fz0] = [dir * p.flight!.fromX, dir * p.flight!.fromZ];
@@ -516,7 +564,7 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: FramePiece, frame: Frame, a
       }
     }
     // A flying piece sits in a halo of light.
-    if (styled !== "comic") softBlob(ctx, x, z, size * (hero ? 1.1 : 0.8), size * (hero ? 1.1 : 0.8), hero ? 0.75 : 0.6, styled === "neon" ? rgbOf(NEON[p.color]) : "255,255,255");
+    if (styled !== "comic") softBlob(ctx, x, z, size * (hero ? 1.1 : 0.8), size * (hero ? 1.1 : 0.8), hero ? 0.75 : 0.6, sides ? rgbOf(sides[p.color]) : "255,255,255");
   } else {
     const landed = frame.landing && xzSquare(p.x, p.z) === frame.landing.square;
     const heroLanded = landed && frame.shot.hero && frame.shot.hero.to === frame.landing!.square && frame.local >= frame.shot.hero.t1;
@@ -543,9 +591,9 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: FramePiece, frame: Frame, a
     ctx.scale(1 + squash, 1 - squash);
     ctx.translate(0, -size * 0.42);
   }
-  if (styled === "neon") {
+  if (sides) {
     // Every neon piece glows in its side's colour, brighter in the air.
-    ctx.shadowColor = NEON[p.color];
+    ctx.shadowColor = sides[p.color];
     ctx.shadowBlur = (flying !== null ? 0.45 : 0.22) * S;
   }
   ctx.drawImage(img, -size / 2, -size / 2, size, size);
@@ -728,10 +776,12 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     const [bx, bz] = squareXZ(a.to);
     const from: [number, number] = [dir * ax, dir * az];
     const to: [number, number] = [dir * bx, dir * bz];
-    if (a.colour) drawArrow(ctx, S, from, to, a.progress, a.colour, "#ffffff", 0, a.alpha);
-    else if (a.tone === "bad") drawArrow(ctx, S, from, to, a.progress, GLOW.red, GLOW.red, i % 2 ? -0.28 : 0.28, a.alpha);
-    else if (a.tone === "good") drawArrow(ctx, S, from, to, a.progress, GLOW.green, GLOW.green, 0, a.alpha);
-    else drawArrow(ctx, S, from, to, a.progress, "#050505", "#ffffff", 0, a.alpha);
+    // Knight arrows run as an L (the classic look keeps its curved red fork arrows, like its reference).
+    const elbow = !(look === "classic" && a.tone === "bad");
+    if (a.colour) drawArrow(ctx, S, from, to, a.progress, a.colour, "#ffffff", 0, a.alpha, elbow);
+    else if (a.tone === "bad") drawArrow(ctx, S, from, to, a.progress, GLOW.red, GLOW.red, elbow && isKnightJump(from, to) ? 0 : i % 2 ? -0.28 : 0.28, a.alpha, elbow);
+    else if (a.tone === "good") drawArrow(ctx, S, from, to, a.progress, GLOW.green, GLOW.green, 0, a.alpha, elbow);
+    else drawArrow(ctx, S, from, to, a.progress, "#050505", "#ffffff", 0, a.alpha, elbow);
   });
 
   // ---- rating badge on the corner of the square, like on the analysis page (the comic look shouts it in a burst instead)
@@ -805,7 +855,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
       hit = { x: hx, y: hy, age: at.age, sign: burstSign(kind, mateAge !== undefined, check), colour };
     }
     drawStyleLight(ctx, styled, frame, W, H, hit);
-    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: frame.title.alpha * quiet }, text: { ...frame.text, alpha: frame.text.alpha * quiet } }, W, H, st.textScale, L.portrait);
+    const words = st.captionStyle === "words" ? 0 : 1;
+    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: frame.title.alpha * quiet }, text: { ...frame.text, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait);
   }
 
   // ---- text: almost none. A quiet headline on top, a plain caption at the bottom.
@@ -822,7 +873,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     ctx.textBaseline = "alphabetic";
     fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), W / 2, L.titleTop + (L.portrait ? 10 : 28) * u + i * fit.size * 1.05));
   }
-  if (!styled && !frame.lesson && frame.text.text.trim() && quiet > 0.01) {
+  // Word boxes are drawn by the viral kit over every look.
+  if (!styled && !frame.lesson && st.captionStyle !== "words" && frame.text.text.trim() && quiet > 0.01) {
     ctx.globalAlpha = frame.text.alpha * quiet * easeOut(frame.text.age / 0.3);
     const base = 42 * u * st.textScale;
     const fit = fitText(ctx, tokens(frame.text.text), L.textMax, 3, base, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
@@ -852,7 +904,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
 
   // ---- cards: question and poll reuse the usual ones, intro is the usual one on a darker board, outro is the reel's own
   if (card.kind === "outro") drawOutro(ctx, frame, assets, L, W, H, st.textScale);
-  else if (card.kind !== "none" && card.alpha > 0.01) drawCard(ctx, frame, project, assets, L, W, H);
+  // The versus card is the viral kit's (stage.ts paints it over every look).
+  else if (card.kind !== "none" && card.kind !== "versus" && card.alpha > 0.01) drawCard(ctx, frame, project, assets, L, W, H);
 
   // ---- the strobe
   if (cam.flash > 0.01) {
@@ -1058,8 +1111,33 @@ function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, 
   ctx.font = `600 ${fit.size}px ${SANS}`;
   ctx.fillStyle = "rgba(255,255,255,0.88)";
   fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), cx, base + 100 * u + i * fit.size * 1.3));
-  ctx.font = `500 ${26 * u}px ${SANS}`;
-  ctx.fillStyle = "rgba(255,255,255,0.55)";
-  ctx.fillText(BRAND_DOMAIN, cx, base + 120 * u + fit.lines.length * fit.size * 1.3 + 20 * u);
+  // The call to action of the viral clips: the address on a solid button, "link in bio" under it, the button pops in last.
+  const by = base + 150 * u + fit.lines.length * fit.size * 1.3;
+  const pop = backOut(clamp01((age * pace - 0.75) / 0.35));
+  if (pop > 0.01) {
+    ctx.save();
+    ctx.translate(cx, by);
+    ctx.scale(pop, pop);
+    ctx.font = `800 ${34 * u}px ${SANS}`;
+    const label = `${BRAND_DOMAIN}  →`;
+    const bw = ctx.measureText(label).width + 64 * u;
+    const bh = 74 * u;
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 20 * u;
+    roundRect(ctx, -bw / 2, -bh / 2, bw, bh, 14 * u);
+    ctx.fillStyle = "#ffd23f";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#111111";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, 2 * u);
+    ctx.font = `700 ${22 * u}px ${SANS}`;
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    const spacedCtx = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
+    spacedCtx.letterSpacing = `${(5 * u).toFixed(1)}px`;
+    ctx.fillText(t("LINK IN DER BIO"), 0, bh / 2 + 34 * u);
+    spacedCtx.letterSpacing = "0px";
+    ctx.restore();
+  }
   ctx.restore();
 }

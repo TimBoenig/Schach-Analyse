@@ -6,7 +6,10 @@ import { drawStandees, FlatBoard, pieceKey } from "./flat";
 import { BADGE_FILE } from "./model";
 import type { BoardView, StudioProject } from "./model";
 import { StudioRenderer } from "./renderer";
-import { paintReel, reelSquareAt, type ReelView } from "./reel";
+import { layout } from "./compose";
+import { toScreen, type Mat4 } from "./math3d";
+import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
+import { paintViral, type ViralView } from "./viral";
 import { paintImpact } from "./impact";
 import { frameAt, type Frame, type Timeline } from "./timeline";
 
@@ -99,19 +102,40 @@ export class StudioStage {
       this.orb.tick(tk * 1000);
     }
     this.lastView = project.style.view;
+    // A pinned hook line takes the place of the scene titles (cards keep theirs).
+    if (project.video.headline.trim() && !frame.lesson && frame.card.kind === "none") frame.title = { ...frame.title, text: "" };
+    const { width: W, height: H } = this.out;
+    const L = layout(W, H);
+    let view: ViralView;
     if (project.style.view === "reel") {
       // Its own tilted board in one 2D layer: no GL pass, no flat canvas.
-      this.reelView = paintReel(this.ctx, frame, project, this.assets);
-    } else if (project.style.view === "2d") {
-      if (!this.flat) this.flat = new FlatBoard();
-      this.flat.resize(this.out.width, this.out.height);
-      this.flat.render(frame, project.style, this.assets.pieces);
-      compose(this.ctx, frame, project, this.flat.canvas, this.flat.viewProj, this.assets, opts);
+      const rv = paintReel(this.ctx, frame, project, this.assets);
+      this.reelView = rv;
+      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: (L.portrait ? 205 : 86) * L.u };
     } else {
-      this.renderer.render(frame, project.style);
-      const sprites = project.style.view === "billboard" ? (ctx: CanvasRenderingContext2D) => drawStandees(ctx, frame, this.renderer.viewProj, this.assets.pieces) : undefined;
-      compose(this.ctx, frame, project, this.renderer.canvas, this.renderer.viewProj, this.assets, opts, sprites);
+      let vp: Mat4;
+      if (project.style.view === "2d") {
+        if (!this.flat) this.flat = new FlatBoard();
+        this.flat.resize(W, H);
+        this.flat.render(frame, project.style, this.assets.pieces);
+        vp = this.flat.viewProj;
+        compose(this.ctx, frame, project, this.flat.canvas, vp, this.assets, opts);
+      } else {
+        this.renderer.render(frame, project.style);
+        vp = this.renderer.viewProj;
+        const sprites = project.style.view === "billboard" ? (ctx: CanvasRenderingContext2D) => drawStandees(ctx, frame, vp, this.assets.pieces) : undefined;
+        compose(this.ctx, frame, project, this.renderer.canvas, vp, this.assets, opts, sprites);
+      }
+      const px = (sq: string, y = 0.35): [number, number] | null => {
+        const p = toScreen(vp, [sq.charCodeAt(0) - 97 - 3.5, y, 3.5 - (Number(sq[1]) - 1)]);
+        return p ? [p.x * W, p.y * H] : null;
+      };
+      const a = px("d4", 0);
+      const b = px("e4", 0);
+      view = { toPx: (sq) => px(sq), squarePx: a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Math.min(W, H) / 10, headlineTop: (L.portrait ? 222 : 112) * L.u };
     }
+    // Hook line, word boxes, versus card, laser, close-up, light leak and reaction emoji: the same over every look.
+    paintViral(this.ctx, frame, project, this.assets, view);
     // Whip blur, RGB split, invert flash and the stamped word go over every look.
     paintImpact(this.ctx, frame, project.style.view === "reel" && project.style.reelLook === "close");
     return frame;

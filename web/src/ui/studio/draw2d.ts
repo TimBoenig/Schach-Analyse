@@ -25,8 +25,9 @@ export function tokens(text: string): Token[] {
   const out: Token[] = [];
   let emph = false;
   let prevEndsWord = false;
-  for (const part of text.split(/(\*)/)) {
-    if (part === "*") {
+  // ~coral~ (from the word boxes) is an accent too: the other caption styles show it like *gold* instead of printing the tildes.
+  for (const part of text.split(/([*~])/)) {
+    if (part === "*" || part === "~") {
       emph = !emph;
       continue;
     }

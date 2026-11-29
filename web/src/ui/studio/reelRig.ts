@@ -74,6 +74,8 @@ export const GRAMMAR: Record<ReelLook, Grammar> = {
   cinema: { glide: 1.15, settle: 0.25, creep: 0.02, lazyZoom: 0.2, lazyShift: 1.2, cuts: false, open: 1.6, marginX: 1.1, marginZ: 1.3 },
   neon: { glide: 0.3, settle: 0.1, creep: 0.06, lazyZoom: 0.14, lazyShift: 0.8, cuts: true, open: 0, marginX: 0.9, marginZ: 1.2 },
   comic: { glide: 0.3, settle: 0.12, creep: 0, lazyZoom: 0.14, lazyShift: 0.8, cuts: true, open: 0, marginX: 0.95, marginZ: 1.25 },
+  // Story clips drift: long glides, a slow creep in, the close-up cuts do the hard work.
+  aura: { glide: 0.9, settle: 0.2, creep: 0.045, lazyZoom: 0.18, lazyShift: 1, cuts: false, open: 1.2, marginX: 0.95, marginZ: 1.2 },
 };
 
 /** The height of the picture the board may use: all of it, except between the cinema look's wide-screen bars. */
@@ -84,6 +86,8 @@ export function sway(look: ReelLook, t: number): number {
   if (look === "classic") return 13 * Math.sin(t * 0.8) + 7 * Math.sin(t * 0.31 + 1.3);
   if (look === "close") return 1.6 * Math.sin(t * 0.9);
   if (look === "cinema") return 1.4 * Math.sin(t * 0.37 + 0.6);
+  // The story clips hang their board crooked and let it drift.
+  if (look === "aura") return 9 + 3 * Math.sin(t * 0.33 + 0.4);
   return 0;
 }
 
@@ -93,6 +97,7 @@ const ACROSS: Record<Exclude<ReelLook, "classic">, { move: number; mate: number;
   cinema: { move: 5.8, mate: 7.4, card: 8.6, title: 7.6 },
   neon: { move: 4.4, mate: 6.4, card: 8.6, title: 7 },
   comic: { move: 4.8, mate: 6.6, card: 8.6, title: 7 },
+  aura: { move: 5.2, mate: 7, card: 8.6, title: 7.4 },
 };
 
 /**
