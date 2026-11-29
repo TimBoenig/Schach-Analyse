@@ -29,12 +29,14 @@ import { duckedVolume, loopSeconds, synthLoop } from "../../src/ui/studio/music"
 import { Chess } from "chess.js";
 import { parseHash, toHash } from "../../src/ui/router";
 import { environment } from "../../src/ui/studio/environments";
+import { moveCuts, MOVE_FIRST_CUT, MOVE_LEAD, MOVE_SETTLE } from "../../src/ui/studio/reelRig";
 import { reelCamera, reelSquareAt } from "../../src/ui/studio/reel";
 import { REEL_BEAT } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
 import { buildAiPrompt, guessPerspective, importAiScript, longBudget, speechSheet, toAiScript } from "../../src/ui/studio/aiScript";
 import { buildProject, defaultAnswers, suggestPerspective, distributeScript, explainMove, fenAt, fitLength, playMove, takeBack, treeFromPgn } from "../../src/ui/studio/wizard";
+import { EDIT_TARGET_SECONDS } from "../../src/ui/studio/editTools";
 
 const make = (scenes: StudioProject["scenes"], startFen = START_FEN): StudioProject => ({
   id: "p",
@@ -786,13 +788,16 @@ describe("reel look", () => {
   it("moves the camera smoothly: a scene change never jumps the picture, and the overview is kept", () => {
     const cam = (tk: number) => reelCamera(frameAt(tl, project, tk)!, 1080, 1080);
     const dt = 1 / 30;
-    // Frame to frame, outside the mating blow, the zoom changes by a few percent at most, the centre by under a square, the horizon by a few degrees.
+    // Frame to frame, outside the mating blow and the move cuts, the zoom changes by a few percent at most, the centre by under a square, the horizon by a few degrees.
     const mate = tl.scenes.find((c) => c.scene.effects.includes("mate"))!;
     let prev = cam(0.01);
     for (let tk = dt; tk < tl.total - 0.1; tk += dt) {
       const c = cam(tk);
       const inMate = tk > mate.start && tk < mate.start + mate.dur;
-      if (!inMate) {
+      // The move cuts (in on the take-off, out after the landing) are hard cuts on purpose.
+      const f = frameAt(tl, project, tk)!;
+      const atCut = moveCuts(f.shot).some((m) => [m.tin, m.tout].some((t) => t !== null && Math.abs(f.local - t) < 0.06));
+      if (!inMate && !atCut) {
         expect(Math.abs(Math.log(c.S / prev.S))).toBeLessThan(0.18);
         expect(Math.hypot(c.fx - prev.fx, c.fz - prev.fz)).toBeLessThan(0.6);
         expect(Math.abs(c.roll - prev.roll)).toBeLessThan(0.05);
@@ -832,16 +837,16 @@ describe("reel look", () => {
     expect(plain.steps[0].t1 - plain.steps[0].t0).toBeLessThan(0.7);
   });
 
-  it("shows off a great move: already close at take-off, slides with the piece in one direction, hard landing, no way back", () => {
+  it("shows off a great move: cuts in close at take-off, slides with the piece in one direction, hard landing, cuts back out", () => {
     const fork = tl.scenes.find((c) => c.scene.moves === "Nc7+")!;
     const step = fork.steps[fork.steps.length - 1];
     const at = (dt: number) => frameAt(tl, project, fork.start + dt)!;
     const cam = (dt: number) => reelCamera(at(dt), 1080, 1080);
-    // The move itself is in slow motion (an ordinary move takes 0.4 s), and the camera is in before take-off: it does not dive in late.
+    // The move itself is in slow motion (an ordinary move takes 0.4 s), and the picture cuts in close just as the piece lifts: it does not dive in late.
     expect(step.t0).toBeGreaterThan(0.5);
     expect(step.t1 - step.t0).toBeGreaterThan(0.8);
     expect(1080 / cam(step.t0).S).toBeLessThan(5.5);
-    expect(Math.abs(Math.log(cam(step.t0 - 0.1).S / cam(step.t0).S))).toBeLessThan(0.05);
+    expect(cam(step.t0).S / cam(step.t0 - MOVE_LEAD - 0.05).S).toBeGreaterThan(1.3);
     // In the air the camera slides along the flight, from the start square towards the landing, never back; close but still about three squares across.
     const [ax, az] = squareXZ(step.from);
     const [bx, bz] = squareXZ(step.to);
@@ -853,7 +858,8 @@ describe("reel look", () => {
     const hit = cam(step.t1 + 0.02);
     expect(Math.abs(hit.shakeX) + Math.abs(hit.shakeY)).toBeGreaterThan(1);
     expect(hit.flash).toBeGreaterThan(0);
-    // Then the picture only opens up once, for the arrows that follow the landing: it never dives back in (that in-out-in was the jerky part).
+    // Then the picture cuts back out to the board and never dives back in (that in-out-in was the jerky part).
+    expect(cam(step.t1 + MOVE_SETTLE + 0.05).S / cam(step.t1 + MOVE_SETTLE - 0.05).S).toBeLessThan(0.8);
     let wider = 0;
     for (let dt = step.t1 + 0.25; dt < fork.dur - 0.05; dt += 0.05) {
       const k = cam(dt + 0.05).S / cam(dt).S;
@@ -870,13 +876,14 @@ describe("reel look", () => {
     expect(project.scenes[0].card).toBe("none");
     expect(project.scenes[0].title).toBe("");
     const cam = (tk: number) => reelCamera(frameAt(tl, project, tk)!, 1080, 1080);
-    // The first picture is the overview: the whole board (8 squares and a margin) in the middle, held for a moment.
-    for (const tk of [0.01, 0.3, 0.6]) {
+    // The first picture is the overview: the whole board (8 squares and a margin) in the middle, held for a moment before the first
+    // move cuts in close.
+    for (const tk of [0.01, 0.12, MOVE_FIRST_CUT - 0.05]) {
       expect(1080 / cam(tk).S).toBeGreaterThanOrEqual(8.7);
       expect(Math.abs(cam(tk).fx) + Math.abs(cam(tk).fz)).toBeLessThan(0.05);
     }
     // The picture is alive from the first frame (the horizon sways a little), and the camera closes in afterwards.
-    expect(Math.abs(cam(0.3).roll - cam(0.01).roll)).toBeGreaterThan(1e-4);
+    expect(Math.abs(cam(MOVE_FIRST_CUT - 0.05).roll - cam(0.01).roll)).toBeGreaterThan(1e-4);
     expect(cam(tl.scenes[0].dur - 0.02).S).toBeGreaterThan(cam(0.01).S * 1.05);
   });
 
@@ -1015,12 +1022,12 @@ describe("edit pressure: hit-stop, cuts, strengths, stamps", () => {
     const wide = cam(c.cutIv * 0.9);
     const near = cam(c.cutIv + 0.4);
     expect(near.S).toBeGreaterThan(wide.S * 1.3);
-    // Side angle leans the horizon the other way than top does.
+    // The side angle leans the horizon a little further than top does (always the same way, never across level).
     expect(cam(2 * c.cutIv + 0.4).roll).not.toBeCloseTo(wide.roll, 2);
     const tilted = reelOf([scene({ moves: "1. e4", duration: 2, effects: ["dutch"] })]);
     const plain = reelOf([scene({ moves: "1. e4", duration: 2 })]);
     const rollOf = (q: StudioProject) => reelCamera(frameAt(compile(q), q, 1.9)!, 1080, 1080).roll;
-    expect(Math.abs(rollOf(tilted) - rollOf(plain))).toBeCloseTo((12 * Math.PI) / 180, 3);
+    expect(rollOf(tilted) - rollOf(plain)).toBeCloseTo((8 * Math.PI) / 180, 3);
     // The zoom stays out of the black around the board whatever the cuts do.
     for (let tk = 0.01; tk < c.dur; tk += 0.05) expect(Math.abs(cam(tk).fx)).toBeLessThanOrEqual(3.5);
   });
@@ -1307,11 +1314,11 @@ describe("edit defaults, calm camera and scenario prompts", () => {
     for (const [scene, , studio] of table) expect(lengthOf(scene), JSON.stringify(scene)).toBeCloseTo(studio, 1);
     const prompt = body({ scenario: "edit" });
     for (const part of ["Eine Szene MIT Zug ist mindestens 1.3 lang", "mit Show (brillant, grossartig, bester, zeitlupe) oder Matt 2.6", "mit Matt, Zeitlupe und \"hitstop\" 4"]) expect(prompt).toContain(part);
-    // The example the AI copies is as long as the prompt asks for (15 to 25 s, 8 to 14 scenes).
+    // The example the AI copies is as fast as the prompt asks for (10 to 18 s; it may be a little shorter, it shows the parts).
     const example = exampleOf(prompt).project!;
-    expect(example.scenes.length).toBeGreaterThanOrEqual(8);
-    expect(compile(example).total).toBeGreaterThan(15);
-    expect(compile(example).total).toBeLessThan(25);
+    expect(example.scenes.length).toBeGreaterThanOrEqual(5);
+    expect(compile(example).total).toBeGreaterThan(9);
+    expect(compile(example).total).toBeLessThanOrEqual(EDIT_TARGET_SECONDS[1]);
   });
 
   it("turns the answers of an edit into edit instructions instead of explainer ones", () => {
@@ -1532,10 +1539,16 @@ describe("the long learning-video prompt", () => {
           expect(raw.szenen.every((x) => (x.sprechtext ?? "").length > 20)).toBe(true);
           expect(raw.einstellungen).toMatchObject({ koordinaten: true, zuganzeige: true, zugInWorten: level === "beginner", lucena: false, effektTon: true });
           expect(raw.design).toMatchObject({ ansicht: "2d", untertitelStil: "kasten", musik: "lofi", figurenRand: true });
-          expect(raw.szenen[0].zug).toBe(language === "en" ? "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7" : "1. e4 e5 2. Sf3 Sc6 3. Lc4 Sf6 4. Sg5 d5 5. exd5 Sxd5 6. Sxf7");
+          // The preview jumps straight to the point and plays only the key move, which the video later explains.
+          expect(raw.szenen[0].zug).toBe(language === "en" ? "6. Nxf7" : "6. Sxf7");
           const r = importAiScript(json);
           expect(r.errors).toEqual([]);
           expect(r.warnings).toEqual([]);
+          const sc = r.project!.scenes;
+          expect([sc[0].fen !== "", sc[0].moves.split(" ").filter((w) => !/^\d/.test(w)).length]).toEqual([true, 1]);
+          expect(sc.slice(2).some((x) => x.moves.includes(sc[0].moves.replace(/^\d+\.+\s*/, "")))).toBe(true);
+          // Three golden rules = three takeaways for the recap.
+          expect(sc.filter((x) => x.takeaway).length).toBe(3);
         }
       }
     } finally {

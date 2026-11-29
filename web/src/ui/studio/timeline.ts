@@ -24,6 +24,7 @@ import {
 } from "./model";
 import { t } from "../../i18n";
 import { handAt, type HandState } from "./hand";
+import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
 
 export interface PieceState {
   id: number;
@@ -358,6 +359,7 @@ export function compile(project: StudioProject): Timeline {
   let prevFen = positions[0]?.before ?? project.startFen;
   let tk = 0;
 
+  const chapterStarts = new Set(isLesson(project) ? chaptersOf(project).map((c) => c.start) : []);
   project.scenes.forEach((s, index) => {
     const pos = positions[index];
     let jumpOut: PieceState[] = [];
@@ -395,7 +397,8 @@ export function compile(project: StudioProject): Timeline {
     // A showcase move waits a moment, so the camera is already in on the piece when it takes off.
     const lead = reel ? (hero ? HERO_LEAD : jumpOut.length || jumpIn.size ? 0.25 : 0.08) : index === 0 && project.video.introFly ? 0.6 : jumpOut.length || jumpIn.size ? 0.7 : 0.35;
     const steps: Step[] = [];
-    let at = lead;
+    // A lesson chapter opens with its big title over the page: the board waits until the title has gone, so the first move is seen with its explanation.
+    let at = chapterStarts.has(index) ? Math.max(lead, CHAPTER_TITLE) : lead;
     const chess = new Chess(pos.before);
     pos.parsed.moves.forEach((m, mi) => {
       const fenBefore = chess.fen();
@@ -1085,7 +1088,8 @@ function impactAt(timeline: Timeline, project: StudioProject, index: number, rea
       const len = Math.hypot(dx, dy) || 1;
       dx /= len;
       dy /= len;
-      blur = { dx, dy, amount: power * Math.sin(Math.PI * clamp01(k)) ** 1.2 };
+      // The flat reel cuts hard on the beat instead of swinging: the streak is only a short accent there, not seconds of smear.
+      blur = { dx, dy, amount: (reel ? 0.4 : 1) * power * Math.sin(Math.PI * clamp01(k)) ** 1.2 };
     }
   }
   return { age, invert, glitch, stamp, blur };

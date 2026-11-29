@@ -296,11 +296,16 @@ export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project
   if (project.video.brand && assets.logo) ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
 }
 
+const CHAPTER_HOLD = 1.3;
+const CHAPTER_FADE = 0.5;
+/** Seconds the chapter title owns the page; the chapter's first move starts after it (timeline). */
+export const CHAPTER_TITLE = CHAPTER_HOLD + CHAPTER_FADE;
+
 /** How much of the chapter title is on the page at this second of the chapter's first scene (1 = all, 0 = the normal page). */
 export function chapterBreak(local: number): number {
   if (local < 0) return 0;
-  if (local < 1.3) return 1;
-  return clamp01(1 - (local - 1.3) / 0.5);
+  if (local < CHAPTER_HOLD) return 1;
+  return clamp01(1 - (local - CHAPTER_HOLD) / CHAPTER_FADE);
 }
 
 /** For every word, the number of the sentence it belongs to (a word ending in . ! ? or … closes a sentence). */
