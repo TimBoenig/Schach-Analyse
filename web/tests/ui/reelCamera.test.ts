@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { importAiScript, toAiScript } from "../../src/ui/studio/aiScript";
 import { closeTemplate, FORMAT_SIZE, REEL_LOOKS, reelTemplate, type Format, type ReelLook, type StudioProject } from "../../src/ui/studio/model";
 import { reelCamera } from "../../src/ui/studio/reel";
-import { GRAMMAR, MIN_ACROSS, OVERVIEW_ACROSS, visibleHeight } from "../../src/ui/studio/reelRig";
+import { GRAMMAR, MIN_ACROSS, MOVE_CLOSE, moveCuts, OVERVIEW_ACROSS, visibleHeight } from "../../src/ui/studio/reelRig";
 import { compile, frameAt, squareXZ } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
@@ -13,6 +13,11 @@ import { EN } from "../../src/i18n/en";
 beforeAll(() => setLangNow("de", EN));
 
 const as = (p: StudioProject, look: ReelLook, format: Format): StudioProject => ({ ...p, style: { ...p.style, view: "reel", reelLook: look }, video: { ...p.video, format } });
+
+/** The frame sits on one of the move cuts (hard cut in on the take-off, out after the landing): there the picture is meant to jump. */
+const atMoveCut = (f: { shot: Parameters<typeof moveCuts>[0]; local: number }) => moveCuts(f.shot).some((c) => [c.tin, c.tout].some((t) => t !== null && Math.abs(f.local - t) < 0.06));
+/** The frame is inside a move's close-up (between its cut in and its cut out). */
+const inCloseUp = (f: { shot: Parameters<typeof moveCuts>[0]; local: number }) => moveCuts(f.shot).some((c) => f.local >= c.tin - 0.02 && f.local <= (c.tout ?? c.move.t1 + 0.3) + 0.06);
 
 /** Turning points of one camera channel (moves smaller than `noise` ignored). */
 function swings(values: number[], noise: number): { k: number; v: number }[] {
@@ -58,10 +63,13 @@ describe("the planned reel camera", () => {
           for (let tk = 0.01 + dt; tk < tl.total - 0.05; tk += dt) {
             const f = frameAt(tl, p, tk)!;
             const cam = reelCamera(f, W, H, look);
-            xs.push(cam.fx);
-            zs.push(cam.fz);
-            ls.push(Math.log(cam.S));
-            times.push(tk);
+            // The move close-ups are cut in and out on purpose: the glide between them is what must not go there and back.
+            if (!inCloseUp(f)) {
+              xs.push(cam.fx);
+              zs.push(cam.fz);
+              ls.push(Math.log(cam.S));
+              times.push(tk);
+            }
             const c = Math.cos(cam.roll);
             const s = Math.sin(cam.roll);
             for (const mv of f.shot.moves) {
@@ -79,8 +87,8 @@ describe("the planned reel camera", () => {
             const sceneStart = f.local < 0.05;
             const dS = Math.abs(Math.log(cam.S / prev.S));
             const dC = Math.hypot(cam.fx - prev.fx, cam.fz - prev.fz);
-            // Only the cutting looks may jump, and only where a scene starts (or a zoom effect snaps in).
-            const mayCut = GRAMMAR[look].cuts && (sceneStart || f.scene.effects.includes("zoom") || f.index === 0);
+            // Every look cuts on the move cuts; otherwise only the cutting looks may jump, and only where a scene starts (or a zoom effect snaps in).
+            const mayCut = atMoveCut(f) || (GRAMMAR[look].cuts && (sceneStart || f.scene.effects.includes("zoom") || f.index === 0));
             if (!mate && !mayCut && (dS > 0.16 || dC > 0.75)) jumps.push(`${tk.toFixed(2)} dS=${dS.toFixed(2)} dC=${dC.toFixed(2)}`);
             prev = cam;
           }
@@ -104,15 +112,17 @@ describe("the planned reel camera", () => {
     }
   }
 
-  it("cuts hard in neon and comic, and glides everywhere else", () => {
+  it("cuts hard in neon and comic, and glides everywhere else (apart from the move cuts)", () => {
     const count = (look: ReelLook) => {
-      const p = as(closeTemplate(), look, "9:16");
+      // The reel template has scenes without moves, where only the framing changes: there the cutting looks cut and the others glide.
+      const p = as(reelTemplate(), look, "9:16");
       const tl = compile(p);
       let cuts = 0;
       let prev = reelCamera(frameAt(tl, p, 0.01)!, 1080, 1920, look);
       for (let tk = 0.05; tk < tl.total; tk += 1 / 30) {
-        const cam = reelCamera(frameAt(tl, p, tk)!, 1080, 1920, look);
-        if (Math.abs(Math.log(cam.S / prev.S)) > 0.2 || Math.hypot(cam.fx - prev.fx, cam.fz - prev.fz) > 1) cuts++;
+        const f = frameAt(tl, p, tk)!;
+        const cam = reelCamera(f, 1080, 1920, look);
+        if (!atMoveCut(f) && (Math.abs(Math.log(cam.S / prev.S)) > 0.2 || Math.hypot(cam.fx - prev.fx, cam.fz - prev.fz) > 1)) cuts++;
         prev = cam;
       }
       return cuts;
@@ -153,20 +163,58 @@ describe("the edit camera keeps the overview (like the viral edits)", () => {
         const f = frameAt(tl, p, tk)!;
         const cam = reelCamera(f, 1080, 1920, look);
         const across = 1080 / cam.S;
-        // The showcase move and the shake of the mate may come closer for a moment: they are the accents. (A landing nudges the
-        // picture in by a few percent for a fifth of a second.)
-        if (!f.shot.hero && !f.scene.effects.includes("mate")) expect(across, `${tk.toFixed(2)}`).toBeGreaterThanOrEqual(MIN_ACROSS[look] * 0.95);
+        // The move close-ups are the accents and may come as close as MOVE_CLOSE; everything else keeps the look's limit. (A landing
+        // nudges the picture in by a few percent for a fifth of a second.)
+        const close = inCloseUp(f) || !!f.shot.hero || f.scene.effects.includes("mate");
+        expect(across, `${tk.toFixed(2)}`).toBeGreaterThanOrEqual((close ? MOVE_CLOSE : MIN_ACROSS[look]) * 0.95);
         expect(across, `${tk.toFixed(2)}`).toBeLessThanOrEqual(OVERVIEW_ACROSS + 0.6);
-        if (across < 5.5) tight++;
-        n++;
+        if (!close) {
+          if (across < 5.5) tight++;
+          n++;
+        }
         if (tk > 1.5) rolls.push((cam.roll * 180) / Math.PI);
       }
-      // Most of the time most of the board is in the picture (the old camera spent two thirds of this edit at three to five squares).
+      // Between the move close-ups most of the board is in the picture (the old camera spent two thirds of this edit at three to five squares).
       if (look !== "close") expect(tight / n).toBeLessThan(0.65);
       // A crooked board leans one way all video long; the old classic sway rocked from minus to plus twenty degrees.
       // (The straight looks may wobble a degree or two around level.)
       expect(Math.min(...rolls) < -3 && Math.max(...rolls) > 3).toBe(false);
       expect(Math.max(...rolls.map(Math.abs))).toBeLessThan(24);
+    });
+  }
+
+  for (const look of REEL_LOOKS) {
+    it(`${look}: cuts in close on every move as the piece lifts and back out to the board after it lands`, () => {
+      const p = as(edit, look, "9:16");
+      const tl = compile(p);
+      let checked = 0;
+      tl.scenes.forEach((c, i) => {
+        const shot = frameAt(tl, p, c.start + 0.01)!.shot;
+        for (const cut of moveCuts(shot)) {
+          // On the camera clock (hit-stops left out) the cut sits at the scene start plus its local time; frameAt takes real time, so
+          // look for the frames around the cut by their local time.
+          const near = (local: number) => {
+            for (let tk = c.start; tk < c.start + c.dur; tk += 1 / 120) {
+              const f = frameAt(tl, p, tk)!;
+              if (f.index === i && f.local >= local) return reelCamera(f, 1080, 1920, look);
+            }
+            return null;
+          };
+          const before = near(cut.tin - 0.05);
+          const flying = near((cut.move.t0 + cut.move.t1) / 2)!;
+          // In: a clear step closer, at most a few squares across, the piece's squares in the picture (the other test checks that).
+          if (before) expect(flying.S / before.S, `scene ${i}`).toBeGreaterThan(1.25);
+          // (A long move keeps both ends in the picture, so its close-up is a little wider.)
+          expect(1080 / flying.S, `scene ${i}`).toBeLessThan(6.2);
+          if (cut.tout !== null && cut.tout + 0.05 < c.dur) {
+            const after = near(cut.tout + 0.05)!;
+            // Out: back to (nearly) the whole board.
+            expect(after.S / flying.S, `scene ${i}`).toBeLessThan(0.85);
+          }
+          checked++;
+        }
+      });
+      expect(checked).toBeGreaterThanOrEqual(3);
     });
   }
 

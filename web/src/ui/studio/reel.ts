@@ -19,7 +19,7 @@ import { roundRect } from "./draw2d";
 import { pieceKey } from "./flat";
 import { CLOSE_BADGE, CLOSE_BOARD, CLOSE_RED, CLOSE_SAND, drawDust, drawGlass, drawHand, greyPiece, rgb as rgbOf, wireFlash } from "./closeLook";
 import { powerOf, type Badge, type ReelLook, type Tone, type StudioProject } from "./model";
-import { OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
+import { moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
 import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, sideGlow, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
 import { animDur, squareXZ, xzSquare, type Frame, type FramePiece, type ReelShot } from "./timeline";
 
@@ -189,9 +189,11 @@ export function reelCamera(frame: Frame, W: number, H: number, look: ReelLook = 
   const shakeY = shake * u * Math.cos(age * 63);
   let tx = pose.x;
   let tz = pose.z;
-  if (look !== "classic") {
+  // A scene with move cuts frames each move by its own cut: a guard that slides toward the next move would be the glide the cuts replace.
+  if (look !== "classic" && !moveCuts(frame.shot).length) {
     // The planned framing already holds every move; this only keeps the room the shake needs and is a guard, not a correction.
-    const fit = fitMoves(frame.shot, frame.nextShot, frame.dur, age, { S, x: tx, z: tz, roll }, W, visibleHeight(W, H, look), (shake * u) / S);
+    const next = frame.nextShot && moveCuts(frame.nextShot).length ? null : frame.nextShot;
+    const fit = fitMoves(frame.shot, next, frame.dur, age, { S, x: tx, z: tz, roll }, W, visibleHeight(W, H, look), (shake * u) / S);
     S = fit.S;
     tx = fit.x;
     tz = fit.z;

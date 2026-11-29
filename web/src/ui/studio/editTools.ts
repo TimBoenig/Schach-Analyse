@@ -13,10 +13,10 @@ import { applyFromStart } from "./leadIn";
 import { compile } from "./timeline";
 
 /**
- * Target length of an edit. Nine viral chess clips (Nov 2026) ran 24 to 68 s, most 25 to 45 s: length is fine as long as something
- * happens every one or two seconds. Dense matters more than short, so the studio aims at 20 to 35 s and strips the empty stretches.
+ * Target length of an edit. Tim (2026-11-29) found a 22 s trap edit far too slow to go viral: an edit is fast, 10 to 18 s, with a
+ * move, cut or hit every second. (The longer viral clips of the analysis were voice-over tutorials and stories, not edits.)
  */
-export const EDIT_TARGET_SECONDS: [number, number] = [20, 35];
+export const EDIT_TARGET_SECONDS: [number, number] = [10, 18];
 /** Longest stretch between the sacrifice and the mate before viewers lose interest. */
 export const MIDDLE_MAX_SECONDS = 4.5;
 /** An outro of an edit: just long enough to read the name, then the video loops. */

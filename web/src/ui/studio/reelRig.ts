@@ -87,6 +87,48 @@ export const GRAMMAR: Record<ReelLook, Grammar> = {
  */
 export const MIN_ACROSS: Record<ReelLook, number> = { classic: 4.8, close: 4.3, cinema: 5.2, neon: 4.8, comic: 4.8, aura: 5 };
 
+/**
+ * The move cut (Tim, 2026-11-29): on every move the picture cuts hard in close on the piece just as it lifts, holds while it flies, and
+ * cuts hard back out to the board a moment after it lands. Cuts, not a glide: each move is seen up close, and the board in between.
+ * `MOVE_CLOSE` is the closest such picture in squares across, `MOVE_LEAD` how early before take-off the cut comes, `MOVE_SETTLE` how long
+ * the landing is watched before the cut out, `MOVE_WIDE` the board picture between moves. Scenes with more than `MOVE_CUT_MAX` moves
+ * (a quickly played opening) stay on the board: a cut every third of a second would be a strobe.
+ * ("At once" in moveCuts: when the next move takes off within a quarter second of the cut out, the picture cuts straight to it.)
+ */
+export const MOVE_CLOSE = 3.6;
+export const MOVE_LEAD = 0.06;
+export const MOVE_SETTLE = 0.3;
+export const MOVE_WIDE = 7.6;
+export const MOVE_CUT_MAX = 2;
+export const MOVE_FIRST_CUT = 0.3;
+
+/**
+ * When a scene's move cuts happen (scene-local animation time): for each move the cut in, and the cut out (null when the next move follows
+ * at once and the picture cuts straight on to it). Empty for a scene without moves or with too many to cut.
+ */
+export function moveCuts(shot: ReelShot): { move: ReelShot["moves"][number]; hero: ReelShot["hero"] | null; tin: number; tout: number | null }[] {
+  // A scene that cuts between angles on the beat ("kameras") already has its cuts.
+  if (!shot.moves.length || shot.moves.length > MOVE_CUT_MAX || shot.lastPreset) return [];
+  return shot.moves.map((mv, k) => {
+    const hero = shot.hero && Math.abs(shot.hero.t1 - mv.t1) < 0.05 ? shot.hero : null;
+    // The video's first move still lets the overview of the whole board be seen for a moment before it cuts in.
+    const tin = Math.max(shot.index === 0 ? MOVE_FIRST_CUT : 0, (hero ? hero.t0 : mv.t0) - MOVE_LEAD);
+    const next = shot.moves[k + 1];
+    const tout = mv.t1 + MOVE_SETTLE;
+    return { move: mv, hero, tin, tout: next && next.t0 - MOVE_LEAD - tout < 0.25 ? null : tout };
+  });
+}
+
+/** The close picture of one move: every square it touches (with the castling rook), centred, at least `MOVE_CLOSE` squares across. */
+export function movePose(squares: string[], m: number, roll: number): Pose {
+  const pts = squares.map(squareXZ);
+  const xs = pts.map((p) => p[0]);
+  const zs = pts.map((p) => p[1]);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+  const across = Math.max(MOVE_CLOSE, Math.min(OVERVIEW_ACROSS, span + 1.8));
+  return { S: m / across, x: (Math.max(...xs) + Math.min(...xs)) / 2, z: (Math.max(...zs) + Math.min(...zs)) / 2, roll };
+}
+
 /** The height of the picture the board may use: all of it, except between the cinema look's wide-screen bars. */
 export const visibleHeight = (W: number, H: number, look: ReelLook): number => (look === "cinema" ? cinemaWindow(W, H).h : H);
 
@@ -237,6 +279,8 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
   const m = Math.min(W, H);
   const keys: Key[] = [];
   const add = (t: number, p: Pose, cut = false) => {
+    // A cut that comes while a glide is still under way ends that glide: the picture cuts at its own moment, not at the glide's end.
+    if (cut) while (keys.length > 1 && keys[keys.length - 1].t > t + 0.02 && !keys[keys.length - 1].cut) keys.pop();
     const last = keys[keys.length - 1];
     // Two keys in the same moment: a cut keeps both (the jump), anything else lets the later wish win.
     if (last && t <= last.t + 0.02 && !(cut && t >= last.t)) {
@@ -294,8 +338,8 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     curT = t;
   };
   /** Moves to a new framing: by a glide that ends at `t`, or by a hard cut at `t`. */
-  const go = (t: number, p0: Pose, cut = false) => {
-    const p = { ...p0, S: Math.min(p0.S, m / MIN_ACROSS[look]) };
+  const go = (t: number, p0: Pose, cut = false, accent = false) => {
+    const p = { ...p0, S: Math.min(p0.S, m / (accent ? MOVE_CLOSE : MIN_ACROSS[look])) };
     if (cut) {
       hold(t);
       add(t, p, true);
@@ -327,8 +371,16 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     // A scene that cuts between angles is entered on the angle it shows when the camera arrives.
     const local = arrive - T0;
     const preset = s.cameras.length && local >= c.cutFrom ? s.cameras[Math.min(s.cameras.length - 1, Math.floor((local - c.cutFrom) / c.cutIv + 1e-9))] : shot.entryPreset;
-    let want = framing(shot, m, preset, look, alt);
-    if (shot.hero) want = heroPose(want, shot.hero.from, shot.hero.to, m, 0.25);
+    // A scene whose moves get the move cut waits on the board picture; the cut in comes with the take-off.
+    const cuts = moveCuts(shot);
+    const cutMoves = cuts.length > 0;
+    const wideOf = (sq: string[]): Pose => {
+      // The board picture leans only a quarter of the way toward the move, so the whole board stays readable.
+      const c0 = sq.length ? movePose(sq, m, 0) : { x: 0, z: 0 };
+      return { S: m / (s.effects.includes("mate") ? OVERVIEW_ACROSS - 0.4 : MOVE_WIDE), x: c0.x * 0.25, z: c0.z * 0.25, roll: preset ? PRESET_LOOK[preset].roll * 0.3 : 0 };
+    };
+    let want = cutMoves ? wideOf(shot.moves[0].squares) : framing(shot, m, preset, look, alt);
+    if (shot.hero && !cutMoves) want = heroPose(want, shot.hero.from, shot.hero.to, m, 0.25);
     // Repeated beats on the same picture build up: each one a step closer, never back out (the old cycle pumped in and out).
     if (i > 0 && !shot.moves.length && !shot.move && shot.card === "none" && sameFocus(shot, shots[i - 1])) want = { ...want, S: Math.max(want.S, cur.S * 1.12) };
     // The dutch angle leans further the way the picture already leans, never the other way.
@@ -343,7 +395,10 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     // A cut only where the picture clearly changes: a cut to almost the same framing is a jump cut, that glides instead.
     const clear = Math.abs(Math.log(target.S / cur.S)) > 0.25 || Math.hypot(target.x - cur.x, target.z - cur.z) > 2;
     const cut = g.cuts && i > 0 && clear;
-    if (cut) go(T0, target, true);
+    // With the move cut right at the scene's start there is no time for an arrival glide: the cut in replaces it.
+    const skipArrive = cutMoves && T0 + cuts[0].tin < Math.max(arrive, curT + g.glide * 0.6) + 0.02;
+    if (skipArrive) hold(T0 + cuts[0].tin - 0.01);
+    else if (cut) go(T0, target, true);
     else if (i === 0 && g.open === 0) go(arrive, target, true);
     else {
       hold(Math.min(start, arrive - 0.05));
@@ -352,8 +407,21 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     curNeed = need;
 
     // Inside the scene, in time order.
-    const extra: { t: number; f: () => void }[] = [];
-    const at = (t: number, f: () => void) => extra.push({ t: T0 + t, f });
+    const extra: { t: number; f: () => void; cut?: boolean }[] = [];
+    const at = (t: number, f: () => void, cut = false) => extra.push({ t: T0 + t, f, cut });
+    // The move cut: in on the take-off, out after the landing (straight on to the next move when it follows at once).
+    const windows: [number, number][] = [];
+    for (const { move: mv, hero, tin, tout } of cuts) {
+      windows.push([tin, tout ?? mv.t1 + MOVE_SETTLE]);
+      // Both ends of the move stay in the close picture, so the viewer sees where the piece comes from and where it lands.
+      const whole = movePose(mv.squares, m, 0);
+      const closeIn = hero ? heroPose(whole, hero.from, hero.to, m, 0.25) : whole;
+      at(tin, () => go(T0 + tin, fit({ ...closeIn, roll: want.roll }, mv.squares), true, true), true);
+      // The showcase piece is followed while it flies: the close picture slides along with it, no cut.
+      if (hero) at(hero.t1, () => go(T0 + hero.t1, fit({ ...heroPose(cur, hero.from, hero.to, m, 0.75), S: cur.S, roll: cur.roll }, mv.squares), false, true), true);
+      if (tout !== null) at(tout, () => go(T0 + tout, fit({ ...wideOf(mv.squares), roll: want.roll }, need), true), true);
+    }
+    const inWindow = (t: number) => windows.some(([a, b]) => t >= T0 + a - 0.02 && t <= T0 + b + 0.02);
     // The scene's cuts between angles: a quick whip from one framing to the next on the beat.
     if (s.cameras.length) {
       s.cameras.forEach((p, k) => {
@@ -373,8 +441,8 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
         });
       });
     }
-    // The showcase move: the camera is already close, and slides with the piece from its square to where it lands.
-    if (shot.hero) {
+    // The showcase move without the move cut: the camera is already close, and slides with the piece from its square to where it lands.
+    if (shot.hero && !cutMoves) {
       const h = shot.hero;
       at(h.t0, () => hold(T0 + h.t0));
       at(h.t1, () => go(T0 + h.t1, fit({ ...heroPose(framing(shot, m, preset, look, alt), h.from, h.to, m, 0.75), roll: cur.roll, S: cur.S * 1.06 }, need)));
@@ -414,7 +482,8 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     // A scene that orbits rolls the horizon slowly while it lasts.
     if (s.orbit) at(D, () => go(T0 + D, { ...cur, roll: cur.roll + Math.max(-10, Math.min(10, s.orbit * D * 0.5)) }));
     extra
-      .filter((e) => e.t > curT && e.t < T0 + D + 1e-6)
+      // Inside a move cut only the cut itself moves the camera: a punch or a riser on top of the close-up would fight it.
+      .filter((e) => (e.cut ? e.t >= (i === 0 ? 0 : curT - 0.03) : e.t > curT) && e.t < T0 + D + 1e-6 && (e.cut || !inWindow(e.t)))
       .sort((a, b) => a.t - b.t)
       .forEach((e) => e.f());
     if (shot.moves.length) {

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { buildAiPrompt, importAiScript, RECIPES, scenarioArt, SCENARIOS, toAiScript, type Ending, type Hook, type Level, type Pace, type Point, type PromptAnswers, type Recipe, type RecipeId, type Scenario } from "./aiScript";
 import { STYLE_IDS, STYLE_LABEL, type StyleId } from "./musicGen";
 import { PLATFORM_LABEL, type Platform, type Side, type StudioProject } from "./model";
-import { lang, t, tj, loadDict } from "../../i18n";
+import { t, tj, loadDict } from "../../i18n";
 
 const LENGTHS = [15, 30, 45, 60, 90];
 // Long YouTube lessons: about four minutes is the sweet spot Tim asked for.
@@ -71,7 +71,8 @@ export function AiImport({ current, onClose, onCreate, onReplace }: { current: S
   const [ending, setEnding] = useState<Ending>("auto");
   const [point, setPoint] = useState<Point>("auto");
   const [music, setMusic] = useState<StyleId | "auto">("auto");
-  const [language, setLanguage] = useState<"de" | "en">(lang());
+  // The videos are English unless asked otherwise (Tim, 2026-11-29), whatever the page's language.
+  const [language, setLanguage] = useState<"de" | "en">("en");
   // The example of the prompt is written in the language of the video, so the English texts are needed even on a German page.
   const [dictReady, setDictReady] = useState(0);
   useEffect(() => {

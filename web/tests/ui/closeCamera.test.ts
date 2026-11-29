@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { closeTemplate, DEFAULT_VIDEO, FORMAT_SIZE, scene, START_FEN, styleFromTheme, type Format, type StudioProject } from "../../src/ui/studio/model";
 import { reelCamera } from "../../src/ui/studio/reel";
+import { moveCuts } from "../../src/ui/studio/reelRig";
 import { compile, frameAt, squareXZ } from "../../src/ui/studio/timeline";
 
 const project = (scenes: StudioProject["scenes"], format: Format): StudioProject => ({
@@ -32,6 +33,9 @@ const sweep: StudioProject["scenes"] = [
   scene({ moves: "4. Rf6", duration: 1.3 }),
   scene({ moves: "4... gxf6 5. a3 Rxh4", duration: 2.6, badge: "great", effects: ["slowmo"] }),
 ];
+
+/** The frame sits on one of the move cuts (hard cut in on the take-off, out after the landing): there the picture is meant to jump. */
+const atMoveCut = (f: { shot: Parameters<typeof moveCuts>[0]; local: number }) => moveCuts(f.shot).some((c) => [c.tin, c.tout].some((t) => t !== null && Math.abs(f.local - t) < 0.06));
 
 const JUMP_S = 0.2;
 const JUMP_C = 1.3;
@@ -77,8 +81,8 @@ describe("close camera keeps every move in the picture", () => {
             // Soft motion: no jump in zoom or centre from one frame to the next (the hero's close-up included).
             const dS = Math.abs(Math.log(cam.S / prev.S));
             const dC = Math.hypot(cam.fx - prev.fx, cam.fz - prev.fz);
-            // A scene's first frame may jump in zoom (punch-in and zoom effects are meant to); inside a scene the picture only glides.
-            if (frame.local > 0.05 && (dS > JUMP_S || dC > JUMP_C)) jumps.push(`${tk.toFixed(2)}s scene ${frame.index} dS=${dS.toFixed(2)} dC=${dC.toFixed(2)}`);
+            // A scene's first frame may jump in zoom (punch-in and zoom effects are meant to), and so may the move cuts; otherwise the picture only glides.
+            if (frame.local > 0.05 && !atMoveCut(frame) && (dS > JUMP_S || dC > JUMP_C)) jumps.push(`${tk.toFixed(2)}s scene ${frame.index} dS=${dS.toFixed(2)} dC=${dC.toFixed(2)}`);
           }
           prev = cam;
         }
