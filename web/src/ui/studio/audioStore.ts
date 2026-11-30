@@ -72,3 +72,14 @@ export async function deleteAsset(id: string): Promise<void> {
     // nothing stored
   }
 }
+
+/** Deletes stored pictures that no project uses any more (removing a picture keeps its file, so undo can bring it back). */
+export async function sweepAssets(used: Set<string>): Promise<void> {
+  try {
+    const keys = await run<IDBValidKey[]>("readonly", (s) => s.getAllKeys());
+    const stale = keys.map(String).filter((k) => k.startsWith("img:") && !used.has(k.slice(4)));
+    for (const k of stale) await run("readwrite", (s) => s.delete(k));
+  } catch {
+    // no store yet
+  }
+}

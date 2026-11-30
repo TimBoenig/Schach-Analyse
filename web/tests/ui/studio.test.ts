@@ -678,7 +678,7 @@ describe("studio long lessons and short captions", () => {
     const { boardSlot, flatView, flatMatrix } = await import("../../src/ui/studio/flat");
     for (const yaw of [0, 180]) {
       const frame = { camera: { yaw, pitch: 54, zoom: 1, tx: 0, tz: 0 }, lesson: true } as Parameters<typeof flatView>[0];
-      const slot = boardSlot(1920, 1080, true);
+      const slot = boardSlot(1920, 1080, "page");
       const view = flatView(frame, slot);
       const m = flatMatrix(1920, 1080, view);
       const [x, z] = squareXZ("b2");

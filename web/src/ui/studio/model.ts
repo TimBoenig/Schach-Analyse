@@ -212,6 +212,16 @@ export interface StudioVideo {
   reelCamera: ReelCameraMode;
   /** Size of the brand name and web address in the picture, 1 = small and quiet. */
   brandScale: number;
+  /** Long lessons: "studio" = big board with a slim info panel beside it, "page" = the classic textbook page on the right half. */
+  lessonLayout: LessonLayout;
+  /** Long lessons (studio layout): which side the info panel stands on. */
+  lessonSide: "right" | "left";
+  /** Long lessons (studio layout): panel colour, dark like a broadcast or light like paper. */
+  panelTone: "dark" | "light";
+  /** Long lessons (studio layout): the stage behind board and panel, plain or with a soft light in the theme's colour. */
+  lessonBackdrop: "plain" | "soft";
+  /** Long lessons (studio layout): the scene title in the panel (off keeps the panel to move, explanation and score sheet). */
+  lessonTitles: boolean;
   /** Long lessons: a dark page instead of the paper one. */
   lessonDark: boolean;
   /** Long lessons: the move list at the bottom of the page. */
@@ -235,6 +245,8 @@ export interface StudioVideo {
 export type SubtitleSource = "scenes" | "track";
 /** "box": dark box behind the line; "outline": white letters with a dark edge; "bar": a band across the whole picture. */
 export type SubLook = "box" | "outline" | "bar";
+export type LessonLayout = "studio" | "page";
+export const LESSON_LAYOUTS: LessonLayout[] = ["studio", "page"];
 export const SUB_LOOKS: SubLook[] = ["box", "outline", "bar"];
 
 /** A line of the free subtitle track, in seconds of the finished video. */
@@ -250,9 +262,23 @@ export const OVERLAY_ANIMS: OverlayAnim[] = ["fade", "slide", "zoom", "pop", "dr
 export type OverlayFrame = "none" | "round" | "photo" | "circle";
 export const OVERLAY_FRAMES: OverlayFrame[] = ["none", "round", "photo", "circle"];
 
-/** A picture over the video (player photo, tournament hall, diagram), shown from one scene to another. */
+/**
+ * Text layers: "lower" = lower third (name bar with an accent edge), "title" = big title over the picture,
+ * "note" = a paper note, "quote" = a quote with its source, "tag" = a small label, "logo" = the site's logo and address.
+ */
+export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo";
+// i18n: style ids, not text
+export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo"];
+
+/** A picture or a text layer over the video (player photo, tournament hall, name bar, note), shown from one scene to another. */
 export interface Overlay {
   id: string;
+  /** "image" (default) or "text"; a text layer has no asset. */
+  kind?: "image" | "text";
+  /** Text layers: main line, second line and look. */
+  text?: string;
+  sub?: string;
+  textStyle?: TextStyle;
   /** Key of the image in the browser's studio store (overlayStore.ts). */
   asset: string;
   name: string;
@@ -444,6 +470,11 @@ export const DEFAULT_VIDEO: StudioVideo = {
   brandScale: 1,
   saturation: 1,
   contrast: 1,
+  lessonLayout: "studio",
+  lessonSide: "right",
+  panelTone: "dark",
+  lessonBackdrop: "soft",
+  lessonTitles: true,
   lessonDark: false,
   lessonMoves: true,
   lessonChapters: true,
@@ -700,6 +731,11 @@ export function normalizeProject(raw: unknown): StudioProject {
     keyColor: pick(vi.keyColor, KEY_COLORS, "gold"),
     saturation: num(vi.saturation, 0.4, 1.8, 1),
     contrast: num(vi.contrast, 0.7, 1.4, 1),
+    lessonLayout: pick(vi.lessonLayout, LESSON_LAYOUTS, "studio"),
+    lessonSide: vi.lessonSide === "left" ? "left" : "right",
+    panelTone: vi.panelTone === "light" ? "light" : "dark",
+    lessonBackdrop: vi.lessonBackdrop === "plain" ? "plain" : "soft",
+    lessonTitles: bool(vi.lessonTitles, true),
     lessonDark: bool(vi.lessonDark, false),
     lessonMoves: bool(vi.lessonMoves, true),
     lessonChapters: bool(vi.lessonChapters, true),
@@ -797,10 +833,11 @@ function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pic
   if (Array.isArray(r.overlays)) {
     out.overlays = r.overlays
       .map((o) => (o && typeof o === "object" ? (o as Record<string, unknown>) : {}))
-      .filter((o) => typeof o.asset === "string" && o.asset && sceneIds.has(String(o.from)))
+      .filter((o) => (o.kind === "text" || (typeof o.asset === "string" && o.asset)) && sceneIds.has(String(o.from)))
       .slice(0, 60)
       .map((o) => ({
         id: str(o.id, "", 60) || newId("o"),
+        ...(o.kind === "text" ? { kind: "text" as const, text: str(o.text, "", 160), sub: str(o.sub, "", 160), textStyle: pick(o.textStyle, TEXT_STYLES, "lower") } : {}),
         asset: str(o.asset, "", 80),
         name: str(o.name, "", 120),
         from: String(o.from),

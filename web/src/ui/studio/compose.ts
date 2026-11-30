@@ -16,7 +16,7 @@ import type { Frame } from "./timeline";
 import { t } from "../../i18n";
 import { animatedText, backOut, clamp01, drawMove, easeOut, rgba, roundRect, SANS, SERIF } from "./draw2d";
 export { fitText, moveParts, tokens, type Token } from "./draw2d";
-import { lessonCard, lessonPanel, STAGE } from "./lessonLook";
+import { lessonCard, lessonPanel, paintLessonStage, studioPanel } from "./lessonLook";
 import { shortCard, shortChrome, shortText } from "./shortLook";
 
 export interface Assets {
@@ -90,10 +90,8 @@ export function compose(
   const { u } = L;
   const st = project.style;
   const v = project.video;
-  if (frame.lesson) {
-    ctx.fillStyle = STAGE;
-    ctx.fillRect(0, 0, W, H);
-  } else background(ctx, W, H, project);
+  if (frame.lesson) paintLessonStage(ctx, frame, project, W, H);
+  else background(ctx, W, H, project);
   ctx.drawImage(board, 0, 0, W, H);
 
   // Board letters and numbers, drawn flat on the frame of the 3D board (the 2D board draws its own).
@@ -211,7 +209,7 @@ export function compose(
   // ---- texts: the lesson page, or the short look's headline, move tag and captions
   if (frame.lesson) {
     if (frame.card.kind !== "none" && frame.card.kind !== "versus" && frame.card.alpha > 0.01) lessonCard(ctx, frame, project, assets, W, H, u);
-    else if (textAlphaBase > 0.01) lessonPanel(ctx, frame, project, assets, W, H, u, textAlphaBase);
+    else if (textAlphaBase > 0.01) (frame.lessonKind === "page" ? lessonPanel : studioPanel)(ctx, frame, project, assets, W, H, u, textAlphaBase);
   } else {
     shortText(ctx, frame, project, assets, L, W, textAlphaBase, mateAge !== undefined && mateAge > 0.25);
   }

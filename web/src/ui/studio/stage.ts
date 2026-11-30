@@ -157,7 +157,7 @@ export class StudioStage {
         this.flat.resize(W, H);
         this.flat.render(frame, project.style, this.assets.pieces);
         vp = this.flat.viewProj;
-        const slot = boardSlot(W, H, frame.lesson, frame.plates);
+        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates);
         board = { x: slot.cx - slot.size / 2, y: slot.cy - slot.size / 2, w: slot.size, h: slot.size };
         compose(this.ctx, frame, project, this.flat.canvas, vp, this.assets, opts);
       } else {
@@ -188,7 +188,7 @@ export class StudioStage {
     paintImpact(this.ctx, frame, project.style.view === "reel" && project.style.reelLook === "close");
     grade(this.ctx, project.video.saturation, project.video.contrast);
     // Pictures and the free subtitle track stay as they are, outside the colour grade.
-    paintOverlays(this.ctx, project, timeline, tk, opts.overlay);
+    paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
     paintSubtitleTrack(this.ctx, frame, project, tk);
     return frame;
   }

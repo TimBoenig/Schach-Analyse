@@ -25,19 +25,51 @@ export interface Slot {
   size: number;
 }
 
+/** How a lesson is laid out: the classic page on the right half, or the studio look with its panel on one side. */
+export type LessonKind = "page" | "right" | "left";
+
+export interface PanelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Board and text panel of a wide lesson. The studio look gives the board the
+ * full height and keeps the panel slim (under a third of the width), so the
+ * picture is about the board and the text is a quiet column beside it.
+ */
+export function lessonGeom(W: number, H: number, kind: LessonKind, plates = false): { board: Slot; panel: PanelRect } {
+  const u = Math.min(W, H) / 1080;
+  const room = plates ? 2 * PLATE_H * u : 0;
+  if (kind === "page") {
+    const px = Math.round(W * 0.585);
+    const size = Math.min(H - 110 * u - room, W * 0.6 - 120 * u);
+    return { board: { cx: W * 0.3, cy: H / 2 + 14 * u, size }, panel: { x: px, y: 0, w: W - px, h: H } };
+  }
+  const m = 44 * u;
+  const pw = Math.min(600 * u, W * 0.33);
+  const free = W - pw - 3 * m;
+  const size = Math.min(H - 2 * m - room, free);
+  const right = kind === "right";
+  const boardLeft = right ? m : m * 2 + pw;
+  return {
+    board: { cx: boardLeft + free / 2, cy: H / 2, size },
+    panel: { x: right ? W - m - pw : m, y: m, w: pw, h: H - 2 * m },
+  };
+}
+
 /**
  * Where the flat board sits in the video: between headline and subtitles in a
- * tall or square video, in the left part of a lesson. Sizes include the frame.
+ * tall or square video, beside the text in a lesson. Sizes include the frame.
  */
-export function boardSlot(W: number, H: number, lesson: boolean, plates = false): Slot {
+export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false): Slot {
   const L = layout(W, H);
   const u = L.u;
   // Name plates take a strip above and below the board.
   const room = plates ? 2 * PLATE_H * u : 0;
-  if (lesson) {
-    const size = Math.min(H - 110 * u - room, W * 0.6 - 120 * u);
-    return { cx: W * 0.3, cy: H / 2 + 14 * u, size };
-  }
+  if (lesson) return lessonGeom(W, H, lesson, plates).board;
   if (plates) {
     const s = boardSlot(W, H, false);
     return { ...s, size: Math.min(s.size, Math.max(200 * u, s.size - room * (L.portrait ? 0.5 : 1))) };
@@ -117,7 +149,7 @@ export class FlatBoard {
     const ctx = this.ctx;
     const { width: W, height: H } = this.canvas;
     ctx.clearRect(0, 0, W, H);
-    const slot = boardSlot(W, H, frame.lesson, frame.plates);
+    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates);
     const view = flatView(frame, slot);
     this.viewProj = flatMatrix(W, H, view);
     const { S, dir } = view;

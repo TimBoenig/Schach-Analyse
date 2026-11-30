@@ -4,6 +4,7 @@ import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { t } from "../../i18n";
 import type { Assets } from "./compose";
 import { backOut, clamp01, drawMove, easeOut, fitLine, fitText, gap, rgba, roundRect, SANS, SERIF, tokens, wrap, type Token } from "./draw2d";
+import { lessonGeom } from "./flat";
 import { POLL_COLOURS, type StudioProject } from "./model";
 import type { Frame } from "./timeline";
 
@@ -26,9 +27,10 @@ let DARK = false;
 export const STAGE = "#17181b";
 
 function usePage(project: StudioProject): void {
-  DARK = project.video.lessonDark;
+  // The studio panel has its own tone (dark by default); the classic page keeps its paper/dark switch.
+  DARK = project.video.lessonLayout === "page" ? project.video.lessonDark : project.video.panelTone === "dark";
   const ink = DARK ? "236,234,228" : "24,25,28";
-  PAPER = DARK ? "#202227" : "#f3efe5";
+  PAPER = DARK ? (project.video.lessonLayout === "page" ? "#202227" : "#1e2026") : "#f3efe5";
   INK = DARK ? "#eceae4" : "#18191c";
   INK_SOFT = `rgba(${ink},0.62)`;
   INK_FADE = `rgba(${ink},0.55)`;
@@ -72,7 +74,8 @@ export function chaptersOf(project: StudioProject): Chapter[] {
 }
 
 /** The page: stage shadow, paper and the chapter rail. Returns the content's left edge, width and top. */
-function lessonPage(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, W: number, H: number, u: number, base: number) {
+function lessonPage(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets, W: number, H: number, u: number, base: number) {
+  if (frame.lessonKind !== "page") return studioChrome(ctx, frame, project, assets, W, H, u, base);
   const st = project.style;
   const px = Math.round(W * 0.585);
   const pad = 72 * u;
@@ -131,7 +134,315 @@ function lessonPage(ctx: CanvasRenderingContext2D, frame: Frame, project: Studio
     ctx.fillText(BRAND, x0 + 42 * u, fy);
   }
   ctx.restore();
-  return { x0, maxW, accent, chapters, cur, fy };
+  return { x0, maxW, accent, chapters, cur, fy, top: 150 * u };
+}
+
+/**
+ * The studio panel's frame: a slim card beside the board with a quiet chapter rail on
+ * top and the brand as a small signature at the bottom (logo and web address, half
+ * strength), so the video advertises the site without shouting.
+ */
+function studioChrome(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets, W: number, H: number, u: number, base: number) {
+  const P = lessonGeom(W, H, frame.lessonKind).panel;
+  const pad = 44 * u;
+  const x0 = P.x + pad;
+  const maxW = P.w - 2 * pad;
+  const accent = inkAccent(project.style.accent);
+  const chapters = project.video.lessonChapters ? chaptersOf(project) : [];
+  const cur = chapters.findIndex((c) => frame.index >= c.start && frame.index < c.end);
+  ctx.save();
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 40 * u;
+  ctx.shadowOffsetY = 14 * u;
+  roundRect(ctx, P.x, P.y, P.w, P.h, 22 * u);
+  ctx.fillStyle = PAPER;
+  ctx.fill();
+  ctx.restore();
+  if (DARK) {
+    roundRect(ctx, P.x + 0.75 * u, P.y + 0.75 * u, P.w - 1.5 * u, P.h - 1.5 * u, 22 * u);
+    ctx.lineWidth = 1.5 * u;
+    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+    ctx.stroke();
+  }
+  ctx.globalAlpha = base;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  const barY = P.y + 66 * u;
+  ctx.font = `700 ${15 * u}px ${SANS}`;
+  ctx.fillStyle = accent;
+  const kick = chapters.length ? (cur >= 0 ? t("Kapitel {0} von {1}", { 0: cur + 1, 1: chapters.length }) : frame.card.kind === "none" ? t("Vorschau") : t("Einstieg")) : t("Lernvideo");
+  ctx.fillText(kick.toUpperCase().split("").join(String.fromCharCode(8202)), x0, barY - 16 * u);
+  const segs = chapters.length ? chapters : [{ name: "", start: 0, end: 0 }];
+  const g = 6 * u;
+  const w = (maxW - g * (segs.length - 1)) / segs.length;
+  segs.forEach((c, k) => {
+    const x = x0 + k * (w + g);
+    const done = !chapters.length
+      ? frame.progress
+      : frame.index >= c.end
+        ? 1
+        : frame.index < c.start
+          ? 0
+          : (frame.index - c.start + clamp01(frame.local / Math.max(0.1, frame.dur))) / Math.max(1, c.end - c.start);
+    roundRect(ctx, x, barY, w, 4 * u, 2 * u);
+    ctx.fillStyle = RULE;
+    ctx.fill();
+    if (done > 0) {
+      roundRect(ctx, x, barY, Math.max(4 * u, w * done), 4 * u, 2 * u);
+      ctx.fillStyle = !chapters.length || k === cur ? INK : INK_FADE;
+      ctx.fill();
+    }
+  });
+  const fy = P.y + P.h - 40 * u;
+  if (project.video.brand) {
+    ctx.globalAlpha = base * 0.6;
+    const ls = 24 * u;
+    let tx = x0;
+    if (assets.logo) {
+      ctx.drawImage(assets.logo, x0, fy - ls / 2, ls, ls);
+      tx += ls + 10 * u;
+    }
+    ctx.textBaseline = "middle";
+    ctx.font = `600 ${17 * u}px ${SANS}`;
+    ctx.fillStyle = INK;
+    ctx.fillText(BRAND_DOMAIN, tx, fy + 1 * u);
+  }
+  ctx.restore();
+  return { x0, maxW, accent, chapters, cur, fy: fy - 10 * u, top: barY + 26 * u };
+}
+
+/** The stage behind board and panel in the studio look: plain, or a soft pool of light under the board in the theme's colour. */
+export function paintLessonStage(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, W: number, H: number): void {
+  ctx.fillStyle = STAGE;
+  ctx.fillRect(0, 0, W, H);
+  if (frame.lessonKind === "page" || project.video.lessonBackdrop !== "soft") return;
+  const b = lessonGeom(W, H, frame.lessonKind).board;
+  const g = ctx.createRadialGradient(b.cx, b.cy, b.size * 0.2, b.cx, b.cy, b.size * 1.05);
+  g.addColorStop(0, rgba(project.style.accent, 0.1));
+  g.addColorStop(1, rgba(project.style.accent, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+/** Moves in score-sheet rows: number, White's move, Black's move (a line can start with Black's). */
+export function scoreRows(moves: string[]): { no: string; w: string; b: string; cur: "w" | "b" | "" }[] {
+  const rows: { no: string; w: string; b: string; cur: "w" | "b" | "" }[] = [];
+  moves.forEach((m, i) => {
+    const hit = m.match(/^(\d+)\s*(\.\.\.|…|\.)\s*(.+)$/);
+    const no = hit ? hit[1] : "";
+    const black = hit ? hit[2] !== "." : false;
+    const san = hit ? hit[3] : m;
+    const last = rows[rows.length - 1];
+    if (black && last && last.no === no && !last.b) last.b = san;
+    else rows.push(black ? { no, w: "", b: san, cur: "" } : { no, w: san, b: "", cur: "" });
+    if (i === moves.length - 1) rows[rows.length - 1].cur = black ? "b" : "w";
+  });
+  return rows;
+}
+
+/**
+ * The studio panel beside the board: chapter, an optional short title, the move
+ * just played (figurine and plain words), a few lines of explanation, the takeaway
+ * and a small score sheet. Long explanations turn pages (STUDIO_CHUNK), so the
+ * panel never fills up with a wall of text.
+ */
+export function studioPanel(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets, W: number, H: number, u: number, base: number): void {
+  usePage(project);
+  const st = project.style;
+  const ts = st.textScale;
+  const { x0, maxW, accent, chapters, cur, fy, top } = lessonPage(ctx, frame, project, assets, W, H, u, base);
+  const brk = cur >= 0 && frame.index === chapters[cur].start ? chapterBreak(frame.local) : 0;
+  const pageBase = base;
+  base *= 1 - brk;
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  let y = top;
+  const surface = (onChip: boolean) => (DARK || onChip ? "dark" : "paper");
+
+  const chapterName = cur >= 0 ? chapters[cur].name : frame.label;
+  if (chapterName) {
+    ctx.globalAlpha = base;
+    const size = fitLine(ctx, chapterName, maxW, 24 * u * ts, (sz) => `600 ${sz}px ${SANS}`);
+    ctx.font = `600 ${size}px ${SANS}`;
+    ctx.fillStyle = INK_SOFT;
+    y += size;
+    ctx.fillText(chapterName, x0, y);
+    y += 12 * u;
+  }
+  const title = project.video.lessonTitles ? frame.title.text.replace(/\*/g, "").trim() : "";
+  if (title) {
+    ctx.globalAlpha = base * frame.title.alpha * clamp01(frame.title.age / 0.5);
+    const tFont = (sz: number) => `400 ${sz}px ${SERIF}`;
+    const tFit = fitText(ctx, tokens(title), maxW, 2, 54 * u * ts, tFont);
+    ctx.font = tFont(tFit.size);
+    ctx.fillStyle = INK;
+    for (const line of tFit.lines) {
+      y += tFit.size * 1.1;
+      ctx.fillText(line.map((tq, k) => (k && !tq.glue ? " " : "") + tq.word).join(""), x0, y);
+    }
+    y += 8 * u;
+  }
+
+  // The move just played: the biggest thing in the panel, so a viewer who glances over sees it first.
+  if (frame.pill) {
+    y += 26 * u;
+    const k = clamp01(frame.pill.age / 0.3);
+    ctx.globalAlpha = base * k;
+    const black = frame.pill.side === "b";
+    ctx.font = `700 ${15 * u}px ${SANS}`;
+    ctx.fillStyle = accent;
+    y += 15 * u;
+    ctx.fillText(t("ZUG VON {0}", { 0: black ? t("SCHWARZ") : t("WEISS") }).split("").join(String.fromCharCode(8202)), x0, y);
+    const ms = 60 * u;
+    ctx.font = `800 ${ms}px ${SANS}`;
+    ctx.fillStyle = INK;
+    y += ms * 1.08;
+    // Figurines in one colour, as in a printed score: light on the dark panel, dark on paper.
+    drawMove(ctx, frame.pill.text, x0 + (1 - easeOut(k)) * 14 * u, y, ms, assets, !DARK, true, surface(false));
+    const words = frame.pill.plain;
+    if (words) {
+      const wsize = fitLine(ctx, words, maxW, 24 * u, (sz) => `500 ${sz}px ${SANS}`);
+      ctx.font = `500 ${wsize}px ${SANS}`;
+      ctx.fillStyle = INK_SOFT;
+      y += wsize * 1.6;
+      ctx.fillText(words, x0, y);
+    }
+    y += 10 * u;
+  }
+
+  // Score sheet at the bottom: a few rows when there is text to read, more when the panel is free.
+  const text = frame.text.text.replace(/\|/g, " ").trim();
+  const take = frame.scene.takeaway.trim();
+  const allRows = project.video.lessonMoves ? scoreRows(frame.moveList) : [];
+  const rowH = 42 * u;
+  const maxRows = text || take ? 3 : 8;
+  const rows = allRows.slice(-maxRows);
+  const sheetTop = rows.length ? fy - 30 * u - rows.length * rowH : fy;
+
+  // Takeaway above the sheet: a small note with an accent edge, its room kept from the start.
+  let noteFit: { lines: Token[][]; size: number } | null = null;
+  let noteH = 0;
+  if (take) {
+    noteFit = fitText(ctx, tokens(take), maxW - 44 * u, 2, 26 * u * ts, (sz) => `650 ${sz}px ${SANS}`);
+    noteH = 52 * u + noteFit.lines.length * noteFit.size * 1.3;
+  }
+  const noteTop = sheetTop - 26 * u - noteH;
+
+  if (text) {
+    y += 30 * u;
+    ctx.globalAlpha = base;
+    ctx.fillStyle = RULE;
+    ctx.fillRect(x0, y - 4 * u, 48 * u, 3 * u);
+    y += 6 * u;
+    const room = (take ? noteTop - 20 * u : sheetTop - 26 * u) - y;
+    const src = tokens(text);
+    let size = 34 * u * ts;
+    let lines: Token[][] = [];
+    for (;;) {
+      ctx.font = `450 ${size}px ${SANS}`;
+      lines = wrap(ctx, src, maxW, `700 ${size}px ${SANS}`);
+      if (lines.length * size * 1.42 <= room || size <= 25 * u) break;
+      size *= 0.95;
+    }
+    const fitAll = Math.max(2, Math.floor(room / (size * 1.42)));
+    if (lines.length > fitAll) lines = fitText(ctx, src, maxW, fitAll, size, (sz) => `450 ${sz}px ${SANS}`, (sz) => `700 ${sz}px ${SANS}`, 1).lines;
+    const regular = `450 ${size}px ${SANS}`;
+    const bold = `700 ${size}px ${SANS}`;
+    ctx.font = regular;
+    const space = ctx.measureText(" ").width;
+    const textA = base * frame.text.alpha * clamp01(frame.text.age / 0.5);
+    const sentenceOf = sentenceIndex(src);
+    const now = project.video.lessonReadAlong ? currentSentence(src, frame.text.age, frame.text.dur) : Number.MAX_SAFE_INTEGER;
+    const hl = DARK ? st.accent : accent;
+    lines.forEach((line) => {
+      y += size * 1.42;
+      let x = x0;
+      for (const [k, tk] of line.entries()) {
+        x += gap(tk, k, space);
+        ctx.font = tk.emph ? bold : regular;
+        const w = ctx.measureText(tk.word).width;
+        const si = sentenceOf.get(tk) ?? now;
+        ctx.globalAlpha = textA * (si > now ? 0.36 : 1);
+        // Key words are coloured, with a thin underline instead of a marker block: calmer next to the board.
+        if (tk.emph) {
+          ctx.fillStyle = rgba(st.accent, 0.5);
+          ctx.fillRect(x, y + size * 0.14, w, 2.5 * u);
+        }
+        ctx.fillStyle = tk.emph ? hl : si === now ? INK : INK_BODY;
+        ctx.fillText(tk.word, x, y);
+        x += w;
+      }
+    });
+  }
+
+  if (take && noteFit) {
+    const at = Math.min(frame.dur * 0.5, 4);
+    const k = easeOut((frame.local - at) / 0.45);
+    if (k > 0) {
+      ctx.globalAlpha = base * frame.text.alpha * k;
+      const nx = x0 + (1 - k) * 18 * u;
+      roundRect(ctx, nx, noteTop, maxW, noteH, 10 * u);
+      ctx.fillStyle = rgba(st.accent, DARK ? 0.12 : 0.16);
+      ctx.fill();
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(nx, noteTop + 10 * u, 4 * u, noteH - 20 * u);
+      ctx.font = `800 ${14 * u}px ${SANS}`;
+      ctx.fillStyle = accent;
+      ctx.fillText(t("MERKSATZ").split("").join(String.fromCharCode(8202)), nx + 24 * u, noteTop + 30 * u);
+      ctx.font = `650 ${noteFit.size}px ${SANS}`;
+      ctx.fillStyle = INK;
+      const sp = ctx.measureText(" ").width;
+      noteFit.lines.forEach((line, i) => {
+        let lx = nx + 24 * u;
+        const ly = noteTop + 38 * u + (i + 1) * noteFit!.size * 1.3 - noteFit!.size * 0.25;
+        for (const [j, tk] of line.entries()) {
+          lx += gap(tk, j, sp);
+          ctx.fillText(tk.word, lx, ly);
+          lx += ctx.measureText(tk.word).width;
+        }
+      });
+    }
+  }
+
+  if (rows.length) {
+    ctx.globalAlpha = base;
+    ctx.fillStyle = RULE;
+    ctx.fillRect(x0, sheetTop - 6 * u, maxW, 1.5 * u);
+    const ms = 25 * u;
+    const colW = (maxW - 64 * u) / 2;
+    rows.forEach((r, i) => {
+      const ry = sheetTop + (i + 1) * rowH - 12 * u;
+      ctx.font = `600 ${ms * 0.86}px ${SANS}`;
+      ctx.fillStyle = INK_FADE;
+      ctx.fillText(r.no ? `${r.no}.` : "", x0, ry);
+      (["w", "b"] as const).forEach((side, c) => {
+        const san = side === "w" ? r.w : r.b;
+        const cx = x0 + 64 * u + c * colW;
+        if (!san) {
+          if (side === "w" && r.b) {
+            ctx.font = `600 ${ms}px ${SANS}`;
+            ctx.fillStyle = INK_FADE;
+            ctx.fillText("…", cx, ry);
+          }
+          return;
+        }
+        const now = r.cur === side && i === rows.length - 1;
+        ctx.font = `${now ? 750 : 600} ${ms}px ${SANS}`;
+        if (now) {
+          const mw = drawMove(ctx, san, 0, 0, ms, assets, false, false, "dark");
+          roundRect(ctx, cx - 10 * u, ry - ms * 1.0, mw + 20 * u, ms * 1.42, 7 * u);
+          ctx.fillStyle = DARK ? "rgba(255,255,255,0.12)" : INK;
+          ctx.fill();
+        }
+        ctx.fillStyle = now ? (DARK ? INK : PAPER) : INK_BODY;
+        drawMove(ctx, san, cx, ry, ms, assets, !(DARK || now), true, surface(now));
+      });
+    });
+  }
+  ctx.restore();
+  if (brk > 0) drawChapterBreak(ctx, cur, chapters[cur].name, x0, maxW, H, u, pageBase * brk, frame.local);
 }
 
 /** Moves in figurine notation on paper: white pieces get a dark chip, black pieces need none. */
@@ -144,7 +455,7 @@ export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project
   usePage(project);
   const st = project.style;
   const ts = st.textScale;
-  const { x0, maxW, accent, chapters, cur, fy } = lessonPage(ctx, frame, project, W, H, u, base);
+  const { x0, maxW, accent, chapters, cur, fy } = lessonPage(ctx, frame, project, assets, W, H, u, base);
   // The first seconds of a chapter belong to its title: number and name, big, then the page comes back.
   const brk = cur >= 0 && frame.index === chapters[cur].start ? chapterBreak(frame.local) : 0;
   const pageBase = base;
@@ -312,7 +623,7 @@ export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project
   ctx.restore();
   if (brk > 0) drawChapterBreak(ctx, cur, chapters[cur].name, x0, maxW, H, u, pageBase * brk, frame.local);
   // Logo next to the footer's brand name.
-  if (project.video.brand && assets.logo) ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
+  if (project.video.brand && assets.logo && frame.lessonKind === "page") ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
 }
 
 const CHAPTER_HOLD = 1.3;
@@ -397,7 +708,7 @@ export function lessonCard(ctx: CanvasRenderingContext2D, frame: Frame, project:
   const st = project.style;
   const a = frame.card.alpha;
   const age = frame.card.age;
-  const { x0, maxW, accent, chapters, fy } = lessonPage(ctx, frame, project, W, H, u, a);
+  const { x0, maxW, accent, chapters, fy } = lessonPage(ctx, frame, project, assets, W, H, u, a);
   ctx.save();
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
@@ -603,9 +914,9 @@ export function lessonCard(ctx: CanvasRenderingContext2D, frame: Frame, project:
       ctx.fill();
       ctx.fillStyle = PAPER;
       ctx.textBaseline = "middle";
-      ctx.fillText(text, x0 + 36 * u, by + bh / 2 + 2 * u);
+      ctx.fillText(text, x0 + 36 * u, by + bh / 2 + 2 * u, bw - 72 * u);
     }
   }
   ctx.restore();
-  if (project.video.brand && assets.logo) ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
+  if (project.video.brand && assets.logo && frame.lessonKind === "page") ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
 }
