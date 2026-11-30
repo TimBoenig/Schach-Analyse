@@ -20,6 +20,7 @@ import { currentShow, markSeen, onSeenChange, openStage, takeAuto, wasSeen } fro
 import { lazyView, preloadViews } from "./lazyView";
 import { useRoute, navigate, type Route } from "./router";
 import { t } from "../i18n";
+import { track } from "../app/siteStats";
 
 
 // Pages other than the start page load on demand (see lazyView).
@@ -100,6 +101,8 @@ export function App() {
   const [frontDoor, setFrontDoor] = useState(() => route.view === "home" && !wasSeen("onboarding") && !wasSeen("landing"));
   useEffect(() => onSeenChange((seen) => seen.includes("landing") && setFrontDoor(false)), []);
   useBackgroundSync();
+  // Anonymous visitor count (no id, no cookie; see app/siteStats.ts).
+  useEffect(() => track("visit"), []);
   // Fetch the other pages quietly once the first screen is up.
   useEffect(() => preloadViews(), []);
 

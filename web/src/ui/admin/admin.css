@@ -31,3 +31,10 @@
 .studio-gate { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .studio-gate .card { width: min(420px, 100%); }
 .settings-cols > .admin-card { grid-column: 1 / -1; }
+.admin-visitors { margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.25)); }
+.admin-visitors-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.admin-tile-accent .admin-tile-value { color: var(--accent, #4f6bed); }
+.admin-table { width: 100%; border-collapse: collapse; }
+.admin-table th, .admin-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.18)); }
+.admin-table th.tnum, .admin-table td.tnum { text-align: right; }
+.admin-table td:first-child { overflow-wrap: anywhere; }

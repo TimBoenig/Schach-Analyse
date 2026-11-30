@@ -39,6 +39,7 @@ import {
   type CloudGame,
 } from "./compact";
 import { t } from "../i18n";
+import { track } from "../app/siteStats";
 
 type Kind = "game" | "setting";
 
@@ -659,6 +660,7 @@ export async function signUp(email: string, password: string): Promise<boolean> 
     options: { emailRedirectTo: accountUrl() },
   });
   if (error) throw new Error(translateAuthError(error.message));
+  track("signup");
   return !data.session;
 }
 

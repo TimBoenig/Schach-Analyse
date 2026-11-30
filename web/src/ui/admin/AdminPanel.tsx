@@ -2,7 +2,7 @@
 // counts arrive here, never names, e-mail addresses or game contents.
 import { useCallback, useEffect, useState } from "preact/hooks";
 
-import { adminStats, clearAdmin, hasAdminToken, type AdminStats } from "../../app/adminApi";
+import { adminFunnel, adminStats, clearAdmin, hasAdminToken, type AdminFunnel, type AdminStats, type StatsResult } from "../../app/adminApi";
 import { BarList } from "../charts";
 import { locale, t } from "../../i18n";
 import { AdminLogin } from "./AdminLogin";
@@ -56,24 +56,32 @@ function Bars({ items, label, ariaLabel, tick }: { items: { key: string; n: numb
   );
 }
 
-/** Stepped funnel: each step is a bar as wide as its share of the first step. */
-function Funnel({ steps }: { steps: { label: string; n: number }[] }) {
+/**
+ * Stepped funnel: each step is a bar as wide as its share of the first step.
+ * The note compares with the step before, or with the first step when the
+ * steps are not nested (an account can be made without an analysis).
+ */
+function Funnel({ steps, base = "prev" }: { steps: { label: string; n: number }[]; base?: "prev" | "first" }) {
   const top = Math.max(1, steps[0]?.n ?? 1);
   return (
     <ol class="admin-funnel">
       {steps.map((s, i) => {
-        const prev = i === 0 ? s.n : steps[i - 1].n;
+        const prev = i === 0 ? s.n : base === "first" ? steps[0].n : steps[i - 1].n;
         return (
           <li key={s.label}>
             <div class="admin-funnel-row">
               <span class="admin-funnel-label small">{s.label}</span>
               <div class="admin-funnel-track">
-                <div class="admin-funnel-bar" style={{ width: `${Math.max(8, (s.n / top) * 100)}%` }}>
+                <div class="admin-funnel-bar" style={{ width: `${Math.max(12, (s.n / top) * 100)}%` }}>
                   <strong class="tnum">{num(s.n)}</strong>
                 </div>
               </div>
             </div>
-            {i > 0 && <span class="small faint admin-funnel-note">{t("{p} % der vorherigen Stufe", { p: pct(s.n, prev) })}</span>}
+            {i > 0 && (
+              <span class="small faint admin-funnel-note">
+                {base === "first" ? t("{p} % der ersten Stufe", { p: pct(s.n, prev) }) : t("{p} % der vorherigen Stufe", { p: pct(s.n, prev) })}
+              </span>
+            )}
           </li>
         );
       })}
@@ -113,26 +121,169 @@ export function adminHints(s: AdminStats): string[] {
   return hints;
 }
 
+function problemText(r: Exclude<StatsResult<unknown>, { ok: true }>, migration: string): string {
+  return r.reason === "unconfigured"
+    ? t("Die Datenbank-Anbindung ist auf dem Server noch nicht eingerichtet (SUPABASE_SERVICE_ROLE_KEY).")
+    : r.reason === "migration"
+      ? t("Die Datenbank-Funktion fehlt noch: Migration {file} einspielen.", { file: migration })
+      : t("Die Zahlen konnten nicht geladen werden.") + (r.detail ? ` [${r.detail}]` : "");
+}
+
+const PERIODS = [7, 30, 90, 365] as const;
+const periodLabel = (d: number) => (d === 365 ? t("1 Jahr") : t("{n} Tage", { n: d }));
+
+/** What the visitor numbers suggest, only where enough visitors make a share meaningful. */
+export function visitorHints(f: AdminFunnel): string[] {
+  const hints: string[] = [];
+  const l = f.landing;
+  if (l.visitors < 20) return hints;
+  if (pct(l.import, l.visitors) < 25) hints.push(t("Nur {p} % der neuen Besucher starten einen Import: Die Startseite überzeugt noch nicht zum ersten Schritt.", { p: pct(l.import, l.visitors) }));
+  else if (l.import >= 10 && pct(l.analysed, l.import) < 50)
+    hints.push(t("Von {n} gestarteten Importen endet nur {p} % mit einer fertigen Analyse am selben Tag: Wartezeit oder Fehler beim Import prüfen.", { n: l.import, p: pct(l.analysed, l.import) }));
+  const best = f.sources.filter((s) => s.landing >= 10).sort((a, b) => b.converted / b.landing - a.converted / a.landing)[0];
+  if (best && f.sources.filter((s) => s.landing >= 10).length > 1)
+    hints.push(t("Beste Quelle: {src} mit {p} % Conversion.", { src: best.source, p: pct(best.converted, best.landing) }));
+  return hints;
+}
+
+/** Visitors without an account, the front door and how many of them become users. */
+function Visitors() {
+  const [days, setDays] = useState<number>(30);
+  const [data, setData] = useState<AdminFunnel | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setProblem(null);
+    void adminFunnel(days).then((r) => {
+      if (!alive) return;
+      if (r.ok) return setData(r.stats);
+      setData(null);
+      setProblem(problemText(r, "20261130_site_visits.sql"));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [days]);
+
+  const f = data;
+  const l = f?.landing;
+  const hints = f ? visitorHints(f) : [];
+  return (
+    <section class="admin-block admin-visitors">
+      <div class="admin-visitors-head">
+        <div>
+          <h4>{t("Besucher und Conversion")}</h4>
+          <p class="small faint admin-sub">{t("Anonym gezählt, auch ohne Konto. Ein Besucher heißt: ein Gerät an einem Tag.")}</p>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label={t("Zeitraum")}>
+          {PERIODS.map((d) => (
+            <button key={d} role="radio" aria-checked={days === d} class={days === d ? "active" : ""} onClick={() => setDays(d)}>
+              {periodLabel(d)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {problem && <p class="small error">{problem}</p>}
+      {f && l && (
+        <>
+          <div class="admin-tiles">
+            <Tile label={t("Besucher")} value={num(f.all.visitors)} sub={t("inkl. wiederkehrender Geräte")} />
+            <Tile label={t("Neue Besucher")} value={num(l.visitors)} sub={t("haben die Startseite gesehen")} />
+            <Tile label={t("Conversion")} value={`${pct(l.converted, l.visitors)} %`} sub={t("{n} analysieren oder legen ein Konto an", { n: num(l.converted) })} tone="admin-tile-accent" />
+            <Tile label={t("Neue Konten")} value={num(f.accounts)} sub={t("{p} % der neuen Besucher am selben Tag", { p: pct(l.signup, l.visitors) })} />
+          </div>
+          <div class="admin-grid">
+            <Card title={t("Von der Startseite zur Nutzung")} sub={t("Neue Besucher und was sie am selben Tag tun")}>
+              <Funnel
+                base="first"
+                steps={[
+                  { label: t("Startseite gesehen"), n: l.visitors },
+                  { label: t("Import gestartet"), n: l.import },
+                  { label: t("Mind. 1 Partie analysiert"), n: l.analysed },
+                  { label: t("Konto erstellt"), n: l.signup },
+                ]}
+              />
+            </Card>
+            <Card title={t("Herkunft")} sub={t("Neue Besucher und Conversion je Quelle")}>
+              {f.sources.length ? (
+                <table class="admin-table small">
+                  <thead>
+                    <tr>
+                      <th>{t("Quelle")}</th>
+                      <th class="tnum">{t("Besucher")}</th>
+                      <th class="tnum">{t("Neu")}</th>
+                      <th class="tnum">{t("Conversion")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {f.sources.map((s) => (
+                      <tr key={s.source}>
+                        <td>{s.source === "direkt" ? t("direkt") : s.source}</td>
+                        <td class="tnum">{num(s.visitors)}</td>
+                        <td class="tnum">{num(s.landing)}</td>
+                        <td class="tnum">{s.landing ? `${pct(s.converted, s.landing)} %` : "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p class="small faint">{t("Noch keine Besuche in diesem Zeitraum.")}</p>
+              )}
+            </Card>
+            <Card wide title={t("Besucher pro Tag")} sub={t("Alle Besucher je Tag")}>
+              <Bars
+                items={f.byDay.map((d) => ({ key: d.day, n: d.visitors }))}
+                label={dayLabel}
+                ariaLabel={t("Besucher pro Tag")}
+                tick={(_k, i) => i % Math.max(1, Math.ceil(f.byDay.length / 6)) === 0}
+              />
+              <p class="small faint admin-sub" style={{ marginTop: "8px" }}>
+                {t("Alle Schritte: {visit} Besucher, {landing} Startseite, {imp} Import, {an} Analyse, {su} Konto (wiederkehrende Geräte eingeschlossen).", {
+                  visit: num(f.all.visitors),
+                  landing: num(f.all.landing),
+                  imp: num(f.all.import),
+                  an: num(f.all.analysed),
+                  su: num(f.all.signup),
+                })}
+                {f.devices.length > 0 && ` ${t("Geräte:")} ${f.devices.map((d) => `${deviceName(d.device)} ${pct(d.visitors, f.all.visitors)} %`).join(" · ")}`}
+              </p>
+            </Card>
+          </div>
+          {hints.length > 0 && (
+            <ul class="admin-hints small" style={{ marginTop: "12px" }}>
+              {hints.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function deviceName(d: string): string {
+  return d === "phone" ? t("Handy") : d === "tablet" ? t("Tablet") : d === "desktop" ? t("PC") : t("unbekannt");
+}
+
 export function AdminPanel() {
   const [signedIn, setSignedIn] = useState(hasAdminToken);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // "Aktualisieren" reloads the visitor numbers too.
+  const [round, setRound] = useState(0);
 
   const load = useCallback(async () => {
     setBusy(true);
     setProblem(null);
+    setRound((n) => n + 1);
     const r = await adminStats();
     setBusy(false);
     if (r.ok) return setStats(r.stats);
     if (r.reason === "unauthorized") return setSignedIn(false);
-    setProblem(
-      r.reason === "unconfigured"
-        ? t("Die Datenbank-Anbindung ist auf dem Server noch nicht eingerichtet (SUPABASE_SERVICE_ROLE_KEY).")
-        : r.reason === "migration"
-          ? t("Die Datenbank-Funktion admin_stats() fehlt noch: Migration 20261123_admin_stats.sql einspielen.")
-          : t("Die Zahlen konnten nicht geladen werden.") + (r.detail ? ` [${r.detail}]` : ""),
-    );
+    setProblem(problemText(r, "20261123_admin_stats.sql"));
   }, []);
 
   useEffect(() => {
@@ -164,6 +315,7 @@ export function AdminPanel() {
         {s && <span class="small faint">{t("Stand: {time}", { time: new Date(s.generatedAt).toLocaleString(locale()) })}</span>}
       </div>
       {problem && <p class="small error">{problem}</p>}
+      {round > 0 && <Visitors key={round} />}
       {s && (
         <>
           <div class="admin-tiles">

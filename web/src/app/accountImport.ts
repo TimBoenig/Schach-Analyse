@@ -5,6 +5,7 @@ import { importChesscomGames, importLichessGames, type ImportResult } from "../a
 import type { GameAnalysis } from "../domain/types";
 import { gameExists, getSetting, setSetting } from "../storage/db";
 import { storeImported } from "../storage/rows";
+import { track } from "./siteStats";
 
 export type Site = "chesscom" | "lichess";
 
@@ -25,6 +26,7 @@ export async function importAccount(
   { months = 3, count = 100, signal, onProgress, onStored }: AccountImportOptions = {},
 ): Promise<{ result: ImportResult; games: GameAnalysis[] }> {
   const name = username.trim();
+  track("import");
   const last = await getSetting<Record<string, string>>("import.lastUser", {});
   await setSetting("import.lastUser", { ...last, [site]: name });
   const games: GameAnalysis[] = [];
