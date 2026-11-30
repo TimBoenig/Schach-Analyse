@@ -297,6 +297,8 @@ export interface ScriptOptions {
   hook?: IdeaHook;
   /** End on an outro card. Off by default: the clip ends on its climax and loops straight back into the hook. */
   outro?: boolean;
+  /** Text under the brand on the outro card (default: a follow line that fits the idea). */
+  outroText?: string;
 }
 
 type Obj = Record<string, unknown>;
@@ -406,7 +408,7 @@ export function ideaScript(idea: VideoIdea, o: ScriptOptions = {}): Obj {
   }
   if (format === "puzzle") scenes[scenes.length - 1].untertitel = "Did you *find it?*";
   // i18n: format words of the script, not texts
-  if (o.outro) scenes.push({ karte: "abspann", titel: format === "puzzle" ? "Did you find it?" : OUTRO[idea.kind], dauer: 1.3 });
+  if (o.outro) scenes.push({ karte: "abspann", titel: o.outroText ?? (format === "puzzle" ? "Did you find it?" : OUTRO[idea.kind]), dauer: o.outroText ? 2 : 1.3 });
   const look = o.look ?? lookFor(idea);
   return {
     videoart: "edit",

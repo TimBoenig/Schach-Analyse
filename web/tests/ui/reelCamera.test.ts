@@ -244,3 +244,55 @@ describe("the newer cuts in the AI format", () => {
     }
   });
 });
+
+describe("camera modes (Kameraführung, Nov 2026)", () => {
+  /** Hard jumps of the picture outside the effects, the sizes over the video, and whether every move stays in the picture. */
+  const measure = (mode: StudioProject["video"]["reelCamera"], look: ReelLook = "classic") => {
+    const base = as(closeTemplate(), look, "9:16");
+    const p = { ...base, video: { ...base.video, reelCamera: mode } };
+    const tl = compile(p);
+    const [W, H] = [1080, 1920];
+    let prev = reelCamera(frameAt(tl, p, 0.01)!, W, H, look, mode);
+    let jumps = 0;
+    const across: number[] = [];
+    const out: string[] = [];
+    for (let tk = 0.05; tk < tl.total - 0.05; tk += 1 / 30) {
+      const f = frameAt(tl, p, tk)!;
+      const cam = reelCamera(f, W, H, look, mode);
+      if (!f.scene.effects.includes("mate") && (Math.abs(Math.log(cam.S / prev.S)) > 0.16 || Math.hypot(cam.fx - prev.fx, cam.fz - prev.fz) > 0.75)) jumps++;
+      across.push(1080 / cam.S);
+      for (const mv of f.shot.moves) {
+        if (f.local < mv.t0 || f.local > mv.t1) continue;
+        for (const sq of mv.squares) {
+          const [x, z] = squareXZ(sq);
+          const c = Math.cos(cam.roll);
+          const s = Math.sin(cam.roll);
+          const dx = (x - cam.fx) * cam.S;
+          const dz = (z - cam.fz) * cam.S;
+          const px = W / 2 + dx * c - dz * s;
+          const py = H / 2 + dx * s + dz * c;
+          if (px < 0 || px > W || py < 0 || py > H) out.push(`${mode} ${tk.toFixed(2)} ${sq}`);
+        }
+      }
+      prev = cam;
+    }
+    return { jumps, closest: Math.min(...across), out };
+  };
+
+  it("cuts hard in the cut mode, glides without a single cut, keeps the whole board in the wide mode, and never loses a move", () => {
+    const cuts = measure("cuts");
+    const glide = measure("glide");
+    const close = measure("close");
+    const wide = measure("wide");
+    expect(cuts.jumps).toBeGreaterThanOrEqual(4);
+    expect(glide.jumps).toBe(0);
+    expect(close.jumps).toBe(0);
+    expect(wide.jumps).toBe(0);
+    // The close follow gets nearer than the glide, the wide mode never closer than almost the whole board.
+    expect(close.closest).toBeLessThan(glide.closest);
+    expect(wide.closest).toBeGreaterThan(7.5);
+    for (const m of [cuts, glide, close, wide]) expect(m.out.slice(0, 3)).toEqual([]);
+    // The modes work on top of every look.
+    for (const look of REEL_LOOKS) expect(measure("glide", look).jumps, look).toBe(0);
+  });
+});

@@ -7,7 +7,7 @@
 // stays still while a move is played (only a slow push-in) and leaves after the landing. Between the framings it glides on a monotone
 // curve: never past its target, never back, speed changing smoothly across scene changes. The looks that cut (neon, comic) cut hard
 // instead of gliding when the framing changes clearly: a clean cut reads better than a hurried flight.
-import { powerOf, type CameraPreset, type ReelLook } from "./model";
+import { powerOf, type CameraPreset, type ReelCameraMode, type ReelLook } from "./model";
 import { cinemaWindow } from "./reelStyles";
 import { animDur, squareXZ, type CompiledScene, type ReelShot } from "./timeline";
 
@@ -79,6 +79,30 @@ export const GRAMMAR: Record<ReelLook, Grammar> = {
   // Story clips drift: long glides, a slow creep in, the close-up cuts do the hard work.
   aura: { glide: 0.9, settle: 0.2, creep: 0.045, lazyZoom: 0.18, lazyShift: 1, cuts: false, open: 1.2, marginX: 0.95, marginZ: 1.2 },
 };
+
+/**
+ * How the edit's camera is led, set per video in the editor ("Kameraführung"). "look" keeps what the look does; the others override it:
+ * "cuts" a hard cut on every scene change and in on every move, "glide" smooth follow without move cuts, "close" tight follow that stays
+ * near the action, "wide" the whole board almost still (only the effects move it).
+ */
+
+/** The grammar of a look under a camera mode, and whether its moves get the cut in and out. */
+export function grammarFor(look: ReelLook, mode: ReelCameraMode = "look"): Grammar & { moveCuts: boolean; minAcross: number } {
+  const g = GRAMMAR[look];
+  const minAcross = MIN_ACROSS[look];
+  switch (mode) {
+    case "cuts":
+      return { ...g, cuts: true, glide: Math.min(g.glide, 0.35), open: 0, creep: Math.max(g.creep, 0.05), lazyZoom: 0.12, moveCuts: true, minAcross };
+    case "glide":
+      return { ...g, cuts: false, glide: Math.max(g.glide, 0.7), open: Math.max(g.open, 0.9), moveCuts: false, minAcross };
+    case "close":
+      return { ...g, cuts: false, glide: 0.4, creep: Math.max(g.creep, 0.05), lazyZoom: 0.1, lazyShift: 0.6, moveCuts: false, minAcross: Math.max(3.9, minAcross - 0.9) };
+    case "wide":
+      return { ...g, cuts: false, glide: 0.8, creep: 0, lazyZoom: 0.4, lazyShift: 2.5, moveCuts: false, minAcross: OVERVIEW_ACROSS - 0.6 };
+    default:
+      return { ...g, moveCuts: true, minAcross };
+  }
+}
 
 /**
  * The closest any framing may get, in squares across the picture's shorter side. The viral edits keep the board readable: most of it
@@ -272,8 +296,8 @@ export interface Track {
 }
 
 /** The path the camera takes through a whole video. */
-export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number, H0: number, look: ReelLook): Track {
-  const g = GRAMMAR[look];
+export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number, H0: number, look: ReelLook, mode: ReelCameraMode = "look"): Track {
+  const g = grammarFor(look, mode);
   // The cinema bars cover part of the frame: only the window between them counts.
   const H = visibleHeight(W, H0, look);
   const m = Math.min(W, H);
@@ -332,14 +356,14 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     if (t <= curT) return;
     // Never backs out while holding: a push that would lose a square simply stops.
     // Nor does it slide: the push only goes on while everything stays in the picture where it is.
-    const pushed = g.creep ? fit({ ...cur, S: Math.min(m / MIN_ACROSS[look], cur.S * Math.exp(g.creep * (t - curT))) }, curNeed) : cur;
+    const pushed = g.creep ? fit({ ...cur, S: Math.min(m / g.minAcross, cur.S * Math.exp(g.creep * (t - curT))) }, curNeed) : cur;
     if (pushed.S >= cur.S && Math.hypot(pushed.x - cur.x, pushed.z - cur.z) < 0.02) cur = { ...cur, S: pushed.S };
     add(t, cur);
     curT = t;
   };
   /** Moves to a new framing: by a glide that ends at `t`, or by a hard cut at `t`. */
   const go = (t: number, p0: Pose, cut = false, accent = false) => {
-    const p = { ...p0, S: Math.min(p0.S, m / (accent ? MOVE_CLOSE : MIN_ACROSS[look])) };
+    const p = { ...p0, S: Math.min(p0.S, m / (accent ? MOVE_CLOSE : g.minAcross)) };
     if (cut) {
       hold(t);
       add(t, p, true);
@@ -367,20 +391,20 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
       if (s.cameras.length) arrive = Math.min(arrive, Math.max(lastLand + 0.35, T0 + c.cutFrom + (c.cutFrom === 0 ? c.cutIv : 0) - 0.05));
     }
     // The cutting looks alternate tight and wider framings, so a cut always reads as a new picture.
-    if (look === "comic" || look === "neon") alt = shot.moves.length ? (alt === 1 ? 1.2 : 1) : 1;
+    if (look === "comic" || look === "neon" || mode === "cuts") alt = shot.moves.length ? (alt === 1 ? 1.2 : 1) : 1;
     // A scene that cuts between angles is entered on the angle it shows when the camera arrives.
     const local = arrive - T0;
     const preset = s.cameras.length && local >= c.cutFrom ? s.cameras[Math.min(s.cameras.length - 1, Math.floor((local - c.cutFrom) / c.cutIv + 1e-9))] : shot.entryPreset;
     // A scene whose moves get the move cut waits on the board picture; the cut in comes with the take-off.
-    const cuts = moveCuts(shot);
+    const cuts = g.moveCuts ? moveCuts(shot) : [];
     const cutMoves = cuts.length > 0;
     const wideOf = (sq: string[]): Pose => {
       // The board picture leans only a quarter of the way toward the move, so the whole board stays readable.
       const c0 = sq.length ? movePose(sq, m, 0) : { x: 0, z: 0 };
       return { S: m / (s.effects.includes("mate") ? OVERVIEW_ACROSS - 0.4 : MOVE_WIDE), x: c0.x * 0.25, z: c0.z * 0.25, roll: preset ? PRESET_LOOK[preset].roll * 0.3 : 0 };
     };
-    let want = cutMoves ? wideOf(shot.moves[0].squares) : framing(shot, m, preset, look, alt);
-    if (shot.hero && !cutMoves) want = heroPose(want, shot.hero.from, shot.hero.to, m, 0.25);
+    let want = mode === "wide" ? { ...overview, S: m / g.minAcross } : cutMoves ? wideOf(shot.moves[0].squares) : framing(shot, m, preset, look, alt);
+    if (shot.hero && !cutMoves && mode !== "wide") want = heroPose(want, shot.hero.from, shot.hero.to, m, 0.25);
     // Repeated beats on the same picture build up: each one a step closer, never back out (the old cycle pumped in and out).
     if (i > 0 && !shot.moves.length && !shot.move && shot.card === "none" && sameFocus(shot, shots[i - 1])) want = { ...want, S: Math.max(want.S, cur.S * 1.12) };
     // The dutch angle leans further the way the picture already leans, never the other way.
@@ -435,7 +459,7 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
           const f = framing(shot, m, p, look, alt);
           // A cut to almost the same distance is a jump cut: every beat cut steps clearly in or out (about a third), in when the
           // picture is still wide, out when it is already close.
-          const mid = (MIN_ACROSS[look] + 8.6) / 2;
+          const mid = (g.minAcross + 8.6) / 2;
           const S = Math.abs(Math.log(f.S / cur.S)) < 0.22 ? cur.S * (m / cur.S > mid ? 1.32 : 1 / 1.32) : f.S;
           go(T0 + since, fit({ ...f, S, x: cur.x, z: cur.z }, need), true);
         });
@@ -577,11 +601,11 @@ export function sampleTrack(track: Track, t: number): Pose {
 
 const cache = new WeakMap<object, Map<string, Track>>();
 /** The track of a video, planned once per compiled timeline, picture size and look. */
-export function trackOf(owner: object, scenes: CompiledScene[], shots: ReelShot[], W: number, H: number, look: ReelLook): Track {
+export function trackOf(owner: object, scenes: CompiledScene[], shots: ReelShot[], W: number, H: number, look: ReelLook, mode: ReelCameraMode = "look"): Track {
   let byKey = cache.get(owner);
   if (!byKey) cache.set(owner, (byKey = new Map()));
-  const key = `${W}x${H}:${look}`;
+  const key = `${W}x${H}:${look}:${mode}`;
   let tr = byKey.get(key);
-  if (!tr) byKey.set(key, (tr = planTrack(scenes, shots, W, H, look)));
+  if (!tr) byKey.set(key, (tr = planTrack(scenes, shots, W, H, look, mode)));
   return tr;
 }

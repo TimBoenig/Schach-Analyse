@@ -18,8 +18,8 @@ import { drawCard, fitText, layout, tokens, type Assets } from "./compose";
 import { roundRect } from "./draw2d";
 import { pieceKey } from "./flat";
 import { CLOSE_BADGE, CLOSE_BOARD, CLOSE_RED, CLOSE_SAND, drawDust, drawGlass, drawHand, greyPiece, rgb as rgbOf, wireFlash } from "./closeLook";
-import { powerOf, type Badge, type ReelLook, type Tone, type StudioProject } from "./model";
-import { moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
+import { powerOf, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
+import { grammarFor, moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
 import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, sideGlow, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
 import { animDur, squareXZ, xzSquare, type Frame, type FramePiece, type ReelShot } from "./timeline";
 
@@ -157,14 +157,15 @@ function isHeroFlight(frame: Frame, p: FramePiece): boolean {
  * (reelRig.ts); here only the moment's small additions join it: the sway of the horizon, the nudge of a landing, the shake of a hit,
  * the white of a flash. None of them moves the framing, so nothing has to be corrected afterwards.
  */
-export function reelCamera(frame: Frame, W: number, H: number, look: ReelLook = "classic"): ReelCam {
+export function reelCamera(frame: Frame, W: number, H: number, look: ReelLook = "classic", mode: ReelCameraMode = "look"): ReelCam {
   const m = Math.min(W, H);
   const u = m / 1080;
   const age = frame.local;
   const fx = (kind: string) => frame.fx.find((f) => f.kind === kind)?.age;
   const sc = frame.scene;
   const plan = frame.reel;
-  const track = trackOf(plan, plan.scenes, plan.shots, W, H, look);
+  const track = trackOf(plan, plan.scenes, plan.shots, W, H, look, mode);
+  const cutsOf = (shot: Frame["shot"]) => (grammarFor(look, mode).moveCuts ? moveCuts(shot) : []);
   // The camera clock runs on through the scenes and stands still in a hit-stop, so the picture freezes with the pieces.
   const T = (plan.offsets[frame.index] ?? 0) + age;
   const pose = sampleTrack(track, T);
@@ -190,9 +191,9 @@ export function reelCamera(frame: Frame, W: number, H: number, look: ReelLook = 
   let tx = pose.x;
   let tz = pose.z;
   // A scene with move cuts frames each move by its own cut: a guard that slides toward the next move would be the glide the cuts replace.
-  if (look !== "classic" && !moveCuts(frame.shot).length) {
+  if (look !== "classic" && !cutsOf(frame.shot).length) {
     // The planned framing already holds every move; this only keeps the room the shake needs and is a guard, not a correction.
-    const next = frame.nextShot && moveCuts(frame.nextShot).length ? null : frame.nextShot;
+    const next = frame.nextShot && cutsOf(frame.nextShot).length ? null : frame.nextShot;
     const fit = fitMoves(frame.shot, next, frame.dur, age, { S, x: tx, z: tz, roll }, W, visibleHeight(W, H, look), (shake * u) / S);
     S = fit.S;
     tx = fit.x;
@@ -613,7 +614,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   const look = st.reelLook;
   const close = look === "close";
   const styled = isStyled(look) ? look : null;
-  const cam = reelCamera(frame, W, H, look);
+  const cam = reelCamera(frame, W, H, look, project.video.reelCamera);
   const { S } = cam;
   const view: ReelView = { ...cam, W, H, dir };
 
@@ -928,8 +929,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   if (close && v.brand && !(card.kind === "outro" && card.alpha > 0.5)) {
     // Like the reference: the handle small in the lower right corner, upper case.
     ctx.save();
-    ctx.globalAlpha = 0.7 * Math.max(quiet, 0.5);
-    ctx.font = `700 ${22 * u}px ${SANS}`;
+    ctx.globalAlpha = Math.min(0.92, 0.7 + (v.brandScale - 1) * 0.2) * Math.max(quiet, 0.5);
+    ctx.font = `700 ${22 * u * v.brandScale}px ${SANS}`;
     ctx.textAlign = "right";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#ffffff";
@@ -940,11 +941,12 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   } else if (v.brand && !(card.kind === "outro" && card.alpha > 0.5)) {
     // Square and wide pictures fill the frame with the board: the name sits at the top edge, not on the white king (e1) at the bottom.
     // Phone format too: the lower picture is the board, so the name goes up under the progress edge, above the hook text.
-    const size = (L.portrait ? 28 : 24) * u;
+    const size = (L.portrait ? 28 : 24) * u * v.brandScale;
     // In the cinema look the name sits high in the top bar, above the title.
     const y = styled === "cinema" ? Math.max(28 * u, cinemaWindow(W, H).top * 0.26) : L.portrait ? 120 * u : 36 * u;
     ctx.save();
-    ctx.globalAlpha = 0.72 * Math.max(quiet, 0.5);
+    // A bigger brand (clips made on the site, to advertise it) is also less see-through.
+    ctx.globalAlpha = Math.min(0.92, 0.72 + (v.brandScale - 1) * 0.2) * Math.max(quiet, 0.5);
     ctx.font = `400 ${size}px ${SERIF}`;
     const tw = ctx.measureText(BRAND).width;
     const logo = size * 1.1;
@@ -957,8 +959,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     ctx.textBaseline = "middle";
     ctx.fillText(BRAND, x0 + logo + 10 * u, y + 2 * u);
     if (v.watermark) {
-      ctx.font = `500 ${18 * u}px ${SANS}`;
-      ctx.globalAlpha *= 0.65;
+      ctx.font = `500 ${18 * u * v.brandScale}px ${SANS}`;
+      ctx.globalAlpha *= v.brandScale > 1.2 ? 0.85 : 0.65;
       ctx.textAlign = "center";
       ctx.fillText(BRAND_DOMAIN, W / 2, y + size * 0.95);
     }

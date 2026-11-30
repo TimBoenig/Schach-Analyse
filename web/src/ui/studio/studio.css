@@ -2416,3 +2416,29 @@
   border-radius: 50%;
   vertical-align: -1px;
 }
+.studio-cam-modes {
+  display: grid;
+  gap: 6px;
+}
+.studio-cam-modes button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.studio-cam-modes button small {
+  color: var(--text-dim, inherit);
+  opacity: 0.8;
+}
+.studio-cam-modes button.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}

@@ -147,11 +147,14 @@ describe("ideas from games", () => {
     const [end] = clipIdeas(quiet, "black");
     expect(end).toMatchObject({ end: quiet.moves_json.length, name: "How the game was decided" });
     expect(clipIdeas({ ...g, chess960: 1 }, "white")).toEqual([]);
-    // The maker's options reach the project: look, picture, speed, music off.
-    const p = clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1.25, music: false })!;
+    // The maker's options reach the project; a site clip always advertises the site: big brand, address, EndGameKing end card.
+    const p = clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1.25, camera: "wide" })!;
     expect(p.style.reelLook).toBe("comic");
-    expect(p.video).toMatchObject({ format: "1:1", speed: 1.25, music: "none" });
-    expect(compile(p).total).toBeLessThan(compile(clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1, music: true })!).total);
+    expect(p.video).toMatchObject({ format: "1:1", speed: 1.25, reelCamera: "wide", brand: true, watermark: true });
+    expect(p.video.brandScale).toBeGreaterThan(1.5);
+    expect(p.video.music).not.toBe("none");
+    expect(p.scenes.at(-1)).toMatchObject({ card: "outro", title: "Analyse your games for free" });
+    expect(compile(p).total).toBeLessThan(compile(clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1, camera: "wide" })!).total);
   });
 
   it("never shows names in the post text", () => {
