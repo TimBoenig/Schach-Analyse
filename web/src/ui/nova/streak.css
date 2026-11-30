@@ -1,0 +1,547 @@
+/* ==========================================================================
+   Activity streak (ui/streak), the social note and the "Entwicklung" page
+   (ui/progress). Nova tokens only; the streak's warm colour is --warn.
+   ========================================================================== */
+
+/* ---------- streak card ---------- */
+
+.sk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  position: relative;
+  overflow: hidden;
+}
+.sk-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.sk-flame {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.sk-flame svg {
+  width: 30px;
+  height: 30px;
+}
+.sk-flame.sk-on {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.sk-card.done .sk-flame.sk-on svg {
+  fill: var(--warn);
+  fill-opacity: 0.35;
+}
+.sk-card.at-risk .sk-flame.sk-on {
+  animation: sk-pulse 2.4s ease-in-out infinite;
+}
+@keyframes sk-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--warn-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+.sk-figure {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.sk-num {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sk-num strong {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.sk-num span {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.sk-status {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  max-width: 60ch;
+}
+.sk-card.at-risk .sk-status {
+  color: var(--warn);
+}
+.sk-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  text-align: right;
+}
+.sk-freezes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sk-shield {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  color: var(--text-3);
+  opacity: 0.45;
+}
+.sk-shield.on {
+  color: var(--accent);
+  opacity: 1;
+}
+.sk-shield svg {
+  width: 100%;
+  height: 100%;
+}
+.sk-freezes .small {
+  margin-left: 4px;
+}
+
+.sk-strip {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 6px;
+}
+.sk-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.sk-dot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 30px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: transparent;
+}
+.sk-dot svg {
+  width: 60%;
+  height: 60%;
+}
+.sk-day.active .sk-dot {
+  background: var(--warn);
+  color: var(--p-ink);
+}
+.sk-day.frozen .sk-dot {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sk-day.missed .sk-dot {
+  background: var(--neg-soft);
+}
+.sk-day.open .sk-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+.sk-wd {
+  color: var(--text-3);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.sk-goals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 24px;
+  align-items: end;
+}
+.sk-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sk-bar {
+  display: block;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.sk-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--warn);
+  transition: width 0.6s ease;
+}
+.sk-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 260px;
+}
+.sk-weekdays .sk-dot {
+  max-width: 20px;
+}
+.sk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sk-foot select {
+  margin-left: 4px;
+}
+.sk-fresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 650;
+  animation: sk-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.sk-fresh svg {
+  width: 18px;
+  height: 18px;
+}
+@keyframes sk-pop {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+.sk-card.compact {
+  padding: 16px;
+  gap: 12px;
+}
+.sk-card.compact .sk-flame {
+  width: 44px;
+  height: 44px;
+}
+.sk-card.compact .sk-num strong {
+  font-size: 28px;
+}
+.sk-card.compact .sk-strip {
+  gap: 3px;
+}
+@media (max-width: 640px) {
+  .sk-goals {
+    grid-template-columns: 1fr;
+  }
+  .sk-side {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+/* ---------- streak badges on the trophy page ---------- */
+
+.sk-shelf-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.sk-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 78px;
+  text-align: center;
+}
+.sk-badge strong {
+  font-size: 13px;
+}
+.sk-badge .small {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+/* ---------- social note ---------- */
+
+.social-note {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 60;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px 18px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: sk-rise 0.45s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+@keyframes sk-rise {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+.social-note h3 {
+  margin: 0 28px 4px 0;
+  font-size: 16px;
+}
+.social-note p {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.social-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.social-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.social-links a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.social-links a:hover {
+  background: var(--surface-3);
+}
+.social-links svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.social-later {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+@media (max-width: 899px) {
+  .social-note {
+    right: 16px;
+    left: 16px;
+    width: auto;
+    bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ---------- Entwicklung page ---------- */
+
+.pg-since {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pg-since-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+.pg-recap-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pg-recap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.pg-cols {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: end;
+  height: 120px;
+  padding-top: 8px;
+}
+.pg-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.pg-col-bar {
+  width: 100%;
+  max-width: 34px;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--accent-soft);
+  min-height: 3px;
+  position: relative;
+}
+.pg-col.current .pg-col-bar {
+  background: var(--accent);
+}
+.pg-col.picked .pg-col-bar {
+  box-shadow: 0 0 0 2px var(--accent-2);
+}
+.pg-col-acc {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.pg-col-label {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.pg-verdict {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  margin-top: 10px;
+}
+.pg-verdict.good {
+  background: var(--pos-soft);
+}
+.pg-verdict.bad {
+  background: var(--neg-soft);
+}
+.pg-verdict p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pg-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pg-pair h4 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.pg-pair .pg-tag {
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.pg-tag.good {
+  background: var(--pos-soft);
+  color: var(--win);
+}
+.pg-tag.bad {
+  background: var(--neg-soft);
+  color: var(--loss);
+}
+.pg-goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+.pg-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.pg-goal.met {
+  box-shadow: inset 0 0 0 1px var(--win);
+}
+.pg-goal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.pg-goal-head strong {
+  font-size: 14px;
+}
+.pg-goal-edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pg-goal-edit input {
+  width: 90px;
+}
+.pg-goal .pg-figure {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.social-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.social-close svg {
+  width: 16px;
+  height: 16px;
+}
+.about-social {
+  margin-top: 12px;
+}
+.about-social .social-links {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.pf-to-dev {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.pf-to-dev > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pf-to-dev > span:last-child {
+  font-size: 24px;
+  color: var(--text-3);
+}
+.pf-to-dev:hover {
+  background: var(--surface-2);
+}

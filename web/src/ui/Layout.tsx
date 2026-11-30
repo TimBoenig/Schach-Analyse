@@ -69,9 +69,15 @@ export const AREAS: Area[] = [
   {
     id: "stats",
     label: t("Statistik"),
-    hint: t("Profil, Ergebnisse, Züge, Eröffnungen"),
+    hint: t("Entwicklung, Profil, Ergebnisse, Züge, Eröffnungen"),
     icon: IconInsights,
     sub: [
+      {
+        label: t("Entwicklung"),
+        about: t("Was sich seit deinem letzten Besuch, diese Woche und diesen Monat getan hat, und deine Ziele."),
+        route: { view: "development" },
+        match: is("development"),
+      },
       {
         label: t("Überblick"),
         about: t("Wer du als Spieler bist: Wertung, Fähigkeiten, Stärken und Schwächen, Stil."),
