@@ -13,6 +13,7 @@ import { buildGameReview, openingParts, ownStanding, sameSpeedAccuracies, type S
 import { bookKey } from "../domain/book";
 import { SERIOUS_ERROR_CLASSES } from "../domain/profile/features";
 import type { Classification, GameAnalysis, MoveData, PvLine, StoredGame } from "../domain/types";
+import { recordReview } from "./streak/useStreak";
 import { deleteGame, getGame, getSetting, listGames, onDataChanged } from "../storage/db";
 import { fromStoredGame } from "../storage/rows";
 import { BrilliantFx } from "./BrilliantFx";
@@ -497,6 +498,11 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
     setExplore(null);
   }, [ply, gameId]);
   useEffect(() => setSideLines([]), [gameId, row?.id]);
+  // Looking at an own analysed game keeps the activity streak alive.
+  const analysed = row?.summary_json?.analysis_status === "completed";
+  useEffect(() => {
+    if (row && analysed && usernames.length) void recordReview(row, usernames).catch(() => undefined);
+  }, [row?.id, analysed, usernames.join("|")]);
 
   /** Leaves the side line; it stays in the move list to come back to. */
   const leaveLine = () => {

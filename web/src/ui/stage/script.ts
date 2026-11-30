@@ -44,10 +44,10 @@ export const TOUR_STOPS: TourStop[] = [
     sub: t("Aus allen analysierten Partien lese ich Fähigkeiten, Stil, Stärken und Schwächen."),
     points: [
       { title: t("Nichts ohne Beleg"), text: t("Jede Aussage nennt, auf wie vielen Partien sie beruht. Sind es zu wenige, sage ich lieber nichts.") },
-      { title: t("Vier Blickwinkel"), text: t("Überblick, Ergebnisse, Züge und Fehler, Eröffnungen.") },
+      { title: t("Fünf Blickwinkel"), text: t("Entwicklung, Überblick, Ergebnisse, Züge und Fehler, Eröffnungen.") },
     ],
-    go: { label: t("Statistik ansehen"), route: { view: "profile" } },
-    guide: "profile",
+    go: { label: t("Statistik ansehen"), route: { view: "development" } },
+    guide: "development",
   },
   {
     id: "training",

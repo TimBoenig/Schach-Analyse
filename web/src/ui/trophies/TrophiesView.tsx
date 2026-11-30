@@ -24,6 +24,8 @@ import { Meter } from "../kit";
 import { navigate } from "../router";
 import { Avatar, de, toneOf } from "../players/common";
 import { useData } from "../PlayersView";
+import { StreakShelf } from "../streak/StreakShelf";
+import { useStreak } from "../streak/useStreak";
 import { Medal } from "./Medal";
 import { t } from "../../i18n";
 
@@ -348,6 +350,7 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
   const friends = useMemo(() => (players ?? []).filter((p) => p.friend && !p.hidden), [players]);
   const { me: mine, friends: friendReports, failed } = useReports(games, me, friends);
   const fresh = useFresh(mine);
+  const streak = useStreak();
   const [picked, setPicked] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("all");
   const [tiers, setTiers] = useState<Tier[]>([]);
@@ -422,6 +425,7 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
       <div class="dash">
         <Hero report={mine} loading />
         {mine && <FreshBanner report={mine} fresh={fresh} />}
+        {!picked && <StreakShelf s={streak} />}
         {mine && friends.length > 0 && <FriendsCard players={friends} mine={mine} reports={friendReports} picked={picked} onPick={setPicked} />}
         {mine && friends.length === 0 && (
           <p class="small faint span-12 tr-hint">

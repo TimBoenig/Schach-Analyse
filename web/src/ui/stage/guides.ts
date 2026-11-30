@@ -6,7 +6,7 @@ import type { IllusKind } from "./Illus";
 import type { Point } from "./script";
 import { t } from "../../i18n";
 
-export type GuideId = "home" | "games" | "analysis" | "board" | "profile" | "insights" | "moves" | "openings" | "training" | "exercises" | "progress" | "players" | "ranking";
+export type GuideId = "home" | "games" | "analysis" | "board" | "development" | "profile" | "insights" | "moves" | "openings" | "training" | "exercises" | "progress" | "players" | "ranking";
 
 export interface GuideStep {
   say: string;
@@ -89,24 +89,38 @@ export const PAGE_GUIDES: Record<GuideId, PageGuideText> = {
       },
     ],
   },
+  development: {
+    title: t("Entwicklung"),
+    steps: [
+      {
+        say: t("Hier siehst du, ob es vorangeht."),
+        sub: t("Oben, was seit deinem letzten Besuch passiert ist, und deine Woche oder dein Monat im Vergleich zum Zeitraum davor."),
+        illus: "stats",
+        points: [
+          { title: t("Woche und Monat"), text: t("Tippe eine Säule an, um eine frühere Woche oder einen früheren Monat anzusehen. „Klar besser“ sage ich nur, wenn genug Partien dahinterstehen.") },
+          { title: t("Wohin es geht"), text: t("Deine stärkste Verbesserung und deine größte Baustelle im Zeitraum oben, mit einem Tipp zum Üben.") },
+        ],
+      },
+      {
+        say: t("Setz dir Ziele."),
+        sub: t("Wertung, Genauigkeit oder Patzer: ich zeige dir den Stand, darunter die Kurven über deine ganze Geschichte."),
+        points: [
+          { title: t("Wertung"), text: t("Eine Linie je Bedenkzeit und Plattform. Partien ohne Wertungspool, etwa gegen den Coach von chess.com, zählen nicht mit.") },
+          { title: t("Genauigkeit"), text: t("Der Durchschnitt deiner Partien je Woche oder Monat, mit der Anzahl der Partien dahinter.") },
+        ],
+      },
+    ],
+  },
   profile: {
     title: t("Überblick"),
     steps: [
       {
         say: t("Dein Profil in einem Bild."),
-        sub: t("Oben deine Spielstärke, darunter deine Fähigkeiten, dein Stil und der Verlauf."),
+        sub: t("Oben deine Spielstärke, darunter deine Fähigkeiten, Stärken und Schwächen und dein Stil."),
         illus: "stats",
         points: [
           { title: t("Fähigkeiten"), text: t("Jede Fähigkeit steht als Wertung da, gemessen an Gegnern deiner Stärke. Die Linie zeigt, was für dich üblich wäre.") },
           { title: t("Stärken und Schwächen"), text: t("Nur was sich in genug Partien zeigt, steht hier. Jede Aussage nennt ihre Partien.") },
-        ],
-      },
-      {
-        say: t("Der Verlauf zeigt, wohin es geht."),
-        sub: t("Wertung und Genauigkeit über die Zeit. Den Zeitraum stellst du direkt am Diagramm ein."),
-        points: [
-          { title: t("Wertung"), text: t("Eine Linie je Bedenkzeit und Plattform. Partien ohne Wertungspool, etwa gegen den Coach von chess.com, zählen nicht mit.") },
-          { title: t("Genauigkeit"), text: t("Der Durchschnitt deiner Partien je Woche oder Monat, mit der Anzahl der Partien dahinter.") },
         ],
       },
     ],

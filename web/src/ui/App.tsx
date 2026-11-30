@@ -7,6 +7,7 @@ import { getSetting, listGames, onDataChanged } from "../storage/db";
 import { currentUser, hasAuthCallback, onAuthEvent, refreshSyncStatus, syncAvailable, syncNow } from "../storage/sync";
 import { CommandPalette, PAGES, ShortcutHelp } from "./CommandPalette";
 import { HomeView } from "./HomeView";
+import { SocialNote } from "./social/SocialNote";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { areaOf, ShellContext } from "./Layout";
 import { LandingView } from "./LandingView";
@@ -33,6 +34,7 @@ const MovesView = lazyView(() => import("./MovesView").then((m) => m.MovesView))
 const OpeningsView = lazyView(() => import("./OpeningsView").then((m) => m.OpeningsView));
 const PlayersView = lazyView(() => import("./PlayersView").then((m) => m.PlayersView));
 const ProfileView = lazyView(() => import("./ProfileView").then((m) => m.ProfileView));
+const DevelopmentView = lazyView(() => import("./progress/DevelopmentView").then((m) => m.DevelopmentView));
 const SettingsView = lazyView(() => import("./SettingsView").then((m) => m.SettingsView));
 const TrainingView = lazyView(() => import("./TrainingView").then((m) => m.TrainingView));
 const TrophiesView = lazyView(() => import("./trophies/TrophiesView").then((m) => m.TrophiesView));
@@ -209,6 +211,7 @@ export function App() {
             {route.view === "analysis" && <AnalysisView gameId={route.gameId} ply={route.ply} />}
             {route.view === "board" && <FreeBoardView key={route.fen ?? ""} fen={route.fen} />}
             {route.view === "profile" && <ProfileView />}
+            {route.view === "development" && <DevelopmentView />}
             {route.view === "players" && <PlayersView key={route.playerId ?? route.tab ?? ""} playerId={route.playerId} tab={route.tab} />}
             {route.view === "trophies" && <TrophiesView key={route.playerId ?? ""} playerId={route.playerId} />}
             {route.view === "insights" && <InsightsView />}
@@ -232,6 +235,9 @@ export function App() {
           {overlay === "keys" && <ShortcutHelp onClose={() => setOverlay(null)} />}
         </ErrorBoundary>
         <StageHost />
+        <ErrorBoundary area={t("Der Hinweis")}>
+          <SocialNote view={route.view} />
+        </ErrorBoundary>
       </div>
     </ShellContext.Provider>
   );

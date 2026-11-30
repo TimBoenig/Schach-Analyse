@@ -1,8 +1,9 @@
 import type { FunctionComponent } from "preact";
+import { markFollowed, SocialLinks } from "./social/SocialNote";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { exportData, type ExportKind, restoreBackup } from "../app/exporter";
-import { BRAND, BRAND_DOMAIN } from "../brand";
+import { BRAND, BRAND_DOMAIN, socialLinks } from "../brand";
 import { getSetting, setSetting } from "../storage/db";
 import { refreshSyncStatus } from "../storage/sync";
 import { useSyncStatus } from "./AccountView";
@@ -47,6 +48,14 @@ function AboutCard({ unlocked, setUnlocked }: { unlocked: boolean; setUnlocked: 
       <p class="small muted" style={{ margin: 0 }}>
         {t("{BRAND} ({BRAND_DOMAIN}) ist dein persönlicher Schachtrainer: kostenlos und ohne Werbung. Die Analyse läuft mit {ENGINE_NAME} {ENGINE_VERSION} (WebAssembly, MIT-Lizenz) vollständig auf deinem Gerät und funktioniert auch offline. Figuren: Cburnett (CC BY-SA 3.0). Eröffnungsnamen: lichess-org/chess-openings (CC0).", { BRAND, BRAND_DOMAIN, ENGINE_NAME, ENGINE_VERSION })}
       </p>
+      {socialLinks().length > 0 && (
+        <div class="about-social">
+          <p class="small muted" style={{ margin: "0 0 8px" }}>
+            {t("Folge {BRAND} für Clips, Lektionen und Neuigkeiten:", { BRAND })}
+          </p>
+          <SocialLinks onFollow={markFollowed} />
+        </div>
+      )}
       {unlocked && (
         <div class="about-studio">
           <button class="btn primary" onClick={() => navigate({ view: "studio" })}>
