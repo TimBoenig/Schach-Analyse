@@ -14,14 +14,32 @@ import type { Frame } from "./timeline";
 // moves played. No glow, no particles, no gradients: it should look made by a
 // person who teaches chess, not generated.
 // ---------------------------------------------------------------------------
-const PAPER = "#f3efe5";
-const INK = "#18191c";
-const INK_SOFT = "rgba(24,25,28,0.62)";
-const RULE = "rgba(24,25,28,0.16)";
+// The page colours. Set from the project at the start of every paint (the dark page is an option); painting is synchronous, so the
+// module-wide values never mix two projects.
+let PAPER = "#f3efe5";
+let INK = "#18191c";
+let INK_SOFT = "rgba(24,25,28,0.62)";
+let INK_FADE = "rgba(24,25,28,0.55)";
+let INK_BODY = "rgba(24,25,28,0.8)";
+let RULE = "rgba(24,25,28,0.16)";
+let DARK = false;
 export const STAGE = "#17181b";
+
+function usePage(project: StudioProject): void {
+  DARK = project.video.lessonDark;
+  const ink = DARK ? "236,234,228" : "24,25,28";
+  PAPER = DARK ? "#202227" : "#f3efe5";
+  INK = DARK ? "#eceae4" : "#18191c";
+  INK_SOFT = `rgba(${ink},0.62)`;
+  INK_FADE = `rgba(${ink},0.55)`;
+  INK_BODY = `rgba(${ink},0.8)`;
+  RULE = `rgba(${ink},${DARK ? 0.2 : 0.16})`;
+}
 
 /** The theme's accent, darkened until it reads as ink on paper. */
 function inkAccent(hex: string): string {
+  // On the dark page the accent is bright enough as it is.
+  if (DARK) return hex;
   const n = parseInt(hex.slice(1), 16);
   const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * 0.52));
   return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
@@ -70,7 +88,7 @@ function lessonPage(ctx: CanvasRenderingContext2D, frame: Frame, project: Studio
   ctx.fillStyle = PAPER;
   ctx.fillRect(px, 0, W - px, H);
 
-  const chapters = chaptersOf(project);
+  const chapters = project.video.lessonChapters ? chaptersOf(project) : [];
   const accent = inkAccent(st.accent);
   const cur = chapters.findIndex((c) => frame.index >= c.start && frame.index < c.end);
   ctx.globalAlpha = base;
@@ -91,7 +109,7 @@ function lessonPage(ctx: CanvasRenderingContext2D, frame: Frame, project: Studio
       ctx.fillStyle = RULE;
       ctx.fillRect(x, barY, w, 6 * u);
       const done = frame.index >= c.end ? 1 : frame.index < c.start ? 0 : (frame.index - c.start + clamp01(frame.local / Math.max(0.1, frame.dur))) / Math.max(1, c.end - c.start);
-      ctx.fillStyle = k === cur ? INK : "rgba(24,25,28,0.55)";
+      ctx.fillStyle = k === cur ? INK : INK_FADE;
       ctx.fillRect(x, barY, w * done, 6 * u);
     });
   } else {
@@ -123,6 +141,7 @@ function paperMove(ctx: CanvasRenderingContext2D, label: string, x: number, y: n
 
 /** The reading page next to the board: headline, the whole explanation, the move in words and the move list. */
 export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets, W: number, H: number, u: number, base: number): void {
+  usePage(project);
   const st = project.style;
   const ts = st.textScale;
   const { x0, maxW, accent, chapters, cur, fy } = lessonPage(ctx, frame, project, W, H, u, base);
@@ -157,7 +176,7 @@ export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project
   y += 34 * u;
 
   // The bottom block: the move just played in words, then the move list.
-  const moves = frame.moveList.slice(-10);
+  const moves = project.video.lessonMoves ? frame.moveList.slice(-10) : [];
   const listTop = fy - 38 * u - (moves.length ? 150 : 40) * u;
   const nowTop = listTop - (frame.pill ? 124 * u : 0);
 
@@ -192,7 +211,7 @@ export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project
   const textA = base * frame.text.alpha * clamp01(frame.text.age / 0.5);
   // Reading along: the sentence being spoken is full ink, what is still to come waits in grey.
   const sentenceOf = sentenceIndex(src);
-  const now = currentSentence(src, frame.text.age, frame.text.dur);
+  const now = project.video.lessonReadAlong ? currentSentence(src, frame.text.age, frame.text.dur) : Number.MAX_SAFE_INTEGER;
   lines.forEach((line) => {
     y += size * 1.45;
     let x = x0;
@@ -206,7 +225,7 @@ export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project
         ctx.fillStyle = rgba(st.accent, si > now ? 0.16 : 0.34);
         ctx.fillRect(x - 5 * u, y - size * 0.84, w + 10 * u, size * 1.08);
       }
-      ctx.fillStyle = tk.emph || si === now ? INK : "rgba(24,25,28,0.8)";
+      ctx.fillStyle = tk.emph || si === now ? INK : INK_BODY;
       ctx.fillText(tk.word, x, y);
       x += w;
     }
@@ -374,6 +393,7 @@ function drawChapterBreak(ctx: CanvasRenderingContext2D, cur: number, name: stri
  * message and a plain call-to-action.
  */
 export function lessonCard(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets, W: number, H: number, u: number): void {
+  usePage(project);
   const st = project.style;
   const a = frame.card.alpha;
   const age = frame.card.age;

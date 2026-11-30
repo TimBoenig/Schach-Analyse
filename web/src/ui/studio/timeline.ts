@@ -359,7 +359,7 @@ export function compile(project: StudioProject): Timeline {
   let prevFen = positions[0]?.before ?? project.startFen;
   let tk = 0;
 
-  const chapterStarts = new Set(isLesson(project) ? chaptersOf(project).map((c) => c.start) : []);
+  const chapterStarts = new Set(isLesson(project) && project.video.lessonChapters ? chaptersOf(project).map((c) => c.start) : []);
   project.scenes.forEach((s, index) => {
     const pos = positions[index];
     let jumpOut: PieceState[] = [];

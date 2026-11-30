@@ -198,7 +198,28 @@ export interface StudioVideo {
   fromStart: boolean;
   /** The hook line pinned to the top for the whole video ("Die frechste Eröffnung 💀"); empty = none. Replaces the scene titles. */
   headline: string;
+  /** Where the word-box captions of the edit sit: "auto" = above the board in portrait, low in the picture otherwise. */
+  captionPos: CaptionPos;
+  /** Colour of the *starred* words in word-box captions. */
+  keyColor: KeyColor;
+  /** Colour grade over the finished picture, 1 = as drawn. */
+  saturation: number;
+  contrast: number;
+  /** Long lessons: a dark page instead of the paper one. */
+  lessonDark: boolean;
+  /** Long lessons: the move list at the bottom of the page. */
+  lessonMoves: boolean;
+  /** Long lessons: chapter rail at the top and the big chapter title at each chapter start. */
+  lessonChapters: boolean;
+  /** Long lessons: the sentence being read is full ink, the rest waits in grey. */
+  lessonReadAlong: boolean;
 }
+
+export type CaptionPos = "auto" | "top" | "middle" | "bottom";
+export const CAPTION_POS: CaptionPos[] = ["auto", "top", "middle", "bottom"];
+export type KeyColor = "gold" | "cyan" | "pink" | "lime";
+export const KEY_COLORS: KeyColor[] = ["gold", "cyan", "pink", "lime"];
+export const KEY_COLOR_HEX: Record<KeyColor, string> = { gold: "#f5b82e", cyan: "#3fd2ea", pink: "#ff4fa3", lime: "#a6f23a" };
 
 export interface StudioProject {
   id: string;
@@ -345,6 +366,14 @@ export const DEFAULT_VIDEO: StudioVideo = {
   lesson: false,
   fromStart: false,
   headline: "",
+  captionPos: "auto",
+  keyColor: "gold",
+  saturation: 1,
+  contrast: 1,
+  lessonDark: false,
+  lessonMoves: true,
+  lessonChapters: true,
+  lessonReadAlong: true,
 };
 
 let counter = 0;
@@ -585,6 +614,14 @@ export function normalizeProject(raw: unknown): StudioProject {
     lesson: bool(vi.lesson, false),
     fromStart: bool(vi.fromStart, false),
     headline: str(vi.headline, "", 80),
+    captionPos: pick(vi.captionPos, CAPTION_POS, "auto"),
+    keyColor: pick(vi.keyColor, KEY_COLORS, "gold"),
+    saturation: num(vi.saturation, 0.4, 1.8, 1),
+    contrast: num(vi.contrast, 0.7, 1.4, 1),
+    lessonDark: bool(vi.lessonDark, false),
+    lessonMoves: bool(vi.lessonMoves, true),
+    lessonChapters: bool(vi.lessonChapters, true),
+    lessonReadAlong: bool(vi.lessonReadAlong, true),
   };
   const scenes = (Array.isArray(r.scenes) ? r.scenes : []).slice(0, 80).map((x): Scene => {
     const s = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;

@@ -20,6 +20,7 @@ import { Board, type Arrow, type Promotion } from "./Board";
 import { IconArrow, IconBack, IconBolt, IconSpark, IconChevron, IconFreeBoard, IconFirst, IconFlip, IconInfo, IconLast, IconNext, IconPlay, IconPrev, IconSearch, IconStop, IconTrash } from "./icons";
 import { useHoldRepeat } from "./hold";
 import { MoreMenu } from "./MoreMenu";
+import { ClipLauncher, clipsAvailable } from "./studio/clipEntry";
 import { useNarrow } from "./useNarrow";
 import { PhoneReport, type SheetPart } from "./report/PhoneReport";
 import {
@@ -450,6 +451,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
   };
   const [explore, setExplore] = useState<Explore | null>(null);
   const [showArrows, setShowArrows] = useState(true);
+  const [clipOpen, setClipOpen] = useState(false);
   // Side lines the player tried in this game, kept in the move list like lichess variations.
   const [sideLines, setSideLines] = useState<Explore[]>([]);
   const [engine, setEngineState] = useState(readEnginePref);
@@ -483,6 +485,8 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
   const isLive = queue?.current === row?.id && queue?.live;
   const game = isLive ? queue!.live! : stored;
   const queued = row ? queue?.queued.includes(row.id) : false;
+  // A clip needs the finished analysis: the move ratings pick its moment.
+  const canClip = !!row && !isLive && !!stored?.moves.some((m) => m.classification) && clipsAvailable();
 
   const userColor = row ? getUserColor(row, usernames) : null;
   useEffect(() => {
@@ -1079,6 +1083,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
               { label: t("Zum Anfang"), icon: <IconFirst />, divider: true, onSelect: () => goTo(0) },
               { label: t("Zum Ende"), icon: <IconLast />, onSelect: () => goTo(n) },
               { label: t("Im Analysebrett"), icon: <IconFreeBoard />, divider: true, onSelect: () => navigate({ view: "board", fen }) },
+              canClip && { label: t("TikTok-Clip erstellen"), icon: <IconPlay />, onSelect: () => setClipOpen(true) },
               { label: t("Seite erklären"), icon: <IconSpark />, onSelect: () => openStage({ kind: "page", subject: "analysis" }) },
               {
                 label: t("Partie löschen"),
@@ -1117,6 +1122,11 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
         </div>
         <span class="spacer" />
         <div class="an-head-actions">
+          {canClip && (
+            <button class="btn small" onClick={() => setClipOpen(true)} title={t("Den besten Moment dieser Partie als kurzes Video für TikTok, Reels oder Shorts")}>
+              <IconPlay /> <span class="wide-label">{t("TikTok-Clip")}</span>
+            </button>
+          )}
           <button class="btn small" onClick={() => navigate({ view: "board", fen })} title={t("Diese Stellung frei weiteranalysieren")}>
             <IconFreeBoard /> <span class="wide-label">{t("Im Analysebrett")}</span>
           </button>
@@ -1306,6 +1316,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
           )}
         </div>
       </div>
+      {clipOpen && row && <ClipLauncher game={row} side={userColor === "white" || userColor === "black" ? userColor : null} onClose={() => setClipOpen(false)} />}
     </div>
   );
 }

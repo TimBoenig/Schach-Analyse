@@ -232,3 +232,74 @@ export function captionKit(lang: Lang, key: { label: string; side: "white" | "bl
 export function canTighten(project: StudioProject): boolean {
   return project.scenes.length >= 3 && project.scenes.some(isImpactScene);
 }
+
+// ---------- result first and loop ending ----------
+
+/** Marks the opening scene made by addResultFirst (its title is never shown; the id prefix is enough to find it again). */
+const FLASH_ID = "flash-";
+
+/** The climax of the video: the last scene with a mate, else the last impact scene, else the last scene with moves. */
+export function climaxIndex(project: StudioProject): number {
+  const sc = project.scenes;
+  const last = (ok: (s: Scene) => boolean) => sc.reduce((found, s, i) => (ok(s) ? i : found), -1);
+  const mate = last((s) => s.moves.trim() !== "" && s.effects.includes("mate"));
+  if (mate >= 0) return mate;
+  const impact = last(isImpactScene);
+  return impact >= 0 ? impact : last((s) => s.moves.trim() !== "");
+}
+
+export const hasResultFirst = (project: StudioProject): boolean => project.scenes[0]?.id.startsWith(FLASH_ID) ?? false;
+
+/**
+ * "Result first": a short opening scene that shows the climax move with its stamp ("How did this happen?"), then the video jumps
+ * back to where it really starts. The strongest hook of the viral clips: the payoff in the first second, the rest explains it.
+ * Returns null when the video has no move to show.
+ */
+export function addResultFirst(project: StudioProject, text = "How did *this* happen?"): StudioProject | null {
+  if (hasResultFirst(project)) return project;
+  const at = climaxIndex(project);
+  if (at < 0) return null;
+  const positions = scenePositions(project);
+  const pos = positions[at];
+  const moves = pos.parsed.moves;
+  if (!moves.length) return null;
+  const climax = project.scenes[at];
+  // The position right before the climax's last move, then only that move.
+  const lastMove = moves[moves.length - 1];
+  const lastSan = lastMove.san;
+  const flash: Scene = {
+    ...climax,
+    id: `${FLASH_ID}${climax.id}`,
+    fen: lastMove.before,
+    moves: lastSan,
+    title: "",
+    text,
+    duration: 1.3,
+    squeeze: true,
+    card: "none",
+    countdown: 0,
+    effects: [...new Set([...climax.effects.filter((e) => e !== "confetti" && e !== "slowmo"), "hitstop" as const])],
+    stamp: climax.stamp || (lastSan.includes("#") ? "#" : "!!"),
+    speech: "",
+    takeaway: "",
+    leadIn: false,
+  };
+  // The scene that opened the video must now jump back to its own start position.
+  const first = project.scenes.findIndex((s) => s.card === "none" || s.moves.trim() || s.fen.trim());
+  const scenes = project.scenes.map((s, i) => (i === first && !s.fen.trim() ? { ...s, fen: positions[i].before } : s));
+  return { ...project, scenes: [flash, ...scenes] };
+}
+
+export function removeResultFirst(project: StudioProject): StudioProject {
+  return hasResultFirst(project) ? { ...project, scenes: project.scenes.slice(1) } : project;
+}
+
+/** Whether the video ends on an outro card (which stops the loop). */
+export const hasOutro = (project: StudioProject): boolean => project.scenes.at(-1)?.card === "outro";
+
+/** Ends the video on its climax so TikTok's replay flows straight back into the hook: drops the outro cards at the end. */
+export function endOnClimax(project: StudioProject): StudioProject {
+  let n = project.scenes.length;
+  while (n > 1 && project.scenes[n - 1].card === "outro") n--;
+  return n === project.scenes.length ? project : { ...project, scenes: project.scenes.slice(0, n) };
+}

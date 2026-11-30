@@ -54,10 +54,23 @@ async function copy(text: string): Promise<boolean> {
   }
 }
 
-export function AiImport({ current, onClose, onCreate, onReplace }: { current: StudioProject; onClose: () => void; onCreate: (p: StudioProject) => void; onReplace: (p: StudioProject) => void }) {
-  const [step, setStep] = useState<"questions" | "prompt" | "answer">("questions");
+export function AiImport({
+  current,
+  initial,
+  onClose,
+  onCreate,
+  onReplace,
+}: {
+  current: StudioProject;
+  /** Open on a given scenario and step (the video plan copies a prompt itself and only needs the answer). */
+  initial?: { scenario: Scenario; step: "answer" };
+  onClose: () => void;
+  onCreate: (p: StudioProject) => void;
+  onReplace: (p: StudioProject) => void;
+}) {
+  const [step, setStep] = useState<"questions" | "prompt" | "answer">(initial?.step ?? "questions");
   // Short vertical clips are mostly edits, so that is the default there; a YouTube video is a lesson.
-  const first: Scenario = current.style.view === "reel" || current.video.platform !== "youtube" ? "edit" : "lesson";
+  const first: Scenario = initial?.scenario ?? (current.style.view === "reel" || current.video.platform !== "youtube" ? "edit" : "lesson");
   const [scenario, setScenario] = useState<Scenario>(first);
   const [topic, setTopic] = useState("");
   const [platform, setPlatform] = useState<Platform>(scenarioDefaults(first, current.video.platform).platform);
