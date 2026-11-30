@@ -205,6 +205,10 @@ export interface StudioVideo {
   /** Colour grade over the finished picture, 1 = as drawn. */
   saturation: number;
   contrast: number;
+  /** How the edit's camera is led (reel view only), see reelRig.ts. */
+  reelCamera: ReelCameraMode;
+  /** Size of the brand name and web address in the picture, 1 = small and quiet. */
+  brandScale: number;
   /** Long lessons: a dark page instead of the paper one. */
   lessonDark: boolean;
   /** Long lessons: the move list at the bottom of the page. */
@@ -215,6 +219,9 @@ export interface StudioVideo {
   lessonReadAlong: boolean;
 }
 
+/** How the edit's camera is led; the behaviour of each mode is in reelRig.ts (grammarFor). */
+export type ReelCameraMode = "look" | "cuts" | "glide" | "close" | "wide";
+export const REEL_CAMERA_MODES: ReelCameraMode[] = ["look", "cuts", "glide", "close", "wide"];
 export type CaptionPos = "auto" | "top" | "middle" | "bottom";
 export const CAPTION_POS: CaptionPos[] = ["auto", "top", "middle", "bottom"];
 export type KeyColor = "gold" | "cyan" | "pink" | "lime";
@@ -368,6 +375,8 @@ export const DEFAULT_VIDEO: StudioVideo = {
   headline: "",
   captionPos: "auto",
   keyColor: "gold",
+  reelCamera: "look",
+  brandScale: 1,
   saturation: 1,
   contrast: 1,
   lessonDark: false,
@@ -615,6 +624,8 @@ export function normalizeProject(raw: unknown): StudioProject {
     fromStart: bool(vi.fromStart, false),
     headline: str(vi.headline, "", 80),
     captionPos: pick(vi.captionPos, CAPTION_POS, "auto"),
+    reelCamera: pick(vi.reelCamera, REEL_CAMERA_MODES, "look"),
+    brandScale: num(vi.brandScale, 0.8, 2.5, 1),
     keyColor: pick(vi.keyColor, KEY_COLORS, "gold"),
     saturation: num(vi.saturation, 0.4, 1.8, 1),
     contrast: num(vi.contrast, 0.7, 1.4, 1),

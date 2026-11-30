@@ -9,7 +9,7 @@ import { FILE_PREFIX } from "../../brand";
 import { t } from "../../i18n";
 import type { StoredGame } from "../../domain/types";
 import { exportProjectFile } from "./batchExport";
-import { FORMAT_SIZE, REEL_LOOK_LABEL, type Format, type ReelLook, type Side, type StudioProject } from "./model";
+import { FORMAT_SIZE, REEL_LOOK_LABEL, type Format, type ReelCameraMode, type ReelLook, type Side, type StudioProject } from "./model";
 import { download, recordVideo } from "./record";
 import { StudioStage } from "./stage";
 import { compile } from "./timeline";
@@ -18,6 +18,7 @@ import { clipIdeas, ideaProject, IDEA_HOOKS, lookFor, POST_PLATFORMS, postFor, t
 /** The looks offered here: the coloured ones of the plan first, then the bright close look. */
 const LOOKS: ReelLook[] = ["neon", "aura", "comic", "cinema", "close"];
 const ASPECTS: Format[] = ["9:16", "4:5", "1:1"];
+const CAMERAS: ReelCameraMode[] = ["look", "cuts", "glide", "wide"];
 const PLATFORM_NAME: Record<PostPlatform, string> = { tiktok: "TikTok", reels: "Reels", shorts: "Shorts" };
 /** Preview size: small enough to paint smoothly on a phone, the export renders at full size. */
 const PREVIEW_W = 360;
@@ -29,20 +30,31 @@ export interface ClipOptions {
   aspect: Format;
   /** 1 = as built, 1.25 = faster. */
   speed: number;
-  music: boolean;
+  camera: ReelCameraMode;
 }
+
+/**
+ * Clips made on the site advertise it without asking anything of the user (Tim, 2026-11-30): a big brand name and address in the
+ * picture and an EndGameKing end card with the address. The music is the generated beat, no choice to make.
+ */
+const SITE_BRAND_SCALE = 2.3;
+const SITE_OUTRO = "Analyse your games for free";
 
 /** The finished project for the chosen moment and options. */
 export function clipProject(idea: VideoIdea, o: ClipOptions): StudioProject | null {
-  const p = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook });
+  const p = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook, outro: true, outroText: SITE_OUTRO });
   if (!p) return null;
-  return { ...p, video: { ...p.video, speed: o.speed, music: o.music ? p.video.music : "none" } };
+  return { ...p, video: { ...p.video, speed: o.speed, brand: true, watermark: true, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera } };
 }
 
 function momentLabel(i: VideoIdea, mine: Side | null): string {
   const p = { san: i.keySan };
   const what = i.kind === "mate" ? t("Matt mit {san}", p) : i.kind === "punish" ? t("Fehler bestraft mit {san}", p) : t("Starker Zug {san}", p);
   return mine && i.side !== mine ? `${what} (${t("Gegner")})` : what;
+}
+
+function cameraLabel(c: ReelCameraMode): string {
+  return c === "look" ? t("Wie der Look") : c === "cuts" ? t("Harte Schnitte") : c === "glide" ? t("Weiche Fahrt") : c === "close" ? t("Nah dran folgen") : t("Ganzes Brett");
 }
 
 function hookLabel(h: IdeaHook): string {
@@ -76,7 +88,7 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
   const ideas = useMemo(() => clipIdeas(game, side ?? (game.result === "0-1" ? "black" : "white")), [game]);
   const [pick, setPick] = useState(0);
   const idea = ideas[pick] as VideoIdea | undefined;
-  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, music: true }));
+  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look" }));
   const set = (patch: Partial<ClipOptions>) => setO((v) => ({ ...v, ...patch }));
   const project = useMemo(() => (idea ? clipProject(idea, o) : null), [idea, o]);
   const timeline = useMemo(() => (project ? compile(project) : null), [project]);
@@ -219,6 +231,16 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                 </div>
               )}
               <div class="clip-row">
+                <span>{t("Kamera")}</span>
+                <div class="clip-chips">
+                  {CAMERAS.map((c) => (
+                    <button key={c} class={o.camera === c ? "on" : ""} onClick={() => set({ camera: c })} disabled={!!busy}>
+                      {cameraLabel(c)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div class="clip-row">
                 <span>{t("Bild")}</span>
                 <div class="clip-chips">
                   {ASPECTS.map((a) => (
@@ -238,9 +260,6 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                   ))}
                 </div>
               </div>
-              <label class="clip-row clip-check">
-                <input type="checkbox" checked={o.music} onChange={() => set({ music: !o.music })} disabled={!!busy} /> {t("Musik")}
-              </label>
 
               {busy ? (
                 <div class="clip-busy">

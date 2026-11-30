@@ -66,6 +66,8 @@ import {
   KEY_COLOR_HEX,
   type CaptionPos,
   type KeyColor,
+  REEL_CAMERA_MODES,
+  type ReelCameraMode,
 } from "./model";
 import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
@@ -112,6 +114,20 @@ const REEL_LOOK_HINT: Record<ReelLook, () => string> = {
   aura: () => t("Wie die Story-Clips: schräges Rauchbrett, Weiß leuchtet violett, Schwarz rot, Glut steigt auf, bei Treffern eine Lichtsäule. Passt zu Nahaufnahme und Laser."),
 };
 
+const REEL_CAMERA_LABEL: Record<ReelCameraMode, () => string> = {
+  look: () => t("Wie der Look"),
+  cuts: () => t("Harte Schnitte"),
+  glide: () => t("Weiche Fahrt"),
+  close: () => t("Nah dran folgen"),
+  wide: () => t("Ganzes Brett"),
+};
+const REEL_CAMERA_HINT: Record<ReelCameraMode, () => string> = {
+  look: () => t("Jeder Look führt die Kamera auf seine Art (Neon und Comic schneiden, Kino gleitet)."),
+  cuts: () => t("Bei jedem Zug ein harter Schnitt nah ran und wieder raus, Szenenwechsel als Schnitt. Am schnellsten."),
+  glide: () => t("Ohne Schnitte: die Kamera gleitet ruhig von Zug zu Zug."),
+  close: () => t("Bleibt eng am Geschehen und schiebt sich langsam heran, ohne Schnitte."),
+  wide: () => t("Das ganze Brett bleibt im Bild, die Kamera steht fast still. Am klarsten für Anfänger."),
+};
 const CAPTION_POS_LABEL: Record<CaptionPos, () => string> = { auto: () => t("Automatisch"), top: () => t("Oben"), middle: () => t("Mitte"), bottom: () => t("Unten") };
 const KEY_COLOR_LABEL: Record<KeyColor, () => string> = { gold: () => t("Gold"), cyan: () => t("Cyan"), pink: () => t("Pink"), lime: () => t("Limette") };
 /** Colour looks over the finished picture: name, saturation, contrast. */
@@ -1757,6 +1773,20 @@ function VideoEditor({
         </Field>
       </Section>
 
+      {project.style.view === "reel" && (
+        <Section id="v-camera" title={t("Kameraführung")} summary={REEL_CAMERA_LABEL[v.reelCamera]()}>
+          <div class="studio-cam-modes">
+            {REEL_CAMERA_MODES.map((m) => (
+              <button key={m} class={v.reelCamera === m ? "on" : ""} aria-pressed={v.reelCamera === m} onClick={() => onVideo({ reelCamera: m })}>
+                <b>{REEL_CAMERA_LABEL[m]()}</b>
+                <small>{REEL_CAMERA_HINT[m]()}</small>
+              </button>
+            ))}
+          </div>
+          <p class="studio-hint">{t("Gilt für das ganze Edit. Kamerawechsel pro Szene („Kameras“ unter „Szene“) und Effekte wie Punch-In oder Zoom kommen obendrauf.")}</p>
+        </Section>
+      )}
+
       {!v.lesson && (
         <Section id="v-look" title={t("Untertitel und Farben")} summary={`${CAPTION_POS_LABEL[v.captionPos]()} · ${KEY_COLOR_LABEL[v.keyColor]()}`}>
           <Field label={t("Platz der Wort-Untertitel")} hint={t("Gilt für den Untertitel-Stil „Wortkästen“. Automatisch: über dem Brett im Hochformat, sonst unten.")}>
@@ -1856,6 +1886,7 @@ function VideoEditor({
       </Field>
       <Toggle label={t("Logo und Name {BRAND}", { BRAND })} checked={v.brand} onChange={(brand) => onVideo({ brand })} />
       <Toggle label={t("Webadresse")} checked={v.watermark} onChange={(watermark) => onVideo({ watermark })} />
+      {(v.brand || v.watermark) && <Slider label={t("Größe von Logo und Adresse")} value={v.brandScale} min={0.8} max={2.5} step={0.1} unit="×" onChange={(brandScale) => onVideo({ brandScale })} />}
       <Toggle label={t("Lucena spricht die Untertitel")} checked={v.lucena} onChange={(lucena) => onVideo({ lucena })} />
       <Toggle label={t("Zug-Anzeige (z. B. 3. Lb5)")} checked={v.movePill} onChange={(movePill) => onVideo({ movePill })} />
       {v.movePill && <Toggle label={t("Zug in Worten darunter („Weiß: Läufer von f1 nach b5“)")} checked={v.plainMoves} onChange={(plainMoves) => onVideo({ plainMoves })} />}
