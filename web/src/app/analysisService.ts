@@ -31,6 +31,7 @@ import {
 import type { GameAnalysis } from "../domain/types";
 import { EnginePool } from "../engine/pool";
 import { createEngineWorker, EngineFailure, UciEngine } from "../engine/uci";
+import { track } from "./siteStats";
 import { evalCache, getGame, getSetting, listGames, onDataChanged, putGames, setSetting } from "../storage/db";
 import { loadPlayers } from "./players";
 import { fromStoredGame, toStoredGame } from "../storage/rows";
@@ -492,6 +493,7 @@ async function analyseOne(id: string): Promise<void> {
     saveSpeed(first, (summary.analyzed_moves ?? 0) - from, Date.now() - started, enginesAtStart);
   }
   await putGames([toStoredGame(game, row.timestamp)]);
+  track("analysed");
   if (quick) {
     const own = scopeOf(row, await getSetting<string[]>("usernames", []));
     if (needsDeeperPass(liveDepth[own])) {

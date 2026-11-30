@@ -109,16 +109,22 @@ async function failureDetail(r: Response): Promise<string> {
   return `supabase ${r.status}${code ? ` ${code}` : ""}`;
 }
 
-/** Calls the SQL function admin_stats() with the service-role key (server only). */
-export async function fetchStats(env: AdminEnv, fetchImpl: typeof fetch = fetch): Promise<StatsResult> {
+/** Supabase base address and service-role key, or null when the server lacks them. */
+export function supabaseServer(env: AdminEnv): { base: string; key: string } | null {
   const base = (env.SUPABASE_URL ?? env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !key) return { ok: false, status: 503, error: "not-configured" };
+  return base && key ? { base, key } : null;
+}
+
+/** Calls a SQL function with the service-role key (server only). */
+export async function callRpc(env: AdminEnv, fn: string, args: Record<string, unknown> = {}, fetchImpl: typeof fetch = fetch): Promise<StatsResult> {
+  const sb = supabaseServer(env);
+  if (!sb) return { ok: false, status: 503, error: "not-configured" };
   try {
-    const r = await fetchImpl(`${base}/rest/v1/rpc/admin_stats`, {
+    const r = await fetchImpl(`${sb.base}/rest/v1/rpc/${fn}`, {
       method: "POST",
-      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: "{}",
+      headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
       // Answer with a reason instead of letting the platform cut the function off silently.
       signal: AbortSignal.timeout(25_000),
     });
@@ -129,4 +135,16 @@ export async function fetchStats(env: AdminEnv, fetchImpl: typeof fetch = fetch)
   } catch (e) {
     return { ok: false, status: 502, error: "failed", detail: e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 160) : "unknown" };
   }
+}
+
+/** The SQL function admin_stats(): accounts, activity, games. */
+export const fetchStats = (env: AdminEnv, fetchImpl: typeof fetch = fetch): Promise<StatsResult> => callRpc(env, "admin_stats", {}, fetchImpl);
+
+/** Periods the visitor numbers can be asked for, in days. */
+export const FUNNEL_DAYS = [7, 30, 90, 365] as const;
+
+/** The SQL function admin_funnel(): anonymous visitor counts and conversion. */
+export function fetchFunnel(env: AdminEnv, days: unknown, fetchImpl: typeof fetch = fetch): Promise<StatsResult> {
+  const d = FUNNEL_DAYS.find((x) => x === days) ?? 30;
+  return callRpc(env, "admin_funnel", { p_days: d }, fetchImpl);
 }

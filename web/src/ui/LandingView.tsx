@@ -23,6 +23,7 @@ import { LangToggle } from "./LangSwitch";
 import { navigate } from "./router";
 import { markSeen, openStage } from "./stage/store";
 import { t } from "../i18n";
+import { track } from "../app/siteStats";
 
 /** Marks the front door as seen, so the next visit at "/" opens the app. */
 function openApp(): void {
@@ -92,6 +93,7 @@ function Faq({ q, children, open = false }: { q: string; children: ComponentChil
 }
 
 export function LandingView() {
+  useEffect(() => track("landing"), []);
   return (
     <div class="landing">
       <header class="ld-top">

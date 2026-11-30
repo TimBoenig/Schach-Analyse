@@ -4,6 +4,9 @@
 import type { JSX } from "preact";
 
 import { BRAND, SUPPORT_EMAIL } from "../brand";
+import { useState } from "preact/hooks";
+
+import { countingOptedOut, setCountingOptOut } from "../app/siteStats";
 import { PageHeader } from "./Layout";
 import { navigate, type LegalTab } from "./router";
 import { ENGINE_NAME, ENGINE_VERSION } from "../engine/info";
@@ -73,13 +76,32 @@ function Impressum() {
   );
 }
 
+/** The visitor's own switch for the anonymous count (kept on this device only, at their request). */
+function CountingSwitch() {
+  const [off, setOff] = useState(countingOptedOut);
+  return (
+    <p class="row" style={{ gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+      <button
+        class="btn"
+        onClick={() => {
+          setCountingOptOut(!off);
+          setOff(countingOptedOut());
+        }}
+      >
+        {off ? t("Zählung wieder erlauben") : t("Auf diesem Gerät nicht mitzählen")}
+      </button>
+      <span class="small faint">{off ? t("Dieses Gerät wird nicht gezählt.") : t("Dieses Gerät wird anonym mitgezählt.")}</span>
+    </p>
+  );
+}
+
 function Datenschutz() {
   return (
     <section class="card legal-text">
       <h2>{t("Datenschutzerklärung")}</h2>
       <p>
         
-        {t("Kurz gesagt: Die App läuft auf deinem Gerät. Ohne Konto verlässt nichts außer deinen Abrufen bei chess.com oder Lichess dein Gerät. Es gibt keine Werbung, kein Tracking, keine Cookies und keine Analyse-Dienste.")}
+        {t("Kurz gesagt: Die App läuft auf deinem Gerät. Ohne Konto verlässt nichts außer deinen Abrufen bei chess.com oder Lichess und einer anonymen Besuchszählung dein Gerät. Es gibt keine Werbung, keine Cookies, kein Tracking über Seiten oder Tage hinweg und keine fremden Analyse-Dienste.")}
       </p>
 
       <h3>{t("1. Verantwortlicher")}</h3>
@@ -101,43 +123,49 @@ function Datenschutz() {
         {t("Partien, Analysen, Einstellungen und Trainingsfortschritt speichert die App im Speicher deines Browsers (IndexedDB, localStorage, Offline-Cache). Die Engine-Analyse läuft ebenfalls lokal. Diese Speicherung ist unbedingt nötig, damit die App tut, was du von ihr willst (§ 25 Abs. 2 Nr. 2 TDDDG). Darum gibt es kein Cookie-Banner. Du kannst alles unter Einstellungen → Daten & Export herunterladen oder löschen, oder die Website-Daten im Browser entfernen.")}
       </p>
 
-      <h3>{t("4. Import von chess.com und Lichess")}</h3>
+      <h3>{t("4. Anonyme Besuchszählung")}</h3>
+      <p>
+        {t("Um zu sehen, wie viele Menschen die Seite besuchen und ob die Startseite verständlich ist, meldet die App unserem Server einige Schritte: Seite geöffnet, Startseite gesehen, Import gestartet, erste Analyse fertig, Konto angelegt. Dazu bildet der Server aus IP-Adresse und Browserkennung eine Prüfsumme, die er mit einem täglich neu erzeugten Zufallswert verschlüsselt und gekürzt speichert. IP-Adresse und Browserkennung selbst werden nicht gespeichert. Der Zufallswert wird um Mitternacht gelöscht, danach lässt sich kein Eintrag mehr einem Gerät zuordnen, auch nicht von uns. Gespeichert werden nur: Tag, Schritt, die gekürzte Prüfsumme, die grobe Herkunft (etwa „tiktok“, die Domain der verweisenden Seite oder ein utm_source-Wert) und die Geräteart (Handy, Tablet, PC). Auf deinem Gerät wird dafür keine Kennung gespeichert, es gibt keine Cookies und keine Wiedererkennung an späteren Tagen. Grundlage ist unser berechtigtes Interesse an einer datensparsamen Reichweitenmessung (Art. 6 Abs. 1 lit. f DSGVO). Die Einträge liegen bei Supabase in Frankfurt (siehe Abschnitt 7) und werden nach spätestens zwei Jahren gelöscht. Sendet dein Browser „Do Not Track“ oder „Global Privacy Control“, zählen wir dich nicht. Du kannst die Zählung hier auch selbst abschalten:")}
+      </p>
+      <CountingSwitch />
+
+      <h3>{t("5. Import von chess.com und Lichess")}</h3>
       <p>
         
         {t("Wenn du Partien importierst oder Freunde hinzufügst, ruft dein Browser die öffentlichen Schnittstellen von chess.com (Chess.com, LLC, USA) bzw. Lichess (lichess.org, Frankreich) direkt auf. Dabei sehen diese Dienste deine IP-Adresse und den eingegebenen Benutzernamen; es gelten ihre Datenschutzbestimmungen. Die Abrufe startest du selbst (Art. 6 Abs. 1 lit. b DSGVO).")}
       </p>
 
-      <h3>{t("5. Daten anderer Spieler")}</h3>
+      <h3>{t("6. Daten anderer Spieler")}</h3>
       <p>
         
         {tj("Fügst du Freunde oder Gegner hinzu, lädt die App deren öffentlich einsehbare Partien und Benutzernamen und wertet sie für dich aus. Das geschieht auf deinem Gerät und, falls du ein Konto nutzt, in deiner Sicherung. Grundlage ist das berechtigte Interesse, öffentlich zugängliche Partien zu analysieren (Art. 6 Abs. 1 lit. f DSGVO). Wer nicht möchte, dass seine Partien hier ausgewertet werden, kann sich unter {mail} melden.", { mail: <Mail /> })}
       </p>
 
-      <h3>{t("6. Konto und Synchronisierung (freiwillig)")}</h3>
+      <h3>{t("7. Konto und Synchronisierung (freiwillig)")}</h3>
       <p>
         
         {t("Legst du ein Konto an, speichern wir deine E-Mail-Adresse, optional einen Anzeigenamen, ein gehashtes Passwort und eine kompakte Kopie deiner Partien, Analysen und Einstellungen. Zweck ist die Sicherung und der Abgleich zwischen deinen Geräten (Art. 6 Abs. 1 lit. b DSGVO). Anbieter ist Supabase Inc., USA, mit Servern in Frankfurt am Main (EU); es gilt ein Auftragsverarbeitungsvertrag mit EU-Standardvertragsklauseln. Die Daten bleiben gespeichert, bis du sie löschst. Unter Einstellungen → Konto kannst du die Online-Daten oder das ganze Konto jederzeit selbst sofort löschen.")}
       </p>
 
-      <h3>{t("7. E-Mails")}</h3>
+      <h3>{t("8. E-Mails")}</h3>
       <p>
         
         {t("Für Bestätigungs-, Anmelde- und Passwort-Links schicken wir dir E-Mails an die angegebene Adresse (Art. 6 Abs. 1 lit. b DSGVO). Der Versand läuft über Resend (Plus Five Five, Inc., USA) auf Grundlage eines Auftragsverarbeitungsvertrags mit EU-Standardvertragsklauseln. Newsletter oder Werbung verschicken wir nicht.")}
       </p>
 
-      <h3>{t("8. Kontakt per E-Mail")}</h3>
+      <h3>{t("9. Kontakt per E-Mail")}</h3>
       <p>
         
         {t("Schreibst du an")} <Mail />{t(", verarbeiten wir deine Adresse und Nachricht, um dir zu antworten (Art. 6 Abs. 1 lit. f DSGVO). Wir löschen sie, sobald die Anfrage erledigt ist und keine Aufbewahrungspflicht besteht.")}
       </p>
 
-      <h3>{t("9. Deine Rechte")}</h3>
+      <h3>{t("10. Deine Rechte")}</h3>
       <p>
         
         {t("Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen (Art. 21). Eine kurze E-Mail an")} <Mail />  {t("genügt. Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel beim Hamburgischen Beauftragten für Datenschutz und Informationsfreiheit.")}
       </p>
 
-      <h3>{t("10. Keine automatisierten Entscheidungen")}</h3>
+      <h3>{t("11. Keine automatisierten Entscheidungen")}</h3>
       <p>
         
         {t("Die Engine-Bewertungen dienen nur deinem Training. Es gibt keine automatisierten Entscheidungen mit rechtlicher Wirkung und kein Profiling zu Werbezwecken.")}
