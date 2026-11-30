@@ -113,7 +113,7 @@ export function TrendChart({ points, format = (v) => String(Math.round(v)), heig
       <svg width={w} height={height} role="img" aria-label={t("{label}: von {format} auf {format2}", { label, format: format(values[0]), format2: format(values[last]) })} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
         <defs>
           <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color={color} stop-opacity="0.26" />
+            <stop offset="0" stop-color={color} stop-opacity="0.12" />
             <stop offset="1" stop-color={color} stop-opacity="0" />
           </linearGradient>
         </defs>

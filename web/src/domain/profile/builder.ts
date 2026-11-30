@@ -16,6 +16,7 @@ import { type GamePair, strengthMap } from "./strength";
 import { MIN_ANALYZED, MIN_GROUP_GAMES, MIN_LINE_GAMES, meansDiffer, scoreDeviation, scoresDiffer, Z_MULTI } from "./evidence";
 import { buildDeepInsights } from "./insights";
 import { gameFacts } from "./lab";
+import { buildErrorPatterns } from "./errorPatterns";
 import { buildMoveTally, monthKey } from "./moves";
 import { buildOpeningInsights, openingMain } from "./openings";
 import { detectPatterns } from "./patterns";
@@ -155,6 +156,7 @@ export function buildPlayerProfile(
     deep: null,
     openings: null,
     moves: null,
+    error_patterns: null,
     statistics: stats,
   };
   profile.overview.phase_accuracy = stats.phase_stats?.accuracies ?? {};
@@ -175,6 +177,7 @@ export function buildPlayerProfile(
   profile.patterns = detectPatterns(feats);
   profile.deep = buildDeepInsights(feats);
   profile.moves = buildMoveTally(feats);
+  profile.error_patterns = buildErrorPatterns(feats, pairs.map((p) => p.opp));
   profile.training_plan = buildTrainingPlan(
     profile.skills,
     profile.patterns,

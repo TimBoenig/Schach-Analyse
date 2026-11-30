@@ -52,6 +52,7 @@ export {
   estimateMinutes,
   exerciseState,
   gameExercises,
+  motifExercises,
   LIBRARY_GROUPS,
   logTotals,
   pickSession,

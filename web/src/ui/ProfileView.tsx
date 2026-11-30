@@ -1,6 +1,8 @@
 // Statistik · Überblick: who the player is. One summary on top, the skills
 // in one table, what the games show beyond numbers, and the long view.
-import { sourceName } from "../domain/profile";
+import { type PlayerProfile, sourceName } from "../domain/profile";
+import { skillCategory } from "./home/Focus";
+import { LucenaNote } from "./LucenaNote";
 import { trSpeed } from "../domain/i18n";
 import { NeedNames } from "./Coach";
 import { Foot } from "./kit";
@@ -13,7 +15,38 @@ import { navigate } from "./router";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { SectionJump, sectionOf, STAT_SECTIONS } from "./StatsLayout";
 import { FilterBar, filtersActive, useProfile } from "./useProfile";
-import { t } from "../i18n";
+import { t, tj } from "../i18n";
+
+/**
+ * Lucena reads the strengths and weaknesses below in one sentence and offers
+ * the training that works on the biggest weakness. Nothing when neither list
+ * has a finding: she never fills the gap with a guess.
+ */
+function ProfileRemark({ profile }: { profile: PlayerProfile }) {
+  const best = profile.strengths[0];
+  const worst = profile.weaknesses[0];
+  if (!best && !worst) return null;
+  const area = worst ? skillCategory(worst.key, profile.exercises) : undefined;
+  return (
+    <LucenaNote
+      class="span-12"
+      mood={worst ? "think" : "happy"}
+      action={
+        worst ? (
+          <button class="btn ghost small" onClick={() => navigate(area ? { view: "training", tab: "uebungen", category: area } : { view: "training" })}>
+            {t("An {name} arbeiten", { name: worst.title })}
+          </button>
+        ) : undefined
+      }
+    >
+      {best && worst
+        ? tj("Verlassen kannst du dich auf {x}. Am meisten Punkte lässt du bei {y} liegen.", { x: <b>{best.title}</b>, y: <b>{worst.title}</b> })
+        : best
+          ? tj("Deine klarste Stärke ist {x}. Eine belastbare Schwäche zeigen deine Partien gerade nicht.", { x: <b>{best.title}</b> })
+          : tj("Am meisten Punkte lässt du bei {y} liegen. Eine klare Stärke zeigt sich noch nicht.", { y: <b>{worst!.title}</b> })}
+    </LucenaNote>
+  );
+}
 
 export function ProfileView() {
   const { profile, games, usernames, loading, error, filters, setFilters, excludeBullet } = useProfile({ page: "profile" });
@@ -80,6 +113,7 @@ export function ProfileView() {
         ) : (
           <>
             <SkillsCard profile={profile} />
+            <ProfileRemark profile={profile} />
             <StrengthsCard profile={profile} />
             <StyleCard profile={profile} />
           </>

@@ -23,6 +23,7 @@ import {
 } from "../tactics/board";
 import { DEFAULT_TROUBLE_SECONDS, PIECE_VALUES, TROUBLE_SECONDS } from "../tactics/constants";
 import { classifyGamePhase } from "../tactics/phase";
+import { classifyErrorMotif, type ErrorMotif } from "./errorMotifs";
 
 export { parsePlayedAt };
 
@@ -100,6 +101,8 @@ export class MoveEvent {
   best_pv: string[] = [];
   /** Other engine moves about as good as the best one (UCI), so a puzzle accepts them too. */
   alt_moves: string[] = [];
+  /** Kind of mistake (hung piece, allowed fork, ...); set for serious errors only. */
+  motif: ErrorMotif | null = null;
 
   get wp_drop(): number {
     return Math.max(0, this.wp_before - this.wp_after);
@@ -303,6 +306,7 @@ export function extractFeatures(
     );
     event.best_pv = Array.isArray(md.pv) ? md.pv.slice(0, 8).map(String) : [];
     event.alt_moves = equivalentMoves(md.multi_pvs);
+    if (event.is_serious_error) event.motif = classifyErrorMotif(md, moves[idx + 1], phase);
     feats.moves.push(event);
     userMovesSeen += 1;
     prevOppDrop = 0;

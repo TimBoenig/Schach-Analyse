@@ -19,6 +19,7 @@ import { MoreMenu } from "./MoreMenu";
 import { IconBoard, IconFreeBoard, IconPlay, IconSpark, IconUpload } from "./icons";
 import { openStage } from "./stage/store";
 import { Journey } from "./home/Journey";
+import { PatternNote } from "./moves/Patterns";
 import { LeagueTeaser } from "./home/LeagueTeaser";
 import { RecentGames } from "./home/Recent";
 import { Welcome } from "./home/Welcome";
@@ -48,6 +49,13 @@ const QUICK: [string, string][] = [
 
 // The four cards of the longer view; on phones they fold into this one heading.
 const HOME_TRENDS: StatSection = { id: "entwicklung", title: t("Entwicklung"), sub: t("Formkurve, Veränderungen und Kalender"), cards: [] };
+
+/** Lucena greets by the time of day, without shouting. */
+function greeting(name: string, hour = new Date().getHours()): string {
+  if (hour >= 5 && hour < 11) return t("Guten Morgen, {0}", { 0: name });
+  if (hour >= 18 || hour < 5) return t("Guten Abend, {0}", { 0: name });
+  return t("Hallo {0}", { 0: name });
+}
 
 const TODAY_LABEL = () => new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" });
 
@@ -125,7 +133,7 @@ export function HomeView() {
       tabs={false}
       title={
         <span class="home-greeting">
-          <span>{names[0] ? t("Hallo {0}!", { 0: names[0] }) : t("Start")}</span>
+          <span>{names[0] ? greeting(names[0]) : t("Start")}</span>
           <span class="home-date">{TODAY_LABEL()}</span>
         </span>
       }
@@ -260,6 +268,7 @@ export function HomeView() {
         <div class="ph-stack">
           <PhoneToday mood={heroMood} title={heroTitle} today={today} />
           <PhoneForm profile={profile} kpis={cmp.kpis} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} label={comparison.label} />
+          <PatternNote patterns={profile.error_patterns} teaser class="hm-lucena" />
           <section class="card ph-recent">
             <header class="ph-recent-head">
               <h3>{t("Letzte Partien")}</h3>
@@ -314,6 +323,7 @@ export function HomeView() {
         />
         <RatingCard profile={profile} full={full} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} accuracy={acc} period={comparison.label} lever={lever} />
         <FormCard profile={profile} kpis={cmp.kpis} label={comparison.label} />
+        <PatternNote patterns={profile.error_patterns} teaser class="span-12 hm-lucena" />
         <LeagueTeaser games={games} me={names} />
         <DailyPuzzle ex={puzzle} onResult={(ex, ok) => void recordTrainingResult(ex, ok).then(refreshToday)} />
         <FocusCard current={comparison.current} cmp={cmp} label={comparison.label} />

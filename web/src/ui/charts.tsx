@@ -618,7 +618,7 @@ export function AreaChart({
       >
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="var(--series, var(--accent))" stop-opacity="0.28" />
+            <stop offset="0%" stop-color="var(--series, var(--accent))" stop-opacity="0.12" />
             <stop offset="100%" stop-color="var(--series, var(--accent))" stop-opacity="0" />
           </linearGradient>
         </defs>
