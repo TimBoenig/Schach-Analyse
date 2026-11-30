@@ -2,7 +2,7 @@
 // arrows only when their piece stands there, hooks and captions in both languages, phonk pressure.
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { captionKit, EDIT_TARGET_SECONDS, hookIdeas, keyMoveLabel, MIDDLE_MAX_SECONDS, OUTRO_SECONDS, tightenEdit } from "../../src/ui/studio/editTools";
+import { addResultFirst, captionKit, climaxIndex, EDIT_TARGET_SECONDS, endOnClimax, hasOutro, hasResultFirst, hookIdeas, keyMoveLabel, MIDDLE_MAX_SECONDS, OUTRO_SECONDS, removeResultFirst, tightenEdit } from "../../src/ui/studio/editTools";
 import { generateMusic, musicCues } from "../../src/ui/studio/musicGen";
 import { reelTemplate, scene, scenePositions, START_FEN, type StudioProject } from "../../src/ui/studio/model";
 import { compile, frameAt, xzSquare } from "../../src/ui/studio/timeline";
@@ -203,5 +203,36 @@ describe("the edit tools work without an extra click", () => {
     const tl = compile(p);
     const f = frameAt(tl, p, tl.scenes[1].start + tl.scenes[1].annotate + 0.5)!;
     expect(f.arrows.filter((a) => !a.path).every((a) => a.alpha === 0)).toBe(true);
+  });
+});
+
+describe("result first and loop ending (Nov 2026)", () => {
+  it("opens on the mate with a stamp, jumps back to the real start, and comes off again", () => {
+    const before = longEdit();
+    const p = addResultFirst(before)!;
+    expect(hasResultFirst(p)).toBe(true);
+    const flash = p.scenes[0];
+    // Only the mating move, from the position right before it.
+    expect(flash.moves).toBe("Nd5#");
+    expect(scenePositions(p)[0].after).toBe(scenePositions(before)[climaxIndex(before)].after);
+    expect(flash.stamp).toBe("#");
+    expect(flash.effects).toContain("hitstop");
+    expect(flash.text).toMatch(/\*this\*/);
+    // The old opening scene starts from the start position again, not from the mate.
+    expect(scenePositions(p)[1].before).toBe(START_FEN);
+    expect(compile(p).total - compile(before).total).toBeLessThan(2.5);
+    // Twice is still once; removing gives back the scenes.
+    expect(addResultFirst(p)).toBe(p);
+    expect(removeResultFirst(p).scenes.map((s) => s.moves)).toEqual(before.scenes.map((s) => s.moves));
+    expect(addResultFirst({ ...before, scenes: [scene({ card: "outro" })] })).toBeNull();
+  });
+
+  it("drops the outro so the clip loops", () => {
+    const p = longEdit();
+    expect(hasOutro(p)).toBe(true);
+    const looped = endOnClimax(p);
+    expect(hasOutro(looped)).toBe(false);
+    expect(looped.scenes.at(-1)?.effects).toContain("mate");
+    expect(endOnClimax(looped)).toBe(looped);
   });
 });

@@ -145,6 +145,98 @@ export function momentsAround(sans: string[], key: number, error: number | undef
   return { hook, error: error && error >= hook && error < key ? error : undefined, key: mate && key === end ? undefined : key, end, mate };
 }
 
+/** A Chess960 game or a position set up by hand cannot be replayed from the start, and the video needs the way in. */
+function replayable(g: StoredGame): boolean {
+  return !g.chess960 && (!g.starting_fen || g.starting_fen.split(" ").slice(0, 4).join(" ") === START.split(" ").slice(0, 4).join(" "));
+}
+
+interface Candidate {
+  kind: IdeaKind;
+  key: number;
+  error?: number;
+  score: number;
+}
+
+/** The strong moments of one side in a game, best first: brilliant and great moves, punished blunders, mates. */
+function candidatesOf(moves: MoveData[], side: Side): Candidate[] {
+  const ours = (i: number) => (i % 2 === 0 ? "white" : "black") === side;
+  const out: Candidate[] = [];
+  moves.forEach((m, i) => {
+    if (!ours(i)) return;
+    const prev = moves[i - 1];
+    const error = prev && BAD.includes(prev.classification) ? i : undefined;
+    if (m.classification === "Brilliant") out.push({ kind: "brilliant", key: i + 1, error, score: 100 });
+    else if (m.classification === "Great") out.push({ kind: "brilliant", key: i + 1, error, score: 72 });
+    else if (prev?.classification === "Blunder" && GOOD.includes(m.classification)) out.push({ kind: "punish", key: i + 1, error, score: 62 });
+    if (m.san.endsWith("#")) {
+      // The mate is the punch; the opponent's last real mistake before it is the error.
+      let err: number | undefined;
+      for (let j = i - 1; j >= Math.max(0, i - 7); j -= 2)
+        if (BAD.includes(moves[j].classification)) {
+          err = j + 1;
+          break;
+        }
+      out.push({ kind: "mate", key: i + 1, error: err, score: 80 + Math.max(0, 20 - i / 4) });
+    }
+  });
+  // Stable: equal scores keep the game order.
+  return out.map((c, i) => ({ c, i })).sort((a, b) => b.c.score - a.c.score || a.i - b.i).map((x) => x.c);
+}
+
+const NAME_OF: Record<IdeaKind, string> = {
+  mate: "Mate from a real game",
+  punish: "One mistake, punished",
+  brilliant: "Brilliant move from a real game",
+  trap: "A trap from a real game",
+  classic: "A real game",
+};
+
+/**
+ * Clip ideas from one game, for the clip maker on the analysis page: the strongest moments of the given side first,
+ * then the other side's, and when the game has none at all, its last moves. Empty only when the game cannot be replayed.
+ */
+export function clipIdeas(g: StoredGame, side: Side, max = 4): VideoIdea[] {
+  if (!replayable(g)) return [];
+  const moves = movesOf(g);
+  const sans = moves.map((m) => m.san);
+  if (sans.length < 2 || sansOf(pgnOf(sans)).length !== sans.length) return [];
+  const other: Side = side === "white" ? "black" : "white";
+  const picks = [...candidatesOf(moves, side).map((c) => ({ c, s: side })), ...candidatesOf(moves, other).map((c) => ({ c, s: other }))];
+  const seen = new Set<number>();
+  const out: VideoIdea[] = [];
+  for (const { c, s } of picks) {
+    if (seen.has(c.key) || out.length >= max) continue;
+    seen.add(c.key);
+    out.push(ideaOf(g, sans, s, c, momentsAround(sans, c.key, c.error)));
+  }
+  if (!out.length) {
+    // No standout move: the end of the game is still a clip (the last blow and the final position).
+    const last = sans.length;
+    const lastSide: Side = last % 2 === 1 ? "white" : "black";
+    out.push(ideaOf(g, sans, lastSide, { kind: sans[last - 1].endsWith("#") ? "mate" : "punish", key: last, score: 0 }, momentsAround(sans, last, undefined), "How the game was decided"));
+  }
+  return out;
+}
+
+function ideaOf(g: StoredGame, sans: string[], side: Side, c: Candidate, mom: IdeaMoments, name = NAME_OF[c.kind]): VideoIdea {
+  return {
+    id: `game:${g.id}:${c.key}`,
+    kind: c.kind,
+    source: "mine",
+    name,
+    sans,
+    side,
+    score: c.score,
+    tag: "chesstactics",
+    ...mom,
+    opponent: side === "white" ? g.black : g.white,
+    player: side === "white" ? g.white : g.black,
+    date: g.date,
+    gameId: g.id,
+    keySan: sans[c.key - 1] ?? "",
+  };
+}
+
 interface GameIdeaOptions {
   /** The user's own account names. */
   mine: string[];
@@ -163,9 +255,7 @@ export function gameIdeas(games: StoredGame[], o: GameIdeaOptions): VideoIdea[] 
   const now = o.now ?? Date.now();
   const out: VideoIdea[] = [];
   for (const g of games) {
-    if (g.deleted || g.chess960) continue;
-    // A position set up by hand cannot be replayed from the start, and the video needs the way in.
-    if (g.starting_fen && g.starting_fen.split(" ").slice(0, 4).join(" ") !== START.split(" ").slice(0, 4).join(" ")) continue;
+    if (g.deleted || !replayable(g)) continue;
     const moves = movesOf(g);
     if (moves.length < 6 || !moves.some((m) => m.classification)) continue;
     const ownSide = sideOf(g, mine);
@@ -174,52 +264,15 @@ export function gameIdeas(games: StoredGame[], o: GameIdeaOptions): VideoIdea[] 
     if (!side) continue;
     const sans = moves.map((m) => m.san);
     if (sansOf(pgnOf(sans)).length !== sans.length) continue;
-    const ours = (i: number) => (i % 2 === 0 ? "white" : "black") === side;
-    let best: { kind: IdeaKind; key: number; error?: number; score: number } | null = null;
-    const offer = (c: { kind: IdeaKind; key: number; error?: number; score: number }) => {
-      if (!best || c.score > best.score) best = c;
-    };
-    moves.forEach((m, i) => {
-      if (!ours(i)) return;
-      const prev = moves[i - 1];
-      const error = prev && BAD.includes(prev.classification) ? i : undefined;
-      if (m.classification === "Brilliant") offer({ kind: "brilliant", key: i + 1, error, score: 100 });
-      else if (m.classification === "Great") offer({ kind: "brilliant", key: i + 1, error, score: 72 });
-      else if (prev?.classification === "Blunder" && GOOD.includes(m.classification)) offer({ kind: "punish", key: i + 1, error, score: 62 });
-      if (m.san.endsWith("#")) {
-        // The mate is the punch; the opponent's last real mistake before it is the error.
-        let err: number | undefined;
-        for (let j = i - 1; j >= Math.max(0, i - 7); j -= 2) if (BAD.includes(moves[j].classification)) {
-          err = j + 1;
-          break;
-        }
-        offer({ kind: "mate", key: i + 1, error: err, score: 80 + Math.max(0, 20 - i / 4) });
-      }
-    });
-    if (!best) continue;
-    const b = best as { kind: IdeaKind; key: number; error?: number; score: number };
+    const b = candidatesOf(moves, side)[0];
+    if (!b) continue;
     const at = (g.timestamp || 0) * 1000 || Date.parse(g.date.replace(/\./g, "-")) || 0;
     const ageDays = at ? Math.max(0, (now - at) / 86_400_000) : 365;
     const won = (side === "white" && g.result === "1-0") || (side === "black" && g.result === "0-1");
     const score = b.score + Math.max(0, 25 - ageDays / 6) + (won ? 8 : 0) - (ownSide ? 0 : 12);
     const mom = momentsAround(sans, b.key, b.error);
     const player = ownSide ? (side === "white" ? g.white : g.black) : (friendNames.get((side === "white" ? g.white : g.black).toLowerCase()) ?? "");
-    out.push({
-      id: `game:${g.id}:${b.key}`,
-      kind: b.kind,
-      source: ownSide ? "mine" : "friend",
-      name: b.kind === "mate" ? "Mate from a real game" : b.kind === "punish" ? "One mistake, punished" : "Brilliant move from a real game",
-      sans,
-      side,
-      score,
-      tag: "chesstactics",
-      ...mom,
-      player,
-      opponent: side === "white" ? g.black : g.white,
-      date: g.date,
-      gameId: g.id,
-      keySan: sans[b.key - 1] ?? "",
-    });
+    out.push({ ...ideaOf(g, sans, side, b, mom), source: ownSide ? "mine" : "friend", score, player });
   }
   return out.sort((a, b) => b.score - a.score);
 }

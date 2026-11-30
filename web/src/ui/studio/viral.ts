@@ -12,7 +12,7 @@ import type { Assets } from "./compose";
 import { BADGE_GLOW } from "./reel";
 import { pieceKey } from "./flat";
 import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
-import type { StudioProject } from "./model";
+import { KEY_COLOR_HEX, type StudioProject } from "./model";
 import { PORTRAIT_AT, PORTRAIT_T, xzSquare, type Frame, type FramePiece } from "./timeline";
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
@@ -135,7 +135,7 @@ export function paintViral(ctx: CanvasRenderingContext2D, frame: Frame, project:
     if (headline) drawHeadline(ctx, headline, frame, view.headlineTop, W, H, u, project.style.textScale, quiet);
     // A question card keeps the word boxes: they carry the question itself ("White to move. Find it.") over the countdown.
     const words = card.kind === "question" ? 1 : quiet;
-    if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY);
+    if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY, KEY_COLOR_HEX[project.video.keyColor] ?? WORD_GOLD);
   }
   if (frame.react && quiet > 0.01) drawReact(ctx, frame.react, frame, view, W, H, u, quiet);
   if (card.kind === "versus" && card.alpha > 0.01) drawVersus(ctx, frame, assets, W, H, u, project.style.textScale);
@@ -184,7 +184,7 @@ function drawHeadline(ctx: CanvasRenderingContext2D, text: string, frame: Frame,
 }
 
 /** Spoken captions in word boxes: the current chunk of two or three words, every word on its own dark box, key words on gold or coral. */
-function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number): void {
+function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number, key = WORD_GOLD): void {
   const chunks = captionChunks(frame.text.text);
   if (!chunks.length) return;
   const i = chunkAt(chunks, frame.text.age, frame.text.dur);
@@ -223,7 +223,7 @@ function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number,
     const tw = ctx.measureText(w.word).width;
     const bw = tw + 2 * 0.26 * size;
     roundRect(ctx, x, -h / 2, bw, h, 0.12 * size);
-    ctx.fillStyle = w.tone === "gold" ? WORD_GOLD : w.tone === "coral" ? WORD_CORAL : "rgba(10,10,12,0.92)";
+    ctx.fillStyle = w.tone === "gold" ? key : w.tone === "coral" ? WORD_CORAL : "rgba(10,10,12,0.92)";
     ctx.fill();
     ctx.fillStyle = w.tone === "plain" ? "#ffffff" : "#111111";
     ctx.fillText(w.word, x + 0.26 * size, size * 0.04);

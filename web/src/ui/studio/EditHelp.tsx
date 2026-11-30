@@ -5,7 +5,7 @@
 import { useMemo, useState } from "preact/hooks";
 
 import { t, studioLang, LANG_NAMES, type Lang } from "../../i18n";
-import { canTighten, captionKit, EDIT_TARGET_SECONDS, hookIdeas, hookStamps, keyMoveLabel, tightenEdit } from "./editTools";
+import { addResultFirst, canTighten, captionKit, EDIT_TARGET_SECONDS, endOnClimax, hasOutro, hasResultFirst, hookIdeas, hookStamps, keyMoveLabel, removeResultFirst, tightenEdit } from "./editTools";
 import type { StudioProject } from "./model";
 import { compile } from "./timeline";
 
@@ -70,6 +70,26 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
             ))}
           </ul>
         )}
+      </section>
+
+      <section class="edit-help-block">
+        <h4>{t("Einstieg und Ende")}</h4>
+        <p class="studio-hint">{t("„Ergebnis zuerst“ zeigt in der ersten Sekunde den Höhepunkt mit Stempel („How did this happen?“), danach springt das Video zurück. Ohne Abspann endet das Video auf der Pointe und läuft nahtlos von vorn.")}</p>
+        <div class="edit-help-row">
+          <button
+            class={`btn ${hasResultFirst(project) ? "primary" : "ghost"}`}
+            aria-pressed={hasResultFirst(project)}
+            onClick={() => {
+              const next = hasResultFirst(project) ? removeResultFirst(project) : addResultFirst(project);
+              if (next) onProject(next);
+            }}
+          >
+            {t("Ergebnis zuerst")}
+          </button>
+          <button class="btn ghost" disabled={!hasOutro(project)} onClick={() => onProject(endOnClimax(project))}>
+            {hasOutro(project) ? t("Abspann weg (Loop)") : t("Endet schon auf der Pointe")}
+          </button>
+        </div>
       </section>
 
       <section class="edit-help-block">

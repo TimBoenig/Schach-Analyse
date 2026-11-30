@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { importAiScript, toAiScript } from "../../src/ui/studio/aiScript";
 import { tightenEdit } from "../../src/ui/studio/editTools";
+import { captionY } from "../../src/ui/studio/stage";
 import { FORMAT_SIZE, memeTemplate, normalizeProject, scene, storyTemplate, TEMPLATES, tutorialTemplate, versusTemplate, type StudioProject } from "../../src/ui/studio/model";
 import { isKnightJump, knightPath } from "../../src/ui/studio/reel";
 import { compile, frameAt, PORTRAIT_AT, PORTRAIT_T } from "../../src/ui/studio/timeline";
@@ -106,6 +107,23 @@ describe("project fields", () => {
     expect(p.video.headline).toHaveLength(80);
     expect([...p.scenes[0].react]).toHaveLength(8);
     expect(normalizeProject({ ...raw, video: { ...raw.video, format: "5:4" } }).video.format).toBe("9:16");
+  });
+
+  it("keeps the caption, colour and lesson page options, repairs broken ones", () => {
+    const base = memeTemplate();
+    const p = normalizeProject({ ...base, video: { ...base.video, captionPos: "middle", keyColor: "cyan", saturation: 1.4, contrast: 9, lessonDark: true, lessonMoves: false } });
+    expect(p.video).toMatchObject({ captionPos: "middle", keyColor: "cyan", saturation: 1.4, contrast: 1.4, lessonDark: true, lessonMoves: false, lessonChapters: true, lessonReadAlong: true });
+    const broken = normalizeProject({ ...base, video: { ...base.video, captionPos: "left", keyColor: "#fff", saturation: "x" } });
+    expect(broken.video).toMatchObject({ captionPos: "auto", keyColor: "gold", saturation: 1, contrast: 1 });
+  });
+
+  it("places word captions where asked", () => {
+    const u = 1;
+    expect(captionY("auto", true, 1920, u)).toBeUndefined();
+    expect(captionY("top", true, 1920, u)).toBe(330);
+    expect(captionY("middle", true, 1920, u)).toBe(960);
+    expect(captionY("bottom", true, 1920, u)).toBe(1360);
+    expect(captionY("bottom", false, 1080, u)).toBe(930);
   });
 });
 

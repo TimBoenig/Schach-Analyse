@@ -61,6 +61,11 @@ import {
   REEL_LOOK_LABEL,
   MATERIAL_LABEL,
   type CaptionStyle,
+  CAPTION_POS,
+  KEY_COLORS,
+  KEY_COLOR_HEX,
+  type CaptionPos,
+  type KeyColor,
 } from "./model";
 import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
@@ -106,6 +111,16 @@ const REEL_LOOK_HINT: Record<ReelLook, () => string> = {
   comic: () => t("Papier mit Rasterpunkten, Figuren mit Tusche-Rand, Speedlines und ein Stern mit dem Zeichen des Zugs (!!, ??, #). Harte Panel-Schnitte."),
   aura: () => t("Wie die Story-Clips: schräges Rauchbrett, Weiß leuchtet violett, Schwarz rot, Glut steigt auf, bei Treffern eine Lichtsäule. Passt zu Nahaufnahme und Laser."),
 };
+
+const CAPTION_POS_LABEL: Record<CaptionPos, () => string> = { auto: () => t("Automatisch"), top: () => t("Oben"), middle: () => t("Mitte"), bottom: () => t("Unten") };
+const KEY_COLOR_LABEL: Record<KeyColor, () => string> = { gold: () => t("Gold"), cyan: () => t("Cyan"), pink: () => t("Pink"), lime: () => t("Limette") };
+/** Colour looks over the finished picture: name, saturation, contrast. */
+const GRADES: [() => string, number, number][] = [
+  [() => t("Natürlich"), 1, 1],
+  [() => t("Kräftig"), 1.3, 1.08],
+  [() => t("Knallig"), 1.6, 1.15],
+  [() => t("Matt"), 0.75, 0.95],
+];
 
 function showcase(timeline: Timeline, index: number): number {
   const c = timeline.scenes[index];
@@ -1741,6 +1756,62 @@ function VideoEditor({
           <input value={v.headline} maxLength={80} onInput={(e) => onVideo({ headline: e.currentTarget.value })} placeholder={t("Optional")} />
         </Field>
       </Section>
+
+      {!v.lesson && (
+        <Section id="v-look" title={t("Untertitel und Farben")} summary={`${CAPTION_POS_LABEL[v.captionPos]()} · ${KEY_COLOR_LABEL[v.keyColor]()}`}>
+          <Field label={t("Platz der Wort-Untertitel")} hint={t("Gilt für den Untertitel-Stil „Wortkästen“. Automatisch: über dem Brett im Hochformat, sonst unten.")}>
+            <Seg<CaptionPos> value={v.captionPos} options={CAPTION_POS.map((c) => [c, CAPTION_POS_LABEL[c]()])} onChange={(captionPos) => onVideo({ captionPos })} />
+          </Field>
+          <Field label={t("Farbe der *Sternchen*-Wörter")}>
+            <div class="studio-speed wrap studio-presets">
+              {KEY_COLORS.map((k) => (
+                <button key={k} class={v.keyColor === k ? "on" : ""} onClick={() => onVideo({ keyColor: k })}>
+                  <span class="studio-dot" style={{ background: KEY_COLOR_HEX[k] }} /> {KEY_COLOR_LABEL[k]()}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label={t("Farblook")} hint={t("Liegt über dem fertigen Bild. Kräftige Farben fallen im Feed mehr auf.")}>
+            <div class="studio-speed wrap studio-presets">
+              {GRADES.map(([label, sat, con]) => (
+                <button key={label()} class={Math.abs(v.saturation - sat) < 0.01 && Math.abs(v.contrast - con) < 0.01 ? "on" : ""} onClick={() => onVideo({ saturation: sat, contrast: con })}>
+                  {label()}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Slider label={t("Farbstärke")} value={v.saturation} min={0.4} max={1.8} step={0.05} unit="×" onChange={(saturation) => onVideo({ saturation })} />
+          <Slider label={t("Kontrast")} value={v.contrast} min={0.7} max={1.4} step={0.05} unit="×" onChange={(contrast) => onVideo({ contrast })} />
+        </Section>
+      )}
+
+      {v.lesson && (
+        <Section id="v-lesson" title={t("Lernvideo-Seite")} summary={v.lessonDark ? t("dunkel") : t("Papier")}>
+          <Field label={t("Seite")}>
+            <Seg<"paper" | "dark">
+              value={v.lessonDark ? "dark" : "paper"}
+              options={[
+                ["paper", t("Papier")],
+                ["dark", t("Dunkel")],
+              ]}
+              onChange={(k) => onVideo({ lessonDark: k === "dark" })}
+            />
+          </Field>
+          <Toggle label={t("Kapitelleiste und große Kapiteltitel")} checked={v.lessonChapters} onChange={(lessonChapters) => onVideo({ lessonChapters })} />
+          <Toggle label={t("Zugliste unten auf der Seite")} checked={v.lessonMoves} onChange={(lessonMoves) => onVideo({ lessonMoves })} />
+          <Toggle label={t("Mitlesen: der aktuelle Satz ist dunkel, der Rest grau")} checked={v.lessonReadAlong} onChange={(lessonReadAlong) => onVideo({ lessonReadAlong })} />
+          <Field label={t("Farblook")}>
+            <div class="studio-speed wrap studio-presets">
+              {GRADES.map(([label, sat, con]) => (
+                <button key={label()} class={Math.abs(v.saturation - sat) < 0.01 && Math.abs(v.contrast - con) < 0.01 ? "on" : ""} onClick={() => onVideo({ saturation: sat, contrast: con })}>
+                  {label()}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <p class="studio-hint">{t("Textgröße, Brettfarben und Schrift stellst du unter „Stil“ ein, den Merksatz pro Szene unter „Szene“.")}</p>
+        </Section>
+      )}
 
       <Section id="v-tempo" title={t("Tempo")} summary={`${t("Video")} ${String(v.speed).replace(".", dec())}× · ${t("Figuren")} ${String(v.tempo).replace(".", dec())}×`}>
         <Slider label={t("Tempo des ganzen Videos")} value={v.speed} min={0.5} max={2.5} step={0.05} unit="×" onChange={(speed) => onVideo({ speed })} />

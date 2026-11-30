@@ -4,7 +4,7 @@ import { Orb } from "../coach/orb";
 import { compose, type Assets, type ComposeOptions } from "./compose";
 import { drawStandees, FlatBoard, pieceKey } from "./flat";
 import { BADGE_FILE } from "./model";
-import type { BoardView, StudioProject } from "./model";
+import type { BoardView, CaptionPos, StudioProject } from "./model";
 import { StudioRenderer } from "./renderer";
 import { layout } from "./compose";
 import { toScreen, type Mat4 } from "./math3d";
@@ -12,6 +12,24 @@ import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
 import { paintViral, type ViralView } from "./viral";
 import { paintImpact } from "./impact";
 import { frameAt, type Frame, type Timeline } from "./timeline";
+
+/** Centre line of the word captions for a chosen place; undefined = the look's own place. */
+export function captionY(pos: CaptionPos, portrait: boolean, H: number, u: number): number | undefined {
+  if (pos === "top") return (portrait ? 330 : 150) * u;
+  if (pos === "middle") return H / 2;
+  if (pos === "bottom") return portrait ? H - 560 * u : H - 150 * u;
+  return undefined;
+}
+
+/** The colour grade over the finished picture (saturation and contrast); a no-op at 1 and where canvas filters are missing. */
+function grade(ctx: CanvasRenderingContext2D, saturation: number, contrast: number): void {
+  if ((saturation === 1 && contrast === 1) || !("filter" in ctx)) return;
+  ctx.save();
+  ctx.filter = `saturate(${saturation}) contrast(${contrast})`;
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(ctx.canvas, 0, 0);
+  ctx.restore();
+}
 
 export class StudioStage {
   readonly out: HTMLCanvasElement;
@@ -113,7 +131,7 @@ export class StudioStage {
       this.reelView = rv;
       // The edit's board fills the middle of a tall picture: its captions go into the free band above it (the viral tutorials do the
       // same), clear of the app's buttons at the bottom and of the pieces.
-      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: (L.portrait ? 205 : 86) * L.u, captionY: L.portrait ? 330 * L.u : undefined };
+      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: (L.portrait ? 205 : 86) * L.u, captionY: captionY(project.video.captionPos, L.portrait, H, L.u) ?? (L.portrait ? 330 * L.u : undefined) };
     } else {
       let vp: Mat4;
       if (project.style.view === "2d") {
@@ -139,12 +157,13 @@ export class StudioStage {
       };
       const a = px("d4", 0);
       const b = px("e4", 0);
-      view = { toPx: (sq) => px(sq), squarePx: a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Math.min(W, H) / 10, headlineTop: (L.portrait ? 222 : 112) * L.u };
+      view = { toPx: (sq) => px(sq), squarePx: a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Math.min(W, H) / 10, headlineTop: (L.portrait ? 222 : 112) * L.u, captionY: captionY(project.video.captionPos, L.portrait, H, L.u) };
     }
     // Hook line, word boxes, versus card, laser, close-up, light leak and reaction emoji: the same over every look.
     paintViral(this.ctx, frame, project, this.assets, view);
     // Whip blur, RGB split, invert flash and the stamped word go over every look.
     paintImpact(this.ctx, frame, project.style.view === "reel" && project.style.reelLook === "close");
+    grade(this.ctx, project.video.saturation, project.video.contrast);
     return frame;
   }
 

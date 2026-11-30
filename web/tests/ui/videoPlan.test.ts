@@ -5,7 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { compile } from "../../src/ui/studio/timeline";
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
-import { gameIdeas, IDEA_LOOKS, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS, type VideoIdea } from "../../src/ui/studio/videoIdeas";
+import { clipProject } from "../../src/ui/studio/ClipMaker";
+import { clipIdeas, gameIdeas, IDEA_LOOKS, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS, type VideoIdea } from "../../src/ui/studio/videoIdeas";
 import { dayKey, emptyPlan, planDay, planDays, planWeek, restyle, swapIdea, updateSlot } from "../../src/ui/studio/videoPlan";
 import { emptyMove, type Classification, type StoredGame } from "../../src/domain/types";
 import { setLangNow } from "../../src/i18n";
@@ -131,6 +132,26 @@ describe("ideas from games", () => {
     expect(great).toMatchObject({ kind: "brilliant", side: "black", key: 18, keySan: "Nxd5" });
     // Every game idea builds into a working clip.
     for (const i of ideas) expect(ideaProject(i)).not.toBeNull();
+  });
+
+  it("offers clip moments of one game: the chosen side first, then the opponent's, else the end of the game", () => {
+    const g = game("c1", LEGAL, "tim", "opp", { 6: "Brilliant", 9: "Great", 10: "Blunder" });
+    const ideas = clipIdeas(g, "white");
+    expect(ideas.map((i) => [i.side, i.keySan])).toEqual([
+      ["white", "Nd5#"],
+      ["white", "Nxe5"],
+      ["black", "Bg4"],
+    ]);
+    // A game without any rated moment still makes a clip of how it ended.
+    const quiet = game("c2", LONG, "tim", "opp", {});
+    const [end] = clipIdeas(quiet, "black");
+    expect(end).toMatchObject({ end: quiet.moves_json.length, name: "How the game was decided" });
+    expect(clipIdeas({ ...g, chess960: 1 }, "white")).toEqual([]);
+    // The maker's options reach the project: look, picture, speed, music off.
+    const p = clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1.25, music: false })!;
+    expect(p.style.reelLook).toBe("comic");
+    expect(p.video).toMatchObject({ format: "1:1", speed: 1.25, music: "none" });
+    expect(compile(p).total).toBeLessThan(compile(clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1, music: true })!).total);
   });
 
   it("never shows names in the post text", () => {
