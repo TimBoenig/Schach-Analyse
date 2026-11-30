@@ -67,16 +67,18 @@ import {
   type KeyColor,
   REEL_CAMERA_MODES,
   type ReelCameraMode,
+  type TextStyle,
 } from "./model";
 import { Field, Section, Seg, Slider, Toggle } from "./studioUi";
 import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
 import { PgnImport } from "./PgnImport";
 import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
-import { decodeImage, imageAspect, loadOverlayImages, newOverlay, overlayAt, rememberImage, spotPlace } from "./overlays";
-import { deleteAsset, saveAsset } from "./audioStore";
+import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, rememberImage, spotPlace } from "./overlays";
+import { saveAsset, sweepAssets } from "./audioStore";
 import { VideoPlan } from "./VideoPlan";
-import { SceneTrack } from "./SceneTrack";
+import { EditTimeline } from "./EditTimeline";
+import { sceneAt } from "./trackMath";
 import { applyFromStart, fromStartState } from "./leadIn";
 import { EditHelp } from "./EditHelp";
 import { EDIT_TARGET_SECONDS } from "./editTools";
@@ -150,6 +152,11 @@ function showcase(timeline: Timeline, index: number): number {
 
 export function StudioView() {
   const [projects, setProjects] = useState<StudioProject[]>(loadProjects);
+  // Once per visit: picture files that no project shows any more leave the browser's store.
+  useEffect(() => {
+    void sweepAssets(new Set(projects.flatMap((p) => (p.overlays ?? []).map((o) => o.asset).filter(Boolean))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [projectId, setProjectId] = useState<string>(() => {
     const id = currentId();
     return projects.find((p) => p.id === id)?.id ?? projects[0].id;
@@ -185,8 +192,7 @@ export function StudioView() {
   const scene = project.scenes[sel];
   const playRef = useRef({ start: 0, from: 0 });
   const resumeRef = useRef<number | null>(null);
-  const scrubRef = useRef<HTMLInputElement>(null);
-  const clockRef = useRef<HTMLSpanElement>(null);
+  const headRef = useRef<((tk: number) => void) | null>(null);
   const cancelRef = useRef(false);
 
   // ---- music and own voice (kept in IndexedDB, decoded once per project)
@@ -508,8 +514,7 @@ export function StudioView() {
         if (cost > frameMs * 0.8 && quality > 0.45) quality = Math.max(0.45, quality * 0.8);
         else if (cost < frameMs * 0.3 && quality < 1) quality = Math.min(1, quality * 1.15);
       }
-      if (scrubRef.current) scrubRef.current.value = String(tk);
-      if (clockRef.current) clockRef.current.textContent = fmtTime(tk);
+      headRef.current?.(tk);
       // The scene list follows the playhead; the editor redraws only when the scene changes.
       const i = timeline.scenes.findIndex((c) => tk >= c.start && tk < c.start + c.dur);
       if (i >= 0 && i !== scene) {
@@ -540,11 +545,24 @@ export function StudioView() {
     setTime(showcase(timeline, i));
   };
 
+  /** Moves the playhead; the scene under it becomes the selected one, as in an editing program. */
+  const seekTo = (tk: number) => {
+    setPlaying(false);
+    const next = Math.min(timeline.total, Math.max(0, tk));
+    setTime(next);
+    const i = sceneAt(timeline, next);
+    if (i >= 0 && i !== sel) {
+      setSel(i);
+      setPending(null);
+    }
+  };
+  const seekBy = (d: number) => seekTo(Number.isFinite(d) ? time + d : d > 0 ? timeline.total : 0);
+
   // ---- keyboard
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (session || target.closest("input, textarea, select")) return;
+      const target = e.target as HTMLElement | null;
+      if (session || target?.closest?.("input, textarea, select")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -555,9 +573,28 @@ export function StudioView() {
       } else if (e.key === " ") {
         e.preventDefault();
         setPlaying((p) => !p);
-      } else if (e.key === "ArrowRight") selectScene(Math.min(project.scenes.length - 1, sel + 1));
-      else if (e.key === "ArrowLeft") selectScene(Math.max(0, sel - 1));
-      else if (e.key === "Escape") {
+      } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && e.shiftKey) {
+        // Shift + arrow: one second, like the editing programs.
+        e.preventDefault();
+        seekBy(e.key === "ArrowRight" ? 1 : -1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        selectScene(Math.min(project.scenes.length - 1, sel + 1));
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        selectScene(Math.max(0, sel - 1));
+      } else if (e.key === "," || e.key === ".") seekBy((e.key === "." ? 1 : -1) / Math.max(24, project.video.fps || 30));
+      else if (e.key === "Home") {
+        e.preventDefault();
+        seekBy(-Infinity);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        seekBy(Infinity);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && ovSel) {
+        e.preventDefault();
+        removeOverlay({ id: ovSel });
+      } else if (e.key === "Escape") {
+        setOvSel(null);
         setTool("none");
         setPending(null);
       }
@@ -647,12 +684,27 @@ export function StudioView() {
       window.alert?.(t("Dieses Bild kann der Browser nicht lesen. Nimm JPG, PNG oder WebP."));
     }
   };
-  const removeOverlay = (o: { id: string; asset: string }) => {
+  const addText = (style: TextStyle) => {
+    const info = project.players;
+    const first: Record<TextStyle, [string, string]> = {
+      lower: info ? [info.white || t("Weiß"), [info.whiteTitle, info.whiteElo].filter(Boolean).join(" · ")] : [t("Dein Name"), t("Schachtrainer")],
+      title: [project.name, ""],
+      note: [t("Merke: Erst entwickeln, dann angreifen."), ""],
+      quote: [t("Dein Zitat"), t("Quelle")],
+      tag: [t("Wichtig"), ""],
+      logo: ["", ""],
+    };
+    const o = newTextOverlay(style, scene.id, W, H, ...first[style]);
+    update((p) => ({ ...p, overlays: [...(p.overlays ?? []), o] }));
+    setOvSel(o.id);
+    const c = timeline.scenes[sel];
+    if (c) setTime(c.start + Math.min(c.dur / 2, 1.2));
+  };
+  // The picture file stays in the store, so undo can bring the picture back; files no project uses any more are
+  // cleared when the studio opens (sweepAssets).
+  const removeOverlay = (o: { id: string }) => {
     update((p) => ({ ...p, overlays: (p.overlays ?? []).filter((x) => x.id !== o.id) }));
     setOvSel(null);
-    // The picture file goes once no other project (a copy) shows it.
-    const used = projects.some((p) => (p.overlays ?? []).some((x) => x.asset === o.asset && x.id !== o.id));
-    if (!used) void deleteAsset(o.asset);
   };
 
   // ---- scenes
@@ -1014,67 +1066,65 @@ export function StudioView() {
             </div>
           )}
         </div>
-        <div class="studio-transport">
-          <SceneTrack timeline={timeline} sel={sel} beat={project.style.view === "reel" ? REEL_BEAT : 0} onSelect={selectScene} onResize={setSceneLength} />
-          <div class="studio-scrub">
-            <input
-              ref={scrubRef}
-              type="range"
-              min={0}
-              max={timeline.total}
-              step={0.01}
-              value={time}
-              onInput={(e) => {
-                setPlaying(false);
-                setTime(Number(e.currentTarget.value));
-              }}
-              aria-label={t("Zeit")}
-            />
-          </div>
-          <div class="studio-controls">
-            <button class="studio-play" onClick={() => setPlaying(!playing)} aria-label={playing ? t("Pause") : t("Abspielen")} title={t("Leertaste")}>
-              {playing ? "❚❚" : "▶"}
-            </button>
-            <span class="studio-time">
-              <span ref={clockRef}>{fmtTime(time)}</span> / {fmtTime(timeline.total)}
-            </span>
-            {project.style.view === "reel" && (
-              <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Ein Edit wirkt schnell am besten: 10 bis 18 Sekunden, in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
-                {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
-              </span>
-            )}
-            <span class="studio-controls-gap" />
-            <div class="studio-speed" title={t("Tempo des ganzen Videos")} role="group" aria-label={t("Tempo des ganzen Videos")}>
-              <span class="studio-speed-label">{t("Tempo")}</span>
-              {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
-                <button key={sp} class={Math.abs(project.video.speed - sp) < 0.01 ? "on" : ""} onClick={() => setVideo({ speed: sp })}>
-                  {String(sp).replace(".", dec())}×
-                </button>
-              ))}
-            </div>
-            <select
-              class="studio-fit"
-              value=""
-              onChange={(e) => {
-                const v = Number(e.currentTarget.value);
-                if (v) update((p) => fitLength(p, v));
-                e.currentTarget.value = "";
-              }}
-              aria-label={t("Auf Länge kürzen")}
-            >
-              <option value="">{t("Länge …")}</option>
-              {[15, 30, 45, 60, 90].map((n) => (
-                <option key={n} value={n}>
-                  {t("auf {n} s anpassen", { n })}
-                </option>
-              ))}
-            </select>
-            <label class="studio-safe" title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
-              <input type="checkbox" checked={safe} onChange={() => setSafe(!safe)} /> {t("Sichere Zone")}
-            </label>
-          </div>
-        </div>
       </main>
+
+      <section class="studio-timeline" aria-label={t("Zeitleiste")}>
+        <EditTimeline
+          project={project}
+          timeline={timeline}
+          time={time}
+          sel={sel}
+          playing={playing}
+          beat={project.style.view === "reel" ? REEL_BEAT : 0}
+          overlay={ovSel}
+          voice={clips.id === project.id ? clips.voice : null}
+          music={clips.id === project.id ? clips.music : null}
+          headRef={headRef}
+          onSeek={seekTo}
+          onPlay={() => setPlaying(!playing)}
+          onSelect={selectScene}
+          onResize={setSceneLength}
+          onOverlay={(id) => {
+            setOvSel(id);
+            if (id) setTab("layers");
+          }}
+          onProject={update}
+        >
+          {project.style.view === "reel" && (
+            <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Ein Edit wirkt schnell am besten: 10 bis 18 Sekunden, in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
+              {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
+            </span>
+          )}
+          <div class="studio-speed" title={t("Tempo des ganzen Videos")} role="group" aria-label={t("Tempo des ganzen Videos")}>
+            <span class="studio-speed-label">{t("Tempo")}</span>
+            {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
+              <button key={sp} class={Math.abs(project.video.speed - sp) < 0.01 ? "on" : ""} onClick={() => setVideo({ speed: sp })}>
+                {String(sp).replace(".", dec())}×
+              </button>
+            ))}
+          </div>
+          <select
+            class="studio-fit"
+            value=""
+            onChange={(e) => {
+              const v = Number(e.currentTarget.value);
+              if (v) update((p) => fitLength(p, v));
+              e.currentTarget.value = "";
+            }}
+            aria-label={t("Auf Länge kürzen")}
+          >
+            <option value="">{t("Länge …")}</option>
+            {[15, 30, 45, 60, 90].map((n) => (
+              <option key={n} value={n}>
+                {t("auf {n} s anpassen", { n })}
+              </option>
+            ))}
+          </select>
+          <label class="studio-safe" title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
+            <input type="checkbox" checked={safe} onChange={() => setSafe(!safe)} /> {t("Sichere Zone")}
+          </label>
+        </EditTimeline>
+      </section>
 
       <aside class="studio-panel">
         <div class="studio-tabs" role="tablist">
@@ -1146,6 +1196,7 @@ export function StudioView() {
                 if (i >= 0) setSel(i);
               }}
               onAddImage={(f) => void addImage(f)}
+              onAddText={addText}
               onRemoveOverlay={removeOverlay}
             />
           )}
@@ -1754,7 +1805,14 @@ function StyleEditor({ style, onChange }: { style: StudioStyle; onChange: (p: Pa
       </Field>}
       <h4 class="studio-sub">{t("Farben")}</h4>
       <div class="studio-colours">
-        {t("{colour}{colour2}{colour3}{n}{n2}{colour4}{colour5}{colour6}", { colour: colour(t("Helle Felder"), "light"), colour2: colour(t("Dunkle Felder"), "dark"), colour3: colour(t("Rahmen"), "frame"), n: style.view === "3d" && colour(t("Weiße Figuren"), "whitePiece"), n2: style.view === "3d" && colour(t("Schwarze Figuren"), "blackPiece"), colour4: colour(t("Akzent"), "accent"), colour5: colour(t("Hintergrund oben"), "bgTop"), colour6: colour(t("Hintergrund unten"), "bgBottom") })}
+        {colour(t("Helle Felder"), "light")}
+        {colour(t("Dunkle Felder"), "dark")}
+        {colour(t("Rahmen"), "frame")}
+        {style.view === "3d" && colour(t("Weiße Figuren"), "whitePiece")}
+        {style.view === "3d" && colour(t("Schwarze Figuren"), "blackPiece")}
+        {colour(t("Akzent"), "accent")}
+        {colour(t("Hintergrund oben"), "bgTop")}
+        {colour(t("Hintergrund unten"), "bgBottom")}
       </div>
       {style.view === "3d" && <Field label={t("Figuren")}>
         <Seg<Material>
@@ -1901,19 +1959,65 @@ function VideoEditor({
       )}
 
       {v.lesson && (
-        <Section id="v-lesson" title={t("Lernvideo-Seite")} summary={v.lessonDark ? t("dunkel") : t("Papier")}>
-          <Field label={t("Seite")}>
-            <Seg<"paper" | "dark">
-              value={v.lessonDark ? "dark" : "paper"}
+        <Section id="v-lesson" title={t("Lernvideo-Layout")} summary={v.lessonLayout === "page" ? t("Buchseite") : t("Studio")}>
+          <Field label={t("Layout")}>
+            <Seg<"studio" | "page">
+              value={v.lessonLayout}
               options={[
-                ["paper", t("Papier")],
-                ["dark", t("Dunkel")],
+                ["studio", t("Studio: großes Brett, schlanke Spalte")],
+                ["page", t("Buchseite: halbe Seite Text")],
               ]}
-              onChange={(k) => onVideo({ lessonDark: k === "dark" })}
+              onChange={(lessonLayout) => onVideo({ lessonLayout })}
             />
           </Field>
+          {v.lessonLayout === "studio" ? (
+            <>
+              <Field label={t("Spalte")}>
+                <Seg<"right" | "left">
+                  value={v.lessonSide}
+                  options={[
+                    ["right", t("rechts")],
+                    ["left", t("links")],
+                  ]}
+                  onChange={(lessonSide) => onVideo({ lessonSide })}
+                />
+              </Field>
+              <Field label={t("Farbe der Spalte")}>
+                <Seg<"dark" | "light">
+                  value={v.panelTone}
+                  options={[
+                    ["dark", t("Dunkel")],
+                    ["light", t("Papier")],
+                  ]}
+                  onChange={(panelTone) => onVideo({ panelTone })}
+                />
+              </Field>
+              <Field label={t("Hintergrund")}>
+                <Seg<"soft" | "plain">
+                  value={v.lessonBackdrop}
+                  options={[
+                    ["soft", t("weiches Licht")],
+                    ["plain", t("schlicht")],
+                  ]}
+                  onChange={(lessonBackdrop) => onVideo({ lessonBackdrop })}
+                />
+              </Field>
+              <Toggle label={t("Szenentitel in der Spalte")} checked={v.lessonTitles} onChange={(lessonTitles) => onVideo({ lessonTitles })} />
+            </>
+          ) : (
+            <Field label={t("Seite")}>
+              <Seg<"paper" | "dark">
+                value={v.lessonDark ? "dark" : "paper"}
+                options={[
+                  ["paper", t("Papier")],
+                  ["dark", t("Dunkel")],
+                ]}
+                onChange={(k) => onVideo({ lessonDark: k === "dark" })}
+              />
+            </Field>
+          )}
           <Toggle label={t("Kapitelleiste und große Kapiteltitel")} checked={v.lessonChapters} onChange={(lessonChapters) => onVideo({ lessonChapters })} />
-          <Toggle label={t("Zugliste unten auf der Seite")} checked={v.lessonMoves} onChange={(lessonMoves) => onVideo({ lessonMoves })} />
+          <Toggle label={t("Zugliste (Partieformular)")} checked={v.lessonMoves} onChange={(lessonMoves) => onVideo({ lessonMoves })} />
           <Toggle label={t("Mitlesen: der aktuelle Satz ist dunkel, der Rest grau")} checked={v.lessonReadAlong} onChange={(lessonReadAlong) => onVideo({ lessonReadAlong })} />
           <Field label={t("Farblook")}>
             <div class="studio-speed wrap studio-presets">

@@ -11,8 +11,10 @@ import {
   CARD_LABEL,
   OVERLAY_ANIMS,
   OVERLAY_FRAMES,
+  newId,
   scene as makeScene,
   SUB_LOOKS,
+  TEXT_STYLES,
   type Caption,
   type Overlay,
   type OverlayAnim,
@@ -20,8 +22,9 @@ import {
   type StudioProject,
   type StudioVideo,
   type SubLook,
+  type TextStyle,
 } from "./model";
-import { imageAspect, overlayImage, OVERLAY_SPOTS, spotPlace, type OverlaySpot } from "./overlays";
+import { imageAspect, overlayImage, OVERLAY_SPOTS, spotPlace, TEXT_ASPECT, type OverlaySpot } from "./overlays";
 import type { GameInfo } from "./pgnGame";
 import { download } from "./record";
 import { Field, Section, Seg, Slider, Toggle } from "./studioUi";
@@ -183,6 +186,14 @@ export function GamePanel(p: {
 const SUB_LOOK_LABEL: Record<SubLook, () => string> = { box: () => t("Kasten"), outline: () => t("Kontur"), bar: () => t("Balken") };
 const ANIM_LABEL: Record<OverlayAnim, () => string> = { fade: () => t("Blende"), slide: () => t("Schieben"), zoom: () => t("Zoom"), pop: () => t("Pop"), drift: () => t("Langsamer Zoom") };
 const FRAME_LABEL: Record<OverlayFrame, () => string> = { none: () => t("Ohne"), round: () => t("Rund"), photo: () => t("Foto-Rand"), circle: () => t("Kreis") };
+export const TEXT_STYLE_LABEL: Record<TextStyle, () => string> = {
+  lower: () => t("Bauchbinde"),
+  title: () => t("Titel"),
+  note: () => t("Notiz"),
+  quote: () => t("Zitat"),
+  tag: () => t("Etikett"),
+  logo: () => t("Logo"),
+};
 const SPOT_LABEL: Record<OverlaySpot, () => string> = { tl: () => "↖", tr: () => "↗", center: () => "●", bl: () => "↙", br: () => "↘", left: () => t("Links"), right: () => t("Rechts"), full: () => t("Ganz") };
 
 export function LayersPanel(p: {
@@ -197,6 +208,7 @@ export function LayersPanel(p: {
   onVideo: (patch: Partial<StudioVideo>) => void;
   onSeek: (t: number) => void;
   onAddImage: (file: File) => void;
+  onAddText: (style: TextStyle) => void;
   onRemoveOverlay: (o: Overlay) => void;
 }) {
   const { project, timeline, time } = p;
@@ -302,7 +314,7 @@ export function LayersPanel(p: {
         )}
       </Section>
 
-      <Section id="layers-images" title={t("Bilder")} summary={t("{n} Bilder", { n: project.overlays?.length ?? 0 })}>
+      <Section id="layers-images" title={t("Bilder und Text")} summary={t("{n} Ebenen", { n: project.overlays?.length ?? 0 })}>
         <label class="btn primary layers-add">
           {t("+ Bild hinzufügen")}
           <input type="file" accept="image/*" hidden onChange={(e) => {
@@ -311,20 +323,32 @@ export function LayersPanel(p: {
             e.currentTarget.value = "";
           }} />
         </label>
-        <p class="studio-hint">{t("Das Bild erscheint ab der gewählten Szene. Im Vorschaubild kannst du es mit der Maus verschieben.")}</p>
+        <div class="text-add">
+          {TEXT_STYLES.map((st) => (
+            <button key={st} class={`text-add-btn ts-${st}`} onClick={() => p.onAddText(st)}>
+              <i />
+              {TEXT_STYLE_LABEL[st]()}
+            </button>
+          ))}
+        </div>
+        <p class="studio-hint">{t("Bilder und Texte erscheinen ab der aktuellen Szene. Im Vorschaubild verschiebst du sie mit der Maus, in der Zeitleiste änderst du, wie lange sie bleiben.")}</p>
         <ul class="ov-list">
           {(project.overlays ?? []).map((o) => {
             const a = project.scenes.findIndex((s) => s.id === o.from);
             const b = project.scenes.findIndex((s) => s.id === o.to);
+            const text = o.kind === "text";
             return (
-              <li key={o.id} class={o.id === p.overlay ? "on" : ""}>
+              <li key={o.id} class={`${o.id === p.overlay ? "on" : ""} ${text ? "is-text" : ""}`}>
                 <button onClick={() => {
                   p.onOverlay(o.id === p.overlay ? null : o.id);
                   const c = timeline.scenes[a];
                   if (c) p.onSeek(c.start + o.delay + Math.min(1, c.dur / 2));
                 }}>
-                  <b>{o.name || t("Bild")}</b>
-                  <span>{a === b ? t("Szene {a}", { a: a + 1 }) : t("Szene {a} bis {b}", { a: a + 1, b: b + 1 })}</span>
+                  <b>{text ? (o.text || TEXT_STYLE_LABEL[o.textStyle ?? "lower"]()) : o.name || t("Bild")}</b>
+                  <span>
+                    {text ? `${TEXT_STYLE_LABEL[o.textStyle ?? "lower"]()} · ` : ""}
+                    {a === b ? t("Szene {a}", { a: a + 1 }) : t("Szene {a} bis {b}", { a: a + 1, b: b + 1 })}
+                  </span>
                 </button>
               </li>
             );
@@ -332,6 +356,21 @@ export function LayersPanel(p: {
         </ul>
         {ov && (
           <div class="ov-edit">
+            {ov.kind === "text" && (
+              <>
+                <Field label={t("Art")}>
+                  <Seg value={ov.textStyle ?? "lower"} options={TEXT_STYLES.map((k) => [k, TEXT_STYLE_LABEL[k]()] as [TextStyle, string])} onChange={(textStyle) => editOv({ textStyle })} />
+                </Field>
+                <Field label={ov.textStyle === "logo" ? t("Name (leer = EndGameKing)") : t("Text")}>
+                  <input value={ov.text ?? ""} maxLength={160} onInput={(e) => editOv({ text: e.currentTarget.value })} />
+                </Field>
+                {ov.textStyle !== "tag" && (
+                  <Field label={ov.textStyle === "quote" ? t("Quelle") : ov.textStyle === "logo" ? t("Adresse (leer = endgameking.com)") : t("Zweite Zeile")}>
+                    <input value={ov.sub ?? ""} maxLength={160} onInput={(e) => editOv({ sub: e.currentTarget.value })} />
+                  </Field>
+                )}
+              </>
+            )}
             <Field label={t("Von Szene")}>
               <select value={ov.from} onChange={(e) => {
                 const from = e.currentTarget.value;
@@ -370,8 +409,8 @@ export function LayersPanel(p: {
               <div class="ov-spots">
                 {OVERLAY_SPOTS.map((spot) => (
                   <button key={spot} onClick={() => {
-                    const img = overlayImage(ov.asset);
-                    editOv(spotPlace(spot, ov.frame === "circle" ? 1 : img ? imageAspect(img) : 1.5, W, H));
+                    const img = ov.kind === "text" ? null : overlayImage(ov.asset);
+                    editOv(spotPlace(spot, ov.kind === "text" ? TEXT_ASPECT[ov.textStyle ?? "lower"] : ov.frame === "circle" ? 1 : img ? imageAspect(img) : 1.5, W, H));
                   }}>
                     {SPOT_LABEL[spot]()}
                   </button>
@@ -385,25 +424,38 @@ export function LayersPanel(p: {
               <Seg value={ov.anim} options={OVERLAY_ANIMS.map((k) => [k, ANIM_LABEL[k]()] as [OverlayAnim, string])} onChange={(anim) => editOv({ anim })} />
             </Field>
             <Slider label={t("Blende")} value={ov.fade} min={0} max={2} step={0.05} unit=" s" onChange={(fade) => editOv({ fade })} />
-            <Field label={t("Rahmen")}>
-              <Seg value={ov.frame} options={OVERLAY_FRAMES.map((k) => [k, FRAME_LABEL[k]()] as [OverlayFrame, string])} onChange={(frame) => editOv({ frame })} />
-            </Field>
+            {ov.kind !== "text" && (
+              <Field label={t("Rahmen")}>
+                <Seg value={ov.frame} options={OVERLAY_FRAMES.map((k) => [k, FRAME_LABEL[k]()] as [OverlayFrame, string])} onChange={(frame) => editOv({ frame })} />
+              </Field>
+            )}
             <Toggle label={t("Schatten")} checked={ov.shadow} onChange={(shadow) => editOv({ shadow })} />
             <Slider label={t("Deckkraft")} value={Math.round(ov.opacity * 100)} min={10} max={100} step={5} unit=" %" onChange={(n) => editOv({ opacity: n / 100 })} />
-            <Field label={t("Bildunterschrift")}>
-              <input value={ov.caption} placeholder={t("zum Beispiel: Paris, 1858")} onInput={(e) => editOv({ caption: e.currentTarget.value })} />
-            </Field>
+            {ov.kind !== "text" && (
+              <Field label={t("Bildunterschrift")}>
+                <input value={ov.caption} placeholder={t("zum Beispiel: Paris, 1858")} onInput={(e) => editOv({ caption: e.currentTarget.value })} />
+              </Field>
+            )}
             <div class="game-row">
               <button class="btn ghost" onClick={() => p.onProject((x) => {
                 const list = (x.overlays ?? []).slice();
                 const i = list.findIndex((o) => o.id === ov.id);
                 if (i < list.length - 1) [list[i], list[i + 1]] = [list[i + 1], list[i]];
                 return { ...x, overlays: list };
-              })} title={t("Vor die anderen Bilder")}>
+              })} title={t("Vor die anderen Ebenen")}>
                 {t("Nach vorn")}
               </button>
+              <button class="btn ghost" onClick={() => p.onProject((x) => {
+                const list = (x.overlays ?? []).slice();
+                const i = list.findIndex((o) => o.id === ov.id);
+                const copy = { ...ov, id: newId("o"), y: Math.min(0.95, ov.y + 0.06) };
+                list.splice(i + 1, 0, copy);
+                return { ...x, overlays: list };
+              })}>
+                {t("Duplizieren")}
+              </button>
               <button class="btn ghost ov-remove" onClick={() => p.onRemoveOverlay(ov)}>
-                {t("Bild entfernen")}
+                {ov.kind === "text" ? t("Text entfernen") : t("Bild entfernen")}
               </button>
             </div>
           </div>

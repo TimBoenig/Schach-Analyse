@@ -2928,3 +2928,487 @@
 .studio-track.dense .studio-clip-edge::after {
   display: none;
 }
+
+/* ==========================================================================
+   Editor 2026-11-30: a timeline like an editing program under scenes and stage.
+   Transport and zoom on top, a ruler with timecodes, tracks for scenes,
+   subtitles, layers, voice and music, and a red playhead over all of them.
+   ========================================================================== */
+.studio {
+  grid-template-rows: 56px minmax(0, 1fr) auto;
+  grid-template-areas: "top top top" "scenes stage panel" "tl tl panel";
+}
+.studio-timeline {
+  grid-area: tl;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.etl {
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.etl-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.etl-transport {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+.etl-transport button {
+  width: 30px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.etl-transport button:hover {
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  color: var(--text);
+}
+.etl-transport .etl-play {
+  width: 38px;
+  background: var(--accent);
+  color: var(--on-accent, #0b0c10);
+}
+.etl-transport .etl-play:hover {
+  background: var(--accent);
+  color: var(--on-accent, #0b0c10);
+  filter: brightness(1.08);
+}
+.etl-clock {
+  font: 600 14px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.etl-scene {
+  font-size: 12px;
+}
+.etl-gap {
+  flex: 1;
+}
+.etl-bar .studio-speed,
+.etl-bar .studio-fit,
+.etl-bar .studio-safe {
+  font-size: 12px;
+}
+.etl-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.etl-zoom button {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.etl-zoom button.on {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.etl-zoom input[type="range"] {
+  width: 96px;
+  accent-color: var(--accent);
+}
+.etl-body {
+  display: flex;
+  min-height: 0;
+}
+.etl-heads {
+  flex: none;
+  width: 86px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.etl-h {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3, var(--text-2));
+  border-bottom: 1px solid var(--border);
+}
+.etl-h.ruler,
+.etl-ruler {
+  height: 26px;
+}
+.etl-h.scenes,
+.etl-lane.scenes {
+  height: 46px;
+}
+.etl-h.caps,
+.etl-lane.caps {
+  height: 30px;
+}
+.etl-h.audio,
+.etl-lane.audio {
+  height: 36px;
+}
+.etl-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.etl-inner {
+  position: relative;
+  padding-right: 16px;
+  box-sizing: content-box;
+}
+.etl-ruler {
+  position: relative;
+  cursor: col-resize;
+  border-bottom: 1px solid var(--border);
+  background-image: linear-gradient(90deg, var(--border-strong, rgba(255, 255, 255, 0.16)) 1px, transparent 1px);
+  background-repeat: repeat-x;
+  background-position: 0 100%;
+  background-size: 10px 7px;
+}
+.etl-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 5px 0 0 5px;
+  border-left: 1px solid var(--border-strong, rgba(255, 255, 255, 0.28));
+  font: 500 10.5px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--text-2);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.etl-scrub {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.etl-lane {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+  cursor: col-resize;
+}
+.etl-lane.scenes {
+  background: rgba(255, 255, 255, 0.015);
+}
+.etl-clip {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  display: flex;
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-right: 1px solid var(--bg);
+  overflow: hidden;
+  cursor: default;
+}
+.etl-clip.is-card {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+.etl-clip.is-side {
+  background: color-mix(in srgb, var(--warn) 18%, var(--surface));
+}
+.etl-clip.mate {
+  box-shadow: inset 0 -3px 0 var(--loss), inset 0 0 0 1px var(--border);
+}
+.etl-clip.on {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  z-index: 1;
+}
+.etl-clip.on .etl-clip-main {
+  color: var(--on-accent, #0b0c10);
+}
+.etl-clip-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.etl-clip.tiny .etl-clip-main {
+  padding: 0;
+  justify-content: center;
+}
+.etl-clip.tiny .etl-clip-no {
+  font-size: 10px;
+}
+.etl-clip.dot .etl-clip-no,
+.etl-clip.dot .etl-edge {
+  display: none;
+}
+.etl-clip.tiny .etl-edge {
+  width: 5px;
+}
+.etl-clip-no {
+  font-weight: 700;
+  opacity: 0.7;
+}
+.etl-clip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.etl-clip-len {
+  margin-left: auto;
+  white-space: nowrap;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+.etl-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 2;
+}
+.etl-edge.end {
+  right: 0;
+}
+.etl-edge.start {
+  left: 0;
+}
+.etl-edge:hover,
+.etl-edge:focus-visible {
+  background: linear-gradient(90deg, transparent 2px, rgba(255, 255, 255, 0.7) 2px 5px, transparent 5px);
+  outline: none;
+}
+.etl-clip .etl-edge.end {
+  position: relative;
+  flex: none;
+}
+.etl-cap,
+.etl-layer {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: grab;
+  font-size: 11px;
+}
+.etl.dragging .etl-cap,
+.etl.dragging .etl-layer {
+  cursor: grabbing;
+}
+.etl-cap {
+  top: 5px;
+  bottom: 5px;
+  background: color-mix(in srgb, #3fd2ea 26%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #3fd2ea 45%, transparent);
+}
+.etl-layer {
+  height: 20px;
+  background: color-mix(in srgb, #a98bff 28%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #a98bff 50%, transparent);
+}
+.etl-layer.is-text {
+  background: color-mix(in srgb, #f5b82e 26%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #f5b82e 50%, transparent);
+}
+.etl-cap.on,
+.etl-layer.on {
+  box-shadow: 0 0 0 2px var(--text);
+  z-index: 1;
+}
+.etl-cap-text,
+.etl-layer-text {
+  min-width: 0;
+  padding: 0 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.etl-empty {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11.5px;
+  color: var(--text-2);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.etl-lane.audio svg {
+  display: block;
+  height: 100%;
+}
+.etl-lane.audio.voice path {
+  fill: color-mix(in srgb, #3ddc97 70%, transparent);
+}
+.etl-lane.audio.music path {
+  fill: color-mix(in srgb, #7c8cff 60%, transparent);
+}
+.etl-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  pointer-events: none;
+  z-index: 5;
+  will-change: transform;
+}
+.etl-head::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: #ff4d5e;
+}
+.etl-head span {
+  position: absolute;
+  top: 0;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  background: #ff4d5e;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+.text-add {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.text-add-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.text-add-btn:hover {
+  border-color: var(--accent);
+}
+.text-add-btn i {
+  flex: none;
+  width: 16px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--text-2);
+}
+.text-add-btn.ts-lower i {
+  height: 6px;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.text-add-btn.ts-title i {
+  height: 4px;
+  background: var(--text);
+}
+.text-add-btn.ts-note i {
+  background: #f7f1df;
+  transform: rotate(-6deg);
+}
+.text-add-btn.ts-quote i {
+  background: none;
+  border-left: 3px solid var(--accent);
+}
+.text-add-btn.ts-tag i {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+.text-add-btn.ts-logo i {
+  border-radius: 50%;
+  width: 11px;
+  background: var(--accent);
+}
+.ov-list li.is-text b::before {
+  content: "T";
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, #f5b82e 30%, transparent);
+  font-size: 10px;
+}
+
+@media (max-width: 1100px) {
+  .studio {
+    grid-template-rows: auto minmax(70vh, auto) auto auto;
+    grid-template-areas: "top top" "scenes stage" "tl tl" "panel panel";
+  }
+  /* A long game has hundreds of scenes: the list scrolls instead of stretching the preview's row. */
+  .studio-scenes {
+    max-height: 78vh;
+    overflow-y: auto;
+    align-self: start;
+  }
+}
+@media (max-width: 700px) {
+  .studio-scenes {
+    max-height: none;
+  }
+  .studio {
+    grid-template-rows: auto auto auto auto auto;
+    grid-template-areas: "top" "stage" "tl" "scenes" "panel";
+  }
+  .etl-heads {
+    width: 64px;
+  }
+  .etl-zoom input[type="range"] {
+    display: none;
+  }
+}
+.studio .etl-bar select.studio-fit {
+  width: auto;
+  height: 30px;
+  min-height: 0;
+  padding: 0 8px;
+  flex: none;
+}
+.etl-bar .studio-safe {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.etl-bar .studio-speed button {
+  padding: 4px 8px;
+}

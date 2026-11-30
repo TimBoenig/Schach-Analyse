@@ -41,7 +41,7 @@ import {
   type Tone,
   type Format,
 } from "./model";
-import { compile, LESSON_CHUNK, SHORT_CHUNK } from "./timeline";
+import { compile, SHORT_CHUNK, STUDIO_CHUNK } from "./timeline";
 import type { MusicId } from "./music";
 import { STYLE_LABEL, type StyleId } from "./musicGen";
 import { tightenEdit } from "./editTools";
@@ -139,7 +139,7 @@ const MUSICS: Record<string, MusicId> = { calm: "lofi", keine: "none", none: "no
 /** Looks under their English names (the ids stay German, they are stored in projects). */
 const LOOKS: Record<string, ThemeId> = { nova: "nova", marmor: "marmor", marble: "marmor", holz: "holz", wood: "holz", walnuss: "walnuss", walnut: "walnuss", turnier: "turnier", tournament: "turnier", neon: "neon", mono: "mono", reel: "mono", schwarzweiss: "mono" };
 /** Longest texts that still fit the frame at normal text size. */
-export const FIT = { title: 30, subtitle: 95, label: 22, option: 14, lesson: LESSON_CHUNK };
+export const FIT = { title: 30, subtitle: 95, label: 22, option: 14, lesson: STUDIO_CHUNK };
 
 const PLATFORMS: Record<string, Platform> = {
   tiktok: "tiktok", reels: "reels", instagram: "reels", instagramreels: "reels", shorts: "shorts", youtubeshorts: "shorts", youtube: "youtube", youtubequer: "youtube",

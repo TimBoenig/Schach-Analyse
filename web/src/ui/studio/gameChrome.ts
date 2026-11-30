@@ -3,7 +3,7 @@
 // track under the picture. Drawn last, over every look.
 import { captionAt } from "./captions";
 import { clamp01, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
-import { PLATE_H } from "./flat";
+import { lessonGeom, PLATE_H } from "./flat";
 import { KEY_COLOR_HEX, type StudioProject } from "./model";
 import type { Frame } from "./timeline";
 import { t } from "../../i18n";
@@ -111,9 +111,11 @@ export function paintSubtitleTrack(ctx: CanvasRenderingContext2D, frame: Frame, 
   const { width: W, height: H } = ctx.canvas;
   const u = Math.min(W, H) / 1080;
   const portrait = H > W * 1.2;
-  // In a lesson the line stays under the board, clear of the page on the right.
-  const cx = frame.lesson ? W * 0.3 : W / 2;
-  const maxW = frame.lesson ? W * 0.52 : W * (portrait ? 0.84 : 0.8);
+  // In a lesson the line stays under the board, clear of the text panel.
+  const geom = frame.lesson ? lessonGeom(W, H, frame.lessonKind) : null;
+  const lane = geom ? (frame.lessonKind === "page" ? { x: 0, w: geom.panel.x } : frame.lessonKind === "right" ? { x: 0, w: geom.panel.x } : { x: geom.panel.x + geom.panel.w, w: W - geom.panel.x - geom.panel.w }) : { x: 0, w: W };
+  const cx = geom ? geom.board.cx : W / 2;
+  const maxW = geom ? Math.min(geom.board.size * 1.05, lane.w - 60 * u) : W * (portrait ? 0.84 : 0.8);
   const base = (portrait ? 54 : 44) * u * v.subSize * project.style.textScale;
   const fit = fitText(ctx, tokens(cap.text.replace(/\|/g, " ")), maxW, 2, base, (sz) => `700 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`, 0.7);
   const lh = fit.size * 1.28;
@@ -129,7 +131,7 @@ export function paintSubtitleTrack(ctx: CanvasRenderingContext2D, frame: Frame, 
   const widths = fit.lines.map((line) => lineWidth(ctx, line, fit.size));
   if (v.subLook === "bar") {
     ctx.fillStyle = "rgba(8,9,12,0.78)";
-    ctx.fillRect(frame.lesson ? 0 : 0, top - fit.size * 0.45, frame.lesson ? W * 0.585 : W, block + fit.size * 0.9);
+    ctx.fillRect(lane.x, top - fit.size * 0.45, lane.w, block + fit.size * 0.9);
   }
   fit.lines.forEach((line, i) => {
     const w = widths[i];

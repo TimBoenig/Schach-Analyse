@@ -25,6 +25,7 @@ import {
 import { t } from "../../i18n";
 import { handAt, type HandState } from "./hand";
 import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
+import type { LessonKind } from "./flat";
 
 export interface PieceState {
   id: number;
@@ -221,6 +222,8 @@ export interface Frame {
   badge: { kind: Exclude<Badge, "">; square: string; age: number } | null;
   /** Lesson layout (wide video, explanation panel on the right). */
   lesson: boolean;
+  /** Which lesson layout (only read when lesson is true). */
+  lessonKind: LessonKind;
   /** Name plates above and below the board: the flat board leaves room for them. */
   plates: boolean;
   /** Whose move it is at the end of this scene. */
@@ -954,7 +957,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   // A subtitle with "|" shows its parts one after another, each for an equal share of the scene.
   const lesson = isLesson(project);
   const spell = (x: string) => (project.video.spellMoves ? spellNotation(x) : x);
-  const parts = textParts(spell(s.text), !lesson);
+  const parts = textParts(spell(s.text), !lesson, lesson ? (project.video.lessonLayout === "page" ? LESSON_CHUNK : STUDIO_CHUNK) : SHORT_CHUNK);
   let textNow = parts[0] ?? "";
   let textAlpha = nextScene && nextScene.scene.text === s.text ? 1 : clamp01(tail / fadeOut);
   let textStart = prev && prev.scene.text === s.text ? prev.start : c.start;
@@ -1008,6 +1011,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     mate: c.mate,
     threats: c.threats,
     lesson,
+    lessonKind: lessonKindOf(project),
     plates: project.video.nameplates && !!project.players,
     toMove: c.turn,
     dur: stillDur,
@@ -1099,12 +1103,15 @@ function impactAt(timeline: Timeline, project: StudioProject, index: number, rea
 }
 
 export const isLesson = (p: StudioProject) => p.video.lesson && p.video.format === "16:9";
+export const lessonKindOf = (p: StudioProject): LessonKind => (p.video.lessonLayout === "page" ? "page" : p.video.lessonSide);
 
 /** Characters a short-video viewer can read at a glance while still watching the board. */
 export const SHORT_CHUNK = 60;
 
 /** Characters the lesson's reading column holds at normal text size; longer explanations turn pages. */
 export const LESSON_CHUNK = 330;
+/** The studio panel shows less at once: a few calm lines beside the board, longer texts turn pages. */
+export const STUDIO_CHUNK = 180;
 
 /**
  * Splits a subtitle into the parts shown one after another. "|" splits by hand.
@@ -1112,9 +1119,8 @@ export const LESSON_CHUNK = 330;
  * short videos at a quick look (SHORT_CHUNK), in lessons at a full reading
  * column (LESSON_CHUNK). So a text is never cut off, it only turns a page.
  */
-export function textParts(text: string, short: boolean): string[] {
+export function textParts(text: string, short: boolean, limit = short ? SHORT_CHUNK : LESSON_CHUNK): string[] {
   const manual = text.split("|").map((x) => x.trim()).filter(Boolean);
-  const limit = short ? SHORT_CHUNK : LESSON_CHUNK;
   const out: string[] = [];
   for (const part of manual) {
     if (part.length <= limit) {

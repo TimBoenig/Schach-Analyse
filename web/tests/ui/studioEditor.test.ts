@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { buildAiPrompt, importAiScript, RECIPES } from "../../src/ui/studio/aiScript";
 import { applyFromStart, fromStartState, LEAD_MAX, leadSeconds } from "../../src/ui/studio/leadIn";
 import { blankProject, reelTemplate, scene, scenePositions, START_FEN, type StudioProject } from "../../src/ui/studio/model";
-import { snapLength } from "../../src/ui/studio/SceneTrack";
+import { snapLength } from "../../src/ui/studio/trackMath";
 import { loadProjects, mergeProjects, PROJECTS_KEY, saveProjects } from "../../src/ui/studio/store";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
