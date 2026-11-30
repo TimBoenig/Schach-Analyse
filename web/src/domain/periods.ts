@@ -15,11 +15,13 @@
 
 import { dateWindow } from "./metrics/filters";
 
-export type PeriodPage = "home" | "games" | "profile" | "insights" | "openings" | "moves" | "league" | "duel" | "aiExport";
+export type PeriodPage = "home" | "games" | "development" | "profile" | "insights" | "openings" | "moves" | "league" | "duel" | "aiExport";
 
 export const PAGE_PERIODS: Record<PeriodPage, string> = {
   home: "Last 30 Days",
   games: "Last 30 Days",
+  // "Wohin es geht" compares with the 90 days before: skills need that many games to move clearly.
+  development: "Last 90 Days",
   profile: "Last 90 Days",
   insights: "Last 90 Days",
   openings: "Last 90 Days",

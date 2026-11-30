@@ -136,8 +136,21 @@ export function meansDiffer(a: number[], b: number[], z = Z95, min = MIN_GROUP_G
   if (a.length < min || b.length < min) return false;
   const [ma, va] = meanVar(a);
   const [mb, vb] = meanVar(b);
-  const se = Math.sqrt(va / a.length + vb / b.length);
-  return se > 0 ? Math.abs(ma - mb) / se >= z : ma !== mb;
+  return summaryMeansDiffer({ mean: ma, sd: Math.sqrt(va), n: a.length }, { mean: mb, sd: Math.sqrt(vb), n: b.length }, z, min);
+}
+
+export interface MeanSample {
+  mean: number;
+  /** Sample standard deviation. */
+  sd: number;
+  n: number;
+}
+
+/** Same Welch test from stored summaries (mean, spread, count) instead of the raw values. */
+export function summaryMeansDiffer(a: MeanSample, b: MeanSample, z = Z95, min = MIN_GROUP_GAMES): boolean {
+  if (a.n < min || b.n < min) return false;
+  const se = Math.sqrt((a.sd * a.sd) / a.n + (b.sd * b.sd) / b.n);
+  return se > 0 ? Math.abs(a.mean - b.mean) / se >= z : a.mean !== b.mean;
 }
 
 /** Effective number of independent moves for `moves` spread over `games` games. */

@@ -469,6 +469,8 @@ function periodRows(feats: GameFeatures[], key: (ts: number) => string, field: s
       losses: finished.filter((f) => f.rec.is_loss).length,
       score_pct: scoreOf(fs),
       avg_accuracy: analyzed.length ? avg(analyzed.map((f) => f.rec.game_acc)) : null,
+      // Spread of the games' accuracy: lets "better than last week" be tested against noise.
+      acc_sd: analyzed.length > 1 ? sampleSd(analyzed.map((f) => f.rec.game_acc)) : null,
       blunders_per_game: analyzed.length
         ? avg(analyzed.map((f) => Number(f.rec.quality_counts.Blunder ?? 0)))
         : null,
@@ -476,16 +478,16 @@ function periodRows(feats: GameFeatures[], key: (ts: number) => string, field: s
   });
 }
 
+function sampleSd(xs: number[]): number {
+  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+  return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1));
+}
+
 function trends(feats: GameFeatures[]): Dict {
-  const months = new Map<string, GameFeatures[]>();
   const ratingPoints = new Map<string, Array<[number, number]>>();
   const mainSource = mainRatingSources(feats);
   for (const f of feats) {
     if (!f.played_at) continue;
-    const mk = monthKey(f.played_at);
-    const list = months.get(mk);
-    if (list) list.push(f);
-    else months.set(mk, [f]);
     if (countsForRating(f)) {
       // One line per platform: the main one under the plain speed name.
       const src = ratingSource(f);
@@ -495,19 +497,8 @@ function trends(feats: GameFeatures[]): Dict {
       else ratingPoints.set(sk, [[f.played_at, f.user_rating]]);
     }
   }
-  const monthly = [...months.keys()].sort().map((key) => {
-    const fs = months.get(key) as GameFeatures[];
-    const accs = fs.filter((f) => f.analyzed).map((f) => f.rec.game_acc);
-    return {
-      month: key,
-      games: fs.length,
-      score_pct: scoreOf(fs),
-      avg_accuracy: accs.length ? avg(accs) : null,
-      blunders_per_game: accs.length
-        ? avg(fs.filter((f) => f.analyzed).map((f) => Number(f.rec.quality_counts.Blunder ?? 0)))
-        : null,
-    };
-  });
+  // Months carry the same fields as weeks (results, analysed games, spread of accuracy).
+  const monthly = periodRows(feats, monthKey, "month");
   const ratingsOut: Record<string, Array<[number, number]>> = {};
   for (const [k, v] of ratingPoints) {
     if (v.length >= 2) ratingsOut[k] = [...v].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
