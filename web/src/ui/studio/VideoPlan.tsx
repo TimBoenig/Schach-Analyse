@@ -13,8 +13,8 @@ import { buildAiPrompt } from "./aiScript";
 import { exportProjectFile } from "./batchExport";
 import { download } from "./record";
 import { gameIdeas, ideaProject, libraryIdeas, pgnOf, POST_PLATFORMS, postFor, type IdeaFormat, type PostPlatform, type VideoIdea } from "./videoIdeas";
-import { dayOf, loadPlan, PER_WEEK, planDay, planWeek, savePlan, swapIdea, updateSlot, type PlanSlot, type PlanState } from "./videoPlan";
-import type { Format, StudioProject } from "./model";
+import { dayOf, loadPlan, PER_WEEK, planDay, planWeek, restyle, savePlan, swapIdea, updateSlot, type PlanSlot, type PlanState } from "./videoPlan";
+import { REEL_LOOK_LABEL, type Format, type StudioProject } from "./model";
 
 const ASPECTS: [Format, string][] = [
   ["9:16", "9:16"],
@@ -119,8 +119,8 @@ export function VideoPlan({
   const projectOf = (s: PlanSlot) => (s.projectId ? (made[s.projectId] ?? projects.find((p) => p.id === s.projectId)) : undefined);
   const today = planDay(plan, new Date());
 
-  const build = (idea: VideoIdea, format: IdeaFormat): StudioProject | null => {
-    const p = ideaProject(idea, { format, aspect });
+  const build = (idea: VideoIdea, format: IdeaFormat, slot?: PlanSlot): StudioProject | null => {
+    const p = ideaProject(idea, { format, aspect, look: slot?.look, hook: slot?.hook });
     if (!p) setNote(t("„{name}“ ließ sich nicht bauen: Die Züge der Partie sind nicht vollständig.", { name: idea.name }));
     return p;
   };
@@ -132,7 +132,7 @@ export function VideoPlan({
       return have;
     }
     const idea = byId.get(s.ideaId);
-    const p = idea && build(idea, s.format);
+    const p = idea && build(idea, s.format, s);
     if (!p) return null;
     setMade((m) => ({ ...m, [p.id]: p }));
     setPlan(updateSlot(plan, s.day, { projectId: p.id }));
@@ -148,7 +148,7 @@ export function VideoPlan({
       let p = projectOf(s) ?? null;
       if (!p) {
         const idea = byId.get(s.ideaId);
-        p = idea ? build(idea, s.format) : null;
+        p = idea ? build(idea, s.format, s) : null;
         if (!p) continue;
         fresh.push(p);
         next = updateSlot(next, s.day, { projectId: p.id });
@@ -286,6 +286,7 @@ export function VideoPlan({
                       <b>{idea.name}</b>
                       <span class="vplan-chip">{sourceLabel(idea)}</span>
                       <span class="vplan-chip">{formatLabel(s.format)}</span>
+                      {s.look && <span class="vplan-chip">{REEL_LOOK_LABEL[s.look].split(" – ")[0]}</span>}
                       {s.exported && <span class="vplan-chip ok">{t("exportiert")}</span>}
                     </div>
                     <small class="muted">{pitch(idea)}</small>
@@ -296,6 +297,11 @@ export function VideoPlan({
                       {!project && (
                         <button class="btn ghost" onClick={() => setPlan(swapIdea(plan, ideas, s.day))} disabled={!!busy}>
                           {t("Andere Idee")}
+                        </button>
+                      )}
+                      {!project && s.format === "edit" && (
+                        <button class="btn ghost" onClick={() => setPlan(restyle(plan, s.day))} disabled={!!busy} title={t("Anderer Look und anderer Einstieg für dieses Video")}>
+                          {t("Stil wechseln")}
                         </button>
                       )}
                       <span class="vplan-copy" role="group" aria-label={t("Beitragstext kopieren")}>

@@ -111,6 +111,8 @@ export interface ViralView {
   squarePx: number;
   /** Pixels from the top the hook line starts at, below the brand. */
   headlineTop: number;
+  /** Centre line of the word-box captions, when the look wants them somewhere else than low in the picture. */
+  captionY?: number;
 }
 
 /** Paints the viral kit over the finished look. */
@@ -131,7 +133,9 @@ export function paintViral(ctx: CanvasRenderingContext2D, frame: Frame, project:
   if (!frame.lesson) {
     const headline = project.video.headline.trim();
     if (headline) drawHeadline(ctx, headline, frame, view.headlineTop, W, H, u, project.style.textScale, quiet);
-    if (project.style.captionStyle === "words" && frame.text.text.trim() && quiet > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, quiet);
+    // A question card keeps the word boxes: they carry the question itself ("White to move. Find it.") over the countdown.
+    const words = card.kind === "question" ? 1 : quiet;
+    if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY);
   }
   if (frame.react && quiet > 0.01) drawReact(ctx, frame.react, frame, view, W, H, u, quiet);
   if (card.kind === "versus" && card.alpha > 0.01) drawVersus(ctx, frame, assets, W, H, u, project.style.textScale);
@@ -180,7 +184,7 @@ function drawHeadline(ctx: CanvasRenderingContext2D, text: string, frame: Frame,
 }
 
 /** Spoken captions in word boxes: the current chunk of two or three words, every word on its own dark box, key words on gold or coral. */
-function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number): void {
+function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number): void {
   const chunks = captionChunks(frame.text.text);
   if (!chunks.length) return;
   const i = chunkAt(chunks, frame.text.age, frame.text.dur);
@@ -205,7 +209,7 @@ function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number,
     ctx.font = font(size);
   }
   const width = words.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * 0.26 * size + (k ? 0.16 * size : 0), 0);
-  const cy = portrait ? H - 560 * u : H - 150 * u;
+  const cy = captionY ?? (portrait ? H - 560 * u : H - 150 * u);
   const k = backOut(since / 0.14);
   ctx.globalAlpha = quiet * frame.text.alpha * clamp01(since / 0.06 + 0.4);
   ctx.translate(W / 2, cy);

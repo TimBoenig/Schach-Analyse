@@ -5390,4 +5390,6 @@ export const EN: Record<string, string> = {
   "Rätsel bauen": "Build puzzle",
   "Kopiert einen fertigen Prompt für eine YouTube-Lektion (etwa 4 Minuten, quer) zu genau dieser Partie.": "Copies a ready prompt for a YouTube lesson (about 4 minutes, landscape) about exactly this game.",
   "YouTube lang (KI)": "YouTube long (AI)",
+  "Stil wechseln": "Change style",
+  "Anderer Look und anderer Einstieg für dieses Video": "Another look and another opening for this video",
 };

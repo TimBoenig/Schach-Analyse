@@ -2,7 +2,8 @@
 // from the pool (own games, friends' games, traps, famous games) in a rotation
 // that keeps the feed varied, and the state of each slot (idea → built →
 // exported → posted). Kept in this browser like the studio projects.
-import type { IdeaFormat, VideoIdea } from "./videoIdeas";
+import type { ReelLook } from "./model";
+import { IDEA_HOOKS, IDEA_LOOKS, type IdeaFormat, type IdeaHook, type VideoIdea } from "./videoIdeas";
 
 export const PLAN_KEY = "schach.studio.plan";
 export const PER_WEEK = [3, 5, 7] as const;
@@ -13,6 +14,9 @@ export interface PlanSlot {
   day: number;
   ideaId: string;
   format: IdeaFormat;
+  /** Edit look and opening of the clip; they rotate over the week so two videos in a row never look the same. */
+  look?: ReelLook;
+  hook?: IdeaHook;
   projectId?: string;
   exported?: boolean;
   posted?: boolean;
@@ -64,6 +68,26 @@ const ROTATION: { source: VideoIdea["source"] | "any"; kind?: VideoIdea["kind"];
   { source: "mine", format: "edit" },
 ];
 
+/** Look and opening for the i-th slot of a plan: the looks cycle, the hook alternates (result first, then a caption line). */
+export function slotStyle(week: string, i: number): { look: ReelLook; hook: IdeaHook } {
+  const shift = Number(week.slice(-2)) || 0;
+  return { look: IDEA_LOOKS[(i + shift) % IDEA_LOOKS.length], hook: IDEA_HOOKS[(i + shift) % IDEA_HOOKS.length] };
+}
+
+/** The next look for a slot that is not built yet (the button "Stil wechseln"); every second press also flips the opening. */
+export function restyle(state: PlanState, day: number): PlanState {
+  return {
+    ...state,
+    slots: state.slots.map((s) => {
+      if (s.day !== day || s.projectId) return s;
+      const at = Math.max(0, IDEA_LOOKS.indexOf(s.look ?? IDEA_LOOKS[0]));
+      const look = IDEA_LOOKS[(at + 1) % IDEA_LOOKS.length];
+      const hook = at % 2 === 1 ? IDEA_HOOKS[(IDEA_HOOKS.indexOf(s.hook ?? IDEA_HOOKS[0]) + 1) % IDEA_HOOKS.length] : s.hook;
+      return { ...s, look, hook };
+    }),
+  };
+}
+
 export function emptyPlan(now: Date, perWeek: PerWeek = 3): PlanState {
   return { perWeek, week: dayKey(now), slots: [], used: [], skipped: [] };
 }
@@ -96,7 +120,7 @@ export function planWeek(state: PlanState, ideas: VideoIdea[], now: Date): PlanS
     const idea = pick(ideas, want, taken, skipped);
     if (!idea) return;
     taken.add(idea.id);
-    slots.push({ day, ideaId: idea.id, format: want.format });
+    slots.push({ day, ideaId: idea.id, format: want.format, ...slotStyle(week, i) });
   });
   // A video already built stays in the plan when the number per week goes down.
   for (const s of kept) if (s.projectId && !slots.includes(s)) slots.push(s);
@@ -114,7 +138,7 @@ export function swapIdea(state: PlanState, ideas: VideoIdea[], day: number): Pla
   const want = { source: current?.source ?? ("any" as const), kind: current?.kind, format: slot.format };
   const idea = pick(ideas, want, taken, skipped);
   if (!idea) return state;
-  return { ...state, skipped: [...skipped], slots: state.slots.map((s) => (s.day === day ? { day, ideaId: idea.id, format: s.format } : s)) };
+  return { ...state, skipped: [...skipped], slots: state.slots.map((s) => (s.day === day ? { ...s, ideaId: idea.id } : s)) };
 }
 
 export function updateSlot(state: PlanState, day: number, patch: Partial<PlanSlot>): PlanState {
@@ -128,7 +152,9 @@ export function loadPlan(now: Date): PlanState {
       return {
         perWeek: PER_WEEK.includes(raw.perWeek as PerWeek) ? (raw.perWeek as PerWeek) : 3,
         week: typeof raw.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.week) ? raw.week : dayKey(now),
-        slots: raw.slots.filter((s) => s && typeof s.ideaId === "string" && typeof s.day === "number"),
+        slots: raw.slots
+          .filter((s) => s && typeof s.ideaId === "string" && typeof s.day === "number")
+          .map((s) => ({ ...s, look: IDEA_LOOKS.includes(s.look as ReelLook) ? s.look : undefined, hook: IDEA_HOOKS.includes(s.hook as IdeaHook) ? s.hook : undefined })),
         used: Array.isArray(raw.used) ? raw.used.filter((x) => typeof x === "string") : [],
         skipped: Array.isArray(raw.skipped) ? raw.skipped.filter((x) => typeof x === "string") : [],
       };

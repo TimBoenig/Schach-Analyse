@@ -111,7 +111,9 @@ export class StudioStage {
       // Its own tilted board in one 2D layer: no GL pass, no flat canvas.
       const rv = paintReel(this.ctx, frame, project, this.assets);
       this.reelView = rv;
-      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: (L.portrait ? 205 : 86) * L.u };
+      // The edit's board fills the middle of a tall picture: its captions go into the free band above it (the viral tutorials do the
+      // same), clear of the app's buttons at the bottom and of the pieces.
+      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: (L.portrait ? 205 : 86) * L.u, captionY: L.portrait ? 330 * L.u : undefined };
     } else {
       let vp: Mat4;
       if (project.style.view === "2d") {

@@ -13,7 +13,7 @@ import { Chess } from "chess.js";
 import { importAiScript } from "./aiScript";
 import { compile } from "./timeline";
 import { TRAP_LIBRARY, type LibraryLine } from "./trapLibrary";
-import type { Format, Side, StudioProject } from "./model";
+import type { Format, ReelLook, Side, StudioProject } from "./model";
 import type { Classification, MoveData, StoredGame } from "../../domain/types";
 
 export type IdeaSource = "mine" | "friend" | "library";
@@ -226,13 +226,34 @@ export function gameIdeas(games: StoredGame[], o: GameIdeaOptions): VideoIdea[] 
 
 // ---------- idea -> script ----------
 
-interface ScriptOptions {
+/** How the first second grabs: the result first and then "rewind", or straight into the position with a caption line. */
+export type IdeaHook = "flash" | "line";
+export const IDEA_HOOKS: IdeaHook[] = ["flash", "line"];
+/**
+ * The edit looks a plan clip is made in. All of them carry colour: the grey classic look measured at a saturation of about 10
+ * against 15 to 60 in the viral reference clips, and read as "dead" (Tim, 2026-11-30).
+ */
+export const IDEA_LOOKS: ReelLook[] = ["neon", "aura", "comic", "cinema"];
+
+export interface ScriptOptions {
   format?: IdeaFormat;
   /** Picture format of the clip; 9:16 for TikTok, Reels and Shorts. */
   aspect?: Format;
+  /** Edit look; by default one of IDEA_LOOKS picked from the idea, so a week of clips does not look the same. */
+  look?: ReelLook;
+  hook?: IdeaHook;
+  /** End on an outro card. Off by default: the clip ends on its climax and loops straight back into the hook. */
+  outro?: boolean;
 }
 
 type Obj = Record<string, unknown>;
+
+/** A stable number per idea, for picking lines and looks that differ between neighbouring ideas. */
+export function ideaSeed(idea: Pick<VideoIdea, "id">): number {
+  return [...idea.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+}
+export const lookFor = (idea: Pick<VideoIdea, "id">): ReelLook => IDEA_LOOKS[ideaSeed(idea) % IDEA_LOOKS.length];
+export const hookFor = (idea: Pick<VideoIdea, "id">): IdeaHook => IDEA_HOOKS[(ideaSeed(idea) >> 3) % IDEA_HOOKS.length];
 
 const OUTRO: Record<IdeaKind, string> = {
   trap: "Follow for more traps",
@@ -242,7 +263,21 @@ const OUTRO: Record<IdeaKind, string> = {
   mate: "Follow for more",
 };
 
-/** The edit scenes from the hook to the end, before any squeezing. */
+/**
+ * The words on screen. Most people watch muted, so the story has to be readable: a short hook line in the first second and one or
+ * two words on every beat, in word boxes (*gold* and ~coral~ key words), never a sentence. English, no emojis.
+ */
+const HOOK_LINE: Record<IdeaKind, string[]> = {
+  trap: ["Most players *fall for this*", "One natural move. *Game over.*", "Never grab *this piece*"],
+  classic: ["The most famous *finish* ever", "Nobody saw *this* coming"],
+  brilliant: ["Found this in a *real game*", "Would you *see this?*"],
+  punish: ["One mistake. *Watch.*", "He thought it was *free*"],
+  mate: ["Can you see *the mate?*", "Watch the king *disappear*"],
+};
+const pickLine = (list: string[], idea: VideoIdea) => list[ideaSeed(idea) % list.length];
+const moves = (plies: number) => Math.max(1, Math.ceil(plies / 2));
+
+/** The edit scenes from the hook to the end, before any squeezing. *//** The edit scenes from the hook to the end, before any squeezing. */
 function editScenes(idea: VideoIdea, from = idea.hook): Obj[] {
   const out: Obj[] = [];
   for (let p = from; p <= idea.end; p++) {
@@ -286,19 +321,40 @@ function squeeze(scenes: Obj[], max: number): Obj[] {
 export function ideaScript(idea: VideoIdea, o: ScriptOptions = {}): Obj {
   const format = o.format ?? "edit";
   const punch = idea.key ?? idea.end;
+  const hook = format === "puzzle" ? "line" : (o.hook ?? hookFor(idea));
   let scenes: Obj[];
   if (format === "puzzle") {
     // The position before the punch, a question with a countdown, then the punch and its follow-up.
     const toMove = punch % 2 === 1 ? "White" : "Black";
     scenes = [
-      { zugNr: Math.max(1, punch - 1), dauer: 1.3, effekte: { punch: 0.5 } },
-      { karte: "frage", titel: `${toMove} to move. Find it.`, countdown: 3, dauer: 4 },
+      { zugNr: Math.max(1, punch - 1), dauer: 1.3, effekte: { punch: 0.5 }, untertitel: "Only *one move* wins" },
+      // The question as big word boxes over the countdown (the card's own small title is left empty): readable on mute, and short.
+      { karte: "frage", untertitel: `${toMove} to move. *Find it.*`, countdown: 3, dauer: 3.3 },
       ...editScenes({ ...idea, error: undefined, bait: undefined }, punch),
     ];
   } else scenes = editScenes(idea);
-  scenes = squeeze(scenes, IDEA_MAX_SECONDS - 1.3);
+  // The words of the beats: the error, the bait, the punch and the end.
+  for (const sc of scenes) {
+    const p = typeof sc.zugNr === "number" ? sc.zugNr : 0;
+    if (!p || sc.untertitel) continue;
+    if (p === idea.end) sc.untertitel = idea.mate ? "*Checkmate.*" : "*Game over.*";
+    else if (p === idea.key) sc.untertitel = "*Brilliant.*";
+    else if (p === idea.error) sc.untertitel = "~Big mistake.~";
+    else if (p === idea.bait) sc.untertitel = "Free piece?";
+    else if (String(idea.sans[p - 1]).includes("+")) sc.untertitel = "*Check!*";
+  }
+  if (format !== "puzzle") scenes[0].untertitel = pickLine(HOOK_LINE[idea.kind], idea);
+  scenes = squeeze(scenes, IDEA_MAX_SECONDS - (hook === "flash" ? 2.6 : 1.3));
+  if (hook === "flash") {
+    // Payoff first: the punch lands in the very first second, then the clip jumps back and shows how it came to that.
+    scenes[0] = { ...scenes[0], untertitel: `Rewind *${moves(punch - idea.hook + 1)} moves*` };
+    // i18n: format words of the script, not texts
+    scenes.unshift({ zugNr: punch, dauer: 1.3, stempel: idea.mate && punch === idea.end ? "#" : "!!", effekte: { hitstop: 1, wackeln: 0.6 }, untertitel: "How did *this* happen?" });
+  }
+  if (format === "puzzle") scenes[scenes.length - 1].untertitel = "Did you *find it?*";
   // i18n: format words of the script, not texts
-  scenes.push({ karte: "abspann", titel: format === "puzzle" ? "Did you find it?" : OUTRO[idea.kind], dauer: 1.3 });
+  if (o.outro) scenes.push({ karte: "abspann", titel: format === "puzzle" ? "Did you find it?" : OUTRO[idea.kind], dauer: 1.3 });
+  const look = o.look ?? lookFor(idea);
   return {
     videoart: "edit",
     titel: idea.name,
@@ -306,6 +362,9 @@ export function ideaScript(idea: VideoIdea, o: ScriptOptions = {}): Obj {
     ...(o.aspect && o.aspect !== "9:16" ? { format: o.aspect } : {}),
     // i18n: format words of the script, not texts
     perspektive: idea.side === "black" ? "schwarz" : "weiss",
+    schnittstil: look,
+    // i18n: format words of the script, not texts
+    design: { untertitelStil: "wortkaesten" },
     laenge: Math.round(total(scenes) * 10) / 10,
     pgn: pgnOf(idea.sans.slice(0, idea.end)),
     szenen: scenes,

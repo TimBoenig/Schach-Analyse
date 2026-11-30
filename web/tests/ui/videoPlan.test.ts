@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { compile } from "../../src/ui/studio/timeline";
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
-import { gameIdeas, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS, type VideoIdea } from "../../src/ui/studio/videoIdeas";
-import { dayKey, emptyPlan, planDay, planDays, planWeek, swapIdea, updateSlot } from "../../src/ui/studio/videoPlan";
+import { gameIdeas, IDEA_LOOKS, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS, type VideoIdea } from "../../src/ui/studio/videoIdeas";
+import { dayKey, emptyPlan, planDay, planDays, planWeek, restyle, swapIdea, updateSlot } from "../../src/ui/studio/videoPlan";
 import { emptyMove, type Classification, type StoredGame } from "../../src/domain/types";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
@@ -45,7 +45,8 @@ describe("one-click edits from ideas", () => {
         const total = compile(p).total;
         // Fast: the target for a trap edit is about 10 to 16 seconds; a little beat rounding is allowed.
         expect(total, `${idea.id} ${format}`).toBeLessThanOrEqual(IDEA_MAX_SECONDS + 1.5);
-        expect(total).toBeGreaterThanOrEqual(8);
+        // Very short traps (Fool's Mate) may loop in about 7 seconds, which suits the loop; nothing is a blink.
+        expect(total, `${idea.id} ${format}`).toBeGreaterThanOrEqual(6);
         expect(p.style.view).toBe("reel");
         expect(p.video.format).toBe("9:16");
         // No pinned headline, no reaction faces, no emojis anywhere; every text in the video is English.
@@ -54,7 +55,11 @@ describe("one-click edits from ideas", () => {
         const texts = p.scenes.flatMap((s) => [s.title, s.text, s.stamp]).join(" ");
         expect(texts).not.toMatch(EMOJI);
         expect(texts).not.toMatch(/[äöüß]|Folge|Matt\b/i);
-        expect(p.scenes.at(-1)?.card).toBe("outro");
+        // No brand outro: the clip ends on its punch so it loops, and it speaks in word boxes for viewers on mute.
+        expect(p.scenes.some((s) => s.card === "outro")).toBe(false);
+        expect(p.style.captionStyle).toBe("words");
+        expect(p.scenes.filter((s) => s.text.trim()).length).toBeGreaterThanOrEqual(3);
+        expect(IDEA_LOOKS).toContain(p.style.reelLook);
         expect(p.post).toBeTruthy();
       }
       // The edit ends on the mate when the line has one; the puzzle asks before the punch.
@@ -62,7 +67,14 @@ describe("one-click edits from ideas", () => {
       if (idea.mate) expect(edit.scenes.some((s) => s.effects.includes("mate"))).toBe(true);
       const puzzle = ideaProject(idea, { format: "puzzle" })!;
       expect(puzzle.scenes[1].card).toBe("question");
-      expect(puzzle.scenes[1].title).toMatch(/^(White|Black) to move\. Find it\.$/);
+      expect(puzzle.scenes[1].text).toMatch(/^(White|Black) to move\. \*Find it\.\*$/);
+      // Result first: the clip opens on the punch with a stamp, then rewinds to the start of the line.
+      const flash = ideaProject(idea, { hook: "flash" })!;
+      expect(flash.scenes[0].stamp).toMatch(/^(#|!!)$/);
+      expect(flash.scenes[1].text).toMatch(/^Rewind \*\d+ moves?\*$/);
+      const line = ideaProject(idea, { hook: "line" })!;
+      expect(line.scenes[0].stamp).toBe("");
+      expect(line.scenes[0].text).not.toBe("");
     }
   });
 
@@ -169,6 +181,17 @@ describe("weekly plan", () => {
     expect(kinds).toEqual(["mine/edit", "library/edit", "mine/puzzle", "library/edit", "friend/edit", "library/edit", "library/edit"]);
     expect(all.get(plan.slots[5].ideaId)!.kind).toBe("classic");
     expect(new Set(plan.slots.map((s) => s.ideaId)).size).toBe(7);
+    // Two videos in a row never share a look, and the opening alternates.
+    for (let i = 1; i < plan.slots.length; i++) {
+      expect(plan.slots[i].look).not.toBe(plan.slots[i - 1].look);
+      expect(plan.slots[i].hook).not.toBe(plan.slots[i - 1].hook);
+    }
+    const restyled = restyle(plan, plan.slots[0].day).slots[0];
+    expect(restyled.look).not.toBe(plan.slots[0].look);
+    expect(restyled.ideaId).toBe(plan.slots[0].ideaId);
+    // A built video keeps its style.
+    const built = updateSlot(plan, plan.slots[0].day, { projectId: "p" });
+    expect(restyle(built, plan.slots[0].day).slots[0].look).toBe(plan.slots[0].look);
   });
 
   it("keeps built videos, swaps ideas, and never offers a used idea in the next week", () => {
