@@ -7,6 +7,7 @@ import { Chess, type Move } from "chess.js";
 
 import { BRAND_DOMAIN } from "../../brand";
 import { t, lang } from "../../i18n";
+import type { GameInfo } from "./pgnGame";
 
 export const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -87,6 +88,8 @@ export interface Scene {
   power: Partial<Record<Effect, number>>;
   /** Made by "start from the starting position": the game played quickly from move 1 up to the first scene. Removed when the setting is switched off. */
   leadIn?: boolean;
+  /** Clocks of White and Black after this scene's moves (from a PGN's [%clk]); shown on the name plates. */
+  clocks?: [string, string];
 }
 
 export type ThemeId = "nova" | "marmor" | "holz" | "walnuss" | "turnier" | "neon" | "mono";
@@ -217,6 +220,60 @@ export interface StudioVideo {
   lessonChapters: boolean;
   /** Long lessons: the sentence being read is full ink, the rest waits in grey. */
   lessonReadAlong: boolean;
+  /** Name plates of both players at the board (names, ratings, titles, clocks), from the game's tags. */
+  nameplates: boolean;
+  /** The clocks on the name plates (when the game has them). */
+  clocks: boolean;
+  /** Where the subtitles come from: each scene's text, or the free subtitle track (own timing, SRT). */
+  subtitles: SubtitleSource;
+  /** Look, place and size of the free subtitle track. */
+  subLook: SubLook;
+  subPos: "bottom" | "top";
+  subSize: number;
+}
+
+export type SubtitleSource = "scenes" | "track";
+/** "box": dark box behind the line; "outline": white letters with a dark edge; "bar": a band across the whole picture. */
+export type SubLook = "box" | "outline" | "bar";
+export const SUB_LOOKS: SubLook[] = ["box", "outline", "bar"];
+
+/** A line of the free subtitle track, in seconds of the finished video. */
+export interface Caption {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export type OverlayAnim = "fade" | "slide" | "zoom" | "pop" | "drift";
+export const OVERLAY_ANIMS: OverlayAnim[] = ["fade", "slide", "zoom", "pop", "drift"];
+export type OverlayFrame = "none" | "round" | "photo" | "circle";
+export const OVERLAY_FRAMES: OverlayFrame[] = ["none", "round", "photo", "circle"];
+
+/** A picture over the video (player photo, tournament hall, diagram), shown from one scene to another. */
+export interface Overlay {
+  id: string;
+  /** Key of the image in the browser's studio store (overlayStore.ts). */
+  asset: string;
+  name: string;
+  /** Scene it comes in with and the scene it stays to (inclusive). */
+  from: string;
+  to: string;
+  /** Seconds after the start of `from` it comes in. */
+  delay: number;
+  /** Centre in the picture, 0..1 of width and height. */
+  x: number;
+  y: number;
+  /** Width as a share of the picture's width. */
+  size: number;
+  anim: OverlayAnim;
+  /** Seconds it fades in and out. */
+  fade: number;
+  frame: OverlayFrame;
+  shadow: boolean;
+  opacity: number;
+  /** Small line under the picture ("Magnus Carlsen, 2013"); empty = none. */
+  caption: string;
 }
 
 /** How the edit's camera is led; the behaviour of each mode is in reelRig.ts (grammarFor). */
@@ -240,6 +297,12 @@ export interface StudioProject {
   game?: string;
   /** Text for the post under the video (caption, hashtags, first comment), from the AI script; not shown in the video. */
   post?: string;
+  /** Players, event and year of the game the video shows (from the PGN tags). */
+  players?: GameInfo;
+  /** The free subtitle track (used when `video.subtitles` is "track"). */
+  captions?: Caption[];
+  /** Pictures shown over the video. */
+  overlays?: Overlay[];
 }
 
 export const THEMES: Record<ThemeId, { label: string } & Omit<StudioStyle, "theme" | "reflection" | "coords" | "titleFont" | "environment" | "pieceRim" | "captionStyle" | "textScale" | "view" | "reelLook">> = {
@@ -302,6 +365,8 @@ export const EFFECT_LABEL: Record<Effect, { label: string; hint: string }> = {
 export const HITSTOP = 0.25;
 /** Most camera angles one scene can cut through. */
 export const MAX_CAMERAS = 8;
+/** Most scenes a project keeps: a whole master game with side lines, one half-move per scene. */
+export const MAX_SCENES = 400;
 
 /** How hard an effect of the scene hits: 0..1, 1 when the scene says nothing. */
 export const powerOf = (s: Pick<Scene, "power">, kind: Effect): number => s.power[kind] ?? 1;
@@ -383,6 +448,12 @@ export const DEFAULT_VIDEO: StudioVideo = {
   lessonMoves: true,
   lessonChapters: true,
   lessonReadAlong: true,
+  nameplates: false,
+  clocks: true,
+  subtitles: "scenes",
+  subLook: "box",
+  subPos: "bottom",
+  subSize: 1,
 };
 
 let counter = 0;
@@ -633,8 +704,14 @@ export function normalizeProject(raw: unknown): StudioProject {
     lessonMoves: bool(vi.lessonMoves, true),
     lessonChapters: bool(vi.lessonChapters, true),
     lessonReadAlong: bool(vi.lessonReadAlong, true),
+    nameplates: bool(vi.nameplates, false),
+    clocks: bool(vi.clocks, true),
+    subtitles: vi.subtitles === "track" ? "track" : "scenes",
+    subLook: pick(vi.subLook, SUB_LOOKS, "box"),
+    subPos: vi.subPos === "top" ? "top" : "bottom",
+    subSize: num(vi.subSize, 0.6, 1.8, 1),
   };
-  const scenes = (Array.isArray(r.scenes) ? r.scenes : []).slice(0, 80).map((x): Scene => {
+  const scenes = (Array.isArray(r.scenes) ? r.scenes : []).slice(0, MAX_SCENES).map((x): Scene => {
     const s = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const arrows = (Array.isArray(s.arrows) ? s.arrows : [])
       .map((a) => a as Record<string, unknown>)
@@ -679,8 +756,10 @@ export function normalizeProject(raw: unknown): StudioProject {
           .map(([k, v]) => [k, Math.min(1, Math.max(0, v as number))]),
       ),
       ...(s.leadIn === true ? { leadIn: true } : {}),
+      ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),
     });
   });
+  const sceneIds = new Set(scenes.map((s) => s.id));
   return {
     id: str(r.id, "", 60) || newId("p"),
     name: str(r.name, t("Neues Video"), 80) || t("Neues Video"),
@@ -689,9 +768,56 @@ export function normalizeProject(raw: unknown): StudioProject {
     style,
     video,
     updatedAt: num(r.updatedAt, 0, 1e15, Date.now()),
-    ...(typeof r.game === "string" && r.game.trim() ? { game: r.game.slice(0, 6000) } : {}),
+    ...(typeof r.game === "string" && r.game.trim() ? { game: r.game.slice(0, 12000) } : {}),
     ...(typeof r.post === "string" && r.post.trim() ? { post: r.post.slice(0, 2200) } : {}),
+    ...normalizeExtras(r, sceneIds),
   };
+}
+
+const INFO_KEYS = ["white", "black", "whiteElo", "blackElo", "whiteTitle", "blackTitle", "event", "site", "year", "date", "round", "result", "eco", "opening", "annotator"] as const;
+
+/** Players, subtitle track and pictures of a stored project; anything broken is dropped, never thrown. */
+function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pick<StudioProject, "players" | "captions" | "overlays"> {
+  const out: Pick<StudioProject, "players" | "captions" | "overlays"> = {};
+  if (r.players && typeof r.players === "object") {
+    const p = r.players as Record<string, unknown>;
+    out.players = Object.fromEntries(INFO_KEYS.map((k) => [k, str(p[k], "", 120)])) as unknown as GameInfo;
+  }
+  if (Array.isArray(r.captions)) {
+    out.captions = r.captions
+      .map((c) => (c && typeof c === "object" ? (c as Record<string, unknown>) : {}))
+      .filter((c) => typeof c.start === "number" && typeof c.end === "number" && typeof c.text === "string")
+      .slice(0, 2000)
+      .map((c) => {
+        const start = num(c.start, 0, 36000, 0);
+        return { id: str(c.id, "", 60) || newId("c"), start, end: Math.max(start + 0.1, num(c.end, 0, 36000, start + 2)), text: str(c.text, "", 400) };
+      })
+      .sort((a, b) => a.start - b.start);
+  }
+  if (Array.isArray(r.overlays)) {
+    out.overlays = r.overlays
+      .map((o) => (o && typeof o === "object" ? (o as Record<string, unknown>) : {}))
+      .filter((o) => typeof o.asset === "string" && o.asset && sceneIds.has(String(o.from)))
+      .slice(0, 60)
+      .map((o) => ({
+        id: str(o.id, "", 60) || newId("o"),
+        asset: str(o.asset, "", 80),
+        name: str(o.name, "", 120),
+        from: String(o.from),
+        to: sceneIds.has(String(o.to)) ? String(o.to) : String(o.from),
+        delay: num(o.delay, 0, 30, 0),
+        x: num(o.x, 0, 1, 0.5),
+        y: num(o.y, 0, 1, 0.5),
+        size: num(o.size, 0.05, 1, 0.35),
+        anim: pick(o.anim, OVERLAY_ANIMS, "fade"),
+        fade: num(o.fade, 0, 3, 0.4),
+        frame: pick(o.frame, OVERLAY_FRAMES, "round"),
+        shadow: o.shadow !== false,
+        opacity: num(o.opacity, 0.1, 1, 1),
+        caption: str(o.caption, "", 120),
+      }));
+  }
+  return out;
 }
 
 // ---------- templates ----------

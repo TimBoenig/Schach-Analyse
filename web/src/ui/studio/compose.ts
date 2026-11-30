@@ -33,6 +33,8 @@ export interface ComposeOptions {
   safeZones?: boolean;
   /** Hover feedback while drawing arrows in the editor. */
   hover?: { square: string; from?: string } | null;
+  /** The picture being edited gets an outline (editor only). */
+  overlay?: string | null;
 }
 
 export interface Layout {
