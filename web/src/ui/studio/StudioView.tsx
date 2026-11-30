@@ -1,7 +1,6 @@
 // The hidden video studio: prepare a chess explainer as scenes (moves, texts,
 // arrows, camera) on a 3D board and export it as a vertical video for TikTok,
 // Reels or Shorts, with the EndGameKing branding in the picture.
-import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { BRAND, FILE_PREFIX } from "../../brand";
@@ -69,8 +68,13 @@ import {
   REEL_CAMERA_MODES,
   type ReelCameraMode,
 } from "./model";
+import { Field, Section, Seg, Slider, Toggle } from "./studioUi";
 import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
+import { PgnImport } from "./PgnImport";
+import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
+import { decodeImage, imageAspect, loadOverlayImages, newOverlay, overlayAt, rememberImage, spotPlace } from "./overlays";
+import { deleteAsset, saveAsset } from "./audioStore";
 import { VideoPlan } from "./VideoPlan";
 import { SceneTrack } from "./SceneTrack";
 import { applyFromStart, fromStartState } from "./leadIn";
@@ -85,7 +89,7 @@ import { currentId, loadProjects, mergeProjects, PROJECTS_KEY, saveProjects, set
 import { compile, REEL_BEAT, type Timeline } from "./timeline";
 import { t, dec, lang, changeStudioLang, LANG_NAMES, LANGS, siteLang, studioSetting, type StudioLang } from "../../i18n";
 
-type Tab = "szene" | "stil" | "sound" | "video" | "edit";
+type Tab = "szene" | "game" | "layers" | "stil" | "sound" | "video" | "edit";
 type Tool = "none" | "arrow" | "mark";
 
 interface ExportState {
@@ -160,7 +164,11 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | null>(null);
+  const [pgnText, setPgnText] = useState("");
+  const [ovSel, setOvSel] = useState<string | null>(null);
+  const [imagesTick, setImagesTick] = useState(0);
+  const [session, setSession] = useState<{ mode: "record" | "tap"; first: number } | null>(null);
   const [exp, setExp] = useState<ExportState | null>(null);
   const [saved, setSaved] = useState<{ state: "saved" | "pending" | "error"; at: number }>({ state: "saved", at: Date.now() });
   const [glError, setGlError] = useState<string | null>(null);
@@ -438,8 +446,19 @@ export function StudioView() {
     const stage = stageRef.current;
     if (!stage || exp?.phase === "recording") return;
     stage.setSize(Math.round(W * previewScale * quality), Math.round(H * previewScale * quality));
-    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null });
+    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" ? ovSel : null });
   };
+  // Pictures over the video are decoded once; the preview repaints when they are ready.
+  useEffect(() => {
+    if (!project.overlays?.length) return;
+    let live = true;
+    void loadOverlayImages(project).then(() => live && setImagesTick((n) => n + 1));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, project.overlays]);
+  void imagesTick;
 
   useEffect(() => {
     if (!playing && ready) paint(time);
@@ -525,7 +544,7 @@ export function StudioView() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, select")) return;
+      if (session || target.closest("input, textarea, select")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -570,6 +589,70 @@ export function StudioView() {
       updateScene({ arrows: exists ? scene.arrows.filter((a) => !(a.from === pending && a.to === sq)) : [...scene.arrows, { from: pending, to: sq, tone }] });
     }
     setPending(null);
+  };
+
+  // ---- pictures over the video: dragged in the preview while the layers tab is open
+  const dragRef = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const pointIn = (e: PointerEvent): [number, number] | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  };
+  const onOverlayDown = (e: PointerEvent) => {
+    if (tab !== "layers" || tool !== "none") return;
+    const pt = pointIn(e);
+    if (!pt) return;
+    const hit = overlayAt(project, timeline, time, pt[0], pt[1], W, H);
+    setOvSel(hit?.id ?? null);
+    if (!hit) return;
+    e.preventDefault();
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    dragRef.current = { id: hit.id, dx: hit.x - pt[0], dy: hit.y - pt[1] };
+  };
+  const onOverlayMove = (e: PointerEvent) => {
+    const d = dragRef.current;
+    const pt = d && pointIn(e);
+    if (!d || !pt) return;
+    const x = Math.min(1, Math.max(0, pt[0] + d.dx));
+    const y = Math.min(1, Math.max(0, pt[1] + d.dy));
+    update((p) => ({ ...p, overlays: (p.overlays ?? []).map((o) => (o.id === d.id ? { ...o, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } : o)) }));
+  };
+  const addImage = async (file: File) => {
+    try {
+      // Photos from a phone are huge: kept at most 1920 pixels on the long side, which is more than any video frame needs.
+      const raw = await decodeImage(file);
+      const [iw, ih] = "naturalWidth" in raw ? [raw.naturalWidth, raw.naturalHeight] : [raw.width, raw.height];
+      const k = Math.min(1, 1920 / Math.max(iw, ih));
+      let blob: Blob = file;
+      if (k < 1 || file.size > 1.5e6) {
+        const c = document.createElement("canvas");
+        c.width = Math.round(iw * k);
+        c.height = Math.round(ih * k);
+        c.getContext("2d")!.drawImage(raw, 0, 0, c.width, c.height);
+        const png = file.type === "image/png" || file.type === "image/webp";
+        blob = (await new Promise<Blob | null>((r) => c.toBlob(r, png ? "image/png" : "image/jpeg", 0.9))) ?? file;
+      }
+      const id = newId("img");
+      await saveAsset(id, blob);
+      const img = await decodeImage(blob);
+      rememberImage(id, img);
+      const o = newOverlay(id, file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 60), scene.id, spotPlace("tr", imageAspect(img), W, H));
+      update((p) => ({ ...p, overlays: [...(p.overlays ?? []), o] }));
+      setOvSel(o.id);
+      // Mid-scene, where the picture is fully in (at the scene's end it is already fading out).
+      const c = timeline.scenes[sel];
+      if (c) setTime(c.start + c.dur / 2);
+    } catch {
+      window.alert?.(t("Dieses Bild kann der Browser nicht lesen. Nimm JPG, PNG oder WebP."));
+    }
+  };
+  const removeOverlay = (o: { id: string; asset: string }) => {
+    update((p) => ({ ...p, overlays: (p.overlays ?? []).filter((x) => x.id !== o.id) }));
+    setOvSel(null);
+    // The picture file goes once no other project (a copy) shows it.
+    const used = projects.some((p) => (p.overlays ?? []).some((x) => x.asset === o.asset && x.id !== o.id));
+    if (!used) void deleteAsset(o.asset);
   };
 
   // ---- scenes
@@ -640,6 +723,7 @@ export function StudioView() {
       return;
     }
     stage.setSize(W, H);
+    await loadOverlayImages(project);
     cancelRef.current = false;
     setExp({ phase: "recording", progress: 0 });
     const sounds = audio();
@@ -724,10 +808,12 @@ export function StudioView() {
                 <button class="studio-scene-main" onClick={() => selectScene(i)}>
                   <span class="studio-scene-no">{i + 1}</span>
                   <span class="studio-scene-body">
-                    <span class="studio-scene-title">{s.title || (s.card !== "none" ? CARD_LABEL[s.card] : t("Ohne Titel"))}</span>
+                    {/* A move scene without a title (game videos) is named by its move. */}
+                    <span class="studio-scene-title">{s.title || (s.card !== "none" ? CARD_LABEL[s.card] : s.moves.trim() || (s.leadIn ? t("Schneller Vorlauf") : t("Pause")))}</span>
                     <span class="studio-scene-meta">
                       {s.card !== "none" && <em>{CARD_LABEL[s.card]}</em>}
-                      {s.moves.trim() ? <code>{s.moves.trim()}</code> : null}
+                      {s.label.trim() && s.card === "none" && <em>{s.label.trim()}</em>}
+                      {s.moves.trim() && (s.title || s.card !== "none") ? <code>{s.moves.trim()}</code> : null}
                       <span>{c ? `${c.dur.toFixed(1)} s` : ""}</span>
                     </span>
                   </span>
@@ -769,7 +855,20 @@ export function StudioView() {
   const sceneError = positions[sel]?.parsed.error;
 
   return (
-    <div class="studio">
+    <div
+      class="studio"
+      onDragOver={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
+      onDrop={(e) => {
+        // A .pgn file dropped anywhere on the studio opens the game import with it.
+        const f = e.dataTransfer?.files?.[0];
+        if (!f || !/\.pgn$/i.test(f.name) || dialog === "pgn") return;
+        e.preventDefault();
+        void f.text().then((text) => {
+          setPgnText(text.slice(0, 4_000_000));
+          setDialog("pgn");
+        });
+      }}
+    >
       <header class="studio-top">
         <button class="studio-back" onClick={() => navigate({ view: "settings" })} title={t("Zurück zu den Einstellungen")}>
           ←
@@ -806,6 +905,9 @@ export function StudioView() {
         <div class="studio-top-actions">
           <button class="btn ghost studio-plan-btn" onClick={() => setDialog("plan")} title={t("Fertige Videos für die Woche: aus deinen Partien, Freundes-Partien und bekannten Fallen, mit Beitragstexten")}>
             {t("Videoplan")}
+          </button>
+          <button class="btn ghost studio-pgn-btn" onClick={() => (setPgnText(""), setDialog("pgn"))} title={t("Partie aus einer PGN-Datei laden: Profi-Partien Zug für Zug zeigen und besprechen")}>
+            {t("PGN")}
           </button>
           <button class="btn ghost studio-ai-btn" onClick={() => setDialog("ai")} title={t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen")}>
             
@@ -870,8 +972,31 @@ export function StudioView() {
               class={`studio-canvas ${tool !== "none" ? "drawing" : ""}`}
               style={{ width: `${view.w}px`, height: `${view.h}px` }}
               onClick={onBoardClick}
+              onPointerDown={onOverlayDown}
+              onPointerMove={onOverlayMove}
+              onPointerUp={() => (dragRef.current = null)}
               onMouseMove={(e) => tool !== "none" && setHover(squareFromEvent(e))}
               onMouseLeave={() => setHover(null)}
+            />
+          )}
+          {session && (
+            <VoiceSession
+              project={project}
+              timeline={timeline}
+              mode={session.mode}
+              first={session.first}
+              voice={clips.id === project.id ? clips.voice : null}
+              voiceVolume={project.video.voiceVolume}
+              audioCtx={() => audio().ctx}
+              paint={(tk) => paint(tk)}
+              onCancel={() => setSession(null)}
+              onDone={(r) => {
+                setSession(null);
+                update(() => r.project);
+                if (r.voice) void storeClip("voice", r.voice);
+                setSel(0);
+                setTime(0);
+              }}
             />
           )}
           {voiceRec && (
@@ -953,9 +1078,9 @@ export function StudioView() {
 
       <aside class="studio-panel">
         <div class="studio-tabs" role="tablist">
-          {(["szene", "stil", "sound", "video", "edit"] as Tab[]).map((tk) => (
+          {(["szene", "game", "layers", "stil", "sound", "video", "edit"] as Tab[]).map((tk) => (
             <button key={tk} role="tab" aria-selected={tab === tk} class={tab === tk ? "on" : ""} onClick={() => setTab(tk)}>
-              {tk === "szene" ? t("Szene {0}", { 0: sel + 1 }) : tk === "stil" ? t("Stil") : tk === "sound" ? t("Ton") : tk === "edit" ? t("Edit") : t("Video")}
+              {tk === "szene" ? t("Szene {0}", { 0: sel + 1 }) : tk === "game" ? t("Partie & Stimme") : tk === "layers" ? t("Ebenen") : tk === "stil" ? t("Stil") : tk === "sound" ? t("Ton") : tk === "edit" ? t("Edit") : t("Video")}
             </button>
           ))}
         </div>
@@ -986,6 +1111,42 @@ export function StudioView() {
                 const r = pos ? autoScene(pos.before, scene.moves) : null;
                 if (r) updateScene({ text: r.text, arrows: r.arrows, marks: r.marks });
               }}
+            />
+          )}
+          {tab === "game" && (
+            <GamePanel
+              project={project}
+              timeline={timeline}
+              sel={sel}
+              hasVoice={!!(clips.id === project.id && clips.voice)}
+              onProject={update}
+              onVideo={setVideo}
+              onPgn={() => (setPgnText(""), setDialog("pgn"))}
+              onSession={(mode, first) => {
+                setPlaying(false);
+                setSession({ mode, first });
+              }}
+            />
+          )}
+          {tab === "layers" && (
+            <LayersPanel
+              project={project}
+              timeline={timeline}
+              time={time}
+              sel={sel}
+              overlay={ovSel}
+              size={[W, H]}
+              onOverlay={setOvSel}
+              onProject={update}
+              onVideo={setVideo}
+              onSeek={(tk) => {
+                setPlaying(false);
+                setTime(Math.min(timeline.total, Math.max(0, tk)));
+                const i = timeline.scenes.findIndex((c) => tk >= c.start && tk < c.start + c.dur);
+                if (i >= 0) setSel(i);
+              }}
+              onAddImage={(f) => void addImage(f)}
+              onRemoveOverlay={removeOverlay}
             />
           )}
           {tab === "stil" && <StyleEditor style={project.style} onChange={setStyle} />}
@@ -1062,6 +1223,16 @@ export function StudioView() {
             setSel(0);
             setTime(0);
             setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "pgn" && (
+        <PgnImport
+          initialText={pgnText}
+          onClose={() => setDialog(null)}
+          onCreate={(p) => {
+            openProject(p);
+            setTab("game");
           }}
         />
       )}
@@ -1185,92 +1356,6 @@ function slug(s: string): string {
 }
 
 // ---------- small form parts ----------
-
-function Field({ label, hint, children }: { label: string; hint?: ComponentChildren; children: ComponentChildren }) {
-  return (
-    <label class="studio-field">
-      <span class="studio-label">{label}</span>
-      {children}
-      {hint && <span class="studio-hint">{hint}</span>}
-    </label>
-  );
-}
-
-function Seg<T extends string | number>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return (
-    <div class="segmented studio-seg">
-      {options.map(([v, l]) => (
-        <button key={String(v)} class={v === value ? "active" : ""} aria-pressed={v === value} onClick={() => onChange(v)}>
-          {l}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label class="studio-toggle">
-      <input type="checkbox" checked={checked} onChange={() => onChange(!checked)} />
-      <span class="studio-switch" aria-hidden="true" />
-      <span>{label}</span>
-    </label>
-  );
-}
-
-function Slider({ label, value, min, max, step, unit, onChange }: { label: string; value: number; min: number; max: number; step: number; unit: string; onChange: (v: number) => void }) {
-  return (
-    <label class="studio-field">
-      <span class="studio-label">
-        {label} <b>{`${Number.isInteger(step) ? value : value.toFixed(step < 0.1 ? 2 : 1)}${unit}`}</b>
-      </span>
-      <input type="range" min={min} max={max} step={step} value={value} onInput={(e) => onChange(Number(e.currentTarget.value))} />
-    </label>
-  );
-}
-
-const SECTIONS_KEY = "schach.studio.sections";
-function sectionOpen(id: string): boolean {
-  try {
-    const map = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "{}") as Record<string, boolean>;
-    return map[id] !== false;
-  } catch {
-    return true;
-  }
-}
-function rememberSection(id: string, open: boolean): void {
-  try {
-    const map = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "{}") as Record<string, boolean>;
-    localStorage.setItem(SECTIONS_KEY, JSON.stringify({ ...map, [id]: open }));
-  } catch {
-    // only a convenience
-  }
-}
-
-/** A foldable group of the editor: the head shows what is set inside, so a closed group still tells its state. Open or closed is remembered. */
-function Section({ id, title, summary, children }: { id: string; title: string; summary?: string; children: ComponentChildren }) {
-  const [open, setOpen] = useState(() => sectionOpen(id));
-  return (
-    <section class={`studio-sec ${open ? "open" : ""}`}>
-      <button
-        type="button"
-        class="studio-sec-head"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-          rememberSection(id, !open);
-        }}
-      >
-        <span class="studio-sec-title">{title}</span>
-        {summary && <span class="studio-sec-sum">{summary}</span>}
-        <span class="studio-sec-chev" aria-hidden="true">
-          ▾
-        </span>
-      </button>
-      {open && <div class="studio-sec-body">{children}</div>}
-    </section>
-  );
-}
 
 /** Scene length: slider for coarse moves, plus − / number / + for exact values (tap-friendly on touch). */
 /** The caption for the post under the video (from the AI script or typed in): shown for copying, never rendered into the video. */

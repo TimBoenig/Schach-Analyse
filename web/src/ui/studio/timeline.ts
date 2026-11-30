@@ -221,6 +221,8 @@ export interface Frame {
   badge: { kind: Exclude<Badge, "">; square: string; age: number } | null;
   /** Lesson layout (wide video, explanation panel on the right). */
   lesson: boolean;
+  /** Name plates above and below the board: the flat board leaves room for them. */
+  plates: boolean;
   /** Whose move it is at the end of this scene. */
   toMove: "w" | "b";
   /** Seconds the scene lasts and the squares of its last move: the reel look's camera flies from one to the other. */
@@ -1006,6 +1008,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     mate: c.mate,
     threats: c.threats,
     lesson,
+    plates: project.video.nameplates && !!project.players,
     toMove: c.turn,
     dur: stillDur,
     focus: c.steps.length ? { from: c.steps[c.steps.length - 1].from, to: c.steps[c.steps.length - 1].to } : null,

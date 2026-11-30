@@ -2442,3 +2442,489 @@
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+
+/* ---- Game videos: PGN import, tabs "Partie" and "Ebenen", speaker mode */
+.studio-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.studio-tabs button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+.studio-modal-card.pgn-import {
+  width: min(820px, 100%);
+}
+.pgn-head p {
+  margin-top: 4px;
+}
+.pgn-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--bg-elev);
+}
+.pgn-drop.filled {
+  border-style: solid;
+  border-color: var(--border);
+}
+.pgn-drop textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  resize: vertical;
+  outline: none;
+}
+.pgn-drop-actions,
+.game-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.game-row.wrap,
+.pgn-drop-actions {
+  flex-wrap: wrap;
+}
+.pgn-games {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.pgn-games-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+.pgn-games-head input {
+  flex: 0 1 260px;
+  min-width: 0;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  color: var(--text);
+  padding: 7px 10px;
+  font: inherit;
+}
+.pgn-games ol {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.pgn-games li button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.pgn-games li button:hover {
+  background: var(--surface-2);
+}
+.pgn-games li button.on {
+  background: var(--surface-3);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.pgn-game-title {
+  font-weight: 650;
+}
+.pgn-game-meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pgn-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.pgn-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pgn-title {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.pgn-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pgn-facts li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.pgn-range,
+.game-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.game-grid {
+  grid-template-columns: 2fr 1fr 1fr;
+}
+.game-grid.two {
+  grid-template-columns: 1fr 1fr;
+}
+.pgn-range input,
+.cap-times input,
+.ov-edit select,
+.game-panel select {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  color: var(--text);
+  padding: 8px 10px;
+  font: inherit;
+}
+.pgn-themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pgn-themes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font: 600 12.5px var(--font);
+  cursor: pointer;
+}
+.pgn-themes button span {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.pgn-themes button.on {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.pgn-actions {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  align-items: center;
+}
+.pgn-len {
+  margin-left: auto;
+}
+.game-panel .studio-sec-body,
+.layers-panel .studio-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.game-voice-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.game-shift {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.cap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.cap-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.cap-list li.now {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.cap-times {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr auto auto;
+  gap: 4px;
+  align-items: center;
+}
+.cap-times input {
+  padding: 5px 6px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+.cap-times button {
+  border: 0;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  padding: 5px 7px;
+  cursor: pointer;
+}
+.cap-times button:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.cap-list textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 7px;
+  background: var(--bg-elev);
+  color: var(--text);
+  padding: 6px 8px;
+  font: inherit;
+  resize: vertical;
+}
+.layers-add {
+  align-self: flex-start;
+}
+.ov-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ov-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.ov-list button span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.ov-list li.on button {
+  border-color: var(--accent);
+}
+.ov-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.ov-spots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.ov-spots button {
+  padding: 7px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+}
+.btn.ov-remove {
+  color: var(--loss) !important;
+}
+.voice-session {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  pointer-events: none;
+  z-index: 5;
+}
+.voice-session > * {
+  pointer-events: auto;
+}
+.voice-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  align-self: stretch;
+  padding: 8px 10px 8px 14px;
+  border-radius: 14px;
+  background: rgba(5, 6, 10, 0.78);
+  color: #fff;
+  backdrop-filter: blur(8px);
+}
+.voice-top .rec {
+  color: var(--loss);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 12px;
+  animation: voice-blink 1.2s ease-in-out infinite;
+}
+.voice-top .tap {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 12px;
+  color: var(--accent);
+}
+.voice-top .btn {
+  color: #fff !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+.voice-count {
+  margin-right: auto;
+  font-size: 13px;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes voice-blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+.voice-countin {
+  align-self: center;
+  font: 800 120px/1 var(--font);
+  color: #fff;
+  text-shadow: 0 6px 40px rgba(0, 0, 0, 0.6);
+}
+.voice-error {
+  align-self: center;
+  max-width: 420px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(5, 6, 10, 0.86);
+  color: #fff;
+  text-align: center;
+}
+.voice-prompt {
+  align-self: center;
+  width: min(100%, 640px);
+  box-sizing: border-box;
+  padding: 14px 20px;
+  border-radius: 18px;
+  background: rgba(5, 6, 10, 0.84);
+  color: #fff;
+  text-align: center;
+  backdrop-filter: blur(8px);
+}
+.voice-move {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+.voice-prompt p {
+  margin: 6px 0 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.32;
+}
+.voice-prompt p.voice-next {
+  font-size: 13.5px;
+  font-weight: 500;
+  opacity: 0.6;
+}
+.voice-actions {
+  align-self: center;
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.voice-next-btn {
+  min-width: 180px;
+  font-size: 16px !important;
+}
+.voice-keys {
+  align-self: center;
+  margin: 8px 0 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(5, 6, 10, 0.7);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.82);
+}
+.voice-session > .voice-prompt,
+.voice-session > .voice-actions,
+.voice-session > .voice-keys {
+  margin-top: auto;
+}
+.voice-session > .voice-actions,
+.voice-session > .voice-keys {
+  margin-top: 8px;
+}
+@media (max-width: 700px) {
+  .game-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .voice-prompt p {
+    font-size: 17px;
+  }
+}
+/* A whole game is fifty and more scenes: the track keeps every clip but drops their texts (the tooltip still names them). */
+.studio-track.dense {
+  gap: 1px;
+}
+.studio-track.dense .studio-clip {
+  min-width: 3px;
+  border-radius: 3px;
+}
+.studio-track.dense .studio-clip-main {
+  padding: 0;
+}
+.studio-track.dense .studio-clip-main > span {
+  display: none;
+}
+.studio-track.dense .studio-clip-edge {
+  width: 5px;
+}
+.studio-track.dense .studio-clip-edge::after {
+  display: none;
+}

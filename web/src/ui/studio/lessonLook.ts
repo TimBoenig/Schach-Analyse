@@ -449,7 +449,8 @@ export function lessonCard(ctx: CanvasRenderingContext2D, frame: Frame, project:
 
   if (kind === "intro") {
     y = 230 * u;
-    label(t("{BRAND} erklärt", { BRAND }));
+    // A game video names its event here; other lessons carry the brand.
+    label(frame.label || t("{BRAND} erklärt", { BRAND }));
     y += 16 * u;
     heading(frame.title.text, 104 * u, 0.1);
     y += 22 * u;

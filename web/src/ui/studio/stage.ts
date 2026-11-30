@@ -12,6 +12,9 @@ import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
 import { paintViral, type ViralView } from "./viral";
 import { paintImpact } from "./impact";
 import { frameAt, type Frame, type Timeline } from "./timeline";
+import { boardSlot } from "./flat";
+import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
+import { paintOverlays } from "./overlays";
 
 /** Centre line of the word captions for a chosen place; undefined = the look's own place. */
 export function captionY(pos: CaptionPos, portrait: boolean, H: number, u: number): number | undefined {
@@ -29,6 +32,18 @@ function grade(ctx: CanvasRenderingContext2D, saturation: number, contrast: numb
   ctx.globalCompositeOperation = "copy";
   ctx.drawImage(ctx.canvas, 0, 0);
   ctx.restore();
+}
+
+/** The board's square on the picture from the corner squares, for views without a fixed slot (3D, reel). */
+function boardBox(view: ViralView, W: number, H: number): BoardRect {
+  const pts = ["a1", "h1", "a8", "h8"].map((sq) => view.toPx(sq)).filter((p): p is [number, number] => !!p);
+  if (pts.length < 4) return { x: W * 0.1, y: H * 0.2, w: W * 0.8, h: H * 0.6 };
+  const half = view.squarePx * 0.62;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const x = Math.min(...xs) - half;
+  const y = Math.min(...ys) - half;
+  return { x, y, w: Math.max(...xs) + half - x, h: Math.max(...ys) + half - y };
 }
 
 export class StudioStage {
@@ -122,9 +137,12 @@ export class StudioStage {
     this.lastView = project.style.view;
     // A pinned hook line takes the place of the scene titles (cards keep theirs).
     if (project.video.headline.trim() && !frame.lesson && frame.card.kind === "none") frame.title = { ...frame.title, text: "" };
+    // With the free subtitle track the scene subtitles step aside (a lesson keeps its explanation page).
+    if (project.video.subtitles === "track" && !frame.lesson && frame.card.kind === "none") frame.text = { ...frame.text, text: "" };
     const { width: W, height: H } = this.out;
     const L = layout(W, H);
     let view: ViralView;
+    let board: BoardRect | null = null;
     if (project.style.view === "reel") {
       // Its own tilted board in one 2D layer: no GL pass, no flat canvas.
       const rv = paintReel(this.ctx, frame, project, this.assets);
@@ -139,6 +157,8 @@ export class StudioStage {
         this.flat.resize(W, H);
         this.flat.render(frame, project.style, this.assets.pieces);
         vp = this.flat.viewProj;
+        const slot = boardSlot(W, H, frame.lesson, frame.plates);
+        board = { x: slot.cx - slot.size / 2, y: slot.cy - slot.size / 2, w: slot.size, h: slot.size };
         compose(this.ctx, frame, project, this.flat.canvas, vp, this.assets, opts);
       } else {
         // In a tall video a camera looking steeply down shows only the floor around the board: a few degrees flatter and the
@@ -159,11 +179,17 @@ export class StudioStage {
       const b = px("e4", 0);
       view = { toPx: (sq) => px(sq), squarePx: a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Math.min(W, H) / 10, headlineTop: (L.portrait ? 222 : 112) * L.u, captionY: captionY(project.video.captionPos, L.portrait, H, L.u) };
     }
+    // On the 3D boards the move tag sits right above the board: the upper plate goes above the tag instead of under it.
+    const tag = !board && !frame.lesson && project.video.movePill ? { top: L.pillY - 48 * L.u, bottom: L.pillY + 78 * L.u } : undefined;
+    if (frame.plates) paintNameplates(this.ctx, frame, project, board ?? boardBox(view, W, H), tag);
     // Hook line, word boxes, versus card, laser, close-up, light leak and reaction emoji: the same over every look.
     paintViral(this.ctx, frame, project, this.assets, view);
     // Whip blur, RGB split, invert flash and the stamped word go over every look.
     paintImpact(this.ctx, frame, project.style.view === "reel" && project.style.reelLook === "close");
     grade(this.ctx, project.video.saturation, project.video.contrast);
+    // Pictures and the free subtitle track stay as they are, outside the colour grade.
+    paintOverlays(this.ctx, project, timeline, tk, opts.overlay);
+    paintSubtitleTrack(this.ctx, frame, project, tk);
     return frame;
   }
 

@@ -62,7 +62,7 @@ export function SceneTrack({ timeline, sel, beat, onSelect, onResize }: SceneTra
   };
 
   return (
-    <div class={`studio-track ${live !== null ? "dragging" : ""}`} ref={ref} role="list" aria-label={t("Zeitleiste der Szenen")}>
+    <div class={`studio-track ${live !== null ? "dragging" : ""} ${timeline.scenes.length > 28 ? "dense" : ""}`} ref={ref} role="list" aria-label={t("Zeitleiste der Szenen")}>
       {timeline.scenes.map((c, i) => {
         const label = c.scene.moves.trim() || c.scene.title.trim() || (c.scene.card !== "none" ? CARD_LABEL[c.scene.card] : "");
         return (

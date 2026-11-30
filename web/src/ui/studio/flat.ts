@@ -13,6 +13,9 @@ import { toneColor, type StudioStyle } from "./model";
 import { arrowMesh } from "./renderer";
 import { squareXZ, xzSquare, type Frame } from "./timeline";
 
+/** Height of a name plate in units of a 1080-pixel video (gameChrome.ts draws them). */
+export const PLATE_H = 62;
+
 /** Width of the frame around the squares, in squares. Coordinates sit on it. */
 export const FRAME = 0.42;
 
@@ -26,12 +29,18 @@ export interface Slot {
  * Where the flat board sits in the video: between headline and subtitles in a
  * tall or square video, in the left part of a lesson. Sizes include the frame.
  */
-export function boardSlot(W: number, H: number, lesson: boolean): Slot {
+export function boardSlot(W: number, H: number, lesson: boolean, plates = false): Slot {
   const L = layout(W, H);
   const u = L.u;
+  // Name plates take a strip above and below the board.
+  const room = plates ? 2 * PLATE_H * u : 0;
   if (lesson) {
-    const size = Math.min(H - 110 * u, W * 0.6 - 120 * u);
+    const size = Math.min(H - 110 * u - room, W * 0.6 - 120 * u);
     return { cx: W * 0.3, cy: H / 2 + 14 * u, size };
+  }
+  if (plates) {
+    const s = boardSlot(W, H, false);
+    return { ...s, size: Math.min(s.size, Math.max(200 * u, s.size - room * (L.portrait ? 0.5 : 1))) };
   }
   if (L.portrait) {
     // Under the move tag and its words, above the captions: as big as the gap allows, phones are small.
@@ -108,7 +117,7 @@ export class FlatBoard {
     const ctx = this.ctx;
     const { width: W, height: H } = this.canvas;
     ctx.clearRect(0, 0, W, H);
-    const slot = boardSlot(W, H, frame.lesson);
+    const slot = boardSlot(W, H, frame.lesson, frame.plates);
     const view = flatView(frame, slot);
     this.viewProj = flatMatrix(W, H, view);
     const { S, dir } = view;
