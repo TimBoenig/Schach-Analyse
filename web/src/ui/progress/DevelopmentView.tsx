@@ -39,6 +39,7 @@ import { useStreak } from "../streak/useStreak";
 import { FilterBar, useAllTimeProfile, useProfile } from "../useProfile";
 import { Level, Stat } from "../viz/Bars";
 import { Delta } from "../viz/Range";
+import { WrappedCard } from "../wrapped/WrappedCard";
 
 const VISITS_KEY = "schach.stats.visits";
 const GOALS_KEY = "stats.goals";
@@ -494,6 +495,7 @@ export function DevelopmentView() {
       {header}
       <SectionJump sections={STAT_SECTIONS.development} />
       <div class="dash pg">
+        {profile && !profile.is_empty && <WrappedCard />}
         <Section section={sectionOf("development", "puls")} defaultOpen>
           <SinceCard since={since} streak={streak} />
           <RecapCard trends={trends} />
