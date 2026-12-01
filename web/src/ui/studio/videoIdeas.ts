@@ -8,6 +8,7 @@
 // Tim's rules for his videos (2026-11-29) are built in: English texts, no emojis,
 // no pinned headline, no reaction faces, short (about 10 to 16 s) and the move-cut
 // camera of the edit look (every move cuts in close and back out).
+import { applyFromStart } from "./leadIn";
 import { Chess } from "chess.js";
 
 import { importAiScript } from "./aiScript";
@@ -299,6 +300,8 @@ export interface ScriptOptions {
   outro?: boolean;
   /** Text under the brand on the outro card (default: a follow line that fits the idea). */
   outroText?: string;
+  /** Start in the starting position: the game up to the hook is played fast in front of it (see leadIn.ts). */
+  fromStart?: boolean;
 }
 
 type Obj = Record<string, unknown>;
@@ -430,7 +433,8 @@ export function ideaScript(idea: VideoIdea, o: ScriptOptions = {}): Obj {
 export function ideaProject(idea: VideoIdea, o: ScriptOptions = {}): StudioProject | null {
   const r = importAiScript(JSON.stringify(ideaScript(idea, o)), { art: "edit", platform: "tiktok", tighten: false });
   if (!r.project || r.errors.length) return null;
-  return { ...r.project, name: idea.name, post: postFor(idea, "tiktok", o.format ?? "edit"), updatedAt: Date.now() };
+  const base = o.fromStart ? applyFromStart(r.project, true) : r.project;
+  return { ...base, name: idea.name, post: postFor(idea, "tiktok", o.format ?? "edit"), updatedAt: Date.now() };
 }
 
 /** Seconds the built clip lasts. */
