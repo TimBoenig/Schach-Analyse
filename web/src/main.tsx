@@ -3,6 +3,7 @@
 // picks the language (and loads the English texts if needed) and then imports
 // the app.
 import { initLang, lang, pageLang, t } from "./i18n";
+import { recoverFromChunkError } from "./app/chunkReload";
 import { blockZoom } from "./app/noZoom";
 import { parseHash } from "./ui/router";
 
@@ -24,4 +25,7 @@ void initLang(pageLang(viewOf())).then(() => {
   document.title = t("EndGameKing – Schachanalyse und Training");
   document.querySelector('meta[name="description"]')?.setAttribute("content", t("Schachpartien von chess.com und Lichess kostenlos analysieren, Fehlermuster erkennen und gezielt trainieren. Läuft auf deinem Gerät."));
   return import("./boot");
+}).catch((e: unknown) => {
+  // A page cached from before a deploy asks for an app file that is gone: reload once into the new version.
+  if (!recoverFromChunkError(e)) throw e;
 });

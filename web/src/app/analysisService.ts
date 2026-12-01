@@ -32,6 +32,7 @@ import type { GameAnalysis } from "../domain/types";
 import { EnginePool } from "../engine/pool";
 import { createEngineWorker, EngineFailure, UciEngine } from "../engine/uci";
 import { track } from "./siteStats";
+import { holdUpdates } from "./updateGate";
 import { evalCache, getGame, getSetting, listGames, onDataChanged, putGames, setSetting } from "../storage/db";
 import { loadPlayers } from "./players";
 import { fromStoredGame, toStoredGame } from "../storage/rows";
@@ -390,6 +391,8 @@ async function pump(): Promise<void> {
   if (running) return;
   running = true;
   void holdWakeLock(true);
+  // A new app version waits until the queue is done (or the user taps "Aktualisieren"; the queue resumes after the reload).
+  const releaseUpdate = holdUpdates("analysis");
   emit({ finished: 0 });
   try {
     for (;;) {
@@ -423,6 +426,7 @@ async function pump(): Promise<void> {
     }
   } finally {
     running = false;
+    releaseUpdate();
     void holdWakeLock(false);
     emit({ current: null, live: null, settings: null, scope: null, pass: null });
   }

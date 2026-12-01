@@ -6021,4 +6021,5 @@ export const EN: Record<string, string> = {
   "Das bist du am Brett": "This is you at the board",
   "Spielertyp": "Player type",
   "Stil-Nähe": "style match",
+  "Neue Version verfügbar": "New version available",
 };
