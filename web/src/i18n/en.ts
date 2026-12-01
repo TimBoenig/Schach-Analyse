@@ -6021,6 +6021,7 @@ export const EN: Record<string, string> = {
   "Das bist du am Brett": "This is you at the board",
   "Spielertyp": "Player type",
   "Stil-Nähe": "style match",
+  "Neue Version verfügbar": "New version available",
   "Das Video beginnt direkt in der spannenden Stellung.": "The video opens right in the exciting position.",
   "Im Höhepunkt": "At the climax",
   "Das Video beginnt in der Grundstellung und spielt die Partie schnell bis zur spannenden Stellung.": "The video opens in the starting position and plays the game quickly up to the exciting position.",

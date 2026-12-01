@@ -7,6 +7,7 @@ import { StudioAudio, type AudioMix } from "./audio";
 import { normalizeLoudness } from "./loudness";
 import { muxMp4, type Mp4Sample, type Mp4Track } from "./mp4";
 import type { Timeline } from "./timeline";
+import { withUpdateHold } from "../../app/updateGate";
 import { t } from "../../i18n";
 
 /**
@@ -141,7 +142,12 @@ async function encodeAudio(rendered: AudioBuffer, config: AudioEncoderConfig): P
 }
 
 /** Renders and encodes the whole video as fast as possible. Returns null when cancelled. */
-export async function exportFast(job: FastJob): Promise<Blob | null> {
+export function exportFast(job: FastJob): Promise<Blob | null> {
+  // A new app version waits until the export is done.
+  return withUpdateHold("export", () => exportNow(job));
+}
+
+async function exportNow(job: FastJob): Promise<Blob | null> {
   const { canvas, fps } = job;
   const vConfig = await videoConfig(canvas.width, canvas.height, fps);
   if (!vConfig) throw new Error(t("Schneller Export geht in diesem Browser nicht."));

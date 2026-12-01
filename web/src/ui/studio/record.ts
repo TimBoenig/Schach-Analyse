@@ -1,6 +1,7 @@
 // Video export straight from the browser: the finished frames are played in
 // real time onto a canvas whose picture (and the move sounds) MediaRecorder
 // encodes. MP4 where the browser can (Chrome, Edge, Safari), WebM otherwise.
+import { withUpdateHold } from "../../app/updateGate";
 import { t } from "../../i18n";
 
 
@@ -37,7 +38,12 @@ export interface RecordJob {
   isCancelled?: () => boolean;
 }
 
-export async function recordVideo(job: RecordJob): Promise<{ blob: Blob; type: VideoType }> {
+/** Records the canvas in real time; a new app version waits until the recording is done. */
+export function recordVideo(job: RecordJob): Promise<{ blob: Blob; type: VideoType }> {
+  return withUpdateHold("export", () => recordNow(job));
+}
+
+async function recordNow(job: RecordJob): Promise<{ blob: Blob; type: VideoType }> {
   const type = videoType();
   if (!type) throw new Error(t("Dieser Browser kann keine Videos aufnehmen. Nimm Chrome, Edge oder Safari."));
   job.paint(0);
