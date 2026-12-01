@@ -2,7 +2,7 @@
 // area is filled, which exercises a free session takes, how the week and the
 // last months went, and what a finished session came to. Pure rules, no DOM,
 // so every label and count on those pages can be tested.
-import { CATEGORY_ORDER, type Category, type Exercise } from "./exercises";
+import { CATEGORY_ORDER, type Category, type Exercise, type PuzzleExercise } from "./exercises";
 import { EXERCISE_MINUTES, type SessionPart } from "./plan";
 import { addDays, categoryProgress, type CategoryProgress, type ExerciseProgress, isDue, isMastered, type ProgressMap, type TrainingLog } from "./progress";
 import { type DayTheme, type WeekPlan, weekStart } from "./week";
@@ -255,5 +255,13 @@ export function gameExercises(pool: Exercise[], gameId: string): string[] {
   return pool
     .filter((e) => e.kind !== "repertoire" && e.game_id === gameId)
     .sort((a, b) => ((a.kind !== "repertoire" && a.ply_index) || 0) - ((b.kind !== "repertoire" && b.ply_index) || 0))
+    .map((e) => e.id);
+}
+
+/** Puzzles made from the player's errors of one pattern (hung piece, allowed fork, ...), newest game first. */
+export function motifExercises(pool: Exercise[], motif: string): string[] {
+  return pool
+    .filter((e): e is PuzzleExercise => e.kind === "puzzle" && e.motif === motif)
+    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.ply_index - a.ply_index)
     .map((e) => e.id);
 }

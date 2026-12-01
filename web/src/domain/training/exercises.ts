@@ -7,6 +7,7 @@
 
 import { Board, moveFromUci, STARTING_FEN } from "../tactics/board";
 import { ERROR_CLASSES, type GameFeatures, type MoveEvent, moveLabel, sanForUci } from "../profile/features";
+import type { ErrorMotif } from "../profile/errorMotifs";
 import { openingMain } from "../profile/openings";
 import { LIBRARY_DRILLS } from "./library";
 import { BASIC_ENDGAMES } from "./basics";
@@ -128,6 +129,8 @@ export interface PuzzleExercise extends Base {
   wp_loss: number;
   opponent: string;
   date: string;
+  /** Kind of mistake made in the game here (hung piece, allowed fork, ...), for pattern drills. */
+  motif?: ErrorMotif | null;
 }
 
 /** Replay one of the player's openings from move 1 with the player's side to move. */
@@ -283,6 +286,7 @@ function puzzle(f: GameFeatures, m: MoveEvent): PuzzleExercise | null {
     wp_loss: Math.round(m.wp_drop * 1000) / 1000,
     opponent: f.rec.opp_name,
     date: f.date,
+    motif: m.motif,
   };
 }
 

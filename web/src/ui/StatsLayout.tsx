@@ -50,6 +50,7 @@ export const STAT_SECTIONS: Record<"development" | "profile" | "insights" | "mov
   ],
   moves: [
     { id: "bilanz", title: t("Zugbilanz"), sub: t("jede Bewertung aus deinen analysierten Partien"), cards: [t("Alle Zugarten"), t("Was die Zahlen zeigen"), t("Wenn dein Gegner patzt")] },
+    { id: "patterns", title: t("Häufigste Fehler"), sub: t("welche Art Fehler hinter deinen groben Fehlern steckt"), cards: [t("Fehlermuster"), t("Figur eingestellt"), t("Gabel zugelassen"), t("Spieß zugelassen"), t("Fesselung zugelassen")] },
     { id: "verlauf", title: t("Verlauf"), sub: t("werden deine Züge besser?"), cards: [t("Bester Zug oder besser"), t("Grobe Fehler je 100 Züge")] },
     { id: "phasen", title: t("Partiephasen"), sub: t("Eröffnung, Mittelspiel und Endspiel im Vergleich"), cards: [t("Genauigkeit nach Phase"), t("Zugarten nach Phase")] },
     { id: "fehler", title: t("Fehler"), sub: t("wann, womit und in welcher Lage du patzt"), cards: [t("Wo deine Fehler passieren"), t("Fehler-Landkarte"), t("Was dich Patzer kosten")] },

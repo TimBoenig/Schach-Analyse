@@ -9,7 +9,8 @@ import { explainStored } from "../domain/explainStored";
 import { getWinProbability } from "../domain/math";
 import { getUserColor } from "../domain/metrics";
 import { glanzzuege, nextStop, stopsOf, type JumpSide } from "../domain/moveJump";
-import { buildGameReview, openingParts, ownStanding, sameSpeedAccuracies, type Standing } from "../domain/profile";
+import { buildGameReview, classifyErrorMotif, openingParts, ownStanding, sameSpeedAccuracies, type Standing } from "../domain/profile";
+import { MOTIF_LABELS } from "./moves/motifs";
 import { bookKey } from "../domain/book";
 import { SERIOUS_ERROR_CLASSES } from "../domain/profile/features";
 import type { Classification, GameAnalysis, MoveData, PvLine, StoredGame } from "../domain/types";
@@ -838,6 +839,11 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
   // the fork, saved piece or stopped threat for a good move.
   const detail = move && !explore && move.classification && move.classification !== "Book" ? explainStored(move, nextMove, game.moves[i - 2]) : null;
   const reasons = detail?.lines ?? [];
+  // The pattern behind a serious error ("Gabel zugelassen"), the same one the
+  // statistics count under "Häufigste Fehler"; plain positional errors get none.
+  // Cheap (one error, a few board copies), so no memo after the early returns above.
+  const motifKey = move && SERIOUS_ERROR_CLASSES.has(move.classification) ? classifyErrorMotif(move, game.moves[i], "middlegame") : null;
+  const motif = motifKey === "positional" || motifKey === "endgame" ? null : motifKey;
   // The positions up to the shown one, side line included, for the opening name.
   const shownFens = explore ? [...gameFens.slice(0, explore.base + 1), ...explore.fens.slice(1)] : gameFens.slice(0, i + 1);
   // The idea behind the explanation on the board: the threat the move stopped,
@@ -985,6 +991,12 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
                           <li key={r}>{r}</li>
                         ))}
                       </ul>
+                    )}
+                    {motif && (
+                      <div class="an-motif">
+                        <span class="an-motif-label">{MOTIF_LABELS[motif].label}</span>
+                        <span>{MOTIF_LABELS[motif].text}</span>
+                      </div>
                     )}
                     {move.classification && move.classification !== "Book" && <MoveFacts move={move} />}
                     {move.best_move && move.best_move !== move.uci && move.multi_pvs[0]?.pv_san && move.classification !== "Book" && !TOP_CLASSES.has(move.classification) && !detail?.betterMove && (

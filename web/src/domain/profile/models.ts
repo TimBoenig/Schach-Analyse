@@ -2,6 +2,7 @@
 // (port of src/backend/analysis/profile/models.py). All user-visible text is German.
 
 import type { Exercise } from "../training/exercises";
+import type { ErrorPatterns } from "./errorPatterns";
 import type { DeepInsights } from "./insights";
 import type { GameFact } from "./lab";
 import type { MoveTally } from "./moves";
@@ -145,6 +146,8 @@ export interface PlayerProfile {
   openings: OpeningInsights | null;
   /** Every kind of move (Brilliant … Blunder) over all analyzed games (null until one is analyzed). */
   moves: MoveTally | null;
+  /** Serious errors grouped by kind (hung piece, allowed fork, ...); null until a game is analyzed. */
+  error_patterns: ErrorPatterns | null;
   /** Full aggregated statistics (phases, terminations, clock, tactics) behind the overview. */
   statistics: Record<string, any>;
 }

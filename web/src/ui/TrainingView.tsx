@@ -2,7 +2,9 @@
 // progress page. A running session replaces all three (focus mode).
 import { useState } from "preact/hooks";
 
-import { CATEGORIES, type Category, gameExercises, pickSession } from "../domain/training";
+import { MOTIF_TRAINING, type ErrorMotif } from "../domain/profile/errorMotifs";
+import { CATEGORIES, type Category, gameExercises, motifExercises, pickSession, SESSION_SIZE } from "../domain/training";
+import { MOTIF_LABELS } from "./moves/motifs";
 import { NeedNames } from "./Coach";
 import { PageHeader } from "./Layout";
 import { navigate, type TrainingTab } from "./router";
@@ -19,6 +21,8 @@ import { t } from "../i18n";
 const GUIDE: Record<TrainingTab, GuideId> = { heute: "training", uebungen: "exercises", fortschritt: "progress" };
 // Route part of a link that practises one game: #/training/uebungen/partie-<game id>.
 const GAME_PREFIX = "partie-";
+// "Üben" next to an error pattern in the statistics: #/training/uebungen/muster-<pattern>.
+export const MOTIF_PREFIX = "muster-";
 
 export function TrainingView({ tab = "heute", category }: { tab?: TrainingTab; category?: string }) {
   const tk = useTraining();
@@ -35,6 +39,17 @@ export function TrainingView({ tab = "heute", category }: { tab?: TrainingTab; c
     const ids = gameExercises(tk.pool, fromGame);
     if (ids.length) setSession({ title: t("Fehler aus dieser Partie"), ids });
     else setNoGameExercises(true);
+  }
+
+  // A pattern from "Häufigste Fehler": the puzzles made from exactly those
+  // errors; without any, the training area that practises the pattern.
+  const motif = category?.startsWith(MOTIF_PREFIX) ? (category.slice(MOTIF_PREFIX.length) as ErrorMotif) : null;
+  if (!autoStarted && !tk.loading && motif && motif in MOTIF_TRAINING && tk.pool.length) {
+    setAutoStarted(true);
+    const own = motifExercises(tk.pool, motif).slice(0, SESSION_SIZE);
+    const area = MOTIF_TRAINING[motif];
+    const ids = own.length ? own : pickSession(tk.pool.filter((e) => e.category === area), tk.progress, tk.today);
+    if (ids.length) setSession({ title: own.length ? MOTIF_LABELS[motif].label : CATEGORIES[area].label, ids });
   }
 
   // A link from the statistics ("Blunder-Check üben") starts that area at once.

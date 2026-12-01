@@ -13,14 +13,18 @@ import {
   type Exercise,
   exerciseState,
   LIBRARY_GROUPS,
+  motifExercises,
   pickSession,
   poolTotals,
   SESSION_SIZE,
   startCategory,
 } from "../../domain/training";
+import type { ErrorMotif } from "../../domain/profile/errorMotifs";
 import { IconChevron, IconPlay } from "../icons";
 import { CountUp, Foot } from "../kit";
 import { CLASSIFICATION_DE } from "../labels";
+import { LucenaNote } from "../LucenaNote";
+import { MOTIF_LABELS } from "../moves/motifs";
 import { useNarrow } from "../useNarrow";
 import { SplitBar, Stat } from "../viz/Bars";
 import { OpeningPick } from "./OpeningPick";
@@ -45,7 +49,8 @@ function sourceLine(e: Exercise): string {
     const kind = CLASSIFICATION_DE[e.classification as keyof typeof CLASSIFICATION_DE] ?? "";
     // Game dates come as 2026.11.12 or 2026-11-12, depending on the source.
     const date = e.date ? e.date.split(/[.-]/).reverse().join(".") : "";
-    return [date, kind && `${kind} ${PHASE_DE[e.phase] ?? ""}`.trim()].filter(Boolean).join(" · ");
+    const motif = e.motif && e.motif !== "positional" && e.motif !== "endgame" ? MOTIF_LABELS[e.motif].label : "";
+    return [date, kind && `${kind} ${PHASE_DE[e.phase] ?? ""}`.trim(), motif].filter(Boolean).join(" · ");
   }
   if (e.kind === "playout") return e.goal === "hold" ? t("Gegen die Engine halten") : t("Gegen die Engine zu Ende spielen");
   return "";
@@ -185,6 +190,34 @@ function AreaDetail({ t: tk, row, start }: { t: TrainingState; row: CategoryOver
   );
 }
 
+// A pattern needs a few positions before a drill of its own is worth offering.
+const MIN_MOTIF_DRILL = 3;
+
+/**
+ * Lucena points at the error patterns that have their own positions in the
+ * pool: the player's most frequent kinds of mistakes, drilled on exactly the
+ * positions where they happened.
+ */
+function MotifDrills({ t: tk, start }: { t: TrainingState; start: StartSession }) {
+  const counts = new Map<ErrorMotif, number>();
+  for (const e of tk.pool) if (e.kind === "puzzle" && e.motif && e.motif !== "positional") counts.set(e.motif, (counts.get(e.motif) ?? 0) + 1);
+  const top = [...counts].filter(([, n]) => n >= MIN_MOTIF_DRILL).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (!top.length) return null;
+  return (
+    <LucenaNote
+      class="span-12"
+      mood="think"
+      action={top.map(([m, n]) => (
+        <button key={m} class="btn ghost small" onClick={() => start({ title: MOTIF_LABELS[m].label, ids: motifExercises(tk.pool, m).slice(0, SESSION_SIZE) })}>
+          {MOTIF_LABELS[m].label} <span class="muted tnum">{n}</span>
+        </button>
+      ))}
+    >
+      {t("Übe gezielt deine typischen Fehler: jede Aufgabe ist eine Stellung, in der dir genau das passiert ist.")}
+    </LucenaNote>
+  );
+}
+
 export function LibraryPage({ t: tk, start, initial }: { t: TrainingState; start: StartSession; initial?: string }) {
   const rows = categoryOverview(tk.pool, tk.progress, tk.today);
   const [picked, setPicked] = useState<Category | null>(null);
@@ -199,6 +232,7 @@ export function LibraryPage({ t: tk, start, initial }: { t: TrainingState; start
   return (
     <div class="dash tn">
       <Summary t={tk} rows={rows} start={start} />
+      <MotifDrills t={tk} start={start} />
       <AreaList rows={rows} selected={selected} onSelect={select} />
       <AreaDetail t={tk} row={row} start={start} />
     </div>
