@@ -13,14 +13,10 @@ import { buildAiPrompt } from "./aiScript";
 import { exportProjectFile } from "./batchExport";
 import { download } from "./record";
 import { gameIdeas, ideaProject, libraryIdeas, pgnOf, POST_PLATFORMS, postFor, type IdeaFormat, type PostPlatform, type VideoIdea } from "./videoIdeas";
-import { dayOf, loadPlan, PER_WEEK, planDay, planWeek, restyle, savePlan, swapIdea, updateSlot, type PlanSlot, type PlanState } from "./videoPlan";
-import { REEL_LOOK_LABEL, type Format, type StudioProject } from "./model";
+import { dayOf, loadPlan, PER_WEEK, PLAN_ASPECTS, planDay, planProgress, planWeek, replan, restyle, savePlan, slotFromStart, swapIdea, updateSlot, type PlanSlot, type PlanState } from "./videoPlan";
+import { REEL_LOOK_LABEL, type StudioProject } from "./model";
+import { compile } from "./timeline";
 
-const ASPECTS: [Format, string][] = [
-  ["9:16", "9:16"],
-  ["4:5", "4:5"],
-  ["1:1", "1:1"],
-];
 const PLATFORM_NAME: Record<PostPlatform, string> = { tiktok: "TikTok", reels: "Reels", shorts: "Shorts" };
 type Filter = "all" | VideoIdea["source"] | "classic";
 
@@ -80,7 +76,6 @@ export function VideoPlan({
 }) {
   const [ideas, setIdeas] = useState<VideoIdea[] | null>(null);
   const [plan, setPlanRaw] = useState<PlanState>(() => loadPlan(new Date()));
-  const [aspect, setAspect] = useState<Format>("9:16");
   const [filter, setFilter] = useState<Filter>("all");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<{ label: string; k: number } | null>(null);
@@ -120,7 +115,7 @@ export function VideoPlan({
   const today = planDay(plan, new Date());
 
   const build = (idea: VideoIdea, format: IdeaFormat, slot?: PlanSlot): StudioProject | null => {
-    const p = ideaProject(idea, { format, aspect, look: slot?.look, hook: slot?.hook });
+    const p = ideaProject(idea, { format, aspect: plan.aspect, look: slot?.look, hook: slot?.hook, fromStart: slot ? slotFromStart(plan, slot) : plan.fromStart });
     if (!p) setNote(t("„{name}“ ließ sich nicht bauen: Die Züge der Partie sind nicht vollständig.", { name: idea.name }));
     return p;
   };
@@ -257,14 +252,36 @@ export function VideoPlan({
           <div class="ai-field">
             <span>{t("Format")}</span>
             <div class="studio-speed">
-              {ASPECTS.map(([k, label]) => (
-                <button key={k} class={aspect === k ? "on" : ""} onClick={() => setAspect(k)} disabled={!!busy} title={k === "9:16" ? t("TikTok, Reels, Shorts") : k === "4:5" ? t("Instagram-Feed") : t("Quadrat für Feed und X")}>
-                  {label}
+              {PLAN_ASPECTS.map((k) => (
+                <button key={k} class={plan.aspect === k ? "on" : ""} onClick={() => setPlan({ ...plan, aspect: k })} disabled={!!busy} title={k === "9:16" ? t("TikTok, Reels, Shorts") : k === "4:5" ? t("Instagram-Feed") : t("Quadrat für Feed und X")}>
+                  {k}
                 </button>
               ))}
             </div>
           </div>
+          <div class="ai-field">
+            <span>{t("Start")}</span>
+            <div class="studio-speed">
+              <button class={!plan.fromStart ? "on" : ""} onClick={() => setPlan({ ...plan, fromStart: false })} disabled={!!busy} title={t("Das Video beginnt direkt in der spannenden Stellung.")}>
+                {t("Im Höhepunkt")}
+              </button>
+              <button class={plan.fromStart ? "on" : ""} onClick={() => setPlan({ ...plan, fromStart: true })} disabled={!!busy} title={t("Das Video beginnt in der Grundstellung und spielt die Partie schnell bis zur spannenden Stellung.")}>
+                {t("Aus der Startposition")}
+              </button>
+            </div>
+          </div>
+          <button class="btn ghost" onClick={() => ideas && setPlan(replan(plan, ideas, new Date()))} disabled={!ideas || !!busy} title={t("Plant die sieben Tage ab heute neu. Videos, die schon gebaut sind, bleiben.")}>
+            {t("Neu planen")}
+          </button>
         </div>
+        {ideas && plan.slots.length > 0 && (
+          <p class="small muted vplan-progress">
+            {(() => {
+              const g = planProgress(plan);
+              return t("{built} von {total} gebaut, {exported} exportiert, {posted} gepostet", { built: g.built, total: g.total, exported: g.exported, posted: g.posted });
+            })()}
+          </p>
+        )}
 
         {!ideas && <p class="muted">{t("Suche die besten Momente in deinen Partien …")}</p>}
         {ideas && !ownCount && <p class="muted small">{t("Noch keine analysierten Partien mit starken Momenten: Der Plan nimmt so lange Fallen und berühmte Partien. Sobald Partien analysiert sind, kommen deine eigenen Momente dazu.")}</p>}
@@ -287,6 +304,8 @@ export function VideoPlan({
                       <span class="vplan-chip">{sourceLabel(idea)}</span>
                       <span class="vplan-chip">{formatLabel(s.format)}</span>
                       {s.look && <span class="vplan-chip">{REEL_LOOK_LABEL[s.look].split(" – ")[0]}</span>}
+                      {slotFromStart(plan, s) && <span class="vplan-chip">{t("ab Startposition")}</span>}
+                      {project && <span class="vplan-chip">{`${Math.round(compile(project).total)} s`}</span>}
                       {s.exported && <span class="vplan-chip ok">{t("exportiert")}</span>}
                     </div>
                     <small class="muted">{pitch(idea)}</small>
@@ -302,6 +321,11 @@ export function VideoPlan({
                       {!project && s.format === "edit" && (
                         <button class="btn ghost" onClick={() => setPlan(restyle(plan, s.day))} disabled={!!busy} title={t("Anderer Look und anderer Einstieg für dieses Video")}>
                           {t("Stil wechseln")}
+                        </button>
+                      )}
+                      {!project && (
+                        <button class="btn ghost" onClick={() => setPlan(updateSlot(plan, s.day, { fromStart: !slotFromStart(plan, s) }))} disabled={!!busy} title={t("Dieses Video aus der Startposition beginnen oder im Höhepunkt")}>
+                          {slotFromStart(plan, s) ? t("Im Höhepunkt starten") : t("Aus der Startposition")}
                         </button>
                       )}
                       <span class="vplan-copy" role="group" aria-label={t("Beitragstext kopieren")}>

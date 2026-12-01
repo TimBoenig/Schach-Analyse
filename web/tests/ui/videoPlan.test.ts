@@ -1,13 +1,13 @@
 // The video plan (Nov 2026): ideas from the user's and friends' games and the trap library,
 // turned into finished edits that follow Tim's video rules, and a weekly plan around them.
 import { Chess } from "chess.js";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { compile } from "../../src/ui/studio/timeline";
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
 import { clipProject } from "../../src/ui/studio/ClipMaker";
 import { clipIdeas, gameIdeas, IDEA_LOOKS, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS, type VideoIdea } from "../../src/ui/studio/videoIdeas";
-import { dayKey, emptyPlan, planDay, planDays, planWeek, restyle, swapIdea, updateSlot } from "../../src/ui/studio/videoPlan";
+import { dayKey, emptyPlan, loadPlan, planDay, planDays, planProgress, planWeek, replan, restyle, savePlan, slotFromStart, swapIdea, updateSlot } from "../../src/ui/studio/videoPlan";
 import { emptyMove, type Classification, type StoredGame } from "../../src/domain/types";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
@@ -241,3 +241,53 @@ describe("weekly plan", () => {
     expect(next.slots.every((s) => !s.projectId)).toBe(true);
   });
 });
+
+describe("start from the starting position in the plan", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const ideas = libraryIdeas();
+  const now = new Date(2026, 11, 1, 12);
+
+  it("puts the game up to the hook in front of a clip and keeps the clip itself", () => {
+    const idea = ideas.find((i) => i.kind === "trap")!;
+    const plain = ideaProject(idea)!;
+    const lead = ideaProject(idea, { fromStart: true })!;
+    expect(plain.scenes.some((s) => s.leadIn)).toBe(false);
+    expect(lead.video.fromStart).toBe(true);
+    expect(lead.scenes.filter((s) => s.leadIn)).toHaveLength(1);
+    expect(lead.scenes.length).toBe(plain.scenes.length + 1);
+    // The run-up starts at move 1 and is quick.
+    const first = lead.scenes.find((s) => s.leadIn)!;
+    expect(first.moves.startsWith("1.")).toBe(true);
+    expect(compile(lead).total - compile(plain).total).toBeLessThan(6.5);
+  });
+
+  it("follows the plan's setting unless a slot decides, and survives saving", () => {
+    const disk = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v) });
+    let plan = planWeek({ ...emptyPlan(now), fromStart: true }, ideas, now);
+    const [a, b] = plan.slots;
+    plan = updateSlot(plan, b.day, { fromStart: false });
+    expect([slotFromStart(plan, a), slotFromStart(plan, plan.slots[1])]).toEqual([true, false]);
+    savePlan(plan);
+    const back = loadPlan(now);
+    expect([back.fromStart, back.slots[0].fromStart, back.slots[1].fromStart, back.aspect]).toEqual([true, undefined, false, "9:16"]);
+    // An old saved plan without the setting still loads.
+    localStorage.setItem("schach.studio.plan", JSON.stringify({ perWeek: 5, week: "2026-11-30", slots: [], used: [], skipped: [] }));
+    expect(loadPlan(now)).toMatchObject({ perWeek: 5, fromStart: false, aspect: "9:16" });
+  });
+
+  it("counts progress and plans again from today while keeping built videos", () => {
+    let plan = planWeek(emptyPlan(now, 5), ideas, now);
+    const built = plan.slots[0];
+    plan = updateSlot(updateSlot(plan, built.day, { projectId: "p1", exported: true }), plan.slots[1].day, { posted: true });
+    expect(planProgress(plan)).toEqual({ total: 5, built: 1, exported: 1, posted: 1 });
+    const later = new Date(2026, 11, 3, 9);
+    const again = replan(plan, ideas, later);
+    expect(again.week).toBe(dayKey(later));
+    expect(again.used).toContain(built.ideaId);
+    expect(again.slots.map((s) => s.ideaId)).not.toContain(built.ideaId);
+    expect(again.slots.every((s) => !s.projectId)).toBe(true);
+    expect(again.slots.length).toBe(5);
+  });
+});
+

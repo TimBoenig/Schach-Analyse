@@ -2,7 +2,7 @@
 // from the pool (own games, friends' games, traps, famous games) in a rotation
 // that keeps the feed varied, and the state of each slot (idea → built →
 // exported → posted). Kept in this browser like the studio projects.
-import type { ReelLook } from "./model";
+import type { Format, ReelLook } from "./model";
 import { IDEA_HOOKS, IDEA_LOOKS, type IdeaFormat, type IdeaHook, type VideoIdea } from "./videoIdeas";
 
 export const PLAN_KEY = "schach.studio.plan";
@@ -17,6 +17,8 @@ export interface PlanSlot {
   /** Edit look and opening of the clip; they rotate over the week so two videos in a row never look the same. */
   look?: ReelLook;
   hook?: IdeaHook;
+  /** Start this clip in the starting position; unset follows the plan's setting. */
+  fromStart?: boolean;
   projectId?: string;
   exported?: boolean;
   posted?: boolean;
@@ -24,6 +26,10 @@ export interface PlanSlot {
 
 export interface PlanState {
   perWeek: PerWeek;
+  /** New clips start in the starting position (the game is played fast up to the hook), unless a slot says otherwise. */
+  fromStart: boolean;
+  /** Picture format of the clips. */
+  aspect: Format;
   /** First day of the planned seven days, YYYY-MM-DD (local time). A plan runs for seven days from the day it was made, so it never starts with days that are over. */
   week: string;
   slots: PlanSlot[];
@@ -88,8 +94,31 @@ export function restyle(state: PlanState, day: number): PlanState {
   };
 }
 
+/** Whether a slot's clip starts in the starting position: its own choice, else the plan's. */
+export const slotFromStart = (state: PlanState, s: PlanSlot): boolean => s.fromStart ?? state.fromStart;
+
+export const PLAN_ASPECTS: Format[] = ["9:16", "4:5", "1:1"];
+
+/** Counts for the summary line: planned, built, exported, posted. */
+export function planProgress(state: PlanState): { total: number; built: number; exported: number; posted: number } {
+  const n = (f: (s: PlanSlot) => boolean) => state.slots.filter(f).length;
+  return { total: state.slots.length, built: n((s) => !!s.projectId), exported: n((s) => !!s.exported), posted: n((s) => !!s.posted) };
+}
+
+/**
+ * A fresh plan from today on: slots that are built stay (their video exists), the others are dropped and planned again,
+ * with their ideas offered once more (the ones swapped out stay skipped).
+ */
+export function replan(state: PlanState, ideas: VideoIdea[], now: Date): PlanState {
+  const keep = state.slots.filter((s) => s.projectId);
+  const used = new Set(state.used);
+  for (const s of keep) used.add(s.ideaId);
+  const fresh = planWeek({ ...state, week: dayKey(now), slots: [], used: [...used], skipped: state.skipped }, ideas, now);
+  return fresh;
+}
+
 export function emptyPlan(now: Date, perWeek: PerWeek = 3): PlanState {
-  return { perWeek, week: dayKey(now), slots: [], used: [], skipped: [] };
+  return { perWeek, fromStart: false, aspect: "9:16", week: dayKey(now), slots: [], used: [], skipped: [] };
 }
 
 /** The best idea for a slot that is not taken, used or skipped (skipped ones only as a last resort). */
@@ -125,7 +154,7 @@ export function planWeek(state: PlanState, ideas: VideoIdea[], now: Date): PlanS
   // A video already built stays in the plan when the number per week goes down.
   for (const s of kept) if (s.projectId && !slots.includes(s)) slots.push(s);
   slots.sort((a, b) => a.day - b.day);
-  return { perWeek: state.perWeek, week, slots, used: [...used], skipped: [...skipped] };
+  return { perWeek: state.perWeek, fromStart: state.fromStart, aspect: state.aspect, week, slots, used: [...used], skipped: [...skipped] };
 }
 
 /** Swaps the idea of one slot for the next best one of the same kind. */
@@ -151,10 +180,12 @@ export function loadPlan(now: Date): PlanState {
     if (raw && typeof raw === "object" && Array.isArray(raw.slots)) {
       return {
         perWeek: PER_WEEK.includes(raw.perWeek as PerWeek) ? (raw.perWeek as PerWeek) : 3,
+        fromStart: raw.fromStart === true,
+        aspect: PLAN_ASPECTS.includes(raw.aspect as Format) ? (raw.aspect as Format) : "9:16",
         week: typeof raw.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.week) ? raw.week : dayKey(now),
         slots: raw.slots
           .filter((s) => s && typeof s.ideaId === "string" && typeof s.day === "number")
-          .map((s) => ({ ...s, look: IDEA_LOOKS.includes(s.look as ReelLook) ? s.look : undefined, hook: IDEA_HOOKS.includes(s.hook as IdeaHook) ? s.hook : undefined })),
+          .map((s) => ({ ...s, fromStart: typeof s.fromStart === "boolean" ? s.fromStart : undefined, look: IDEA_LOOKS.includes(s.look as ReelLook) ? s.look : undefined, hook: IDEA_HOOKS.includes(s.hook as IdeaHook) ? s.hook : undefined })),
         used: Array.isArray(raw.used) ? raw.used.filter((x) => typeof x === "string") : [],
         skipped: Array.isArray(raw.skipped) ? raw.skipped.filter((x) => typeof x === "string") : [],
       };
