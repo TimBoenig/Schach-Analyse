@@ -18,21 +18,25 @@ import {
   START_FEN,
   styleFromTheme,
   TEMPLATES,
+  closeTemplate,
   type StudioProject,
 } from "../../src/ui/studio/model";
 import { pieceMesh, triangulate } from "../../src/ui/studio/pieces";
 import { arrowMesh } from "../../src/ui/studio/renderer";
 import { compile, frameAt, holdSide, MAX_SIDE_TURN, plainMove, squareXZ, xzSquare } from "../../src/ui/studio/timeline";
+import { mixHasSound } from "../../src/ui/studio/audio";
 import { duckedVolume, loopSeconds, synthLoop } from "../../src/ui/studio/music";
 import { Chess } from "chess.js";
 import { parseHash, toHash } from "../../src/ui/router";
 import { environment } from "../../src/ui/studio/environments";
+import { moveCuts, MOVE_FIRST_CUT, MOVE_LEAD, MOVE_SETTLE } from "../../src/ui/studio/reelRig";
 import { reelCamera, reelSquareAt } from "../../src/ui/studio/reel";
 import { REEL_BEAT } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
-import { buildAiPrompt, guessPerspective, importAiScript, speechSheet, toAiScript } from "../../src/ui/studio/aiScript";
+import { buildAiPrompt, guessPerspective, importAiScript, longBudget, speechSheet, toAiScript } from "../../src/ui/studio/aiScript";
 import { buildProject, defaultAnswers, suggestPerspective, distributeScript, explainMove, fenAt, fitLength, playMove, takeBack, treeFromPgn } from "../../src/ui/studio/wizard";
+import { EDIT_TARGET_SECONDS } from "../../src/ui/studio/editTools";
 
 const make = (scenes: StudioProject["scenes"], startFen = START_FEN): StudioProject => ({
   id: "p",
@@ -100,8 +104,8 @@ describe("studio timeline", () => {
     expect(c.dur).toBeGreaterThan(c.steps[3].t1);
     expect(c.steps.map((s) => s.label)).toEqual(["1. e4", "1… e5", "2. Sf3", "2… Sc6"]);
     for (let i = 1; i < 4; i++) expect(c.steps[i].t0).toBeGreaterThan(c.steps[i - 1].t1);
-    // Moving pieces make no sound.
-    expect(tl.sounds).toHaveLength(0);
+    // Every landing piece knocks once, at the end of its step.
+    expect(tl.sounds).toEqual(c.steps.map((st) => ({ t: c.start + st.t1, kind: "move" })));
   });
 
   it("marks the checked king and keeps an arrow shown by two scenes on screen", () => {
@@ -263,7 +267,7 @@ describe("studio assistant", () => {
     expect(compile(fast).total).toBeLessThan(tl.total);
   });
 
-  it.each(["podium", "table", "neon", "hall", "library"] as const)("builds a valid %s environment", (id) => {
+  it.each(["void", "podium", "table", "neon", "hall", "library"] as const)("builds a valid %s environment", (id) => {
     const env = environment(id, "#6d7cff")!;
     expect(env.parts.length).toBeGreaterThan(0);
     for (const { mesh } of env.parts) {
@@ -271,7 +275,6 @@ describe("studio assistant", () => {
       expect(count).toBeLessThan(65536);
       expect(Math.max(...mesh.indices)).toBeLessThan(count);
     }
-    expect(environment("void", "#6d7cff")).toBeNull();
   });
 
   it("repairs old projects without the new fields", () => {
@@ -311,7 +314,8 @@ describe("studio AI scripts", () => {
     for (const word of ["matt:", "drohung:", "spotlight:", "wackeln:", "zoom:", "blitz:", "konfetti:", "zeitlupe:"]) expect(prompt).toContain(`- ${word}`);
     expect(p.scenes.find((s) => s.title === "Ziel: f7")!.arrows).toEqual([{ from: "c4", to: "f7", tone: "bad" }]);
     expect(p.scenes.find((s) => s.card === "poll")!.options).toHaveLength(3);
-    expect(p.style.environment).toBe("podium");
+    expect(p.style.environment).toBe("void");
+    expect(variation.takeaway).toBe("Greift die Dame früh an, vertreib sie mit Tempo.");
   });
 
   it("reads sloppy answers: text around the JSON, trailing commas, any key spelling and arrow format", () => {
@@ -370,8 +374,7 @@ Viel Spaß!`;
         expect(prompt).not.toMatch(/"(szenen|zug|untertitel|sprechtext|kamera)"/);
         const r = importAiScript(prompt);
         expect(r.errors).toEqual([]);
-        // The long example is deliberately shorter than its stated length, in both languages.
-        expect(r.warnings.length).toBe(platform === "youtube" ? 1 : 0);
+        expect(r.warnings).toEqual([]);
         const p = r.project!;
         const out = toAiScript(p);
         expect(out).not.toMatch(/"(szenen|zug|kamera|markierungen|pfeile)"/);
@@ -486,7 +489,7 @@ describe("studio perspective and sound", () => {
   });
 
   it("makes seamless, clipped music loops and ducks them under the voice", () => {
-    for (const id of ["lofi", "tension", "epic"] as const) {
+    for (const id of ["lofi", "tension", "epic", "beat"] as const) {
       const pcm = synthLoop(id, 8000);
       expect(pcm.length).toBe(Math.round(loopSeconds(id) * 8000));
       expect(Math.max(...pcm.map(Math.abs))).toBeLessThanOrEqual(1);
@@ -675,7 +678,7 @@ describe("studio long lessons and short captions", () => {
     const { boardSlot, flatView, flatMatrix } = await import("../../src/ui/studio/flat");
     for (const yaw of [0, 180]) {
       const frame = { camera: { yaw, pitch: 54, zoom: 1, tx: 0, tz: 0 }, lesson: true } as Parameters<typeof flatView>[0];
-      const slot = boardSlot(1920, 1080, true);
+      const slot = boardSlot(1920, 1080, "page");
       const view = flatView(frame, slot);
       const m = flatMatrix(1920, 1080, view);
       const [x, z] = squareXZ("b2");
@@ -707,14 +710,23 @@ describe("studio long lessons and short captions", () => {
     const tl = compile(p);
     const f = frameAt(tl, p, tl.scenes[2].start + tl.scenes[2].dur - 0.5)!;
     expect(f.lesson).toBe(true);
-    expect(f.moveList).toEqual(["1. e4", "1… e5", "2. Sf3"]);
+    expect(f.moveList).toEqual(["1. e4", "1… e5"]);
     // The short prompt asks for glanceable subtitles.
     expect(buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "" })).toContain("höchstens 60 Zeichen");
   });
 });
 
+describe("studio h.264 level", () => {
+  it("asks for the lowest level that fits, never 5.1, so phone decoders and messengers accept the file", async () => {
+    const { videoCodecs } = await import("../../src/ui/studio/fastExport");
+    expect(videoCodecs(1080, 1920, 30)).toEqual(["avc1.640028", "avc1.4d0028", "avc1.420028"]);
+    expect(videoCodecs(1080, 1080, 30)[0]).toBe("avc1.640028");
+    expect(videoCodecs(1080, 1920, 60)[0]).toBe("avc1.64002a");
+  });
+});
+
 describe("studio mp4 writer", () => {
-  it("lays out ftyp, mdat and moov with chunk offsets pointing at each sample", async () => {
+  it("lays out ftyp, moov (fast start) and mdat with chunk offsets pointing at each sample", async () => {
     const { muxMp4 } = await import("../../src/ui/studio/mp4");
     const v = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5]), new Uint8Array([6])];
     const a = [new Uint8Array([7, 7]), new Uint8Array([8])];
@@ -729,7 +741,7 @@ describe("studio mp4 writer", () => {
       top.push(String.fromCharCode(...file.subarray(o + 4, o + 8)));
       o += dv.getUint32(o);
     }
-    expect(top).toEqual(["ftyp", "mdat", "moov"]);
+    expect(top).toEqual(["ftyp", "moov", "mdat"]);
     expect(o).toBe(file.length);
     // Every stco offset points at the matching sample's first byte.
     const firsts: number[] = [];
@@ -776,13 +788,16 @@ describe("reel look", () => {
   it("moves the camera smoothly: a scene change never jumps the picture, and the overview is kept", () => {
     const cam = (tk: number) => reelCamera(frameAt(tl, project, tk)!, 1080, 1080);
     const dt = 1 / 30;
-    // Frame to frame, outside the mating blow, the zoom changes by a few percent at most, the centre by under a square, the horizon by a few degrees.
+    // Frame to frame, outside the mating blow and the move cuts, the zoom changes by a few percent at most, the centre by under a square, the horizon by a few degrees.
     const mate = tl.scenes.find((c) => c.scene.effects.includes("mate"))!;
     let prev = cam(0.01);
     for (let tk = dt; tk < tl.total - 0.1; tk += dt) {
       const c = cam(tk);
       const inMate = tk > mate.start && tk < mate.start + mate.dur;
-      if (!inMate) {
+      // The move cuts (in on the take-off, out after the landing) are hard cuts on purpose.
+      const f = frameAt(tl, project, tk)!;
+      const atCut = moveCuts(f.shot).some((m) => [m.tin, m.tout].some((t) => t !== null && Math.abs(f.local - t) < 0.06));
+      if (!inMate && !atCut) {
         expect(Math.abs(Math.log(c.S / prev.S))).toBeLessThan(0.18);
         expect(Math.hypot(c.fx - prev.fx, c.fz - prev.fz)).toBeLessThan(0.6);
         expect(Math.abs(c.roll - prev.roll)).toBeLessThan(0.05);
@@ -803,7 +818,7 @@ describe("reel look", () => {
 
   it("pulls the shot back so a long arrow stays in the picture, and maps clicks back to squares", () => {
     const fork = tl.scenes.find((c) => c.scene.moves === "Nc7+")!;
-    const frame = frameAt(tl, project, fork.start + fork.annotate + 0.8)!;
+    const frame = frameAt(tl, project, fork.start + fork.annotate + 0.6)!;
     const cam = reelCamera(frame, 1080, 1080);
     const [ax, az] = squareXZ("c7");
     const [bx, bz] = squareXZ("e8");
@@ -822,36 +837,54 @@ describe("reel look", () => {
     expect(plain.steps[0].t1 - plain.steps[0].t0).toBeLessThan(0.7);
   });
 
-  it("shows off a great move: in close on the piece, slow spin through the air, hard landing, back out", () => {
+  it("shows off a great move: cuts in close at take-off, slides with the piece in one direction, hard landing, cuts back out", () => {
     const fork = tl.scenes.find((c) => c.scene.moves === "Nc7+")!;
     const step = fork.steps[fork.steps.length - 1];
     const at = (dt: number) => frameAt(tl, project, fork.start + dt)!;
     const cam = (dt: number) => reelCamera(at(dt), 1080, 1080);
-    // The camera is in before take-off, and the move itself is in slow motion (an ordinary move takes 0.4 s).
+    // The move itself is in slow motion (an ordinary move takes 0.4 s), and the picture cuts in close just as the piece lifts: it does not dive in late.
     expect(step.t0).toBeGreaterThan(0.5);
     expect(step.t1 - step.t0).toBeGreaterThan(0.8);
-    expect(cam(step.t0).S).toBeGreaterThan(cam(0.02).S * 1.3);
-    // In the air the camera stays on the piece, close but still about three squares across.
-    const mid = (step.t0 + step.t1) / 2;
-    const flying = at(mid).pieces.find((p) => p.flight && p.flight.k > 0 && p.flight.k < 1)!;
-    expect(Math.hypot(cam(mid).fx - flying.x, cam(mid).fz - flying.z)).toBeLessThan(0.3);
-    expect(cam(mid).S).toBeLessThanOrEqual(1080 / 3.3 + 1e-6);
+    expect(1080 / cam(step.t0).S).toBeLessThan(5.5);
+    expect(cam(step.t0).S / cam(step.t0 - MOVE_LEAD - 0.05).S).toBeGreaterThan(1.3);
+    // In the air the camera slides along the flight, from the start square towards the landing, never back; close but still about three squares across.
+    const [ax, az] = squareXZ(step.from);
+    const [bx, bz] = squareXZ(step.to);
+    const along = (dt: number) => (cam(dt).fx - ax) * (bx - ax) + (cam(dt).fz - az) * (bz - az);
+    for (let dt = step.t0; dt < step.t1; dt += 0.05) expect(along(dt + 0.05)).toBeGreaterThanOrEqual(along(dt) - 1e-6);
+    expect(along(step.t1)).toBeGreaterThan(along(step.t0) + 0.3);
+    expect(cam((step.t0 + step.t1) / 2).S).toBeLessThanOrEqual(1080 / 3.3 + 1e-6);
     // The landing hits: the picture shakes and flashes briefly.
     const hit = cam(step.t1 + 0.02);
     expect(Math.abs(hit.shakeX) + Math.abs(hit.shakeY)).toBeGreaterThan(1);
     expect(hit.flash).toBeGreaterThan(0);
-    // Then the camera backs out again before the scene ends.
-    expect(cam(fork.dur - 0.02).S).toBeLessThan(cam(mid).S * 0.8);
+    // Then the picture cuts back out to the board and never dives back in (that in-out-in was the jerky part).
+    expect(cam(step.t1 + MOVE_SETTLE + 0.05).S / cam(step.t1 + MOVE_SETTLE - 0.05).S).toBeLessThan(0.8);
+    let wider = 0;
+    for (let dt = step.t1 + 0.25; dt < fork.dur - 0.05; dt += 0.05) {
+      const k = cam(dt + 0.05).S / cam(dt).S;
+      expect(k).toBeLessThan(1.03);
+      if (k < 0.995) wider++;
+    }
+    expect(wider).toBeGreaterThan(0);
     // A blunder is no show.
     const blunder = tl.scenes.find((c) => c.scene.badge === "blunder")!;
     expect(blunder.steps[0].t0).toBeLessThan(0.15);
   });
 
-  it("starts on the board without a title card and already moving", () => {
+  it("starts on the board without a title card, showing the whole board first and then flying in", () => {
     expect(project.scenes[0].card).toBe("none");
     expect(project.scenes[0].title).toBe("");
     const cam = (tk: number) => reelCamera(frameAt(tl, project, tk)!, 1080, 1080);
-    expect(cam(0.01).S).toBeGreaterThan(cam(0.6).S * 1.2);
+    // The first picture is the overview: the whole board (8 squares and a margin) in the middle, held for a moment before the first
+    // move cuts in close.
+    for (const tk of [0.01, 0.12, MOVE_FIRST_CUT - 0.05]) {
+      expect(1080 / cam(tk).S).toBeGreaterThanOrEqual(8.7);
+      expect(Math.abs(cam(tk).fx) + Math.abs(cam(tk).fz)).toBeLessThan(0.05);
+    }
+    // The picture is alive from the first frame (the horizon sways a little), and the camera closes in afterwards.
+    expect(Math.abs(cam(MOVE_FIRST_CUT - 0.05).roll - cam(0.01).roll)).toBeGreaterThan(1e-4);
+    expect(cam(tl.scenes[0].dur - 0.02).S).toBeGreaterThan(cam(0.01).S * 1.05);
   });
 
   it("an AI script of type edit becomes a quiet, fast reel, and the prompt asks for the type", () => {
@@ -860,7 +893,7 @@ describe("reel look", () => {
     const p = res.project!;
     expect(p.style.view).toBe("reel");
     expect(p.style.theme).toBe("mono");
-    expect(p.video.music).toBe("none");
+    expect(p.video.music).toBe("generated");
     expect(p.video.lucena).toBe(false);
     expect(p.video.tempo).toBeGreaterThan(2);
     // Scenes without a duration default to one beat and are not stretched to the asked length.
@@ -870,7 +903,7 @@ describe("reel look", () => {
     // A reel project exports with its type, and the prompt asks for it or sets it.
     expect(toAiScript(p)).toContain("videoart");
     expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "" })).toContain('"videoart"');
-    expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" })).toContain("VIDEOART EDIT");
+    expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" })).toContain("EDIT-REGELN");
     expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "explain" })).toContain('"videoart": "erklaerung"');
     // The example in an edit prompt imports without a single complaint.
     const example = buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" }).split("```json")[1].split("```")[0];
@@ -989,12 +1022,12 @@ describe("edit pressure: hit-stop, cuts, strengths, stamps", () => {
     const wide = cam(c.cutIv * 0.9);
     const near = cam(c.cutIv + 0.4);
     expect(near.S).toBeGreaterThan(wide.S * 1.3);
-    // Side angle leans the horizon the other way than top does.
+    // The side angle leans the horizon a little further than top does (always the same way, never across level).
     expect(cam(2 * c.cutIv + 0.4).roll).not.toBeCloseTo(wide.roll, 2);
     const tilted = reelOf([scene({ moves: "1. e4", duration: 2, effects: ["dutch"] })]);
     const plain = reelOf([scene({ moves: "1. e4", duration: 2 })]);
-    const rollOf = (q: StudioProject) => reelCamera(frameAt(compile(q), q, 1)!, 1080, 1080).roll;
-    expect(Math.abs(rollOf(tilted) - rollOf(plain))).toBeCloseTo((12 * Math.PI) / 180, 3);
+    const rollOf = (q: StudioProject) => reelCamera(frameAt(compile(q), q, 1.9)!, 1080, 1080).roll;
+    expect(rollOf(tilted) - rollOf(plain)).toBeCloseTo((8 * Math.PI) / 180, 3);
     // The zoom stays out of the black around the board whatever the cuts do.
     for (let tk = 0.01; tk < c.dur; tk += 0.05) expect(Math.abs(cam(tk).fx)).toBeLessThanOrEqual(3.5);
   });
@@ -1129,11 +1162,397 @@ describe("AI script: game on top, half-move numbers, cuts and strengths", () => 
   });
 });
 
+describe("the edit prompt", () => {
+  const edit = buildAiPrompt({ topic: "Schäfermatt", platform: "tiktok", length: 30, notes: "Mit Pointe", type: "edit" });
+
+  it("tells the AI it is the editor of a fast reel, with goal, structure, beat, strengths and format, and drops the explainer sections", () => {
+    for (const part of ["DU BIST DER EDITOR", "TikTok", "Phonk", "HOOK", "AUFBAU", "AUFPRALL", "NACHSPIEL", "HÖHEPUNKT", "ABSPANN", "90 BPM", "STÄRKEN", "AUSGABEFORMAT", "PRÜF VOR DEM ANTWORTEN", "Schäfermatt", "Mit Pointe"]) expect(edit).toContain(part);
+    // Nothing that would pull the AI back to a captioned explainer: its rules, layout, design block, polls, orb.
+    for (const part of ["SO WIRD ES FÜR ZUSCHAUER", "SO SIEHT DAS VIDEO AUS (", "DESIGN (\"design\"", "Umfrage (", "Lucena:", "Tempo: \"zugtempo\""]) expect(edit).not.toContain(part);
+    // The auto prompt carries the edit brief too, with the choice up front.
+    const auto = buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "" });
+    expect(auto).toContain("DU BIST DER EDITOR");
+    expect(auto.indexOf("VORAB: WAS FÜR EIN VIDEO")).toBeLessThan(auto.indexOf("DU BIST DER EDITOR"));
+  });
+
+  it("asks for durations the studio keeps as written: whole beats, just under the multiple", () => {
+    const scenes = importAiScript(edit.split("```json")[1].split("```")[0]).project!.scenes;
+    // The prompt advises 0.6 / 1.3 / 2 / 2.6 / 4 because the studio rounds up to whole beats of 2/3 s.
+    const compiled = compile(importAiScript(edit.split("```json")[1].split("```")[0]).project!);
+    compiled.scenes.forEach((c, i) => {
+      const beats = c.dur / REEL_BEAT;
+      const wanted = scenes[i].duration;
+      expect(Math.abs(beats - Math.round(beats))).toBeLessThan(1e-6);
+      // The studio keeps every scene as long as asked: none grows by an extra beat (the hit-stop pause is part of its scene).
+      expect(c.dur, `scene ${i + 1}`).toBeLessThan(wanted + 0.1);
+    });
+    for (const d of [0.6, 1.3, 2, 2.6, 4]) expect(Math.ceil(d / REEL_BEAT - 1e-6) * REEL_BEAT - d).toBeLessThan(0.1);
+  });
+
+  it("reads in English too, with the English field names", () => {
+    setLangNow("en", EN);
+    try {
+      const en = buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "", type: "edit" });
+      expect(en).toContain("YOU ARE THE EDITOR");
+      expect(en).not.toContain("DU BIST DER EDITOR");
+      const res = importAiScript(en.split("```json")[1].split("```")[0]);
+      expect(res.errors).toEqual([]);
+      expect(res.warnings).toEqual([]);
+      expect(res.project!.style.view).toBe("reel");
+    } finally {
+      setLangNow("de");
+    }
+  });
+});
+
 describe("side guess and effect names", () => {
   it("does not read the effect \"dutch\" as the Dutch Defence", () => {
     const res = importAiScript(JSON.stringify({ titel: "Falle", szenen: [{ zug: "1. e4", effekte: ["dutch"] }] }));
     expect(res.project!.video.perspective).toBe("white");
     // The texts still decide: a title naming a Black opening shows the video from Black's side.
     expect(importAiScript(JSON.stringify({ titel: "Sizilianisch", szenen: [{ zug: "1. e4" }] })).project!.video.perspective).toBe("black");
+  });
+});
+
+describe("sound indicator", () => {
+  const mix = { music: "none" as const, musicVolume: 0.5, musicFile: null, musicGen: null, voice: null, voiceVolume: 1, effects: true, master: 1 };
+  it("is on only when something would actually be heard", () => {
+    const withMoves = compile(make([scene({ moves: "e4", duration: 1 })]));
+    const empty = compile(make([scene({ duration: 1 })]));
+    expect(mixHasSound(mix, withMoves)).toBe(true);
+    expect(mixHasSound({ ...mix, effects: false }, withMoves)).toBe(false);
+    expect(mixHasSound(mix, empty)).toBe(false);
+    expect(mixHasSound({ ...mix, music: "beat" }, empty)).toBe(true);
+    expect(mixHasSound({ ...mix, music: "beat", master: 0 }, empty)).toBe(false);
+  });
+});
+
+describe("edit defaults, calm camera and scenario prompts", () => {
+  const body = (o: Partial<Parameters<typeof buildAiPrompt>[0]>) => buildAiPrompt({ topic: "Schäfermatt", platform: "tiktok", length: 30, notes: "", ...o });
+  const exampleOf = (prompt: string) => importAiScript(prompt.split("```json")[1].split("```")[0]);
+
+  it("makes an edit of a script that forgot its type, when an edit was asked for, and keeps the edit free of captions and own zooms", () => {
+    const script = JSON.stringify({ titel: "T", szenen: [{ zug: "1. e4", zoom: 0.5, drehung: 20, fokus: true }, { zug: "1... e5", titel: "Stempel?" }] });
+    // Without the question the script is a slow 3D explainer, with it a reel.
+    expect(importAiScript(script).project!.style.view).not.toBe("reel");
+    const p = importAiScript(script, { art: "edit" }).project!;
+    expect(p.style.view).toBe("reel");
+    expect(p.video.tempo).toBeGreaterThan(2);
+    expect(p.video.introFly).toBe(false);
+    // The camera flies by itself: the AI's own zoom, turn and focus are dropped, and a scene without a title shows no move caption.
+    expect(p.scenes.map((s) => [s.zoom, s.orbit, s.focus, s.title])).toEqual([[1, 0, false, ""], [1, 0, false, "Stempel?"]]);
+    // An explainer asked for stays one, even when the AI wrote "edit".
+    expect(importAiScript(JSON.stringify({ videoart: "edit", szenen: [{ zug: "1. e4" }] }), { art: "explain" }).project!.style.view).not.toBe("reel");
+    // The music style from the questions is kept; "auto" leaves the automatic choice.
+    expect(importAiScript(script, { art: "edit", musicStyle: "phonk" }).project!.video.musicStyle).toBe("phonk");
+    expect(importAiScript(script, { art: "edit", musicStyle: "auto" }).project!.video.musicStyle).toBe("auto");
+    // The platform of the questions is the fallback when the script names none; a short clip starts on the board instead of flying in.
+    expect(importAiScript(script, { platform: "shorts" }).project!.video.platform).toBe("shorts");
+    expect(importAiScript(script, { platform: "shorts" }).project!.video.introFly).toBe(false);
+  });
+
+  it("never closes in past about four squares on the reel's tilted board, and settles within a beat", () => {
+    const project = exampleOf(body({ scenario: "edit" })).project!;
+    const tl = compile(project);
+    let tightest = 0;
+    for (let tk = 0.01; tk < tl.total - 0.1; tk += 0.05) tightest = Math.max(tightest, reelCamera(frameAt(tl, project, tk)!, 1080, 1080).S);
+    expect(tightest).toBeLessThan(1080 / 3.6);
+  });
+
+  it("builds a prompt per scenario, with the answers in it, and leaves the prompt of the plain options as it was", () => {
+    const plain = body({});
+    expect(body({ answers: {} })).toBe(plain);
+    const edit = body({ scenario: "edit", answers: { pace: "fast", hook: "question", point: "mate", ending: "part2", level: "club", music: "phonk", language: "en" } });
+    for (const part of ["KAMERA IM EDIT", "EFFEKTE IM EDIT", "Zielgruppe: Vereinsspieler", "so schnell wie möglich", "Siehst du das Matt", "Mattzug", "Teil 2", "Phonk", "Englisch"]) expect(edit).toContain(part);
+    // The edit hands the camera to the studio: no zoom, no turn, no focus, no zoom or confetti effect.
+    for (const part of ["zoom: Schneller Zoom", "konfetti: Konfetti", "Kameras (\"kamera\")"]) expect(edit).not.toContain(part);
+    const opening = body({ scenario: "opening", answers: { voice: false, poll: true, game: "1. e4 e5 2. Nf3" } });
+    for (const part of ["SZENARIO: ERÖFFNUNG VORSTELLEN", "1. e4 e5 2. Nf3", "Kein Sprechtext", "Ende das Video mit einer Umfrage", "VORAB: VIDEOART"]) expect(opening).toContain(part);
+    expect(opening).toContain('"videoart": "erklaerung"');
+    expect(body({ scenario: "puzzle" })).toContain("SZENARIO: RÄTSEL / TAKTIK");
+    expect(body({ scenario: "explain" })).toContain("SZENARIO: KURZES ERKLÄRVIDEO");
+    expect(body({ scenario: "lesson", platform: "youtube", length: 240 })).toContain("SZENARIO: YOUTUBE-LEKTION");
+    // The scenarios differ from each other, and the edit stays free of the explainer sections.
+    expect(new Set(["edit", "explain", "opening", "puzzle", "lesson", "auto"].map((s) => body({ scenario: s as "edit" })))).toHaveLength(6);
+    expect(edit).not.toContain("SZENARIO:");
+    // An own game is quoted at most once, cut at a sane length.
+    expect(body({ answers: { game: "x".repeat(9000) } }).match(/x{4000}/g)).toHaveLength(1);
+    // Every scenario's example imports without a problem.
+    for (const s of ["edit", "explain", "opening", "puzzle"] as const) {
+      const res = exampleOf(body({ scenario: s }));
+      expect(res.errors, s).toEqual([]);
+      expect(res.warnings, s).toEqual([]);
+    }
+  });
+
+  it("keeps the editor rules the engine really follows: the edit never cuts to the overview, a mate has no rating, no arrow gives the mate away", () => {
+    const edit = buildAiPrompt({ topic: "Schäfermatt", platform: "tiktok", length: 30, notes: "", type: "edit" });
+    const rules = edit.slice(edit.indexOf("NACHSPIEL"), edit.indexOf("ABSPANN"));
+    expect(rules).toContain('"kameras": ["nah", "tief", "seitlich"]');
+    expect(edit).not.toContain('["nah", "tief", "oben"]');
+    for (const part of ["Beim Mattzug KEINE", "NIE vorab einen Pfeil", "RAHMEN:", "jedes Schach, jede Fesselung und jedes Köder-Opfer"]) expect(edit).toContain(part);
+  });
+
+  it("states durations the studio really keeps: the minimums of the prompt are the minimums of the timeline", () => {
+    const pgn = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#";
+    const lengthOf = (scene: object) => {
+      const res = importAiScript(JSON.stringify({ videoart: "edit", pgn, szenen: [{ zugNr: 2, dauer: 1.3 }, scene] }), { art: "edit" });
+      return compile(res.project!).scenes[1].dur;
+    };
+    // [scene, what the prompt tells the AI to write, what the studio makes of it]: a move needs 1.3, the show or a mate 2.6, mate + slow motion + hit-stop 4.
+    const table: [object, number, number][] = [
+      [{ zugNr: 3, dauer: 0.6 }, 1.3, 1.33],
+      [{ dauer: 0.6, pfeile: ["h5-f7 gefahr"] }, 0.6, 0.67],
+      [{ zugNr: 6, dauer: 1.3, effekte: { hitstop: 1, wackeln: 0.4 }, stempel: "X" }, 1.3, 1.33],
+      [{ zugNr: 6, dauer: 1.3, bewertung: "brillant" }, 2.6, 2.67],
+      [{ zugNr: 6, dauer: 2, effekte: ["zeitlupe"] }, 2.6, 2.67],
+      [{ zugNr: 7, dauer: 2.6, effekte: ["matt"] }, 2.6, 2.67],
+      [{ zugNr: 7, dauer: 2.6, effekte: { matt: 1, zeitlupe: 1, hitstop: 1 } }, 4, 4],
+      [{ dauer: 1.3, kameras: ["nah", "tief", "oben"], effekte: ["whip"] }, 1.3, 1.33],
+      [{ zugNr: 6, dauer: 1.3, kameras: ["nah", "tief"], effekte: ["hitstop"] }, 2, 2],
+    ];
+    for (const [scene, , studio] of table) expect(lengthOf(scene), JSON.stringify(scene)).toBeCloseTo(studio, 1);
+    const prompt = body({ scenario: "edit" });
+    for (const part of ["Eine Szene MIT Zug ist mindestens 1.3 lang", "mit Show (brillant, grossartig, bester, zeitlupe) oder Matt 2.6", "mit Matt, Zeitlupe und \"hitstop\" 4"]) expect(prompt).toContain(part);
+    // The example the AI copies is as fast as the prompt asks for (10 to 18 s; it may be a little shorter, it shows the parts).
+    const example = exampleOf(prompt).project!;
+    expect(example.scenes.length).toBeGreaterThanOrEqual(5);
+    expect(compile(example).total).toBeGreaterThan(9);
+    expect(compile(example).total).toBeLessThanOrEqual(EDIT_TARGET_SECONDS[1]);
+  });
+
+  it("turns the answers of an edit into edit instructions instead of explainer ones", () => {
+    const answers = { game: "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#", level: "beginner" as const, hook: "bold" as const, ending: "none" as const, music: "epic" as const, language: "de" as const, pace: "fast" as const };
+    const edit = body({ scenario: "edit", answers });
+    for (const part of ["Schreib die Züge unverändert in \"pgn\"", "Pointe muss ohne Schachwissen sofort klar sein", "kurzer \"titel\" in der Hook-Szene", "kein Abspann: lass die Szene \"abspann\" weg", "Der Takt bleibt 90 BPM", "Pauken und Streicher", "Szenen ohne Zug 0.6", "(Hook-Titel, Stempel, Abspann)"]) expect(edit).toContain(part);
+    // Nothing that belongs to explanations: teaching beginners, captions, voice-over.
+    for (const part of ["Begriffe beim ersten Mal erklären", "Nimm genau diese Züge", "Untertitel, Sprechtext"]) expect(edit).not.toContain(part);
+    // The same answers in an explainer keep the explainer wording.
+    const explain = body({ scenario: "explain", answers: { ...answers, music: undefined } });
+    for (const part of ["Nimm genau diese Züge", "Begriffe beim ersten Mal erklären", "kein Aufruf, das Video endet mit der Pointe"]) expect(explain).toContain(part);
+    // Every music style hands the AI its own advice, and the prompt still imports.
+    const hints = (["chill", "ambient", "phonk", "epic", "thriller"] as const).map((m) => body({ scenario: "edit", answers: { music: m } }));
+    expect(new Set(hints.map((h) => h.split("Der Takt bleibt 90 BPM")[1].split("\n")[0])).size).toBe(5);
+    // A result-first hook tells the AI how to use the jump back in time.
+    expect(body({ scenario: "edit", answers: { hook: "result" } })).toContain("springt \"zugNr\" zurück");
+  });
+
+  it("imports a realistic AI answer of a result-first edit without a complaint, with hook title, jumps back and no outro", () => {
+    const pgn = "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#";
+    const reply = "Klar, hier ist dein Edit:\n\n```json\n" + JSON.stringify({
+      videoart: "edit", titel: "Matt in 4", plattform: "tiktok", laenge: 12, perspektive: "weiss", pgn,
+      szenen: [
+        { zugNr: 7, dauer: 1.3, titel: "Siehst du das Matt?", effekte: { punch: 0.5 }, pfeile: ["h5-f7 akzent"] },
+        { zugNr: "2.", dauer: 1.3, effekte: ["riser"], markierungen: ["f7 gefahr"] },
+        { zugNr: "3...", dauer: 1.3, bewertung: "patzer", stempel: "PATZER", effekte: { hitstop: 1, invert: 1, glitch: 0.6, wackeln: 0.4 } },
+        { dauer: 1.3, kameras: ["nah", "tief", "oben"], effekte: { whip: 1, wackeln: 0.2 } },
+        { zugNr: 7, dauer: 4, stempel: "MATT", effekte: { matt: 1, zeitlupe: 1, hitstop: 1, wackeln: 1 } },
+      ],
+    }) + "\n```\nViel Erfolg!";
+    const res = importAiScript(reply, { art: "edit", platform: "tiktok", musicStyle: "epic" });
+    expect(res.errors).toEqual([]);
+    expect(res.warnings).toEqual([]);
+    const p = res.project!;
+    expect(p.scenes.map((sc) => sc.title)).toEqual(["Siehst du das Matt?", "", "", "", ""]);
+    expect(p.scenes.some((sc) => sc.card === "outro")).toBe(false);
+    expect(p.video.musicStyle).toBe("epic");
+    // The jumps back (ply 7, then White's 2nd, then Black's 3rd move) show the right moves, and none of the scenes is cut short.
+    const tl = compile(p);
+    expect(tl.scenes.every((c) => !c.error)).toBe(true);
+    expect(tl.scenes[0].scene.moves).toBe("4. Dxf7#");
+    expect(tl.scenes[1].scene.moves).toContain("Dh5");
+    expect(tl.scenes[2].scene.moves).toContain("Sf6");
+  });
+
+  it("writes the scenario prompts in English with the English field names", () => {
+    setLangNow("en", EN);
+    try {
+      const en = body({ scenario: "puzzle", answers: { hook: "bold", language: "de", level: "strong" } });
+      for (const part of ["SCENARIO: PUZZLE / TACTIC", "advanced players", "bold claim", "German"]) expect(en).toContain(part);
+      expect(en).not.toContain("SZENARIO");
+      const edit = body({ scenario: "edit", answers: { pace: "calm" } });
+      expect(edit).toContain("CAMERA IN THE EDIT");
+      expect(edit).not.toContain("KAMERA IM EDIT");
+    } finally {
+      setLangNow("de");
+    }
+  });
+});
+
+describe("scene length", () => {
+  const base = (view: "3d" | "reel", speed = 1) => {
+    const p = make([scene({ moves: "1. e4 e5", duration: 3 }), scene({ moves: "2. Sf3", duration: 3 })]);
+    return { ...p, style: { ...p.style, view }, video: { ...p.video, speed } };
+  };
+  const lengthOf = (p: StudioProject, duration: number) => compile({ ...p, scenes: p.scenes.map((s, i) => (i === 0 ? { ...s, duration } : s)) }).scenes[0];
+
+  it("runs a scene exactly as long as asked once it is above its minimum, and never below the minimum", () => {
+    for (const view of ["3d", "reel"] as const) {
+      const p = base(view);
+      const minimum = lengthOf(p, 0.5).minDur;
+      expect(lengthOf(p, 0.5).dur).toBeCloseTo(minimum, 6);
+      expect(minimum).toBeGreaterThan(1);
+      const long = Math.ceil(minimum) + 3;
+      expect(lengthOf(p, long).dur).toBeGreaterThanOrEqual(long - 1e-6);
+      expect(lengthOf(p, long).dur).toBeLessThan(long + (view === "reel" ? REEL_BEAT : 0.001));
+    }
+  });
+
+  it("lets the editor slider ask for real seconds: duration = real length * tempo reproduces that length", () => {
+    for (const view of ["3d", "reel"] as const) {
+      for (const speed of [0.75, 1, 1.5]) {
+        const p = base(view, speed);
+        const real = lengthOf(p, 20).dur;
+        // A beat multiple in the reel (what the slider steps through), whole tenths otherwise.
+        const target = view === "reel" ? real - 3 * REEL_BEAT : Math.round((real - 1) * 10) / 10;
+        expect(lengthOf(p, target * speed).dur).toBeCloseTo(target, 6);
+      }
+    }
+  });
+
+  it("squeezes a scene to a length below its natural one when asked to, and still plays all moves in it", () => {
+    for (const view of ["3d", "reel"] as const) {
+      const p = base(view);
+      const natural = lengthOf(p, 0.5).minDur;
+      const target = view === "reel" ? REEL_BEAT * 2 : 1;
+      expect(target).toBeLessThan(natural);
+      const squeezed = compile({ ...p, scenes: p.scenes.map((s, i) => (i === 0 ? { ...s, duration: target, squeeze: true } : s)) }).scenes[0];
+      expect(squeezed.dur).toBeCloseTo(target, 6);
+      expect(squeezed.steps).toHaveLength(2);
+      expect(squeezed.steps[1].t1).toBeLessThanOrEqual(squeezed.dur);
+      expect(squeezed.minDur).toBeCloseTo(natural, 6);
+    }
+  });
+
+  it("lets a scene with speech be set to any length between its visual length and its speech floor", () => {
+    const p = base("3d");
+    const talky = { ...p, scenes: p.scenes.map((s, i) => (i === 0 ? { ...s, speech: "word ".repeat(30) } : s)) };
+    const c0 = compile(talky).scenes[0];
+    expect(c0.floorDur).toBeGreaterThan(c0.minDur + 1);
+    const mid = (c0.minDur + c0.floorDur) / 2;
+    const set = compile({ ...talky, scenes: talky.scenes.map((s, i) => (i === 0 ? { ...s, duration: mid, squeeze: true } : s)) }).scenes[0];
+    expect(set.dur).toBeCloseTo(mid, 6);
+  });
+});
+
+describe("the close variant of the reel look", () => {
+  const close = closeTemplate();
+  const tl = compile(close);
+  const cam = (tk: number) => reelCamera(frameAt(tl, close, tk)!, 1080, 1080, "close");
+
+  it("is the reference look: a tight, straight crop that follows the move, tilted only at the opening and under threat", () => {
+    expect(close.style).toMatchObject({ view: "reel", reelLook: "close" });
+    // After the opening pull-in every held picture is about four and a half squares across and nearly level.
+    // (At a scene's end the camera is already making room for the next scene's first move, which may lie anywhere on the board,
+    // so the tight picture is measured half way through a one-move scene, with the move being played.)
+    const book = tl.scenes[7];
+    const held = cam(book.start + book.dur * 0.5);
+    expect(1080 / held.S).toBeGreaterThan(4);
+    expect(1080 / held.S).toBeLessThan(5.8);
+    expect(Math.abs(held.roll)).toBeLessThan(0.06);
+    // The very first picture is the overview of the whole board, held straight, so the position can be taken in before the camera moves in.
+    expect(1080 / cam(0.05).S).toBeGreaterThanOrEqual(8.7);
+    expect(Math.abs(cam(0.05).roll)).toBeLessThan(0.08);
+    // The classic camera frames the same scene wider and sways far more.
+    const classic = reelCamera(frameAt(tl, close, book.start + book.dur - 0.05)!, 1080, 1080, "classic");
+    expect(classic.S).toBeLessThan(held.S);
+  });
+
+  it("is chosen in the AI format, written back, and the classic cut stays the default", () => {
+    const script = (extra: object) => JSON.stringify({ videoart: "edit", pgn: "1. e4 e5", szenen: [{ zugNr: "1-2" }], ...extra });
+    expect(importAiScript(script({ schnittstil: "nah" })).project!.style.reelLook).toBe("close");
+    expect(importAiScript(script({ cutStyle: "close" })).project!.style.reelLook).toBe("close");
+    expect(importAiScript(script({})).project!.style.reelLook).toBe("classic");
+    const again = importAiScript(toAiScript(importAiScript(script({ schnittstil: "nah" })).project!)).project!;
+    expect(again.style.reelLook).toBe("close");
+    const odd = importAiScript(script({ schnittstil: "bunt" }));
+    expect(odd.project!.style.reelLook).toBe("classic");
+    expect(odd.warnings.join(" ")).toContain("bunt");
+    expect(normalizeProject({ style: { view: "reel", reelLook: "nonsense" } }).style.reelLook).toBe("classic");
+  });
+
+  it("tells the AI about it in the edit prompt and the automatic one", () => {
+    const ask = (type: "edit" | "auto") => buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type });
+    expect(ask("edit")).toContain("\"schnittstil\"");
+    expect(ask("auto")).toContain("\"schnittstil\"");
+    expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "explain" })).not.toContain("schnittstil");
+  });
+
+  it("keeps titles and subtitles of a squeezed scene clean: fully in before the fade-out starts, gone at the cut", () => {
+    const p = make([scene({ moves: "1. e4 e5", duration: 3 }), scene({ moves: "2. Sf3", duration: 3 })]);
+    const short = { ...p, scenes: p.scenes.map((s, i) => (i === 0 ? { ...s, title: "Titel", text: "Untertitel", duration: 0.5, squeeze: true } : { ...s, title: "Anders", text: "Anderer Text" })) };
+    const tl = compile(short);
+    const d = tl.scenes[0].dur;
+    expect(d).toBeLessThan(1);
+    const f = (t: number) => frameAt(tl, short, t)!;
+    // Entrance (age 0.4 in the renderer) is complete while the fade-out has not begun.
+    expect(f(d * 0.5).title.age).toBeGreaterThanOrEqual(0.4 - 1e-6);
+    expect(f(d * 0.5).title.alpha).toBe(1);
+    expect(f(d - 0.001).title.alpha).toBeLessThan(0.05);
+    expect(f(d - 0.001).text.alpha).toBeLessThan(0.05);
+  });
+});
+
+describe("the long learning-video prompt", () => {
+  const ask = (o: Partial<Parameters<typeof buildAiPrompt>[0]> = {}) => buildAiPrompt({ topic: "Skandinavisch", platform: "youtube", length: 420, notes: "", scenario: "opening", ...o });
+
+  it("gives every part a budget that adds up to the length, for any length", () => {
+    for (const length of [60, 120, 180, 240, 420, 600]) {
+      const b = longBudget(length);
+      expect(b.intro + b.chapters.reduce((a, c) => a + c.sec, 0) + b.outro).toBe(length);
+      expect(ask({ length })).toContain(`genau ${length} Sekunden`);
+    }
+    expect(longBudget(420).chapters).toHaveLength(3);
+  });
+
+  it("drops the beginner rule for club players and keeps it for beginners", () => {
+    expect(ask({ answers: { level: "club" } })).not.toContain("Schreib für Anfänger");
+    expect(ask({ answers: { level: "club" } })).toContain("Standard-Notation im Text ist erlaubt");
+    expect(ask({ answers: { level: "strong" } })).toContain("Standard-Notation im Text ist erlaubt");
+    expect(ask({ answers: { level: "beginner" } })).toContain("Schreib für Anfänger");
+  });
+
+  it("keeps pgn and variations apart unless the video is about the user's own game", () => {
+    const free = ask();
+    expect(free).toContain("Kein \"pgn\" und kein \"zugNr\"");
+    expect(free).not.toContain("Gib die Hauptlinie oben einmal als");
+    expect(free).not.toMatch(/\bzugNr, /);
+    const game = ask({ answers: { game: "1. e4 e5 2. Nf3 Nc6" } });
+    expect(game).toContain("zugNr");
+    expect(game).not.toContain("Kein \"pgn\" und kein \"zugNr\"");
+  });
+
+  it("contradicts itself nowhere: no polls, none of the reel effects, no audience clash", () => {
+    const p = ask({ answers: { level: "club", poll: true } });
+    for (const word of ["umfrage", "hitstop", "glitch", "invert", "whip", "riser", "konfetti", "stempel", "schraeglage", "punch"]) expect(p.toLowerCase()).not.toContain(word);
+    expect(p).toContain("karte\": \"frage");
+  });
+
+  it("ships an example in the video language with a voice-over in every scene and the club settings", () => {
+    setLangNow("de", EN);
+    try {
+      for (const level of ["club", "beginner"] as const) {
+        for (const language of ["de", "en"] as const) {
+          const prompt = ask({ answers: { level, language } });
+          const json = prompt.slice(prompt.indexOf("```json") + 7, prompt.lastIndexOf("```"));
+          const raw = JSON.parse(json) as { szenen: { sprechtext?: string; zug?: string }[]; einstellungen: Record<string, boolean>; design: Record<string, unknown> };
+          expect(raw.szenen.every((x) => (x.sprechtext ?? "").length > 20)).toBe(true);
+          expect(raw.einstellungen).toMatchObject({ koordinaten: true, zuganzeige: true, zugInWorten: level === "beginner", lucena: false, effektTon: true });
+          expect(raw.design).toMatchObject({ ansicht: "2d", untertitelStil: "kasten", musik: "lofi", figurenRand: true });
+          // The preview jumps straight to the point and plays only the key move, which the video later explains.
+          expect(raw.szenen[0].zug).toBe(language === "en" ? "6. Nxf7" : "6. Sxf7");
+          const r = importAiScript(json);
+          expect(r.errors).toEqual([]);
+          expect(r.warnings).toEqual([]);
+          const sc = r.project!.scenes;
+          expect([sc[0].fen !== "", sc[0].moves.split(" ").filter((w) => !/^\d/.test(w)).length]).toEqual([true, 1]);
+          expect(sc.slice(2).some((x) => x.moves.includes(sc[0].moves.replace(/^\d+\.+\s*/, "")))).toBe(true);
+          // Three golden rules = three takeaways for the recap.
+          expect(sc.filter((x) => x.takeaway).length).toBe(3);
+        }
+      }
+    } finally {
+      setLangNow("de");
+    }
   });
 });

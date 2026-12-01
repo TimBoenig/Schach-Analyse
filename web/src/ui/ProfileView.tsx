@@ -10,7 +10,6 @@ import { PageHeader } from "./Layout";
 import { StrengthsCard, StyleCard } from "./profile/Findings";
 import { ProfileHero } from "./profile/ProfileHero";
 import { SkillsCard } from "./profile/SkillsCard";
-import { TrendSection } from "./profile/TrendSection";
 import { navigate } from "./router";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { SectionJump, sectionOf, STAT_SECTIONS } from "./StatsLayout";
@@ -49,7 +48,7 @@ function ProfileRemark({ profile }: { profile: PlayerProfile }) {
 }
 
 export function ProfileView() {
-  const { profile, games, usernames, loading, error, filters, setFilters, excludeBullet } = useProfile({ page: "profile" });
+  const { profile, usernames, loading, error, filters, setFilters } = useProfile({ page: "profile" });
   const ready = Boolean(profile && profile.total_games > 0 && !profile.is_empty);
   usePageGuide("profile", ready);
 
@@ -118,7 +117,13 @@ export function ProfileView() {
             <StyleCard profile={profile} />
           </>
         )}
-        <TrendSection games={games} usernames={usernames ?? []} filters={filters} excludeBullet={excludeBullet} rating={rc} />
+        <button class="card span-12 pf-to-dev" onClick={() => navigate({ view: "development" })}>
+          <span>
+            <strong>{t("Wertung und Genauigkeit im Verlauf")}</strong>
+            <span class="small muted">{t("Die Kurven, deine Wochen- und Monatsbilanz und deine Ziele findest du jetzt unter Entwicklung.")}</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
       </div>
       {rc && !profile.is_empty && (
         <Foot label={t("Womit wird hier verglichen?")}>

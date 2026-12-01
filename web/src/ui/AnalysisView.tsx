@@ -14,6 +14,7 @@ import { MOTIF_LABELS } from "./moves/motifs";
 import { bookKey } from "../domain/book";
 import { SERIOUS_ERROR_CLASSES } from "../domain/profile/features";
 import type { Classification, GameAnalysis, MoveData, PvLine, StoredGame } from "../domain/types";
+import { recordReview } from "./streak/useStreak";
 import { deleteGame, getGame, getSetting, listGames, onDataChanged } from "../storage/db";
 import { fromStoredGame } from "../storage/rows";
 import { BrilliantFx } from "./BrilliantFx";
@@ -21,6 +22,7 @@ import { Board, type Arrow, type Promotion } from "./Board";
 import { IconArrow, IconBack, IconBolt, IconSpark, IconChevron, IconFreeBoard, IconFirst, IconFlip, IconInfo, IconLast, IconNext, IconPlay, IconPrev, IconSearch, IconStop, IconTrash } from "./icons";
 import { useHoldRepeat } from "./hold";
 import { MoreMenu } from "./MoreMenu";
+import { ClipLauncher, clipsAvailable } from "./studio/clipEntry";
 import { useNarrow } from "./useNarrow";
 import { PhoneReport, type SheetPart } from "./report/PhoneReport";
 import {
@@ -49,7 +51,7 @@ import { useBook } from "./useBook";
 import { activeIn, extendLine, lineMoveNumber, mergeLine, resumeLine, startLine, threatFen, type Explore } from "./sideLines";
 import { ENGINE_NAME } from "../engine/info";
 import { EngineWait } from "./EngineWait";
-import { t, tj, tStored } from "../i18n";
+import { dec, t, tj, tStored } from "../i18n";
 
 const ENGINE_PREF_KEY = "schach.analysis.engine";
 
@@ -104,8 +106,16 @@ export function shortEval(label: string): string {
   return Number.isFinite(n) && Math.abs(n) >= 10 ? String(Math.round(n)) : s;
 }
 
-export function EvalBar({ wc, flipped, label }: { wc: number | null; flipped: boolean; label: string }) {
-  const pct = Math.round((wc ?? 0.5) * 100);
+/**
+ * `hold`: the engine is still scoring the new position. The bar then keeps the
+ * last known value instead of dropping to the middle (or to a stale game value)
+ * and jumping again a moment later.
+ */
+export function EvalBar({ wc, flipped, label, hold = false }: { wc: number | null; flipped: boolean; label: string; hold?: boolean }) {
+  const last = useRef(0.5);
+  if (!hold && wc !== null) last.current = wc;
+  const shown = hold ? last.current : (wc ?? 0.5);
+  const pct = Math.round(shown * 100);
   const whiteAhead = pct >= 50;
   return (
     <div class={`evalbar${flipped ? " flipped" : ""}`} style={{ gridRow: "2" }} aria-label={t("Bewertung {label}", { label })}>
@@ -443,6 +453,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
   };
   const [explore, setExplore] = useState<Explore | null>(null);
   const [showArrows, setShowArrows] = useState(true);
+  const [clipOpen, setClipOpen] = useState(false);
   // Side lines the player tried in this game, kept in the move list like lichess variations.
   const [sideLines, setSideLines] = useState<Explore[]>([]);
   const [engine, setEngineState] = useState(readEnginePref);
@@ -476,6 +487,8 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
   const isLive = queue?.current === row?.id && queue?.live;
   const game = isLive ? queue!.live! : stored;
   const queued = row ? queue?.queued.includes(row.id) : false;
+  // A clip needs the finished analysis: the move ratings pick its moment.
+  const canClip = !!row && !isLive && !!stored?.moves.some((m) => m.classification) && clipsAvailable();
 
   const userColor = row ? getUserColor(row, usernames) : null;
   useEffect(() => {
@@ -486,6 +499,11 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
     setExplore(null);
   }, [ply, gameId]);
   useEffect(() => setSideLines([]), [gameId, row?.id]);
+  // Looking at an own analysed game keeps the activity streak alive.
+  const analysed = row?.summary_json?.analysis_status === "completed";
+  useEffect(() => {
+    if (row && analysed && usernames.length) void recordReview(row, usernames).catch(() => undefined);
+  }, [row?.id, analysed, usernames.join("|")]);
 
   /** Leaves the side line; it stays in the move list to come back to. */
   const leaveLine = () => {
@@ -981,7 +999,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
                       </div>
                     )}
                     {move.classification && move.classification !== "Book" && <MoveFacts move={move} />}
-                    {move.best_move && move.best_move !== move.uci && move.multi_pvs[0]?.pv_san && move.classification !== "Book" && !TOP_CLASSES.has(move.classification) && !reasons.some((r) => r.startsWith("Besser war") || r.startsWith("Du hattest Matt")) && (
+                    {move.best_move && move.best_move !== move.uci && move.multi_pvs[0]?.pv_san && move.classification !== "Book" && !TOP_CLASSES.has(move.classification) && !detail?.betterMove && (
                       <div class="small" style={{ marginTop: "4px" }}>
                         
                         {tj("Besser war: {x}", { x: <strong>{move.multi_pvs[0].pv_san.split(" ").slice(0, 6).join(" ").replace(/\s+\d+\.$/, "")}</strong> })}
@@ -1047,7 +1065,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
         </span>
       </span>
       <span class="player-meta">
-        {acc(c) !== undefined && <span class={`pill ${accClass(acc(c))}`}>{acc(c)!.toFixed(1).replace(".", ",")} %</span>}
+        {acc(c) !== undefined && <span class={`pill ${accClass(acc(c))}`}>{acc(c)!.toFixed(1).replace(".", dec())} %</span>}
         {clockAt(game.moves, explore ? explore.base : i, c) !== null && (
           <span class={`clock${(explore ? explore.base : i) % 2 === (c === "white" ? 0 : 1) && !explore ? " running" : ""}`}>
             {formatClock(clockAt(game.moves, explore ? explore.base : i, c))}
@@ -1083,6 +1101,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
               { label: t("Zum Anfang"), icon: <IconFirst />, divider: true, onSelect: () => goTo(0) },
               { label: t("Zum Ende"), icon: <IconLast />, onSelect: () => goTo(n) },
               { label: t("Im Analysebrett"), icon: <IconFreeBoard />, divider: true, onSelect: () => navigate({ view: "board", fen }) },
+              canClip && { label: t("TikTok-Clip erstellen"), icon: <IconPlay />, onSelect: () => setClipOpen(true) },
               { label: t("Seite erklären"), icon: <IconSpark />, onSelect: () => openStage({ kind: "page", subject: "analysis" }) },
               {
                 label: t("Partie löschen"),
@@ -1121,6 +1140,11 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
         </div>
         <span class="spacer" />
         <div class="an-head-actions">
+          {canClip && (
+            <button class="btn small" onClick={() => setClipOpen(true)} title={t("Den besten Moment dieser Partie als kurzes Video für TikTok, Reels oder Shorts")}>
+              <IconPlay /> <span class="wide-label">{t("TikTok-Clip")}</span>
+            </button>
+          )}
           <button class="btn small" onClick={() => navigate({ view: "board", fen })} title={t("Diese Stellung frei weiteranalysieren")}>
             <IconFreeBoard /> <span class="wide-label">{t("Im Analysebrett")}</span>
           </button>
@@ -1145,7 +1169,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
       <div class="analysis">
         <div class="board-area" ref={boardRef}>
           {playerLine(top, 1)}
-          <EvalBar wc={wc} flipped={flipped} label={evalLabel} />
+          <EvalBar wc={wc} flipped={flipped} label={evalLabel} hold={Boolean(explore && exploreFen && !live.lines[0])} />
           <div class="board-fx-wrap" style={{ gridRow: 2, gridColumn: 2 }}>
             <Board
               fen={fen}
@@ -1310,6 +1334,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
           )}
         </div>
       </div>
+      {clipOpen && row && <ClipLauncher game={row} side={userColor === "white" || userColor === "black" ? userColor : null} onClose={() => setClipOpen(false)} />}
     </div>
   );
 }

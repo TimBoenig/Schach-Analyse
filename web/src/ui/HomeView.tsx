@@ -35,6 +35,8 @@ import { loadFullProfile, loadTodayTraining, loadTrainingProgress, recordTrainin
 import { Section, type StatSection } from "./StatsLayout";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { useNarrow } from "./useNarrow";
+import { StreakCard } from "./streak/StreakCard";
+import { useStreak } from "./streak/useStreak";
 import { useProfile } from "./useProfile";
 import { t, locale } from "../i18n";
 
@@ -90,7 +92,10 @@ function DailyPuzzle({ ex, onResult }: { ex: PuzzleExercise | null; onResult: (e
 export function HomeView() {
   const { profile, comparison, games, usernames, loading, error, filters, setFilters } = useProfile({ page: "home", compare: true });
   const narrow = useNarrow();
-  const [today, setToday] = useState<TodayTraining | null>(null);
+  const streak = useStreak();
+  const [trainingToday, setToday] = useState<TodayTraining | null>(null);
+  // The start page shows one streak: the activity streak (training, games, reports), not the training-only one.
+  const today = trainingToday && streak ? { ...trainingToday, streak: streak.current } : trainingToday;
   const [progress, setProgress] = useState<ProgressMap | null>(null);
   // The rating goal and the daily puzzle look at the whole history, whatever period is picked above.
   const [full, setFull] = useState<PlayerProfile | null>(null);
@@ -150,11 +155,11 @@ export function HomeView() {
         profile ? (
           narrow ? (
             <MoreMenu
-              label="Mehr"
+              label={t("Mehr")}
               items={[
                 profile.recent_games[0] && { label: t("Letzte Partie ansehen"), icon: <IconBoard />, onSelect: () => navigate({ view: "analysis", gameId: profile.recent_games[0].game_id }) },
                 { label: t("Partien importieren"), icon: <IconUpload />, onSelect: () => navigate({ view: "games", import: true }) },
-                { label: "Analysebrett", icon: <IconFreeBoard />, onSelect: () => navigate({ view: "board" }) },
+                { label: t("Analysebrett"), icon: <IconFreeBoard />, onSelect: () => navigate({ view: "board" }) },
                 open.length > 0 && { label: t("{0} {1} analysieren", { 0: open.length, 1: open.length === 1 ? t("Partie") : t("Partien") }), icon: <IconPlay />, divider: true, onSelect: () => void enqueue(open) },
                 { label: t("Seite erklären"), icon: <IconSpark />, divider: true, onSelect: () => openStage({ kind: "page", subject: "home" }) },
               ]}
@@ -198,7 +203,7 @@ export function HomeView() {
   const heroMood: Mood = accTrend === "up" ? "wow" : accTrend === "down" ? "think" : "happy";
   const heroTitle =
     notes[0] ??
-    (today?.streak ? (today.streak === 1 ? t("Deine Trainingsserie läuft, bleib dran!") : t("Stark, {streak} Tage in Folge trainiert! Weiter so.", { streak: today.streak })) : t("Schön, dass du da bist{0}!", { 0: names[0] ? `, ${names[0]}` : "" }));
+    (today?.streak ? (today.streak === 1 ? t("Deine Serie läuft, bleib dran!") : t("Stark, {streak} Tage in Folge am Ball! Weiter so.", { streak: today.streak })) : t("Schön, dass du da bist{0}!", { 0: names[0] ? `, ${names[0]}` : "" }));
   const heroSub =
     notes.length > 1
       ? notes.slice(1, 3).join(" ")
@@ -267,6 +272,7 @@ export function HomeView() {
         <HomeNudge games={games.length} />
         <div class="ph-stack">
           <PhoneToday mood={heroMood} title={heroTitle} today={today} />
+          <StreakCard s={streak} compact />
           <PhoneForm profile={profile} kpis={cmp.kpis} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} label={comparison.label} />
           <PatternNote patterns={profile.error_patterns} teaser class="hm-lucena" />
           <section class="card ph-recent">
@@ -322,6 +328,7 @@ export function HomeView() {
           lastGame={lastGame ? { id: lastGame.game_id, opponent: lastGame.opponent } : null}
         />
         <RatingCard profile={profile} full={full} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} accuracy={acc} period={comparison.label} lever={lever} />
+        <StreakCard s={streak} class="span-12" />
         <FormCard profile={profile} kpis={cmp.kpis} label={comparison.label} />
         <PatternNote patterns={profile.error_patterns} teaser class="span-12 hm-lucena" />
         <LeagueTeaser games={games} me={names} />

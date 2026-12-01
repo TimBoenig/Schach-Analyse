@@ -6,11 +6,15 @@
 // lands on the right square.
 import type { PieceSymbol } from "chess.js";
 
+import { softBlob } from "./shadow";
 import { layout } from "./compose";
 import { screenToBoard, toScreen, type Mat4 } from "./math3d";
 import { toneColor, type StudioStyle } from "./model";
 import { arrowMesh } from "./renderer";
 import { squareXZ, xzSquare, type Frame } from "./timeline";
+
+/** Height of a name plate in units of a 1080-pixel video (gameChrome.ts draws them). */
+export const PLATE_H = 62;
 
 /** Width of the frame around the squares, in squares. Coordinates sit on it. */
 export const FRAME = 0.42;
@@ -21,21 +25,59 @@ export interface Slot {
   size: number;
 }
 
+/** How a lesson is laid out: the classic page on the right half, or the studio look with its panel on one side. */
+export type LessonKind = "page" | "right" | "left";
+
+export interface PanelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Board and text panel of a wide lesson. The studio look gives the board the
+ * full height and keeps the panel slim (under a third of the width), so the
+ * picture is about the board and the text is a quiet column beside it.
+ */
+export function lessonGeom(W: number, H: number, kind: LessonKind, plates = false): { board: Slot; panel: PanelRect } {
+  const u = Math.min(W, H) / 1080;
+  const room = plates ? 2 * PLATE_H * u : 0;
+  if (kind === "page") {
+    const px = Math.round(W * 0.585);
+    const size = Math.min(H - 110 * u - room, W * 0.6 - 120 * u);
+    return { board: { cx: W * 0.3, cy: H / 2 + 14 * u, size }, panel: { x: px, y: 0, w: W - px, h: H } };
+  }
+  const m = 44 * u;
+  const pw = Math.min(600 * u, W * 0.33);
+  const free = W - pw - 3 * m;
+  const size = Math.min(H - 2 * m - room, free);
+  const right = kind === "right";
+  const boardLeft = right ? m : m * 2 + pw;
+  return {
+    board: { cx: boardLeft + free / 2, cy: H / 2, size },
+    panel: { x: right ? W - m - pw : m, y: m, w: pw, h: H - 2 * m },
+  };
+}
+
 /**
  * Where the flat board sits in the video: between headline and subtitles in a
- * tall or square video, in the left part of a lesson. Sizes include the frame.
+ * tall or square video, beside the text in a lesson. Sizes include the frame.
  */
-export function boardSlot(W: number, H: number, lesson: boolean): Slot {
+export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false): Slot {
   const L = layout(W, H);
   const u = L.u;
-  if (lesson) {
-    const size = Math.min(H - 110 * u, W * 0.6 - 120 * u);
-    return { cx: W * 0.3, cy: H / 2 + 14 * u, size };
+  // Name plates take a strip above and below the board.
+  const room = plates ? 2 * PLATE_H * u : 0;
+  if (lesson) return lessonGeom(W, H, lesson, plates).board;
+  if (plates) {
+    const s = boardSlot(W, H, false);
+    return { ...s, size: Math.min(s.size, Math.max(200 * u, s.size - room * (L.portrait ? 0.5 : 1))) };
   }
   if (L.portrait) {
-    // Under the move pill and its words, above a three-line subtitle box.
-    const top = L.pillY + 118 * u;
-    const bottom = L.subCenter - 128 * u;
+    // Under the move tag and its words, above the captions: as big as the gap allows, phones are small.
+    const top = L.pillY + 96 * u;
+    const bottom = L.subCenter - 104 * u;
     return { cx: W / 2, cy: (top + bottom) / 2, size: Math.min(W - 60 * u, bottom - top) };
   }
   const top = L.pillY + 84 * u;
@@ -107,7 +149,7 @@ export class FlatBoard {
     const ctx = this.ctx;
     const { width: W, height: H } = this.canvas;
     ctx.clearRect(0, 0, W, H);
-    const slot = boardSlot(W, H, frame.lesson);
+    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates);
     const view = flatView(frame, slot);
     this.viewProj = flatMatrix(W, H, view);
     const { S, dir } = view;
@@ -213,12 +255,10 @@ export class FlatBoard {
       const lift = p.tilt ? 0 : Math.max(0, p.y);
       const size = S * p.scale * (1 + 0.14 * lift);
       if (lift > 0.02) {
+        // The hop's shadow stays on the ground and shrinks as the piece rises.
         ctx.save();
-        ctx.globalAlpha = 0.35 * p.alpha;
-        ctx.fillStyle = "#000000";
-        ctx.beginPath();
-        ctx.ellipse(x, y + S * 0.3, S * 0.34, S * 0.12, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = p.alpha;
+        softBlob(ctx, x, y + S * 0.3, S * 0.5 * (1 - 0.25 * lift), S * 0.2 * (1 - 0.25 * lift), 0.55);
         ctx.restore();
       }
       ctx.save();
@@ -230,11 +270,6 @@ export class FlatBoard {
         ctx.translate(0, size * 0.42);
         ctx.rotate((side >= 0 ? 1 : -1) * p.tilt);
         ctx.translate(0, -size * 0.42);
-      }
-      if (lift > 0.02) {
-        ctx.shadowColor = "rgba(0,0,0,0.35)";
-        ctx.shadowBlur = 14 * u;
-        ctx.shadowOffsetY = 8 * u;
       }
       ctx.drawImage(img, -size / 2, -size / 2, size, size);
       ctx.restore();
@@ -290,7 +325,6 @@ export function drawStandees(ctx: CanvasRenderingContext2D, frame: Frame, viewPr
   // Distance along the view (clip w): far pieces first, so near ones overlap them.
   const depth = (p: Frame["pieces"][number]) => viewProj[3] * p.x + viewProj[7] * p.y + viewProj[11] * p.z + viewProj[15];
   const list = frame.pieces.filter((p) => p.alpha > 0.01).sort((a, b) => depth(b) - depth(a));
-  const u = Math.min(W, H) / 1080;
   for (const p of list) {
     const img = pieces[pieceKey(p.color, p.type)];
     if (!img) continue;
@@ -315,9 +349,7 @@ export function drawStandees(ctx: CanvasRenderingContext2D, frame: Frame, viewPr
       const sx = Math.sin((p.tiltYaw ?? 0) - yaw);
       ctx.rotate((sx >= 0 ? 1 : -1) * p.tilt);
     }
-    ctx.shadowColor = "rgba(0,0,0,0.45)";
-    ctx.shadowBlur = 10 * u;
-    ctx.shadowOffsetY = 4 * u;
+    // The contact shadow on the board comes from the GL pass; a blurred copy of the picture here only costs time.
     ctx.drawImage(img, -size / 2, -size, size, size);
     ctx.restore();
   }

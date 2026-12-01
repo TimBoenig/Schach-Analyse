@@ -48,3 +48,38 @@ export async function deleteClip(projectId: string, kind: ClipKind): Promise<voi
     // nothing stored
   }
 }
+
+// Pictures for overlays live in the same store under "img:<id>". The id is not tied to one project: a duplicated
+// project shows the same picture without a copy, so a picture is only deleted when no project uses it any more.
+const assetKey = (id: string) => `img:${id}`;
+
+export async function saveAsset(id: string, blob: Blob): Promise<void> {
+  await run("readwrite", (s) => s.put(blob, assetKey(id)));
+}
+
+export async function loadAsset(id: string): Promise<Blob | null> {
+  try {
+    return ((await run<Blob | undefined>("readonly", (s) => s.get(assetKey(id)))) ?? null) as Blob | null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteAsset(id: string): Promise<void> {
+  try {
+    await run("readwrite", (s) => s.delete(assetKey(id)));
+  } catch {
+    // nothing stored
+  }
+}
+
+/** Deletes stored pictures that no project uses any more (removing a picture keeps its file, so undo can bring it back). */
+export async function sweepAssets(used: Set<string>): Promise<void> {
+  try {
+    const keys = await run<IDBValidKey[]>("readonly", (s) => s.getAllKeys());
+    const stale = keys.map(String).filter((k) => k.startsWith("img:") && !used.has(k.slice(4)));
+    for (const k of stale) await run("readwrite", (s) => s.delete(k));
+  } catch {
+    // no store yet
+  }
+}

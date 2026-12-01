@@ -4,11 +4,47 @@ import { Orb } from "../coach/orb";
 import { compose, type Assets, type ComposeOptions } from "./compose";
 import { drawStandees, FlatBoard, pieceKey } from "./flat";
 import { BADGE_FILE } from "./model";
-import type { BoardView, StudioProject } from "./model";
+import type { BoardView, CaptionPos, StudioProject } from "./model";
 import { StudioRenderer } from "./renderer";
-import { paintReel, reelSquareAt, type ReelView } from "./reel";
+import { layout } from "./compose";
+import { toScreen, type Mat4 } from "./math3d";
+import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
+import { paintViral, type ViralView } from "./viral";
 import { paintImpact } from "./impact";
 import { frameAt, type Frame, type Timeline } from "./timeline";
+import { boardSlot } from "./flat";
+import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
+import { paintOverlays } from "./overlays";
+
+/** Centre line of the word captions for a chosen place; undefined = the look's own place. */
+export function captionY(pos: CaptionPos, portrait: boolean, H: number, u: number): number | undefined {
+  if (pos === "top") return (portrait ? 330 : 150) * u;
+  if (pos === "middle") return H / 2;
+  if (pos === "bottom") return portrait ? H - 560 * u : H - 150 * u;
+  return undefined;
+}
+
+/** The colour grade over the finished picture (saturation and contrast); a no-op at 1 and where canvas filters are missing. */
+function grade(ctx: CanvasRenderingContext2D, saturation: number, contrast: number): void {
+  if ((saturation === 1 && contrast === 1) || !("filter" in ctx)) return;
+  ctx.save();
+  ctx.filter = `saturate(${saturation}) contrast(${contrast})`;
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(ctx.canvas, 0, 0);
+  ctx.restore();
+}
+
+/** The board's square on the picture from the corner squares, for views without a fixed slot (3D, reel). */
+function boardBox(view: ViralView, W: number, H: number): BoardRect {
+  const pts = ["a1", "h1", "a8", "h8"].map((sq) => view.toPx(sq)).filter((p): p is [number, number] => !!p);
+  if (pts.length < 4) return { x: W * 0.1, y: H * 0.2, w: W * 0.8, h: H * 0.6 };
+  const half = view.squarePx * 0.62;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const x = Math.min(...xs) - half;
+  const y = Math.min(...ys) - half;
+  return { x, y, w: Math.max(...xs) + half - x, h: Math.max(...ys) + half - y };
+}
 
 export class StudioStage {
   readonly out: HTMLCanvasElement;
@@ -99,21 +135,61 @@ export class StudioStage {
       this.orb.tick(tk * 1000);
     }
     this.lastView = project.style.view;
+    // A pinned hook line takes the place of the scene titles (cards keep theirs).
+    if (project.video.headline.trim() && !frame.lesson && frame.card.kind === "none") frame.title = { ...frame.title, text: "" };
+    // With the free subtitle track the scene subtitles step aside (a lesson keeps its explanation page).
+    if (project.video.subtitles === "track" && !frame.lesson && frame.card.kind === "none") frame.text = { ...frame.text, text: "" };
+    const { width: W, height: H } = this.out;
+    const L = layout(W, H);
+    let view: ViralView;
+    let board: BoardRect | null = null;
     if (project.style.view === "reel") {
       // Its own tilted board in one 2D layer: no GL pass, no flat canvas.
-      this.reelView = paintReel(this.ctx, frame, project, this.assets);
-    } else if (project.style.view === "2d") {
-      if (!this.flat) this.flat = new FlatBoard();
-      this.flat.resize(this.out.width, this.out.height);
-      this.flat.render(frame, project.style, this.assets.pieces);
-      compose(this.ctx, frame, project, this.flat.canvas, this.flat.viewProj, this.assets, opts);
+      const rv = paintReel(this.ctx, frame, project, this.assets);
+      this.reelView = rv;
+      // The edit's board fills the middle of a tall picture: its captions go into the free band above it (the viral tutorials do the
+      // same), clear of the app's buttons at the bottom and of the pieces.
+      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: (L.portrait ? 205 : 86) * L.u, captionY: captionY(project.video.captionPos, L.portrait, H, L.u) ?? (L.portrait ? 330 * L.u : undefined) };
     } else {
-      this.renderer.render(frame, project.style);
-      const sprites = project.style.view === "billboard" ? (ctx: CanvasRenderingContext2D) => drawStandees(ctx, frame, this.renderer.viewProj, this.assets.pieces) : undefined;
-      compose(this.ctx, frame, project, this.renderer.canvas, this.renderer.viewProj, this.assets, opts, sprites);
+      let vp: Mat4;
+      if (project.style.view === "2d") {
+        if (!this.flat) this.flat = new FlatBoard();
+        this.flat.resize(W, H);
+        this.flat.render(frame, project.style, this.assets.pieces);
+        vp = this.flat.viewProj;
+        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates);
+        board = { x: slot.cx - slot.size / 2, y: slot.cy - slot.size / 2, w: slot.size, h: slot.size };
+        compose(this.ctx, frame, project, this.flat.canvas, vp, this.assets, opts);
+      } else {
+        // In a tall video a camera looking steeply down shows only the floor around the board: a few degrees flatter and the
+        // room (walls, window, sky) fills the space above the board instead.
+        if (H > W * 1.2 && frame.camera.pitch > 30 && frame.camera.pitch < 80) frame.camera = { ...frame.camera, pitch: frame.camera.pitch - 8 };
+        // The camera breathes: a slow sway of a degree or two, so even a held shot never looks like a still image.
+        frame.camera = { ...frame.camera, yaw: frame.camera.yaw + 1.4 * Math.sin(tk * 0.42), pitch: frame.camera.pitch + 0.7 * Math.sin(tk * 0.31 + 1) };
+        this.renderer.render(frame, project.style, tk);
+        vp = this.renderer.viewProj;
+        const sprites = project.style.view === "billboard" ? (ctx: CanvasRenderingContext2D) => drawStandees(ctx, frame, vp, this.assets.pieces) : undefined;
+        compose(this.ctx, frame, project, this.renderer.canvas, vp, this.assets, opts, sprites);
+      }
+      const px = (sq: string, y = 0.35): [number, number] | null => {
+        const p = toScreen(vp, [sq.charCodeAt(0) - 97 - 3.5, y, 3.5 - (Number(sq[1]) - 1)]);
+        return p ? [p.x * W, p.y * H] : null;
+      };
+      const a = px("d4", 0);
+      const b = px("e4", 0);
+      view = { toPx: (sq) => px(sq), squarePx: a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Math.min(W, H) / 10, headlineTop: (L.portrait ? 222 : 112) * L.u, captionY: captionY(project.video.captionPos, L.portrait, H, L.u) };
     }
+    // On the 3D boards the move tag sits right above the board: the upper plate goes above the tag instead of under it.
+    const tag = !board && !frame.lesson && project.video.movePill ? { top: L.pillY - 48 * L.u, bottom: L.pillY + 78 * L.u } : undefined;
+    if (frame.plates) paintNameplates(this.ctx, frame, project, board ?? boardBox(view, W, H), tag);
+    // Hook line, word boxes, versus card, laser, close-up, light leak and reaction emoji: the same over every look.
+    paintViral(this.ctx, frame, project, this.assets, view);
     // Whip blur, RGB split, invert flash and the stamped word go over every look.
-    paintImpact(this.ctx, frame);
+    paintImpact(this.ctx, frame, project.style.view === "reel" && project.style.reelLook === "close");
+    grade(this.ctx, project.video.saturation, project.video.contrast);
+    // Pictures and the free subtitle track stay as they are, outside the colour grade.
+    paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
+    paintSubtitleTrack(this.ctx, frame, project, tk);
     return frame;
   }
 

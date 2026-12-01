@@ -4,12 +4,24 @@
 // as AAC. Both go into an MP4 file (mp4.ts). Where the browser lacks any of
 // this, the studio falls back to the real-time recording in record.ts.
 import { StudioAudio, type AudioMix } from "./audio";
+import { normalizeLoudness } from "./loudness";
 import { muxMp4, type Mp4Sample, type Mp4Track } from "./mp4";
 import type { Timeline } from "./timeline";
 import { t } from "../../i18n";
 
-const VIDEO_CODECS = ["avc1.640033", "avc1.4d0033", "avc1.640028", "avc1.42003e", "avc1.42001f"];
+/**
+ * H.264 profile/level choices, most capable first. Level 5.1 (what this used to ask for) makes
+ * phone hardware decoders, WhatsApp and some TV/old Android players refuse the file; 1080p at
+ * 30 fps only needs level 4.0 (4.2 for 60 fps), so that is the highest that is requested.
+ */
+export function videoCodecs(w: number, h: number, fps: number): string[] {
+  const macroblocksPerSecond = Math.ceil(w / 16) * Math.ceil(h / 16) * fps;
+  const level = macroblocksPerSecond <= 245_760 ? "28" : macroblocksPerSecond <= 522_240 ? "2a" : "33";
+  // High, Main, Constrained Baseline, all at that level.
+  return [`avc1.6400${level}`, `avc1.4d00${level}`, `avc1.4200${level}`];
+}
 const SAMPLE_RATE = 48000;
+const TARGET_LUFS = -14;
 
 export interface FastJob {
   canvas: HTMLCanvasElement;
@@ -19,12 +31,16 @@ export interface FastJob {
   timeline: Timeline;
   mix: AudioMix | null;
   onProgress?: (k: number) => void;
+  /** Tells what ended up in the file's sound track (so the studio can say "sound on" truthfully). */
+  onAudio?: (info: { codec: "aac" | "opus" | "none"; peak: number; lufs: number | null }) => void;
   isCancelled?: () => boolean;
 }
 
 async function videoConfig(w: number, h: number, fps: number): Promise<VideoEncoderConfig | null> {
   if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return null;
-  for (const codec of VIDEO_CODECS) {
+  // H.264 works in whole 16x16 blocks; odd sizes make some players show a green edge or refuse the file.
+  if (w % 2 || h % 2) return null;
+  for (const codec of videoCodecs(w, h, fps)) {
     const config: VideoEncoderConfig = {
       codec,
       width: w,
@@ -44,23 +60,24 @@ async function videoConfig(w: number, h: number, fps: number): Promise<VideoEnco
   return null;
 }
 
-async function audioConfig(): Promise<AudioEncoderConfig | null> {
-  if (typeof AudioEncoder === "undefined" || typeof OfflineAudioContext === "undefined") return null;
-  // AAC plays everywhere; Opus (also valid in MP4) where the browser has no AAC encoder.
+async function audioConfigs(): Promise<AudioEncoderConfig[]> {
+  if (typeof AudioEncoder === "undefined" || typeof OfflineAudioContext === "undefined") return [];
+  // AAC plays everywhere (TikTok, Instagram, YouTube); Opus (also valid in MP4) only where the browser has no AAC encoder.
+  const found: AudioEncoderConfig[] = [];
   for (const codec of ["mp4a.40.2", "opus"]) {
     const config: AudioEncoderConfig = { codec, sampleRate: SAMPLE_RATE, numberOfChannels: 2, bitrate: 160_000 };
     try {
-      if ((await AudioEncoder.isConfigSupported(config)).supported) return config;
+      if ((await AudioEncoder.isConfigSupported(config)).supported) found.push(config);
     } catch {
       // try the next one
     }
   }
-  return null;
+  return found;
 }
 
 /** True when this browser can do the fast export (else the real-time one is used). */
 export async function canExportFast(w: number, h: number, fps: number, withAudio: boolean): Promise<boolean> {
-  return Boolean((await videoConfig(w, h, fps)) && (!withAudio || (await audioConfig())));
+  return Boolean((await videoConfig(w, h, fps)) && (!withAudio || (await audioConfigs()).length > 0));
 }
 
 const copy = (chunk: EncodedVideoChunk | EncodedAudioChunk) => {
@@ -76,12 +93,22 @@ const descriptionOf = (meta?: EncodedVideoChunkMetadata | EncodedAudioChunkMetad
   return new Uint8Array((d as ArrayBuffer).slice(0));
 };
 
-async function encodeAudio(job: FastJob, config: AudioEncoderConfig): Promise<Mp4Track | null> {
+/** Renders the whole mix faster than real time. `peak` is its loudest sample (0 = silence). */
+async function renderMix(job: FastJob): Promise<{ rendered: AudioBuffer; peak: number; lufs: number | null } | null> {
   if (!job.mix) return null;
   const frames = Math.ceil(job.duration * SAMPLE_RATE);
   const ctx = new OfflineAudioContext(2, frames, SAMPLE_RATE);
   new StudioAudio(ctx).schedule(job.timeline, 0, job.mix);
   const rendered = await ctx.startRendering();
+  // Even out the whole mix to -14 LUFS (what TikTok, Instagram and YouTube play at), peaks under -1 dB.
+  const loud = normalizeLoudness([rendered.getChannelData(0), rendered.getChannelData(1)], SAMPLE_RATE, TARGET_LUFS, { maxGainDb: 12, ceilingDb: -1 });
+  let peak = 0;
+  for (let ch = 0; ch < 2; ch++) for (const v of rendered.getChannelData(ch)) peak = Math.max(peak, Math.abs(v));
+  return { rendered, peak, lufs: Number.isFinite(loud.before) ? loud.before + loud.gainDb : null };
+}
+
+async function encodeAudio(rendered: AudioBuffer, config: AudioEncoderConfig): Promise<Mp4Track | null> {
+  const frames = rendered.length;
   const samples: Mp4Sample[] = [];
   let desc: Uint8Array | null = null;
   let failed: unknown = null;
@@ -118,9 +145,23 @@ export async function exportFast(job: FastJob): Promise<Blob | null> {
   const { canvas, fps } = job;
   const vConfig = await videoConfig(canvas.width, canvas.height, fps);
   if (!vConfig) throw new Error(t("Schneller Export geht in diesem Browser nicht."));
-  const aConfig = job.mix ? await audioConfig() : null;
+  const aConfigs = job.mix ? await audioConfigs() : [];
   // Sound first: it takes a moment and is shown as the first bit of progress.
-  const audio = aConfig ? await encodeAudio(job, aConfig) : null;
+  const mixed = aConfigs.length ? await renderMix(job) : null;
+  let audio: Mp4Track | null = null;
+  // A silent mix gets no sound track at all, so players never show a mute video as "with sound".
+  if (mixed && mixed.peak > 0.001) {
+    // If AAC gives no decoder description (the file would be unplayable), the next codec is tried instead of dropping the sound.
+    for (const config of aConfigs) {
+      try {
+        audio = await encodeAudio(mixed.rendered, config);
+      } catch {
+        audio = null;
+      }
+      if (audio) break;
+    }
+  }
+  job.onAudio?.({ codec: audio ? (audio.codec ?? "aac") : "none", peak: mixed?.peak ?? 0, lufs: mixed?.lufs ?? null });
   job.onProgress?.(0.05);
 
   const samples: Mp4Sample[] = [];

@@ -151,7 +151,7 @@ describe("first start", () => {
 
   it("names the guide of the page each stop opens, so it is not told twice", () => {
     // The first page of each area, by its guide: Partien, Überblick, Training (Heute), Gegner & Freunde.
-    expect(TOUR_STOPS.map((s) => s.guide)).toEqual(["games", "profile", "training", "players"]);
+    expect(TOUR_STOPS.map((s) => s.guide)).toEqual(["games", "development", "training", "players"]);
     for (const s of TOUR_STOPS) expect(PAGE_GUIDES[s.guide], s.id).toBeDefined();
   });
 });

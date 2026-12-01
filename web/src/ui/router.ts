@@ -16,6 +16,7 @@ export type Route =
   | { view: "analysis"; gameId?: string; ply?: number }
   | { view: "board"; fen?: string }
   | { view: "profile" }
+  | { view: "development" }
   | { view: "players"; playerId?: string; tab?: "rangliste" }
   | { view: "trophies"; playerId?: string }
   | { view: "training"; tab?: TrainingTab; category?: string }
@@ -28,7 +29,7 @@ export type LegalTab = "impressum" | "datenschutz" | "lizenzen";
 
 export function parseHash(hash: string): Route {
   // Links from account e-mails come back as "#access_token=…" or "#error=…".
-  if (/^#?(access_token|error)=/.test(hash)) return { view: "account" };
+  if (/^#?(access_token|error|token_hash)=/.test(hash)) return { view: "account" };
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   switch (parts[0]) {
     case "analyse":
@@ -37,6 +38,8 @@ export function parseHash(hash: string): Route {
       return parts[1] ? { view: "board", fen: decodeURIComponent(parts[1]) } : { view: "board" };
     case "profil":
       return { view: "profile" };
+    case "entwicklung":
+      return { view: "development" };
     case "einblicke":
       return { view: "insights" };
     case "spieler":
@@ -84,6 +87,8 @@ export function toHash(r: Route): string {
       return r.fen ? `#/brett/${encodeURIComponent(r.fen)}` : "#/brett";
     case "profile":
       return "#/profil";
+    case "development":
+      return "#/entwicklung";
     case "insights":
       return "#/einblicke";
     case "players":

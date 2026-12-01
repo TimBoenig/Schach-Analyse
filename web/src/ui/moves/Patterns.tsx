@@ -148,7 +148,7 @@ export function PatternNote({ patterns, class: extra = "", teaser = false }: { p
             </button>
           )}
           {teaser && (
-            <button class="link-btn" onClick={() => openSection("moves", "muster")}>
+            <button class="link-btn" onClick={() => openSection("moves", "patterns")}>
               {t("Alle Fehlermuster")}
             </button>
           )}
@@ -170,7 +170,7 @@ export function PatternsSection({ patterns }: { patterns: ErrorPatterns | null |
   const max = Math.max(...rows.map((r) => r.share), 0.01);
   return (
     <>
-      <div class="span-12 sec-head" id="s-muster">
+      <div class="span-12 sec-head" id="s-patterns">
         <div>
           <h2>{t("Häufigste Fehler")}</h2>
           <p>{t("Welche Art Fehler hinter deinen groben Fehlern steckt.")}</p>

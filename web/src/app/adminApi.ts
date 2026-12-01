@@ -2,6 +2,8 @@
 // to the server; this device keeps just the signed token it gets back, valid
 // for about 30 days ("quick login"). Whether data may be shown is always
 // decided by the server: a token edited here is simply refused there.
+import { BRAND_DOMAIN } from "../brand";
+
 const TOKEN_KEY = "schach.admin.token";
 const ENDPOINT = "/api/admin";
 
@@ -121,22 +123,47 @@ export interface AdminStats {
   storage: { records: number; tableBytes: number; deletedGames: number };
 }
 
-export type StatsResult = { ok: true; stats: AdminStats } | { ok: false; reason: "unauthorized" | "unconfigured" | "migration" | "failed" };
+/** Anonymous visitor numbers from the SQL function admin_funnel() (visitor-days, Berlin days). */
+export interface AdminFunnel {
+  days: number;
+  from: string;
+  to: string;
+  /** Every counted visitor-day and how many reached each step (returning devices included). */
+  all: { visitors: number; landing: number; import: number; analysed: number; signup: number };
+  /** Visitors who saw the front door, followed through the rest of that day. */
+  landing: { visitors: number; import: number; analysed: number; signup: number; converted: number };
+  /** New accounts in the period, from the account table (also those made on a later day). */
+  accounts: number;
+  byDay: { day: string; visitors: number; landing: number; converted: number }[];
+  sources: { source: string; visitors: number; landing: number; converted: number }[];
+  devices: { device: string; visitors: number }[];
+}
 
-export async function adminStats(): Promise<StatsResult> {
+export type StatsResult<T = AdminStats> = { ok: true; stats: T } | { ok: false; reason: "unauthorized" | "unconfigured" | "migration" | "failed"; detail?: string };
+
+async function load<T>(body: object): Promise<StatsResult<T>> {
   const s = stored();
   if (!s) return { ok: false, reason: "unauthorized" };
   try {
-    const r = await call({ action: "stats" }, s.token);
-    if (r.ok) return { ok: true, stats: (await r.json()) as AdminStats };
+    const r = await call(body, s.token);
+    if (r.ok) return { ok: true, stats: (await r.json()) as T };
     if (r.status === 401) {
       clearAdmin();
       return { ok: false, reason: "unauthorized" };
     }
     if (r.status === 503) return { ok: false, reason: "unconfigured" };
     if (r.status === 501) return { ok: false, reason: "migration" };
-    return { ok: false, reason: "failed" };
-  } catch {
-    return { ok: false, reason: "failed" };
+    const b = (await r.json().catch(() => ({}))) as { detail?: string };
+    return { ok: false, reason: "failed", detail: b.detail ?? `HTTP ${r.status}` };
+  } catch (e) {
+    // fetch itself failed: offline, or the request left the app's own address
+    // (an old bookmark/installed app on a redirected domain is blocked by CORS).
+    const where = location.host === BRAND_DOMAIN ? "" : ` (${location.host})`;
+    return { ok: false, reason: "failed", detail: `${e instanceof Error ? e.message : "network"}${where}` };
   }
 }
+
+export const adminStats = (): Promise<StatsResult> => load<AdminStats>({ action: "stats" });
+
+/** Visitors and conversion over the last `days` days (7, 30, 90 or 365). */
+export const adminFunnel = (days: number): Promise<StatsResult<AdminFunnel>> => load<AdminFunnel>({ action: "funnel", days });

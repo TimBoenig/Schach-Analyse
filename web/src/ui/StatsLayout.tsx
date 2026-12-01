@@ -12,7 +12,7 @@ import { navigate, type Route } from "./router";
 import { useNarrow } from "./useNarrow";
 import { t } from "../i18n";
 
-export type StatsView = "profile" | "moves" | "insights" | "openings";
+export type StatsView = "development" | "profile" | "moves" | "insights" | "openings";
 
 export const STATS_PAGES: { view: StatsView; label: string; about: string }[] = AREAS.find((a) => a.id === "stats")!.sub.map((s) => ({
   view: s.route.view as StatsView,
@@ -28,13 +28,18 @@ export interface StatSection {
   cards: string[];
 }
 
-export const STAT_SECTIONS: Record<"profile" | "insights" | "moves", StatSection[]> = {
+export const STAT_SECTIONS: Record<"development" | "profile" | "insights" | "moves", StatSection[]> = {
+  development: [
+    { id: "puls", title: t("Dein Stand"), sub: t("seit deinem letzten Besuch und in dieser Woche oder diesem Monat"), cards: [t("Seit deinem letzten Besuch"), t("Wochenbilanz"), t("Monatsbilanz")] },
+    { id: "richtung", title: t("Wohin es geht"), sub: t("nur was deine Partien klar zeigen"), cards: [t("Stärkste Verbesserung"), t("Größte Baustelle")] },
+    { id: "ziele", title: t("Deine Ziele"), sub: t("Wertung, Genauigkeit und Patzer im Blick"), cards: [t("Wertungsziel"), t("Genauigkeitsziel"), t("Patzerziel")] },
+    { id: "verlauf", title: t("Wertung und Genauigkeit"), sub: t("wie sich beides über die Monate entwickelt"), cards: [t("Wertungsverlauf"), t("Genauigkeit im Verlauf")] },
+  ],
   profile: [
     { id: "ueberblick", title: t("Überblick"), sub: t("Wertung, Bilanz, Erwartung und Genauigkeit"), cards: [t("Wertung"), t("Bilanz"), t("Punkte gegen Erwartung")] },
     { id: "faehigkeiten", title: t("Fähigkeiten"), sub: t("von 0 bis 100, verglichen mit Spielern deiner Wertung"), cards: [t("Fähigkeiten-Netz"), t("Fähigkeiten im Detail")] },
     { id: "staerken", title: t("Stärken und Schwächen"), sub: t("nur was viele Partien klar zeigen"), cards: [t("Stärken"), t("Schwächen")] },
     { id: "stil", title: t("Stil und Muster"), sub: t("wie du spielst und was immer wieder passiert"), cards: [t("Spielstil"), t("Wiederkehrende Muster")] },
-    { id: "verlauf", title: t("Wertung und Genauigkeit"), sub: t("wie sich beides über die Monate entwickelt"), cards: [t("Wertungsverlauf"), t("Genauigkeit im Verlauf")] },
   ],
   insights: [
     { id: "blick", title: t("Auf einen Blick"), sub: t("die wichtigsten Befunde aus deinen Partien"), cards: [t("Persönliches Feedback"), t("Das Wichtigste")] },
@@ -45,7 +50,7 @@ export const STAT_SECTIONS: Record<"profile" | "insights" | "moves", StatSection
   ],
   moves: [
     { id: "bilanz", title: t("Zugbilanz"), sub: t("jede Bewertung aus deinen analysierten Partien"), cards: [t("Alle Zugarten"), t("Was die Zahlen zeigen"), t("Wenn dein Gegner patzt")] },
-    { id: "muster", title: t("Häufigste Fehler"), sub: t("welche Art Fehler hinter deinen groben Fehlern steckt"), cards: [t("Fehlermuster"), t("Figur eingestellt"), t("Gabel zugelassen"), t("Spieß zugelassen"), t("Fesselung zugelassen")] },
+    { id: "patterns", title: t("Häufigste Fehler"), sub: t("welche Art Fehler hinter deinen groben Fehlern steckt"), cards: [t("Fehlermuster"), t("Figur eingestellt"), t("Gabel zugelassen"), t("Spieß zugelassen"), t("Fesselung zugelassen")] },
     { id: "verlauf", title: t("Verlauf"), sub: t("werden deine Züge besser?"), cards: [t("Bester Zug oder besser"), t("Grobe Fehler je 100 Züge")] },
     { id: "phasen", title: t("Partiephasen"), sub: t("Eröffnung, Mittelspiel und Endspiel im Vergleich"), cards: [t("Genauigkeit nach Phase"), t("Zugarten nach Phase")] },
     { id: "fehler", title: t("Fehler"), sub: t("wann, womit und in welcher Lage du patzt"), cards: [t("Wo deine Fehler passieren"), t("Fehler-Landkarte"), t("Was dich Patzer kosten")] },
@@ -227,14 +232,16 @@ export function Section({
   );
 }
 
-export type ProfileSection = "ueberblick" | "faehigkeiten" | "staerken" | "stil" | "verlauf";
+export type ProfileSection = "ueberblick" | "faehigkeiten" | "staerken" | "stil";
+export type DevelopmentSection = "puls" | "richtung" | "ziele" | "verlauf";
 export type InsightsSection = "blick" | "entwicklung" | "ergebnisse" | "verlauf" | "gewohnheiten";
 export type MovesSection = "bilanz" | "verlauf" | "phasen" | "fehler" | "glanz";
 
 /** Looks a section up by its (type-checked) id. */
+export function sectionOf(view: "development", id: DevelopmentSection): StatSection;
 export function sectionOf(view: "profile", id: ProfileSection): StatSection;
 export function sectionOf(view: "insights", id: InsightsSection): StatSection;
 export function sectionOf(view: "moves", id: MovesSection): StatSection;
-export function sectionOf(view: "profile" | "insights" | "moves", id: string): StatSection {
+export function sectionOf(view: "development" | "profile" | "insights" | "moves", id: string): StatSection {
   return STAT_SECTIONS[view].find((x) => x.id === id) ?? { id, title: id, sub: "", cards: [] };
 }

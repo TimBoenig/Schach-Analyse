@@ -2,10 +2,12 @@
 // camera) plus one look and one set of video options. Pure data and rules, no
 // browser APIs, so templates and validation are tested headless.
 import { MUSIC_LABEL, type MusicId } from "./music";
+import { STYLE_IDS, type StyleId } from "./musicGen";
 import { Chess, type Move } from "chess.js";
 
 import { BRAND_DOMAIN } from "../../brand";
 import { t, lang } from "../../i18n";
+import type { GameInfo } from "./pgnGame";
 
 export const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -13,12 +15,13 @@ export type Tone = "accent" | "good" | "bad" | "idea" | "white";
 export type Mood = "happy" | "think" | "wow" | "sad";
 export type CameraPreset = "white" | "black" | "top" | "corner" | "side" | "low" | "close";
 /** A full-screen card over the board: opening title, question with countdown, or the closing call to action. */
-export type Card = "none" | "intro" | "question" | "poll" | "outro";
+/** "versus": a duel hook, two sides in two colours split by a lightning line ("800 Elo vs 2000 Elo"). */
+export type Card = "none" | "intro" | "versus" | "question" | "poll" | "outro";
 /** Where the board stands: code-built 3D surroundings. */
 export type Environment = "void" | "podium" | "table" | "neon" | "hall" | "library";
 export type Platform = "tiktok" | "reels" | "shorts" | "youtube";
 /** Show effects that start when the scene's moves have landed. */
-export type Effect = "mate" | "threat" | "spotlight" | "shake" | "zoom" | "flash" | "confetti" | "slowmo" | "hitstop" | "invert" | "glitch" | "dutch" | "punch" | "whip" | "riser";
+export type Effect = "mate" | "threat" | "spotlight" | "shake" | "zoom" | "flash" | "confetti" | "slowmo" | "hitstop" | "invert" | "glitch" | "dutch" | "punch" | "whip" | "riser" | "beam" | "portrait" | "flare";
 /** Move rating shown as the analysis page's round badge on the square the last move landed on. */
 export type Badge = "" | "brilliant" | "great" | "best" | "excellent" | "good" | "book" | "inaccuracy" | "mistake" | "miss" | "blunder";
 /** The side the whole video is watched from; camera presets are relative to it. */
@@ -61,6 +64,8 @@ export interface Scene {
   options: string[];
   /** Seconds of a visible countdown (question and poll cards). */
   countdown: number;
+  /** The length was set below what the scene naturally needs: moves and effects are played faster to fit it. */
+  squeeze: boolean;
   mood: Mood;
   effects: Effect[];
   badge: Badge;
@@ -73,17 +78,26 @@ export interface Scene {
    * With a hit-stop they start after it: build-up, freeze, then fast cuts.
    */
   cameras: CameraPreset[];
+  /** Key takeaway of the scene ("Merke: …"): shown as a boxed note, collected for the recap at the end. Empty = none. */
+  takeaway: string;
+  /** An emoji that pops up at the scene's impact as a reaction (💀, 😱, 🤯); empty = none. */
+  react: string;
   /** One loud word stamped over the picture for about 0.4 s at the impact ("BLUNDER", "??"); empty = none. */
   stamp: string;
   /** How hard each effect hits, 0..1 (missing = 1). Lets the climax stand out from the normal blows. */
   power: Partial<Record<Effect, number>>;
+  /** Made by "start from the starting position": the game played quickly from move 1 up to the first scene. Removed when the setting is switched off. */
+  leadIn?: boolean;
+  /** Clocks of White and Black after this scene's moves (from a PGN's [%clk]); shown on the name plates. */
+  clocks?: [string, string];
 }
 
 export type ThemeId = "nova" | "marmor" | "holz" | "walnuss" | "turnier" | "neon" | "mono";
 export type Material = "porcelain" | "chrome" | "matte" | "wood";
 
 /** How the subtitles sit on the video: in a dark box, as bold outlined text, or big and heavy without a box. */
-export type CaptionStyle = "box" | "outline" | "punch";
+/** "words": the spoken-caption look of voice-over clips: two or three words at a time, every word in its own box, *starred* words gold. */
+export type CaptionStyle = "box" | "outline" | "punch" | "words";
 /**
  * How the board is drawn: the 3D show board (TikTok, Shorts) or a flat board
  * seen from above, like in a book, which beginners and phone screens read best.
@@ -92,9 +106,27 @@ export type BoardView = "3d" | "2d" | "billboard" | "reel";
 /** Order of the choices in the editor. */
 export const VIEWS: BoardView[] = ["2d", "billboard", "3d", "reel"];
 export const VIEW_LABEL: Record<BoardView, string> = { "2d": t("2D – klar wie im Buch"), billboard: t("3D-Brett, 2D-Figuren"), "3d": t("3D – Show-Look"), reel: t("Reel – Schwarz-Weiß mit Glühen") };
+/**
+ * Ways to cut the reel look, each with its own picture and its own camera grammar (see reelRig.ts).
+ * "classic": grey board, tilted, mostly the whole board in view, slow orbit. "close": the look of the reference edit: white and black
+ * squares, straight tight crop that follows the move, a hand that drags the piece, wireframe flashes and glass at the big hits.
+ * "cinema": wide screen bars, warm graded board, slow long glides, film grain and anamorphic flares. "neon": a night board with glowing
+ * grid lines and pieces, hard cuts on the beat and a push-in inside every shot. "comic": paper and halftone, ink outlines, speed lines,
+ * star bursts with the move's sign, hard panel cuts.
+ */
+export type ReelLook = "classic" | "close" | "cinema" | "neon" | "comic" | "aura";
+export const REEL_LOOKS: ReelLook[] = ["classic", "close", "cinema", "neon", "comic", "aura"];
+export const REEL_LOOK_LABEL: Record<ReelLook, string> = {
+  classic: t("Klassisch – schräg mit Überblick"),
+  close: t("Nah dran – hell, ruhige Kamera, Glas"),
+  cinema: t("Kino – Breitbild, langsame Fahrten"),
+  neon: t("Neon – Nachtbrett, harte Schnitte"),
+  comic: t("Comic – Raster, Speedlines, Panels"),
+  aura: t("Aura – Nebel, Glut, Seitenfarben"),
+};
 /** The views with a 3D board (camera, surroundings, reflection). The reel look draws its own tilted flat board. */
 export const isBoard3d = (v: BoardView) => v === "3d" || v === "billboard";
-export const CAPTION_LABEL: Record<CaptionStyle, string> = { box: t("Im Kasten"), outline: t("Mit Kontur"), punch: t("Groß und fett") };
+export const CAPTION_LABEL: Record<CaptionStyle, string> = { box: t("Im Kasten"), outline: t("Mit Kontur"), punch: t("Groß und fett"), words: t("Wortkästen") };
 export const MATERIAL_LABEL: Record<Material, string> = { porcelain: t("Lack"), matte: t("Matt"), chrome: t("Chrom"), wood: t("Holz") };
 
 export interface StudioStyle {
@@ -118,9 +150,12 @@ export interface StudioStyle {
   /** Size of all texts, 1 = normal. */
   textScale: number;
   view: BoardView;
+  /** Only used by the reel view. */
+  reelLook: ReelLook;
 }
 
-export type Format = "9:16" | "1:1" | "16:9";
+/** 4:5 is the portrait picture of the Instagram feed: it takes more of the feed than a square. */
+export type Format = "9:16" | "4:5" | "1:1" | "16:9";
 
 export interface StudioVideo {
   format: Format;
@@ -144,19 +179,137 @@ export interface StudioVideo {
   movePill: boolean;
   lastMove: boolean;
   lucena: boolean;
-  /** Effect sounds (mate hit, swoosh, glitter). Moving pieces make no sound. */
+  /** Move sounds (wooden tock per move) and effect sounds (mate hit, swoosh, glitter). */
   sound: boolean;
+  /** Overall volume of the whole mix. */
+  volume: number;
   introFly: boolean;
   music: MusicId;
   musicVolume: number;
   /** Name of the own music file kept in the browser's audio store. */
   musicName: string;
+  /** Generator: "auto" picks the style that fits the video. */
+  musicStyle: StyleId | "auto";
+  musicSeed: number;
+  musicIntensity: number;
   /** Whether an own voice recording for this video is kept in the audio store. */
   voice: boolean;
   voiceVolume: number;
   /** Long, calm lesson for YouTube: board on the left, explanation and move list on the right. Only in 16:9. */
   lesson: boolean;
+  /** The video starts in the starting position: the game is played quickly up to the first scene (see leadIn.ts). */
+  fromStart: boolean;
+  /** The hook line pinned to the top for the whole video ("Die frechste Eröffnung 💀"); empty = none. Replaces the scene titles. */
+  headline: string;
+  /** Where the word-box captions of the edit sit: "auto" = above the board in portrait, low in the picture otherwise. */
+  captionPos: CaptionPos;
+  /** Colour of the *starred* words in word-box captions. */
+  keyColor: KeyColor;
+  /** Colour grade over the finished picture, 1 = as drawn. */
+  saturation: number;
+  contrast: number;
+  /** How the edit's camera is led (reel view only), see reelRig.ts. */
+  reelCamera: ReelCameraMode;
+  /** Size of the brand name and web address in the picture, 1 = small and quiet. */
+  brandScale: number;
+  /** Long lessons: "studio" = big board with a slim info panel beside it, "page" = the classic textbook page on the right half. */
+  lessonLayout: LessonLayout;
+  /** Long lessons (studio layout): which side the info panel stands on. */
+  lessonSide: "right" | "left";
+  /** Long lessons (studio layout): panel colour, dark like a broadcast or light like paper. */
+  panelTone: "dark" | "light";
+  /** Long lessons (studio layout): the stage behind board and panel, plain or with a soft light in the theme's colour. */
+  lessonBackdrop: "plain" | "soft";
+  /** Long lessons (studio layout): the scene title in the panel (off keeps the panel to move, explanation and score sheet). */
+  lessonTitles: boolean;
+  /** Long lessons: a dark page instead of the paper one. */
+  lessonDark: boolean;
+  /** Long lessons: the move list at the bottom of the page. */
+  lessonMoves: boolean;
+  /** Long lessons: chapter rail at the top and the big chapter title at each chapter start. */
+  lessonChapters: boolean;
+  /** Long lessons: the sentence being read is full ink, the rest waits in grey. */
+  lessonReadAlong: boolean;
+  /** Name plates of both players at the board (names, ratings, titles, clocks), from the game's tags. */
+  nameplates: boolean;
+  /** The clocks on the name plates (when the game has them). */
+  clocks: boolean;
+  /** Where the subtitles come from: each scene's text, or the free subtitle track (own timing, SRT). */
+  subtitles: SubtitleSource;
+  /** Look, place and size of the free subtitle track. */
+  subLook: SubLook;
+  subPos: "bottom" | "top";
+  subSize: number;
 }
+
+export type SubtitleSource = "scenes" | "track";
+/** "box": dark box behind the line; "outline": white letters with a dark edge; "bar": a band across the whole picture. */
+export type SubLook = "box" | "outline" | "bar";
+export type LessonLayout = "studio" | "page";
+export const LESSON_LAYOUTS: LessonLayout[] = ["studio", "page"];
+export const SUB_LOOKS: SubLook[] = ["box", "outline", "bar"];
+
+/** A line of the free subtitle track, in seconds of the finished video. */
+export interface Caption {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export type OverlayAnim = "fade" | "slide" | "zoom" | "pop" | "drift";
+export const OVERLAY_ANIMS: OverlayAnim[] = ["fade", "slide", "zoom", "pop", "drift"];
+export type OverlayFrame = "none" | "round" | "photo" | "circle";
+export const OVERLAY_FRAMES: OverlayFrame[] = ["none", "round", "photo", "circle"];
+
+/**
+ * Text layers: "lower" = lower third (name bar with an accent edge), "title" = big title over the picture,
+ * "note" = a paper note, "quote" = a quote with its source, "tag" = a small label, "logo" = the site's logo and address.
+ */
+export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo";
+// i18n: style ids, not text
+export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo"];
+
+/** A picture or a text layer over the video (player photo, tournament hall, name bar, note), shown from one scene to another. */
+export interface Overlay {
+  id: string;
+  /** "image" (default) or "text"; a text layer has no asset. */
+  kind?: "image" | "text";
+  /** Text layers: main line, second line and look. */
+  text?: string;
+  sub?: string;
+  textStyle?: TextStyle;
+  /** Key of the image in the browser's studio store (overlayStore.ts). */
+  asset: string;
+  name: string;
+  /** Scene it comes in with and the scene it stays to (inclusive). */
+  from: string;
+  to: string;
+  /** Seconds after the start of `from` it comes in. */
+  delay: number;
+  /** Centre in the picture, 0..1 of width and height. */
+  x: number;
+  y: number;
+  /** Width as a share of the picture's width. */
+  size: number;
+  anim: OverlayAnim;
+  /** Seconds it fades in and out. */
+  fade: number;
+  frame: OverlayFrame;
+  shadow: boolean;
+  opacity: number;
+  /** Small line under the picture ("Magnus Carlsen, 2013"); empty = none. */
+  caption: string;
+}
+
+/** How the edit's camera is led; the behaviour of each mode is in reelRig.ts (grammarFor). */
+export type ReelCameraMode = "look" | "cuts" | "glide" | "close" | "wide";
+export const REEL_CAMERA_MODES: ReelCameraMode[] = ["look", "cuts", "glide", "close", "wide"];
+export type CaptionPos = "auto" | "top" | "middle" | "bottom";
+export const CAPTION_POS: CaptionPos[] = ["auto", "top", "middle", "bottom"];
+export type KeyColor = "gold" | "cyan" | "pink" | "lime";
+export const KEY_COLORS: KeyColor[] = ["gold", "cyan", "pink", "lime"];
+export const KEY_COLOR_HEX: Record<KeyColor, string> = { gold: "#f5b82e", cyan: "#3fd2ea", pink: "#ff4fa3", lime: "#a6f23a" };
 
 export interface StudioProject {
   id: string;
@@ -166,9 +319,19 @@ export interface StudioProject {
   style: StudioStyle;
   video: StudioVideo;
   updatedAt: number;
+  /** The whole game the video is cut from (SAN from `startFen`), when it is known (AI script with "pgn"); lets the video start from move 1. */
+  game?: string;
+  /** Text for the post under the video (caption, hashtags, first comment), from the AI script; not shown in the video. */
+  post?: string;
+  /** Players, event and year of the game the video shows (from the PGN tags). */
+  players?: GameInfo;
+  /** The free subtitle track (used when `video.subtitles` is "track"). */
+  captions?: Caption[];
+  /** Pictures shown over the video. */
+  overlays?: Overlay[];
 }
 
-export const THEMES: Record<ThemeId, { label: string } & Omit<StudioStyle, "theme" | "reflection" | "coords" | "titleFont" | "environment" | "pieceRim" | "captionStyle" | "textScale" | "view">> = {
+export const THEMES: Record<ThemeId, { label: string } & Omit<StudioStyle, "theme" | "reflection" | "coords" | "titleFont" | "environment" | "pieceRim" | "captionStyle" | "textScale" | "view" | "reelLook">> = {
   nova: { label: "Nova", light: "#d3d8e6", dark: "#4b5675", frame: "#121620", whitePiece: "#f3f1ec", blackPiece: "#1b1d24", material: "porcelain", bgTop: "#1a2140", bgBottom: "#05060a", accent: "#8d9aff" },
   marmor: { label: t("Marmor"), light: "#ece9e3", dark: "#8b909b", frame: "#26292f", whitePiece: "#f7f5f0", blackPiece: "#16171b", material: "porcelain", bgTop: "#2c313b", bgBottom: "#08090b", accent: "#3fd2ea" },
   holz: { label: t("Holz"), light: "#e9d0a5", dark: "#a5714a", frame: "#43291a", whitePiece: "#ecd3a4", blackPiece: "#3a2216", material: "wood", bgTop: "#2b1e15", bgBottom: "#0a0705", accent: "#ff9d5c" },
@@ -200,7 +363,7 @@ export const CAMERA_LABEL: Record<CameraPreset, string> = {
   low: t("Tief & dramatisch"),
   close: t("Nah dran"),
 };
-export const CARD_LABEL: Record<Card, string> = { none: t("Keine"), intro: t("Titelkarte"), question: t("Frage + Countdown"), poll: t("Umfrage"), outro: t("Abspann") };
+export const CARD_LABEL: Record<Card, string> = { none: t("Keine"), intro: t("Titelkarte"), versus: t("Versus-Duell"), question: t("Frage + Countdown"), poll: t("Umfrage"), outro: t("Abspann") };
 export const ENV_LABEL: Record<Environment, string> = { void: t("Schwebend"), podium: t("Bühne"), table: t("Holztisch"), neon: t("Neon-Arena"), hall: t("Turniersaal"), library: t("Bibliothek") };
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: "TikTok", reels: "Instagram Reels", shorts: "YouTube Shorts", youtube: t("YouTube (quer)") };
 export const EFFECT_LABEL: Record<Effect, { label: string; hint: string }> = {
@@ -219,12 +382,17 @@ export const EFFECT_LABEL: Record<Effect, { label: string; hint: string }> = {
   punch: { label: "Punch-In", hint: t("Schneller Zoom von 1,0 auf 0,65 in einer halben Sekunde") },
   riser: { label: "Riser", hint: t("Langsames, immer schnelleres Heranzoomen bis zum Aufprall (Spannungsaufbau)") },
   whip: { label: "Whip-Pan", hint: t("Schneller Schwenk mit Bewegungsunschärfe zum nächsten Winkel") },
+  beam: { label: t("Laser"), hint: t("Leuchtende Angriffslinie vom Zug zum Ziel (König im Schach, sonst der erste Pfeil)") },
+  portrait: { label: t("Nahaufnahme"), hint: t("Schnitt auf die Figur ganz groß mit Aura, beim Matt über dem gefallenen König") },
+  flare: { label: t("Lichtleck"), hint: t("Weiches Licht wischt durchs Bild, wie ein Filmübergang") },
 };
 
 /** Seconds the picture freezes on a hit-stop. */
 export const HITSTOP = 0.25;
 /** Most camera angles one scene can cut through. */
 export const MAX_CAMERAS = 8;
+/** Most scenes a project keeps: a whole master game with side lines, one half-move per scene. */
+export const MAX_SCENES = 400;
 
 /** How hard an effect of the scene hits: 0..1, 1 when the scene says nothing. */
 export const powerOf = (s: Pick<Scene, "power">, kind: Effect): number => s.power[kind] ?? 1;
@@ -259,11 +427,11 @@ export const BADGE_FROM_SYMBOL: Record<string, Exclude<Badge, "">> = { "!!": "br
 /** Colours of the three poll answers: arrows on the board and the answer buttons match. */
 export const POLL_COLOURS = ["#4da3ff", "#ffb84d", "#c77dff"] as const;
 export const MOOD_LABEL: Record<Mood, string> = { happy: t("Fröhlich"), think: t("Nachdenklich"), wow: t("Begeistert"), sad: t("Traurig") };
-export const FORMAT_SIZE: Record<Format, [number, number]> = { "9:16": [1080, 1920], "1:1": [1080, 1080], "16:9": [1920, 1080] };
+export const FORMAT_SIZE: Record<Format, [number, number]> = { "9:16": [1080, 1920], "4:5": [1080, 1350], "1:1": [1080, 1080], "16:9": [1920, 1080] };
 
 export function styleFromTheme(theme: ThemeId, keep?: Partial<StudioStyle>): StudioStyle {
   const { label: _label, ...colours } = THEMES[theme];
-  return { reflection: true, coords: true, titleFont: "sans", environment: "podium", pieceRim: true, captionStyle: "box", textScale: 1, view: "3d", ...keep, ...colours, theme };
+  return { reflection: true, coords: true, titleFont: "sans", environment: "podium", pieceRim: true, captionStyle: "box", textScale: 1, view: "3d", reelLook: "classic", ...keep, ...colours, theme };
 }
 
 export const DEFAULT_VIDEO: StudioVideo = {
@@ -283,13 +451,40 @@ export const DEFAULT_VIDEO: StudioVideo = {
   lastMove: true,
   lucena: true,
   sound: true,
+  volume: 1,
   introFly: true,
-  music: "lofi",
+  music: "generated",
   musicVolume: 0.5,
   musicName: "",
+  musicStyle: "auto",
+  musicSeed: 1,
+  musicIntensity: 0.65,
   voice: false,
   voiceVolume: 1,
   lesson: false,
+  fromStart: false,
+  headline: "",
+  captionPos: "auto",
+  keyColor: "gold",
+  reelCamera: "look",
+  brandScale: 1,
+  saturation: 1,
+  contrast: 1,
+  lessonLayout: "studio",
+  lessonSide: "right",
+  panelTone: "dark",
+  lessonBackdrop: "soft",
+  lessonTitles: true,
+  lessonDark: false,
+  lessonMoves: true,
+  lessonChapters: true,
+  lessonReadAlong: true,
+  nameplates: false,
+  clocks: true,
+  subtitles: "scenes",
+  subLook: "box",
+  subPos: "bottom",
+  subSize: 1,
 };
 
 let counter = 0;
@@ -316,6 +511,7 @@ export function scene(over: Partial<Scene> = {}): Scene {
     label: "",
     options: [],
     countdown: 0,
+    squeeze: false,
     mood: "happy",
     effects: [],
     badge: "",
@@ -323,6 +519,8 @@ export function scene(over: Partial<Scene> = {}): Scene {
     tempo: 1,
     cameras: [],
     stamp: "",
+    takeaway: "",
+    react: "",
     power: {},
     ...over,
   };
@@ -387,7 +585,21 @@ export interface ParsedMoves {
   error?: string;
 }
 
+/** Parsing a scene's moves replays them in chess.js; an edit to one scene must not replay the other hundred. Results are never changed by callers. */
+const parsedCache = new Map<string, ParsedMoves>();
+const PARSED_MAX = 1500;
+
 export function parseMoves(fen: string, text: string): ParsedMoves {
+  const key = `${fen}|${text}`;
+  const hit = parsedCache.get(key);
+  if (hit) return hit;
+  const parsed = parseMovesUncached(fen, text);
+  if (parsedCache.size >= PARSED_MAX) parsedCache.clear();
+  parsedCache.set(key, parsed);
+  return parsed;
+}
+
+function parseMovesUncached(fen: string, text: string): ParsedMoves {
   let chess: Chess;
   try {
     chess = new Chess(fen);
@@ -405,13 +617,32 @@ export function parseMoves(fen: string, text: string): ParsedMoves {
   return { moves, fen: chess.fen() };
 }
 
+const fenCache = new Map<string, boolean>();
+
 export function validFen(fen: string): boolean {
+  const known = fenCache.get(fen);
+  if (known !== undefined) return known;
+  let ok = true;
   try {
     new Chess(fen);
-    return true;
   } catch {
-    return false;
+    ok = false;
   }
+  if (fenCache.size >= PARSED_MAX) fenCache.clear();
+  fenCache.set(fen, ok);
+  return ok;
+}
+
+/** A move list as the studio writes it: "3. Lb5 a6 4. La4" (German letters in German), numbered from the position it starts in. */
+export function movesLabel(moves: Move[], fenBefore: string): string {
+  let no = Number(fenBefore.split(" ")[5]) || 1;
+  return moves
+    .map((m, k) => {
+      const s = m.color === "w" ? `${no}. ${displaySan(m.san)}` : k === 0 ? `${no}… ${displaySan(m.san)}` : displaySan(m.san);
+      if (m.color === "b") no += 1;
+      return s;
+    })
+    .join(" ");
 }
 
 /** Position at the start of each scene and after it, following moves and jumps. Errors per scene. */
@@ -460,11 +691,12 @@ export function normalizeProject(raw: unknown): StudioProject {
     captionStyle: pick(st.captionStyle, Object.keys(CAPTION_LABEL) as CaptionStyle[], "box"),
     textScale: num(st.textScale, 0.8, 1.3, 1),
     // Projects from before the 2D board: YouTube lessons get the clearer flat board, short videos keep 3D.
+    reelLook: pick(st.reelLook, REEL_LOOKS, "classic"),
     view: st.view === "2d" || st.view === "3d" || st.view === "billboard" || st.view === "reel" ? st.view : vi.lesson === true && vi.format === "16:9" ? "2d" : "3d",
   };
   const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
   const video: StudioVideo = {
-    format: pick(vi.format, ["9:16", "1:1", "16:9"] as const, "9:16"),
+    format: pick(vi.format, ["9:16", "4:5", "1:1", "16:9"] as const, "9:16"),
     perspective: vi.perspective === "black" ? "black" : "white",
     plainMoves: bool(vi.plainMoves, true),
     squareHints: bool(vi.squareHints, true),
@@ -480,15 +712,42 @@ export function normalizeProject(raw: unknown): StudioProject {
     lastMove: bool(vi.lastMove, true),
     lucena: bool(vi.lucena, true),
     sound: bool(vi.sound, true),
+    volume: num(vi.volume, 0, 1.5, 1),
     introFly: bool(vi.introFly, true),
     music: pick(vi.music, Object.keys(MUSIC_LABEL) as MusicId[], "lofi"),
     musicVolume: num(vi.musicVolume, 0, 1, 0.5),
+    musicStyle: pick(vi.musicStyle, ["auto", ...STYLE_IDS] as (StyleId | "auto")[], "auto"),
+    musicSeed: Math.round(num(vi.musicSeed, 1, 999999, 1)),
+    musicIntensity: num(vi.musicIntensity, 0, 1, 0.65),
     musicName: typeof vi.musicName === "string" ? vi.musicName.slice(0, 120) : "",
     voice: bool(vi.voice, false),
     voiceVolume: num(vi.voiceVolume, 0, 1.5, 1),
     lesson: bool(vi.lesson, false),
+    fromStart: bool(vi.fromStart, false),
+    headline: str(vi.headline, "", 80),
+    captionPos: pick(vi.captionPos, CAPTION_POS, "auto"),
+    reelCamera: pick(vi.reelCamera, REEL_CAMERA_MODES, "look"),
+    brandScale: num(vi.brandScale, 0.8, 2.5, 1),
+    keyColor: pick(vi.keyColor, KEY_COLORS, "gold"),
+    saturation: num(vi.saturation, 0.4, 1.8, 1),
+    contrast: num(vi.contrast, 0.7, 1.4, 1),
+    lessonLayout: pick(vi.lessonLayout, LESSON_LAYOUTS, "studio"),
+    lessonSide: vi.lessonSide === "left" ? "left" : "right",
+    panelTone: vi.panelTone === "light" ? "light" : "dark",
+    lessonBackdrop: vi.lessonBackdrop === "plain" ? "plain" : "soft",
+    lessonTitles: bool(vi.lessonTitles, true),
+    lessonDark: bool(vi.lessonDark, false),
+    lessonMoves: bool(vi.lessonMoves, true),
+    lessonChapters: bool(vi.lessonChapters, true),
+    lessonReadAlong: bool(vi.lessonReadAlong, true),
+    nameplates: bool(vi.nameplates, false),
+    clocks: bool(vi.clocks, true),
+    subtitles: vi.subtitles === "track" ? "track" : "scenes",
+    subLook: pick(vi.subLook, SUB_LOOKS, "box"),
+    subPos: vi.subPos === "top" ? "top" : "bottom",
+    subSize: num(vi.subSize, 0.6, 1.8, 1),
   };
-  const scenes = (Array.isArray(r.scenes) ? r.scenes : []).slice(0, 80).map((x): Scene => {
+  const scenes = (Array.isArray(r.scenes) ? r.scenes : []).slice(0, MAX_SCENES).map((x): Scene => {
     const s = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const arrows = (Array.isArray(s.arrows) ? s.arrows : [])
       .map((a) => a as Record<string, unknown>)
@@ -502,7 +761,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       .map((m) => ({ square: String(m.square), tone: pick(m.tone, TONE_IDS, "accent") }));
     return scene({
       id: str(s.id, "", 60) || newId(),
-      moves: str(s.moves, "", 600),
+      moves: str(s.moves, "", 1200),
       fen: str(s.fen, "", 120),
       title: str(s.title, "", 120),
       text: str(s.text, "", 900),
@@ -513,10 +772,11 @@ export function normalizeProject(raw: unknown): StudioProject {
       focus: s.focus === true,
       arrows,
       marks,
-      card: pick(s.card, ["none", "intro", "question", "poll", "outro"] as const, "none"),
+      card: pick(s.card, ["none", "intro", "versus", "question", "poll", "outro"] as const, "none"),
       label: str(s.label, "", 40),
       options: (Array.isArray(s.options) ? s.options : []).filter((o): o is string => typeof o === "string").slice(0, 3).map((o) => o.slice(0, 40)),
       countdown: num(s.countdown, 0, 10, 0),
+      squeeze: s.squeeze === true,
       mood: pick(s.mood, ["happy", "think", "wow", "sad"] as const, "happy"),
       effects: [...new Set((Array.isArray(s.effects) ? s.effects : []).filter((e): e is Effect => typeof e === "string" && e in EFFECT_LABEL))],
       badge: BADGE_FROM_SYMBOL[String(s.badge)] ?? pick(s.badge, Object.keys(BADGE_LABEL) as Badge[], ""),
@@ -524,13 +784,18 @@ export function normalizeProject(raw: unknown): StudioProject {
       tempo: num(s.tempo, 0.3, 3, 1),
       cameras: (Array.isArray(s.cameras) ? s.cameras : []).filter((c): c is CameraPreset => typeof c === "string" && c in CAMERA_LABEL).slice(0, MAX_CAMERAS),
       stamp: str(s.stamp, "", 14).toUpperCase(),
+      takeaway: str(s.takeaway, "", 140),
+      react: [...str(s.react, "", 32).trim()].slice(0, 8).join(""),
       power: Object.fromEntries(
         Object.entries(s.power && typeof s.power === "object" ? (s.power as Record<string, unknown>) : {})
           .filter(([k, v]) => k in EFFECT_LABEL && typeof v === "number" && Number.isFinite(v))
           .map(([k, v]) => [k, Math.min(1, Math.max(0, v as number))]),
       ),
+      ...(s.leadIn === true ? { leadIn: true } : {}),
+      ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),
     });
   });
+  const sceneIds = new Set(scenes.map((s) => s.id));
   return {
     id: str(r.id, "", 60) || newId("p"),
     name: str(r.name, t("Neues Video"), 80) || t("Neues Video"),
@@ -539,7 +804,57 @@ export function normalizeProject(raw: unknown): StudioProject {
     style,
     video,
     updatedAt: num(r.updatedAt, 0, 1e15, Date.now()),
+    ...(typeof r.game === "string" && r.game.trim() ? { game: r.game.slice(0, 12000) } : {}),
+    ...(typeof r.post === "string" && r.post.trim() ? { post: r.post.slice(0, 2200) } : {}),
+    ...normalizeExtras(r, sceneIds),
   };
+}
+
+const INFO_KEYS = ["white", "black", "whiteElo", "blackElo", "whiteTitle", "blackTitle", "event", "site", "year", "date", "round", "result", "eco", "opening", "annotator"] as const;
+
+/** Players, subtitle track and pictures of a stored project; anything broken is dropped, never thrown. */
+function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pick<StudioProject, "players" | "captions" | "overlays"> {
+  const out: Pick<StudioProject, "players" | "captions" | "overlays"> = {};
+  if (r.players && typeof r.players === "object") {
+    const p = r.players as Record<string, unknown>;
+    out.players = Object.fromEntries(INFO_KEYS.map((k) => [k, str(p[k], "", 120)])) as unknown as GameInfo;
+  }
+  if (Array.isArray(r.captions)) {
+    out.captions = r.captions
+      .map((c) => (c && typeof c === "object" ? (c as Record<string, unknown>) : {}))
+      .filter((c) => typeof c.start === "number" && typeof c.end === "number" && typeof c.text === "string")
+      .slice(0, 2000)
+      .map((c) => {
+        const start = num(c.start, 0, 36000, 0);
+        return { id: str(c.id, "", 60) || newId("c"), start, end: Math.max(start + 0.1, num(c.end, 0, 36000, start + 2)), text: str(c.text, "", 400) };
+      })
+      .sort((a, b) => a.start - b.start);
+  }
+  if (Array.isArray(r.overlays)) {
+    out.overlays = r.overlays
+      .map((o) => (o && typeof o === "object" ? (o as Record<string, unknown>) : {}))
+      .filter((o) => (o.kind === "text" || (typeof o.asset === "string" && o.asset)) && sceneIds.has(String(o.from)))
+      .slice(0, 60)
+      .map((o) => ({
+        id: str(o.id, "", 60) || newId("o"),
+        ...(o.kind === "text" ? { kind: "text" as const, text: str(o.text, "", 160), sub: str(o.sub, "", 160), textStyle: pick(o.textStyle, TEXT_STYLES, "lower") } : {}),
+        asset: str(o.asset, "", 80),
+        name: str(o.name, "", 120),
+        from: String(o.from),
+        to: sceneIds.has(String(o.to)) ? String(o.to) : String(o.from),
+        delay: num(o.delay, 0, 30, 0),
+        x: num(o.x, 0, 1, 0.5),
+        y: num(o.y, 0, 1, 0.5),
+        size: num(o.size, 0.05, 1, 0.35),
+        anim: pick(o.anim, OVERLAY_ANIMS, "fade"),
+        fade: num(o.fade, 0, 3, 0.4),
+        frame: pick(o.frame, OVERLAY_FRAMES, "round"),
+        shadow: o.shadow !== false,
+        opacity: num(o.opacity, 0.1, 1, 1),
+        caption: str(o.caption, "", 120),
+      }));
+  }
+  return out;
 }
 
 // ---------- templates ----------
@@ -618,7 +933,7 @@ export function reelTemplate(): StudioProject {
       scene({ moves: "4. Qxf7#", duration: 0.6, badge: "brilliant", effects: ["mate", "slowmo"], arrows: [{ from: "h5", to: "f7", tone: "accent" }] }),
       scene({ fen: fork, moves: "Nc7+", duration: 0.6, badge: "best", effects: ["spotlight", "slowmo"], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }] }),
       ...[0, 1, 2].map(() => scene({ duration: 0.6, marks: [{ square: "e8", tone: "bad" }, { square: "a8", tone: "bad" }], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }] })),
-      outro({ title: t("Mehr Taktik aus deinen Partien") }),
+      outro({ title: t("Mehr Taktik aus deinen Partien"), duration: 1.3 }),
     ],
     START_FEN,
     "mono",
@@ -626,7 +941,121 @@ export function reelTemplate(): StudioProject {
   return {
     ...base,
     style: styleFromTheme("mono", { view: "reel", titleFont: "serif", environment: "void" }),
-    video: { ...DEFAULT_VIDEO, format: "1:1", platform: "reels", tempo: 2.4, lucena: false, movePill: false, music: "none" },
+    video: { ...DEFAULT_VIDEO, format: "1:1", platform: "reels", tempo: 2.4, lucena: false, movePill: false, music: "generated" },
+  };
+}
+
+/** The close variant on the Légal trap: title on the tilted board, book moves in sand, a bad grab in purple, the knight mate with glass and wireframe. */
+export function closeTemplate(): StudioProject {
+  const base = project(
+    t("Ein Springeropfer für ein leichtes Matt"),
+    [
+      scene({ title: t("Ein Springeropfer für ein leichtes Matt"), duration: 2 }),
+      scene({ moves: "1. e4 e5", duration: 1.3, badge: "book" }),
+      scene({ moves: "2. Nf3 d6", duration: 1.3, badge: "book" }),
+      scene({ moves: "3. Bc4 Bg4 4. Nc3 g6", duration: 1.3 }),
+      scene({ moves: "5. Nxe5", duration: 2.6, badge: "great", effects: ["spotlight"] }),
+      scene({ moves: "5... Bxd1??", duration: 2, badge: "blunder", effects: ["hitstop"] }),
+      scene({ moves: "6. Bxf7+", duration: 2.6, badge: "best" }),
+      scene({ moves: "6... Ke7", duration: 1.3 }),
+      scene({ moves: "7. Nd5#", duration: 4, badge: "brilliant", effects: ["mate", "slowmo"] }),
+      outro({ title: t("Mehr Taktik aus deinen Partien"), duration: 1.3 }),
+    ],
+    START_FEN,
+    "mono",
+  );
+  return {
+    ...base,
+    style: styleFromTheme("mono", { view: "reel", reelLook: "close", titleFont: "sans", environment: "void", coords: false }),
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "reels", tempo: 2.4, lucena: false, movePill: false, music: "generated" },
+  };
+}
+
+/** The meme opening: flat board, one pinned headline with a skull, reaction faces on the cheeky moves (like the viral opening memes). */
+export function memeTemplate(): StudioProject {
+  const base = project(
+    t("Die frechste Eröffnung"),
+    [
+      scene({ moves: "1. e4 e5", duration: 1.3 }),
+      scene({ moves: "2. Ke2", duration: 2, react: "🗿", effects: ["punch"], marks: [{ square: "e2", tone: "bad" }] }),
+      scene({ moves: "2... Ke7", duration: 2, react: "💀", effects: ["punch", "shake"], power: { shake: 0.4 } }),
+      scene({ moves: "3. Ke1 Ke8", duration: 2, react: "😭", stamp: "?!" }),
+      scene({ moves: "4. Ke2", duration: 1.3, react: "🤯", effects: ["shake"], power: { shake: 0.6 } }),
+      outro({ title: t("Würdest du das spielen?"), duration: 1.3 }),
+    ],
+    START_FEN,
+  );
+  return {
+    ...base,
+    style: styleFromTheme("nova", { view: "2d", coords: true }),
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 1.6, lucena: false, movePill: false, music: "generated", headline: t("Die *frechste* Eröffnung der Welt 💀") },
+  };
+}
+
+/** The duel: a versus card as hook (two sides, lightning), then the trap in the neon cut with a laser on the check. */
+export function versusTemplate(): StudioProject {
+  const base = project(
+    t("Springer gegen Dame"),
+    [
+      scene({ card: "versus", title: t("Springer vs Dame"), text: t("Wer gewinnt?"), label: t("DUELL"), duration: 2 }),
+      scene({ moves: "1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6", duration: 2 }),
+      scene({ moves: "5. Nxe5", duration: 2, badge: "great", effects: ["flare"] }),
+      scene({ moves: "5... Bxd1??", duration: 2, badge: "blunder", react: "😱", effects: ["hitstop", "invert"] }),
+      scene({ moves: "6. Bxf7+", duration: 2, effects: ["beam", "shake"], power: { shake: 0.4 } }),
+      scene({ moves: "6... Ke7", duration: 1.3 }),
+      scene({ moves: "7. Nd5#", duration: 4, stamp: "#", effects: ["mate", "portrait", "hitstop"] }),
+      outro({ title: t("Mehr Fallen aus deinen Partien"), duration: 1.3 }),
+    ],
+    START_FEN,
+    "mono",
+  );
+  return {
+    ...base,
+    style: styleFromTheme("mono", { view: "reel", reelLook: "neon", titleFont: "sans", environment: "void", coords: false }),
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 2.4, lucena: false, movePill: false, music: "generated" },
+  };
+}
+
+/** The voice-over tutorial: word boxes in bites of two or three words, key words in gold and coral, talking to "you". */
+export function tutorialTemplate(): StudioProject {
+  const base = project(
+    t("Diese Falle kostet dich die Dame"),
+    [
+      scene({ moves: "1. e4 e5 2. Bc4 Nc6 3. Qh5", duration: 3, text: t("Wenn dein Gegner *früh die Dame* bringt,"), speech: t("Wenn dein Gegner früh die Dame bringt, pass auf."), arrows: [{ from: "h5", to: "f7", tone: "bad" }], marks: [{ square: "f7", tone: "bad" }] }),
+      scene({ moves: "3... Nf6??", duration: 2.6, badge: "blunder", react: "💀", text: t("ist *Sf6* der ~größte Fehler~ überhaupt."), speech: t("Ist Springer f6 der größte Fehler überhaupt.") }),
+      scene({ moves: "4. Qxf7#", duration: 3, stamp: "#", effects: ["mate", "shake"], text: t("Denn jetzt ist es ~sofort Matt~."), speech: t("Denn jetzt ist es sofort Matt.") }),
+      scene({ fen: parseMoves(START_FEN, "e4 e5 Bc4 Nc6 Qh5").fen, moves: "3... g6", duration: 3, badge: "best", text: t("Spiel stattdessen *g6* und die Dame muss weg."), speech: t("Spiel stattdessen g6 und die Dame muss weg."), arrows: [{ from: "g6", to: "h5", tone: "good" }] }),
+      outro({ title: t("Folge für die nächste Falle"), duration: 1.3 }),
+    ],
+    START_FEN,
+  );
+  return {
+    ...base,
+    style: { ...styleFromTheme("nova"), captionStyle: "words" },
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 1.4, lucena: false, movePill: false },
+  };
+}
+
+/** The story: dark aura look, fog and embers, a light leak into the key moment, laser on the check and the portrait cut at mate. */
+export function storyTemplate(): StudioProject {
+  const opera = "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16";
+  const base = project(
+    t("Paris 1858: das Damenopfer"),
+    [
+      scene({ title: t("Paris, 1858"), text: t("Ein Abend in der Oper"), duration: 2.6, marks: [{ square: "b3", tone: "idea" }] }),
+      scene({ title: t("Er opfert die Dame"), duration: 2, effects: ["flare"], marks: [{ square: "b8", tone: "bad" }] }),
+      scene({ moves: "16. Qb8+", duration: 2.6, badge: "brilliant", effects: ["beam", "slowmo"] }),
+      scene({ moves: "16... Nxb8", duration: 1.3, react: "😳" }),
+      scene({ moves: "17. Rd8#", duration: 4, stamp: "#", effects: ["mate", "portrait", "hitstop"] }),
+      outro({ title: t("Welche Partie soll ich als Nächstes erzählen?"), duration: 1.3 }),
+    ],
+    opera,
+    "mono",
+  );
+  return {
+    ...base,
+    style: styleFromTheme("mono", { view: "reel", reelLook: "aura", titleFont: "serif", environment: "void", coords: false }),
+    video: { ...DEFAULT_VIDEO, format: "4:5", platform: "reels", tempo: 2, lucena: false, movePill: false, music: "generated" },
   };
 }
 
@@ -666,5 +1095,10 @@ export const TEMPLATES: { id: string; label: string; hint: string; make: () => S
   { id: "scholar", label: t("Falle zeigen"), hint: t("Matt in 4 Zügen und die richtige Verteidigung"), make: scholarTemplate },
   { id: "puzzle", label: t("Rätsel mit Countdown"), hint: t("Stellung, Frage, 3-2-1, Lösung"), make: puzzleTemplate },
   { id: "reel", label: t("Reel-Stil"), hint: t("Schwarz-Weiß, schräge Kamera, Glühen: wie die schnellen Clips"), make: reelTemplate },
+  { id: "reel-close", label: t("Reel nah dran"), hint: t("Wie der Vorbild-Edit: helles Brett, enge Kamera, Hand, Glasbruch"), make: closeTemplate },
+  { id: "meme", label: t("Meme-Eröffnung"), hint: t("Flaches Brett, feste Kopfzeile mit Emoji, Reaktionen auf die frechen Züge"), make: memeTemplate },
+  { id: "versus", label: t("Duell"), hint: t("Versus-Karte als Hook, dann die Falle im Neon-Schnitt mit Laser"), make: versusTemplate },
+  { id: "tutorial", label: t("Sprech-Tutorial"), hint: t("Wortkästen zu deinem Sprechtext, Schlüsselwörter in Gold und Koralle"), make: tutorialTemplate },
+  { id: "story", label: t("Story im Nebel"), hint: t("Aura-Look mit Lichtleck, Laser und Nahaufnahme beim Matt, 4:5 für den Feed"), make: storyTemplate },
   { id: "blank", label: t("Leeres Video"), hint: t("Titel, eine Szene, Abspann"), make: blankProject },
 ];

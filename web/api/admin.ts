@@ -2,8 +2,9 @@
 //   {action:"login", password}  → {token, expiresAt}
 //   {action:"verify"}           → {ok:true}            (Authorization: Bearer <token>)
 //   {action:"stats"}            → aggregated numbers   (Authorization: Bearer <token>)
+//   {action:"funnel", days}     → visitors + conversion (Authorization: Bearer <token>)
 // No CORS headers are sent, so only the app's own origin can read answers.
-import { bearer, checkPassword, fetchStats, issueToken, LoginThrottle, passwordConfigured, verifyToken, type AdminEnv } from "./_admin.js";
+import { bearer, checkPassword, fetchFunnel, fetchStats, issueToken, LoginThrottle, passwordConfigured, verifyToken, type AdminEnv } from "./_admin.js";
 
 const throttle = new LoginThrottle();
 const FAIL_DELAY_MS = 700;
@@ -16,7 +17,7 @@ const clientKey = (req: Request): string => (req.headers.get("x-forwarded-for") 
 export async function POST(req: Request): Promise<Response> {
   const env = process.env as AdminEnv;
   if (!passwordConfigured(env)) return json(503, { error: "not-configured" });
-  let body: { action?: unknown; password?: unknown } = {};
+  let body: { action?: unknown; password?: unknown; days?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -40,7 +41,11 @@ export async function POST(req: Request): Promise<Response> {
   if (body.action === "verify") return json(200, { ok: true });
   if (body.action === "stats") {
     const r = await fetchStats(env);
-    return r.ok ? json(200, r.stats) : json(r.status, { error: r.error });
+    return r.ok ? json(200, r.stats) : json(r.status, { error: r.error, detail: r.detail });
+  }
+  if (body.action === "funnel") {
+    const r = await fetchFunnel(env, body.days);
+    return r.ok ? json(200, r.stats) : json(r.status, { error: r.error, detail: r.detail });
   }
   return json(400, { error: "bad-request" });
 }

@@ -23,6 +23,9 @@ import {
   type Tone,
 } from "./model";
 import { t } from "../../i18n";
+import { handAt, type HandState } from "./hand";
+import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
+import type { LessonKind } from "./flat";
 
 export interface PieceState {
   id: number;
@@ -57,6 +60,10 @@ export interface CompiledScene {
   scene: Scene;
   start: number;
   dur: number;
+  /** Natural length of the scene's moves and effects in real seconds; a shorter "Dauer" squeezes the scene (when `squeeze` is set), otherwise it is ignored. */
+  minDur: number;
+  /** Shortest length this scene plays without squeezing: `minDur` plus time to read out its speech text. Below it the "Dauer" control sets `squeeze`. */
+  floorDur: number;
   before: PieceState[];
   /** Pieces that fade out / in when the scene jumps to another position. */
   jumpOut: PieceState[];
@@ -71,10 +78,14 @@ export interface CompiledScene {
   fxSquare: string | null;
   /** The mated (or checked) king for the mate effect, and the piece that gives mate. */
   mate: { king: string; by: string } | null;
+  /** The mate is the one of the scene before, continued under a short outro (no new impact, no new sound). */
+  mateCarried?: boolean;
   /** Squares the threat effect pulses on. */
   threats: string[];
   /** Poll answers drawn as coloured arrows on the board. */
   poll: { from: string; to: string; colour: string; letter: string }[];
+  /** Whose move it is once the scene's moves are played (puzzles say it on screen). */
+  turn: "w" | "b";
   /** Hit-stop: scene time at which the picture freezes for HITSTOP seconds (the animation clock stands still), or null. */
   hit: number | null;
   /** Camera cuts of the scene: when they start (animation clock) and how long each angle stays. */
@@ -88,8 +99,8 @@ export interface Timeline {
   total: number;
   /** The board is seen from Black's side in every scene. */
   flip: boolean;
-  /** Seconds of the effect sounds (moves themselves stay silent). */
-  sounds: { t: number; kind: "boom" | "whoosh" | "sparkle" }[];
+  /** Seconds of the sounds: pieces landing (move, capture, check) and the effect sounds. */
+  sounds: { t: number; kind: "boom" | "whoosh" | "sparkle" | "move" | "capture" | "check" }[];
 }
 
 export interface CameraState {
@@ -126,6 +137,8 @@ export interface FramePiece {
   tiltYaw?: number;
   /** A piece on its way: progress 0..1 and the square centre it started from (motion trail, spin of the reel look). */
   flight?: { k: number; fromX: number; fromZ: number };
+  /** Height factor on top of `scale`: stretched in flight, squashed for a moment on landing (3D views). */
+  stretch?: number;
 }
 
 export interface FrameArrow {
@@ -154,6 +167,8 @@ export interface ReelShot {
   effects: Effect[];
   /** The squares of the scene's last move. */
   move: { from: string; to: string } | null;
+  /** Every move of the scene with its flight in scene seconds and all squares the move touches (both ends, the castling rook): the close camera keeps each one fully in the picture while it is played. */
+  moves: { t0: number; t1: number; squares: string[] }[];
   /** The first arrow the scene draws (a poll's answers do not count), the first mark, and the square the effects point at. */
   arrow: { from: string; to: string } | null;
   mark: string | null;
@@ -191,7 +206,8 @@ export interface Frame {
   landing: { square: string; k: number } | null;
   camera: CameraState;
   title: { text: string; age: number; alpha: number };
-  text: { text: string; age: number; alpha: number };
+  /** `dur`: seconds this subtitle part stays on screen (word-by-word captions pace themselves over it). */
+  text: { text: string; age: number; alpha: number; dur: number };
   label: string;
   pill: { text: string; plain: string; side: "w" | "b"; age: number; alpha: number } | null;
   card: { kind: Card; age: number; alpha: number };
@@ -206,12 +222,22 @@ export interface Frame {
   badge: { kind: Exclude<Badge, "">; square: string; age: number } | null;
   /** Lesson layout (wide video, explanation panel on the right). */
   lesson: boolean;
+  /** Which lesson layout (only read when lesson is true). */
+  lessonKind: LessonKind;
+  /** Name plates above and below the board: the flat board leaves room for them. */
+  plates: boolean;
+  /** Whose move it is at the end of this scene. */
+  toMove: "w" | "b";
   /** Seconds the scene lasts and the squares of its last move: the reel look's camera flies from one to the other. */
   dur: number;
   focus: { from: string; to: string } | null;
   /** The reel camera's framing of this scene and of the one before it. */
   shot: ReelShot;
   prevShot: ReelShot | null;
+  /** The next scene's framing: the close camera starts making room for its first move before the cut. */
+  nextShot: ReelShot | null;
+  /** Every scene's framing at once: the reel camera plans its whole path from it (reelRig.ts). */
+  reel: ReelPlan;
   /** Moves played so far in this line, for the lesson's move list (last one is the current). */
   moveList: string[];
   /** The camera angle the scene is cutting on right now (null = the scene's own camera). prev null = no cut transition (the flight into the scene leads here). */
@@ -226,6 +252,12 @@ export interface Frame {
   pollMarks: { square: string; letter: string; colour: string; alpha: number }[];
   /** Squares the subtitle names, softly lit so viewers find them. */
   hints: { square: string; alpha: number }[];
+  /** The pointer hand that drags the pieces (close reel look only). */
+  hand: HandState | null;
+  /** The scene's reaction emoji with the seconds since the impact (null before it or without one). */
+  react: { emoji: string; age: number } | null;
+  /** The laser of the "beam" effect: from the piece that moved to what it hits, with the seconds since the impact. */
+  beam: { from: string; to: string; age: number } | null;
 }
 
 export interface Impact {
@@ -240,6 +272,10 @@ export interface Impact {
   /** Motion blur of a whip: direction (unit) and strength 0..1. */
   blur: { dx: number; dy: number; amount: number } | null;
 }
+
+/** The close-up cut of the "portrait" effect: starts this long after the impact (the landing is seen first) and holds the piece this long. */
+export const PORTRAIT_AT = 0.3;
+export const PORTRAIT_T = 1.2;
 
 /** Seconds a whip between two camera angles takes. */
 export const WHIP_T = 0.2;
@@ -328,6 +364,7 @@ export function compile(project: StudioProject): Timeline {
   let prevFen = positions[0]?.before ?? project.startFen;
   let tk = 0;
 
+  const chapterStarts = new Set(isLesson(project) && project.video.lessonChapters ? chaptersOf(project).map((c) => c.start) : []);
   project.scenes.forEach((s, index) => {
     const pos = positions[index];
     let jumpOut: PieceState[] = [];
@@ -363,9 +400,10 @@ export function compile(project: StudioProject): Timeline {
     const hero = reel && isHero(s);
     // Reel: the move starts right after the cut, no waiting for the camera.
     // A showcase move waits a moment, so the camera is already in on the piece when it takes off.
-    const lead = reel ? (hero ? HERO_LEAD : jumpOut.length || jumpIn.size ? 0.25 : 0.08) : index === 0 && project.video.introFly ? 1.2 : jumpOut.length || jumpIn.size ? 0.7 : 0.35;
+    const lead = reel ? (hero ? HERO_LEAD : jumpOut.length || jumpIn.size ? 0.25 : 0.08) : index === 0 && project.video.introFly ? 0.6 : jumpOut.length || jumpIn.size ? 0.7 : 0.35;
     const steps: Step[] = [];
-    let at = lead;
+    // A lesson chapter opens with its big title over the page: the board waits until the title has gone, so the first move is seen with its explanation.
+    let at = chapterStarts.has(index) ? Math.max(lead, CHAPTER_TITLE) : lead;
     const chess = new Chess(pos.before);
     pos.parsed.moves.forEach((m, mi) => {
       const fenBefore = chess.fen();
@@ -410,27 +448,50 @@ export function compile(project: StudioProject): Timeline {
       if (promo) board = board.filter((p) => p.id !== promo.pawn).concat(promo.piece);
       at += dur + GAP / tempo;
     });
-    const annotate = steps.length ? steps[steps.length - 1].t1 + 0.15 : lead;
+    let annotate = steps.length ? steps[steps.length - 1].t1 + 0.15 : lead;
     const lastStep = steps[steps.length - 1];
-    const fxAt = lastStep ? lastStep.t1 : lead;
+    let fxAt = lastStep ? lastStep.t1 : lead;
     // Effects need their moment on screen; the speaker's text needs time to be said.
     // The reel look cuts on the beat: nothing stays on screen longer than it needs.
-    const fxTime = s.effects.includes("mate") ? (reel ? 1.6 : 2.2) : hero && steps.length ? HERO_AFTER : s.effects.includes("confetti") ? 1.4 : s.effects.length ? (reel ? 0.25 : 0.8) : 0;
+    const baseFx = s.effects.includes("mate") ? (reel ? 1.6 : 2.2) : hero && steps.length ? HERO_AFTER : s.effects.includes("confetti") ? 1.4 : s.effects.length ? (reel ? 0.25 : 0.8) : 0;
+    // The viral kit's moments need their own time: the close-up holds the piece, the laser has to be drawn, the emoji has to land.
+    const fxTime = Math.max(baseFx, s.effects.includes("portrait") ? PORTRAIT_AT + PORTRAIT_T : 0, s.effects.includes("beam") ? 0.9 : 0, s.react.trim() ? 0.9 : 0);
     const spoken = s.speech.trim() ? s.speech.trim().split(/\s+/).length / 2.6 + 0.6 : 0;
     // Hit-stop: the picture stands still for a moment at the impact, so the scene is that much longer.
-    const hit = s.effects.includes("hitstop") ? fxAt : null;
+    let hit = s.effects.includes("hitstop") ? fxAt : null;
     const freeze = hit !== null ? HITSTOP : 0;
     // Every camera angle of a cutting scene needs a moment on screen, after the hit-stop when there is one.
     const cutsNeed = s.cameras.length ? (hit ?? 0) + freeze + s.cameras.length * 0.25 : 0;
-    const minimum = Math.max(
+    const visual = Math.max(
       annotate + (s.arrows.length || s.marks.length ? (reel ? 0.4 : 1.4) : reel ? 0.12 : 0.9) + (s.card === "question" || s.card === "poll" ? s.countdown : 0) + freeze,
       fxAt + fxTime + freeze,
       cutsNeed,
-      spoken,
     );
-    const wanted = Math.max(s.duration / speed, minimum);
+    const minimum = Math.max(visual, spoken);
+    // A scene whose length the user set below its natural minimum is squeezed: moves, pauses and effect
+    // times shrink by one factor (the hit-stop freeze keeps its length), so the chosen length really holds.
+    // Speech is not in the picture, so it never forces a longer scene here.
+    const asked = s.duration / speed;
+    let squeezed = false;
+    if (s.squeeze && asked < visual - 1e-6 && visual - freeze > 0.05) {
+      const k = Math.max(0.2, Math.max(0.05, asked - freeze) / (visual - freeze));
+      for (const st of steps) {
+        st.t0 *= k;
+        st.t1 *= k;
+      }
+      annotate *= k;
+      fxAt *= k;
+      if (hit !== null) hit = fxAt;
+      squeezed = true;
+    }
+    // A squeezed scene (asked below its floor incl. speech) ignores the speech, but never drops below the
+    // natural visual length unless it was squeezed visually above.
+    const wanted = squeezed ? asked : Math.max(asked, s.squeeze ? visual : minimum);
     // Reel: round up to whole beats so every cut lands on the beat.
-    const dur = reel ? Math.max(1, Math.ceil(wanted / REEL_BEAT - 1e-6)) * REEL_BEAT : wanted;
+    const beats = (x: number) => Math.max(1, Math.ceil(x / REEL_BEAT - 1e-6)) * REEL_BEAT;
+    const dur = reel ? beats(wanted) : wanted;
+    const minDur = reel ? beats(visual) : visual;
+    const floorDur = reel ? beats(minimum) : minimum;
     const focus = lastStep?.to ?? s.arrows[0]?.to ?? s.marks[0]?.square ?? null;
     let mate: CompiledScene["mate"] = null;
     if (s.effects.includes("mate")) {
@@ -451,9 +512,13 @@ export function compile(project: StudioProject): Timeline {
       }
       threats = [...new Set(threats)].slice(0, 6);
     }
+    // Every move lands with a wooden tock (heavier for captures, a bell on top for check).
+    for (const st of steps) sounds.push({ t: tk + st.t1, kind: st.check ? "check" : st.capture ? "capture" : "move" });
     if (mate) sounds.push({ t: tk + fxAt + 0.85, kind: "boom" });
     if (s.effects.includes("zoom") || s.effects.includes("flash")) sounds.push({ t: tk + Math.max(0, fxAt - 0.15), kind: "whoosh" });
     if (s.effects.includes("confetti")) sounds.push({ t: tk + fxAt, kind: "sparkle" });
+    if (s.effects.includes("portrait")) sounds.push({ t: tk + fxAt + PORTRAIT_AT, kind: "whoosh" });
+    if (s.effects.includes("beam") || s.effects.includes("flare")) sounds.push({ t: tk + fxAt, kind: "whoosh" });
     // Each poll answer that is a legal move here gets its own coloured arrow.
     const poll: CompiledScene["poll"] = [];
     if (s.card === "poll") {
@@ -468,7 +533,35 @@ export function compile(project: StudioProject): Timeline {
     const cutIv = s.cameras.length ? Math.max(0.2, (dur - freeze - cutFrom) / s.cameras.length) : 1;
     if (s.effects.includes("punch") || s.effects.includes("whip")) sounds.push({ t: tk, kind: "whoosh" });
     if (hit !== null || s.effects.includes("invert")) sounds.push({ t: tk + fxAt, kind: "boom" });
-    scenes.push({ scene: s, start: tk, dur, before, jumpOut, jumpIn, steps, annotate, focus, fxAt, fxSquare: focus, mate, threats, poll, hit, cutFrom, cutIv, error: pos.parsed.error });
+    // A short outro right after the mating scene (no new position, no moves) is laid over the shattered board:
+    // the mate carries on from where the scene before ended, so the broken side stays gone under the outro.
+    const last = scenes[scenes.length - 1];
+    const carry = reel && s.card === "outro" && !steps.length && !jumpOut.length && !jumpIn.size && !mate && last?.mate && !s.effects.includes("mate");
+    const shown: Scene = carry ? { ...s, effects: [...s.effects, "mate"], power: { ...s.power, mate: 0 } } : s;
+    scenes.push({
+      turn: chess.turn(),
+      scene: shown,
+      start: tk,
+      dur,
+      minDur,
+      floorDur,
+      before,
+      jumpOut,
+      jumpIn,
+      steps,
+      annotate,
+      focus,
+      fxAt: carry ? -(animDur(last) - last.fxAt) : fxAt,
+      fxSquare: focus,
+      mate: carry ? last.mate : mate,
+      mateCarried: carry || undefined,
+      threats,
+      poll,
+      hit,
+      cutFrom,
+      cutIv,
+      error: pos.parsed.error,
+    });
     tk += dur;
     prevFen = pos.after;
   });
@@ -484,6 +577,7 @@ function shotOf(c: CompiledScene, index: number): ReelShot {
     zoom: c.scene.zoom,
     effects: c.scene.effects,
     move: last ? { from: last.from, to: last.to } : null,
+    moves: c.steps.map((st) => ({ t0: st.t0, t1: st.t1, squares: [...new Set([st.from, st.to, ...st.movers.flatMap((mv) => [mv.from, mv.to])])] })),
     arrow: arrow ? { from: arrow.from, to: arrow.to } : null,
     mark: c.scene.marks[0]?.square ?? null,
     fxSquare: c.fxSquare,
@@ -492,6 +586,28 @@ function shotOf(c: CompiledScene, index: number): ReelShot {
     lastPreset: c.scene.cameras.length ? c.scene.cameras[c.scene.cameras.length - 1] : null,
     fastEntry: fastEntry(c.scene),
   };
+}
+
+/** What the reel camera plans its path from: the compiled scenes, their framings and where each starts on the camera clock (animation seconds, hit-stops left out). */
+export interface ReelPlan {
+  scenes: CompiledScene[];
+  shots: ReelShot[];
+  offsets: number[];
+}
+const plans = new WeakMap<Timeline, ReelPlan>();
+export function reelPlan(timeline: Timeline): ReelPlan {
+  let plan = plans.get(timeline);
+  if (!plan) {
+    let off = 0;
+    const offsets = timeline.scenes.map((c) => {
+      const at = off;
+      off += animDur(c);
+      return at;
+    });
+    plan = { scenes: timeline.scenes, shots: timeline.scenes.map((c, i) => shotOf(c, i)), offsets };
+    plans.set(timeline, plan);
+  }
+  return plan;
 }
 
 /** A scene that cuts between angles or asks for a whip is entered by a quick whip, not a slow flight. */
@@ -642,7 +758,7 @@ export function cameraAt(timeline: Timeline, index: number, local: number, intro
     if (!introFly) return target;
     // Opening shot: the camera sweeps in from high above and to the side.
     const from: CameraState = { yaw: target.yaw - 30, pitch: 80, zoom: target.zoom * 1.9, tx: target.tx, tz: target.tz };
-    return lerpCamera(from, target, ease(local / 2.2));
+    return lerpCamera(from, target, ease(local / 1.4));
   }
   // A scene with cuts or a whip is entered by a quick whip, any other by a slow flight.
   const span = fastEntry(c.scene) ? WHIP_T : 1.15;
@@ -650,6 +766,17 @@ export function cameraAt(timeline: Timeline, index: number, local: number, intro
   const prev = timeline.scenes[index - 1];
   const from = cameraAt(timeline, index - 1, animDur(prev), introFly);
   return lerpCamera(unwrapYaw(from, target.yaw), target, ease(local / span));
+}
+
+/** The hand of the close reel look, with the moves just before and after this scene so it flies across the cut without a jump. */
+function handAround(timeline: Timeline, index: number, local: number) {
+  const c = timeline.scenes[index];
+  const prev = timeline.scenes[index - 1];
+  const next = timeline.scenes[index + 1];
+  const shift = (st: Step | undefined, by: number) => (st ? { t0: st.t0 + by, t1: st.t1 + by, from: st.from, to: st.to } : null);
+  // The next scene's first move only counts when it goes on from this position (no jump, no card).
+  const goesOn = next && next.scene.card === "none" && !next.jumpIn.size && !next.jumpOut.length;
+  return handAt(c.steps, local, { before: prev ? shift(prev.steps[prev.steps.length - 1], -animDur(prev)) : null, after: goesOn ? shift(next.steps[0], animDur(c)) : null });
 }
 
 const arrowKey = (a: { from: string; to: string; tone: Tone }) => `${a.from}${a.to}${a.tone}`;
@@ -680,6 +807,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   const squares = new Map<number, string>(c.before.map((p) => [p.id, p.square]));
   const gone = new Set<number>();
   for (const st of c.steps) if (local >= st.t1 && st.promo) gone.add(st.promo.pawn);
+  // The 3D boards get physical moves: a piece leans into its flight and squashes on landing, a captured piece is knocked off.
+  const lively = project.style.view === "3d" || project.style.view === "billboard";
   for (const p of c.before) {
     let extra: Partial<FramePiece> = {};
     if (c.jumpIn.has(p.id)) extra = { alpha: fade, scale: 0.75 + 0.25 * fade };
@@ -687,15 +816,32 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     let flying: Partial<FramePiece> | null = null;
     for (const st of c.steps) {
       if (st.captured === p.id && local >= st.t0) {
-        // The captured piece waits until the attacker arrives, then sinks away.
-        const k = clamp01((local - (st.t0 + (st.t1 - st.t0) * 0.7)) / 0.3);
-        extra = { alpha: 1 - k, scale: 1 - 0.5 * k };
-        if (k >= 1) gone.add(p.id);
+        const hit = st.t0 + (st.t1 - st.t0) * 0.7;
+        const by = st.movers[0];
+        if (lively && by) {
+          // Knocked away from the attacker: a short hop off its square, tumbling and fading.
+          const k = clamp01((local - hit) / 0.55);
+          const [ax, az] = squareXZ(by.from);
+          const [tx, tz] = squareXZ(sq);
+          const d = Math.hypot(tx - ax, tz - az) || 1;
+          const ux = (tx - ax) / d;
+          const uz = (tz - az) / d;
+          extra = k > 0 ? { x: tx + ux * 1.5 * k, z: tz + uz * 1.5 * k, y: 1.5 * k - 1.1 * k * k, alpha: 1 - k * k, tilt: 2.4 * k, tiltYaw: Math.atan2(ux, uz) } : {};
+          if (k >= 1) gone.add(p.id);
+        } else {
+          // The captured piece waits until the attacker arrives, then sinks away.
+          const k = clamp01((local - hit) / 0.3);
+          extra = { alpha: 1 - k, scale: 1 - 0.5 * k };
+          if (k >= 1) gone.add(p.id);
+        }
       }
       for (const mv of st.movers) {
         if (mv.id !== p.id || local < st.t0) continue;
         if (local >= st.t1) {
           sq = mv.to;
+          // Landing: a quick squash and recovery.
+          const s2 = (local - st.t1) / 0.24;
+          if (lively && s2 < 1) extra = { ...extra, stretch: 1 - 0.13 * Math.sin(Math.PI * s2) * (1 - s2 * 0.5) };
           continue;
         }
         const k = ease((local - st.t0) / (st.t1 - st.t0));
@@ -705,6 +851,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
         const knight = p.type === "n";
         const lift = (knight ? 1.0 : 0.22 + Math.min(0.35, dist * 0.06)) * Math.sin(Math.PI * k);
         flying = { x: ax + (bx - ax) * k, z: az + (bz - az) * k, y: lift, flight: { k, fromX: ax, fromZ: az } };
+        // Leaning into the move and stretched a little at the top of the arc.
+        if (lively) flying = { ...flying, tilt: (knight ? 0.12 : 0.2) * Math.sin(Math.PI * k), tiltYaw: Math.atan2(bx - ax, bz - az), stretch: 1 + 0.07 * Math.sin(Math.PI * k) };
       }
       if (st.promo?.pawn === p.id && local >= st.t1) gone.add(p.id);
     }
@@ -712,6 +860,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     if (flying) {
       const [x0, z0] = squareXZ(sq);
       pieces.push({ id: p.id, type: p.type, color: p.color, x: x0, y: 0, z: z0, scale: 1, alpha: 1, ...extra, ...flying });
+    } else if (extra.x !== undefined) {
+      pieces.push({ id: p.id, type: p.type, color: p.color, x: 0, y: 0, z: 0, scale: 1, alpha: 1, ...extra });
     } else place(p, sq, extra);
   }
   for (const st of c.steps) {
@@ -755,12 +905,19 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   const prevArrows = new Set((prev?.scene.arrows ?? []).map(arrowKey));
   const nextArrows = new Set((nextScene?.scene.arrows ?? []).map(arrowKey));
   const tail = stillDur - local;
+  // An arrow never shows before its piece stands on the start square (or the move it shows has been played):
+  // an arrow of the next move drawn while the piece is still elsewhere points at nothing.
+  const standing = new Set(pieces.filter((p) => !p.flight && p.alpha > 0.9 && !p.tilt).map((p) => xzSquare(p.x, p.z)));
+  const played = [...c.steps.filter((st) => local >= st.t1), ...(prev?.steps.length ? [prev.steps[prev.steps.length - 1]] : [])];
+  const ready = (a: { from: string; to: string }) => standing.has(a.from) || played.some((st) => st.from === a.from && st.to === a.to);
+  // The arrows of a scene belong together (threat and its second attacker): while one of them points from an empty square, none shows.
+  const sceneReady = s.arrows.every(ready);
   const arrows: FrameArrow[] = s.arrows.map((a, i) => {
     const carried = prevArrows.has(arrowKey(a));
     const start = c.annotate + i * 0.14;
     const progress = carried ? 1 : ease(clamp01((local - start) / 0.45));
     const outA = nextArrows.has(arrowKey(a)) ? 1 : clamp01(tail / 0.3);
-    return { ...a, progress, alpha: (carried ? 1 : clamp01((local - start) / 0.2)) * outA };
+    return { ...a, progress, alpha: (carried ? 1 : clamp01((local - start) / 0.2)) * outA * (sceneReady ? 1 : 0) };
   });
   // The piece in flight draws a faint path, so it is clear which piece goes where.
   if (moving) {
@@ -792,20 +949,26 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   let titleStart = c.start;
   for (let i = index - 1; i >= 0 && timeline.scenes[i].scene.title === s.title && timeline.scenes[i].scene.card === s.card; i--) titleStart = timeline.scenes[i].start;
   const titleStays = nextScene && nextScene.scene.title === s.title && nextScene.scene.card === s.card;
-  const titleAlpha = titleStays ? 1 : clamp01(tail / 0.3);
+  // Texts enter over ~0.4 s and leave over ~0.3 s. In a short (squeezed) scene those two would overlap and the
+  // text would never be fully readable, so both shrink with the scene: fully in at its first third, out in its last.
+  const quick = Math.min(1, stillDur / 1.2);
+  const fadeOut = 0.3 * quick;
+  const titleAlpha = titleStays ? 1 : clamp01(tail / fadeOut);
   // A subtitle with "|" shows its parts one after another, each for an equal share of the scene.
   const lesson = isLesson(project);
   const spell = (x: string) => (project.video.spellMoves ? spellNotation(x) : x);
-  const parts = textParts(spell(s.text), !lesson);
+  const parts = textParts(spell(s.text), !lesson, lesson ? (project.video.lessonLayout === "page" ? LESSON_CHUNK : STUDIO_CHUNK) : SHORT_CHUNK);
   let textNow = parts[0] ?? "";
-  let textAlpha = nextScene && nextScene.scene.text === s.text ? 1 : clamp01(tail / 0.3);
+  let textAlpha = nextScene && nextScene.scene.text === s.text ? 1 : clamp01(tail / fadeOut);
   let textStart = prev && prev.scene.text === s.text ? prev.start : c.start;
+  let textDur = stillDur + (c.start - textStart);
   if (parts.length > 1) {
     const share = stillDur / parts.length;
+    textDur = share;
     const k = Math.min(parts.length - 1, Math.floor(local / share));
     textNow = parts[k];
     textStart = c.start + k * share;
-    if (k < parts.length - 1) textAlpha = clamp01((share * (k + 1) - local) / 0.2);
+    if (k < parts.length - 1) textAlpha = clamp01((share * (k + 1) - local) / Math.min(0.2, share * 0.3));
   }
 
   const current = moving ?? lastDone;
@@ -820,8 +983,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
 
   // The very first card is there from the first frame: fading it in would show the plain headline and
   // subtitle underneath for a moment, the same text twice at the start of the video.
-  const cardIn = !prev || (prev.scene.card === s.card && s.card !== "none") ? 1 : clamp01(local / CARD_FADE);
-  const cardOut = nextScene?.scene.card === s.card ? 1 : clamp01(tail / CARD_FADE);
+  const cardIn = !prev || (prev.scene.card === s.card && s.card !== "none") ? 1 : clamp01(local / (CARD_FADE * quick));
+  const cardOut = nextScene?.scene.card === s.card ? 1 : clamp01(tail / (CARD_FADE * quick));
   const countdown = (s.card === "question" || s.card === "poll") && s.countdown > 0 ? Math.max(0, s.countdown - Math.max(0, local - 0.6)) : null;
 
   return {
@@ -835,8 +998,8 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     lastMove,
     landing,
     camera: cameraAt(timeline, index, local, project.video.introFly),
-    title: { text: spell(s.title), age: clock - titleStart, alpha: titleAlpha },
-    text: { text: textNow, age: clock - textStart, alpha: textAlpha },
+    title: { text: spell(s.title), age: (clock - titleStart) / (titleStart === c.start ? quick : 1), alpha: titleAlpha },
+    text: { text: textNow, age: (clock - textStart) / (textStart === c.start ? quick : 1), alpha: textAlpha, dur: textDur },
     label: s.label,
     pill,
     card: { kind: s.card, age: local, alpha: s.card === "none" ? 0 : Math.min(cardIn, cardOut) },
@@ -848,19 +1011,42 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     mate: c.mate,
     threats: c.threats,
     lesson,
+    lessonKind: lessonKindOf(project),
+    plates: project.video.nameplates && !!project.players,
+    toMove: c.turn,
     dur: stillDur,
     focus: c.steps.length ? { from: c.steps[c.steps.length - 1].from, to: c.steps[c.steps.length - 1].to } : null,
     shot: shotOf(c, index),
     prevShot: index > 0 ? shotOf(timeline.scenes[index - 1], index - 1) : null,
+    nextShot: index + 1 < timeline.scenes.length ? shotOf(timeline.scenes[index + 1], index + 1) : null,
+    reel: reelPlan(timeline),
     moveList: lesson ? moveListAt(timeline, index, local) : [],
     badge: s.badge && c.fxSquare && local >= c.fxAt ? { kind: s.badge, square: lastDone?.to ?? c.fxSquare, age: local - c.fxAt } : null,
     pollMarks,
     hints,
+    hand: project.style.view === "reel" && project.style.reelLook === "close" ? handAround(timeline, index, local) : null,
+    react: s.react.trim() && local >= c.fxAt ? { emoji: s.react.trim(), age: local - c.fxAt } : null,
+    beam: s.effects.includes("beam") && local >= c.fxAt ? beamOf(c, local - c.fxAt) : null,
     cut: cutAt(c, local),
     push: pushAt(c, local),
     roll: rollAt(c, index, local),
     impact: impactAt(timeline, project, index, real, local),
   };
+}
+
+/**
+ * Where the laser runs: from the square the last move landed on to the king it checks, else along the scene's first danger arrow
+ * (or first arrow), else to the first threatened square. Without a target there is no laser.
+ */
+export function beamOf(c: Pick<CompiledScene, "steps" | "scene" | "threats" | "fxSquare" | "mate">, age: number): Frame["beam"] {
+  const last = c.steps[c.steps.length - 1];
+  if (last?.check) return { from: last.to, to: last.check, age };
+  if (c.mate && last) return { from: last.to, to: c.mate.king, age };
+  const arrow = c.scene.arrows.find((a) => a.tone === "bad") ?? c.scene.arrows[0];
+  if (arrow) return { from: arrow.from, to: arrow.to, age };
+  const from = last?.to ?? c.fxSquare;
+  const to = c.threats[0];
+  return from && to && from !== to ? { from, to, age } : null;
 }
 
 /** Colour of the stamp: the rating's colour, red for a mate, white otherwise. */
@@ -909,19 +1095,23 @@ function impactAt(timeline: Timeline, project: StudioProject, index: number, rea
       const len = Math.hypot(dx, dy) || 1;
       dx /= len;
       dy /= len;
-      blur = { dx, dy, amount: power * Math.sin(Math.PI * clamp01(k)) ** 1.2 };
+      // The flat reel cuts hard on the beat instead of swinging: the streak is only a short accent there, not seconds of smear.
+      blur = { dx, dy, amount: (reel ? 0.4 : 1) * power * Math.sin(Math.PI * clamp01(k)) ** 1.2 };
     }
   }
   return { age, invert, glitch, stamp, blur };
 }
 
 export const isLesson = (p: StudioProject) => p.video.lesson && p.video.format === "16:9";
+export const lessonKindOf = (p: StudioProject): LessonKind => (p.video.lessonLayout === "page" ? "page" : p.video.lessonSide);
 
 /** Characters a short-video viewer can read at a glance while still watching the board. */
 export const SHORT_CHUNK = 60;
 
 /** Characters the lesson's reading column holds at normal text size; longer explanations turn pages. */
 export const LESSON_CHUNK = 330;
+/** The studio panel shows less at once: a few calm lines beside the board, longer texts turn pages. */
+export const STUDIO_CHUNK = 180;
 
 /**
  * Splits a subtitle into the parts shown one after another. "|" splits by hand.
@@ -929,9 +1119,8 @@ export const LESSON_CHUNK = 330;
  * short videos at a quick look (SHORT_CHUNK), in lessons at a full reading
  * column (LESSON_CHUNK). So a text is never cut off, it only turns a page.
  */
-export function textParts(text: string, short: boolean): string[] {
+export function textParts(text: string, short: boolean, limit = short ? SHORT_CHUNK : LESSON_CHUNK): string[] {
   const manual = text.split("|").map((x) => x.trim()).filter(Boolean);
-  const limit = short ? SHORT_CHUNK : LESSON_CHUNK;
   const out: string[] = [];
   for (const part of manual) {
     if (part.length <= limit) {

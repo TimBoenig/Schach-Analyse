@@ -17,6 +17,8 @@ export default defineConfig({
         short_name: BRAND,
         description: "Partien analysieren, Stärken und Schwächen erkennen, gezielt trainieren – offline auf dem Gerät.",
         lang: "de",
+        id: "/",
+        categories: ["games", "education", "sports"],
         start_url: "/",
         scope: "/",
         display: "standalone",
@@ -34,17 +36,18 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,json,wasm,txt,woff2}"],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
+        // The static SEO pages (public/*.html, see scripts/build-seo-pages.mjs) are real pages, not app routes.
+        navigateFallbackDenylist: [/^\/api\//, /^\/(schachanalyse|schachpartien-analysieren|chess-com-analyse|lichess-analyse|schach-training|schach-eroeffnungen-analyse|ueber-endgameking)$/],
         // The engine's neural network (76 MB) is not downloaded with the app shell
         // but on the first analysis; from then on it is served from this cache,
         // also offline. Its address carries the network's name (see engine/uci.ts).
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.pathname.endsWith("/caissa/caissa.pnn"),
+            urlPattern: ({ url }) => /\/caissa\/caissa\.pnn(\.br)?$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
               cacheName: "engine-net",
-              expiration: { maxEntries: 1 },
+              expiration: { maxEntries: 2 },
               cacheableResponse: { statuses: [200] },
             },
           },

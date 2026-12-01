@@ -9,7 +9,7 @@ import { t } from "../../i18n";
 
 type Mode = "local" | "account";
 
-const NEVER = [t("Kein Passwort von chess.com oder Lichess"), t("Keine Werbung, kein Tracking, keine Cookies"), t("Keine Analyse-Dienste, die mitlesen")];
+const NEVER = [t("Kein Passwort von chess.com oder Lichess"), t("Keine Werbung, keine Cookies, kein Tracking-Profil"), t("Keine fremden Analyse-Dienste, die mitlesen")];
 
 export function Privacy() {
   const [mode, setMode] = useState<Mode>("local");
@@ -40,14 +40,14 @@ export function Privacy() {
         <div class={`ld-priv-node cloud${account ? " live" : ""}`}>
           <IconCloud />
           <b>{account ? t("Server in Frankfurt") : t("Unser Server")}</b>
-          <span>{account ? t("Kopie deiner Analysen für deine Geräte") : t("bekommt nichts")}</span>
+          <span>{account ? t("Kopie deiner Analysen für deine Geräte") : t("zählt nur anonym mit")}</span>
         </div>
       </div>
 
       <p class="ld-priv-says" aria-live="polite">
         {account
           ? t("Mit Konto speichern wir deine E-Mail-Adresse und eine Kopie deiner Partien und Analysen in Frankfurt, verschlüsselt übertragen, damit du sie auf Handy und PC hast. Löschen kannst du alles jederzeit selbst, sofort.")
-          : t("Ohne Konto verlässt nichts dein Gerät außer dem Abruf deiner Partien bei chess.com oder Lichess. Die Engine rechnet in deinem Browser, auch offline.")}
+          : t("Ohne Konto verlässt nichts dein Gerät außer dem Abruf deiner Partien bei chess.com oder Lichess und einer anonymen Besuchszählung ohne Cookies. Die Engine rechnet in deinem Browser, auch offline.")}
       </p>
 
       <ul class="ld-priv-never">

@@ -25,6 +25,7 @@ import {
   ROOK,
   squareName,
 } from "./tactics/board";
+import { type Cause, describeIdea, detectCauses, type Idea } from "./explainCauses";
 import { findSliderRayTargets, legalDefenders } from "./tactics/board_utils";
 import { PIECE_VALUES, TacticalTheme } from "./tactics/constants";
 import { getHangingPieces } from "./tactics/hanging";
@@ -50,6 +51,9 @@ export interface ExplainInput {
   classification?: string;
   /** The opponent's move just before, to tell a recapture from a free capture. */
   previousMove?: { uci: string; san: string };
+  /** Winning chance (0..1) from the mover's view before and after the move; lets an error without a concrete cause say how the position shifted. */
+  winBefore?: number;
+  winAfter?: number;
 }
 
 const ERROR_CLASSES = new Set(["Inaccuracy", "Mistake", "Miss", "Blunder"]);
@@ -72,6 +76,7 @@ const NAMES: Record<PieceType, { nom: string; acc: string; of: string; gen: "m" 
 // i18n: the German words below are grammar, not texts to translate.
 const en = () => lang() === "en";
 const fem = (tk: PieceType) => NAMES[tk].gen === "f";
+// i18n: grammar
 const yourNom = (tk: PieceType) => (en() ? `your ${NAMES[tk].nom}` : `${fem(tk) ? "deine" : "dein"} ${NAMES[tk].nom}`);
 // i18n: grammar
 const yourAcc = (tk: PieceType) => (en() ? `your ${NAMES[tk].acc}` : `${fem(tk) ? "deine" : "deinen"} ${NAMES[tk].acc}`);
@@ -260,8 +265,12 @@ export interface IdeaArrow {
 }
 
 export interface Explanation {
-  /** German sentences, most important first. */
+  /** Sentences in the page's language, most important first. */
   lines: string[];
+  /** True when a sentence names the better move or the mate that was missed (language independent). */
+  betterMove: boolean;
+  /** The sentences that only repeat the better move ("Besser war Sxe5 mit einer Fesselung."), without a reason of their own. */
+  bareBetter: string[];
   /** Arrows that show the moves the sentences talk about. */
   arrows: IdeaArrow[];
   /** Squares the sentences talk about (fork square, attacked pieces). */
@@ -270,12 +279,17 @@ export interface Explanation {
 
 interface Note {
   text: string;
+  /** Names the better move (or the missed mate). */
+  better?: boolean;
+  /** Names the better move and nothing more. */
+  bare?: boolean;
   arrows: IdeaArrow[];
   squares: number[];
 }
 
 const arrowOf = (m: Move, by: IdeaArrow["by"]): IdeaArrow => ({ from: squareName(m.from), to: squareName(m.to), by });
 const note = (text: string, arrows: IdeaArrow[] = [], squares: number[] = []): Note => ({ text, arrows, squares });
+const betterNote = (text: string, bare = false): Note => ({ ...note(text), better: true, bare });
 
 /** Squares of the pieces of `victim` attacked from `sq` (same filter as attackedTargets). */
 function attackedSquares(board: TBoard, sq: number, victim: Color): number[] {
@@ -354,6 +368,97 @@ function replyNote(afterMove: TBoard, reply: Move, replySan: string, me: Color, 
     if (capturer && PIECE_VALUES[capturer.type] < PIECE_VALUES[tk]) return note(t("Dein Gegner schlägt mit {replySan} {yourAcc} und gewinnt Material, auch wenn du zurückschlägst.", { replySan, yourAcc: yourAcc(tk) }), marks);
   }
   return null;
+}
+
+
+/** How a winning chance (0..1, mover's view) reads in words, for "the position was X, now it is Y". */
+function standingWords(p: number): string {
+  if (p >= 0.9) return t("für dich gewonnen");
+  if (p >= 0.72) return t("für dich klar besser");
+  if (p >= 0.57) return t("für dich etwas besser");
+  if (p > 0.43) return t("ausgeglichen");
+  if (p > 0.28) return t("für dich etwas schlechter");
+  if (p > 0.1) return t("für dich klar schlechter");
+  return t("für dich verloren");
+}
+
+/** The shift of the position in words, when it crossed a threshold; null otherwise. */
+function shiftNote(input: ExplainInput): Note | null {
+  if (input.winBefore === undefined || input.winAfter === undefined) return null;
+  const a = standingWords(input.winBefore);
+  const b = standingWords(input.winAfter);
+  if (a !== b) return note(t("Die Stellung war {a}, jetzt ist sie {b}.", { a, b }));
+  return note(t("Die Stellung bleibt zwar {a}, aber der Zug war nicht der genaueste."));
+}
+
+/** The idea of a move as a clause that follows "Mit Nf3 …" / "Damit …" (verb first, "du" as subject). */
+function ideaClause(idea: Idea): string {
+  const listed = (types: { type: PieceType; square: string }[]) => {
+    const parts = types.map((x) => t("{piece} auf {square}", { piece: theirAcc(x.type), square: x.square }));
+    return parts.length > 1 ? t("{list} und {last}", { list: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] }) : parts[0];
+  };
+  switch (idea.kind) {
+    case "castle":
+      return t("rochierst du: Dein König steht sicherer und dein Turm kommt ins Spiel");
+    case "promote":
+      return t("wandelst du deinen Bauern um");
+    case "check":
+      return t("gibst du Schach und behältst die Initiative");
+    case "capture":
+      return t("schlägst du {theirAcc} auf {square}", { theirAcc: theirAcc(idea.victim), square: idea.square });
+    case "pawn-attack":
+      return t("greifst du den Bauern auf {square} an", { square: idea.square });
+    case "attack":
+      return t("greifst du {listed} an", { listed: listed(idea.targets) });
+    case "develop":
+      return t("entwickelst du {yourAcc} nach {square}", { yourAcc: yourAcc(idea.piece), square: idea.square });
+    case "center-pawn":
+      return t("besetzt du das Zentrum");
+    case "rook-file":
+      return idea.open
+        ? t("stellst du deinen Turm auf die offene {file}-Linie", { file: idea.file })
+        : t("stellst du deinen Turm auf die halboffene {file}-Linie", { file: idea.file });
+    case "central-piece":
+      return t("stellst du {yourAcc} zentral auf {square}, wo {pronoun} mehr Felder kontrolliert", { yourAcc: yourAcc(idea.piece), square: idea.square, pronoun: pronoun(idea.piece) });
+    case "retreat":
+      return t("ziehst du {yourAcc} nach {square} aus dem Angriff", { yourAcc: yourAcc(idea.piece), square: idea.square });
+    case "king":
+      return t("ziehst du deinen König nach {square}", { square: idea.square });
+    default:
+      return t("ziehst du {yourAcc} nach {square}", { yourAcc: yourAcc(idea.piece), square: idea.square });
+  }
+}
+
+/** Sentence for a board-based cause of an error. */
+function causeNote(c: Cause): Note {
+  switch (c.kind) {
+    case "missed-win":
+      return note(t("Du hättest mit {lineText} {materialWords} gewonnen.", { lineText: c.sans.slice(0, 4).join(" "), materialWords: materialWords(c.gain) }));
+    case "missed-promotion":
+      return note(t("Mit {san} hättest du deinen Bauern auf {square} umgewandelt.", { san: c.san, square: c.square }));
+    case "missed-passed-pawn":
+      return note(t("{san} hätte einen Freibauern auf {square} geschaffen, den dein Gegner kaum aufhalten kann.", { san: c.san, square: c.square }));
+    case "allowed-promotion":
+      return note(t("Dein Gegner kommt mit {san} zur Umwandlung auf {square}.", { san: c.san, square: c.square }));
+    case "allowed-passed-pawn":
+      return note(t("Dein Gegner schiebt mit {san} einen Freibauern bis {square}.", { san: c.san, square: c.square }));
+    case "missed-recapture":
+      return note(t("Du hast nicht zurückgeschlagen: {san} auf {square} war nötig.", { san: c.san, square: c.square }));
+    case "king-weakened":
+      return note(t("Mit {san} verlässt ein Schutzbauer deinen König ({square}): Er steht jetzt offener und die gegnerische Dame kann das nutzen.", { san: c.san, square: c.square }));
+    case "castling-lost":
+      return note(t("Du verlierst das Recht zu rochieren, bevor dein König in Sicherheit ist."));
+    case "endgame-trade":
+      return note(c.queens ? t("Der Damentausch führt in ein Endspiel, in dem dein Gegner besser dasteht.") : t("Der Abtausch führt in ein Endspiel, das für dich schlechter steht."));
+    case "bishop-pair":
+      return note(t("Du gibst das Läuferpaar auf, und dein Gegner behält seine beiden Läufer."));
+    case "isolated-pawn":
+      return note(t("Dein Bauer auf {square} hat keine Nachbarbauern mehr und ist leicht anzugreifen.", { square: c.square }));
+    case "doubled-pawns":
+      return note(t("Auf der {file}-Linie stehen jetzt zwei deiner Bauern hintereinander (Doppelbauern).", { file: c.file }));
+    default:
+      return note(t("Dein Springer auf {square} steht am Rand und kontrolliert nur wenige Felder.", { square: c.square }));
+  }
 }
 
 /** The opponent's threats before the move (he would play them if it were his turn). */
@@ -469,6 +574,8 @@ function explainGood(before: TBoard, move: Move, san: string, input: ExplainInpu
   if (!out.length && piece.type === KING && Math.abs(move.to - move.from) === 2) {
     out.push(note(t("Du rochierst: Dein König steht sicherer und dein Turm kommt ins Spiel.")));
   }
+  // A quiet move: still say what it is about instead of staying silent.
+  if (!out.length && !move.promotion) out.push(note(t("Mit {san} {clause}.", { san, clause: ideaClause(describeIdea(before, move)) })));
   if (move.promotion === QUEEN) out.push(note(t("Du wandelst deinen Bauern in eine Dame um.")));
   else if (move.promotion === KNIGHT) out.push(note(t("Du wandelst in einen Springer um – genau das richtige Stück für diese Stellung.")));
   return out;
@@ -521,9 +628,19 @@ function explainError(before: TBoard, move: Move, input: ExplainInput, playedBes
     if (worst) out.push(note(t("Nach diesem Zug ist {yourNom} auf {square} nicht mehr ausreichend gedeckt.", { yourNom: yourNom(worst.piece_type as PieceType), square: worst.square }), [], [worst.square_index]));
   }
 
+  // Causes that need no tactic: a weakened king, a trade into a bad endgame, a missed passed pawn …
+  const best = playLine(before, input.bestPv, 7);
+  if (out.length < 2) {
+    for (const c of detectCauses({ before, afterMove, move, me, best, reply, previous: input.previousMove }).slice(0, 2 - out.length)) out.push(causeNote(c));
+  }
+  // Nothing concrete found: at least say how the position shifted instead of quoting a percentage.
+  if (!out.length) {
+    const shift = shiftNote(input);
+    if (shift) out.push(shift);
+  }
+
   // What the better move would have done (the board already shows it as an arrow).
   if (!playedBest && input.bestPv.length) {
-    const best = playLine(before, input.bestPv, 6);
     if (best.moves.length) {
       const bm = best.moves[0];
       const bSan = best.sans[0];
@@ -534,28 +651,28 @@ function explainError(before: TBoard, move: Move, input: ExplainInput, playedBes
       // The threat the game move ignored and the better move would have stopped.
       const stopped = ignored && preventedBy(before, bm, [ignored]).length ? ignored : null;
       if (mateBefore !== null && sign * mateBefore > 0) {
-        out.push(note(t("Du hattest Matt in {0}: {lineText}.", { 0: Math.abs(mateBefore), lineText: lineText(best.sans, before, Math.abs(mateBefore) * 2 - 1) })));
+        out.push(betterNote(t("Du hattest Matt in {0}: {lineText}.", { 0: Math.abs(mateBefore), lineText: lineText(best.sans, before, Math.abs(mateBefore) * 2 - 1) })));
       } else if (bestMotifs.includes(TacticalTheme.FORK)) {
         const targets = attackedTargets(afterBest, bm.to, !me);
-        out.push(note(t("Besser war {bSan}: Damit greifst du mit einer Gabel {joinPieces} gleichzeitig an.", { bSan, joinPieces: joinPieces(targets, theirAcc) })));
+        out.push(betterNote(t("Besser war {bSan}: Damit greifst du mit einer Gabel {joinPieces} gleichzeitig an.", { bSan, joinPieces: joinPieces(targets, theirAcc) })));
       } else if (target && target.color !== me && target.type !== PAWN && legalDefenders(before, !me, bm.to).length === 0) {
-        out.push(note(t("Besser war {bSan}: {1} gegnerische {nom} auf {squareName} war ungedeckt.", { bSan, 1: art(fem(target.type) ? "Die" : "Der"), nom: NAMES[target.type].nom, squareName: squareName(bm.to) })));
+        out.push(betterNote(t("Besser war {bSan}: {1} gegnerische {nom} auf {squareName} war ungedeckt.", { bSan, 1: art(fem(target.type) ? "Die" : "Der"), nom: NAMES[target.type].nom, squareName: squareName(bm.to) })));
       } else if (stopped) {
         const what = stopped.kind === "mate" ? t("das Matt durch {san}", { san: stopped.san }) : stopped.kind === "fork" ? forkPhrase(stopped) : t("den Verlust {yourOf}", { yourOf: yourOf(stopped.targets[0]) });
-        out.push(note(t("Besser war {bSan}: Damit verhinderst du {what}.", { bSan, what })));
+        out.push(betterNote(t("Besser war {bSan}: Damit verhinderst du {what}.", { bSan, what })));
       } else if (bestMotifs.includes(TacticalTheme.PIN)) {
-        out.push(note(t("Besser war {bSan} mit einer Fesselung.", { bSan })));
+        out.push(betterNote(t("Besser war {bSan} mit einer Fesselung.", { bSan }), true));
       } else if (bestMotifs.includes(TacticalTheme.SKEWER)) {
-        out.push(note(t("Besser war {bSan} mit einem Spieß.", { bSan })));
-      } else if (out.length < 2) {
-        out.push(note(t("Besser war {lineText}.", { lineText: lineText(best.sans, before, 3) })));
+        out.push(betterNote(t("Besser war {bSan} mit einem Spieß.", { bSan }), true));
+      } else {
+        out.push(betterNote(t("Besser war {bSan}: Damit {clause}.", { bSan, clause: ideaClause(describeIdea(before, bm)) })));
       }
     }
   }
   return out;
 }
 
-const EMPTY: Explanation = { lines: [], arrows: [], squares: [] };
+const EMPTY: Explanation = { lines: [], betterMove: false, bareBetter: [], arrows: [], squares: [] };
 
 /**
  * Explains a move in German sentences, most important first, with the arrows
@@ -577,6 +694,8 @@ export function explainMoveDetailed(input: ExplainInput): Explanation {
   const notes = (good ? explainGood(before, move, before.san(move), input) : explainError(before, move, input, playedBest)).slice(0, 3);
   return {
     lines: notes.map((n) => n.text),
+    betterMove: notes.some((n) => n.better),
+    bareBetter: notes.filter((n) => n.bare).map((n) => n.text),
     arrows: notes.flatMap((n) => n.arrows),
     squares: [...new Set(notes.flatMap((n) => n.squares))].map(squareName),
   };

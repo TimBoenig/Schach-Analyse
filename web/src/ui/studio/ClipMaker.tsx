@@ -1,0 +1,312 @@
+// "TikTok clip" on the analysis page: the best moments of the game become a
+// finished short clip in a few taps, without the studio. The clip is the same
+// edit the video plan builds (word captions, move cuts, a coloured look, loop
+// ending); the maker only picks the moment and a few options, shows a live
+// preview and exports the MP4, which phones can hand straight to TikTok.
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+
+import { FILE_PREFIX } from "../../brand";
+import { t } from "../../i18n";
+import type { StoredGame } from "../../domain/types";
+import { exportProjectFile } from "./batchExport";
+import { FORMAT_SIZE, REEL_LOOK_LABEL, type Format, type ReelCameraMode, type ReelLook, type Side, type StudioProject } from "./model";
+import { download, recordVideo } from "./record";
+import { StudioStage } from "./stage";
+import { compile } from "./timeline";
+import { clipIdeas, ideaProject, IDEA_HOOKS, lookFor, POST_PLATFORMS, postFor, type IdeaFormat, type IdeaHook, type PostPlatform, type VideoIdea } from "./videoIdeas";
+
+/** The looks offered here: the coloured ones of the plan first, then the bright close look. */
+const LOOKS: ReelLook[] = ["neon", "aura", "comic", "cinema", "close"];
+const ASPECTS: Format[] = ["9:16", "4:5", "1:1"];
+const CAMERAS: ReelCameraMode[] = ["look", "cuts", "glide", "wide"];
+const PLATFORM_NAME: Record<PostPlatform, string> = { tiktok: "TikTok", reels: "Reels", shorts: "Shorts" };
+/** Preview size: small enough to paint smoothly on a phone, the export renders at full size. */
+const PREVIEW_W = 360;
+
+export interface ClipOptions {
+  format: IdeaFormat;
+  look: ReelLook;
+  hook: IdeaHook;
+  aspect: Format;
+  /** 1 = as built, 1.25 = faster. */
+  speed: number;
+  camera: ReelCameraMode;
+}
+
+/**
+ * Clips made on the site advertise it without asking anything of the user (Tim, 2026-11-30): a big brand name and address in the
+ * picture and an EndGameKing end card with the address. The music is the generated beat, no choice to make.
+ */
+const SITE_BRAND_SCALE = 2.3;
+const SITE_OUTRO = "Analyse your games for free";
+
+/** The finished project for the chosen moment and options. */
+export function clipProject(idea: VideoIdea, o: ClipOptions): StudioProject | null {
+  const p = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook, outro: true, outroText: SITE_OUTRO });
+  if (!p) return null;
+  return { ...p, video: { ...p.video, speed: o.speed, brand: true, watermark: true, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera } };
+}
+
+function momentLabel(i: VideoIdea, mine: Side | null): string {
+  const p = { san: i.keySan };
+  const what = i.kind === "mate" ? t("Matt mit {san}", p) : i.kind === "punish" ? t("Fehler bestraft mit {san}", p) : t("Starker Zug {san}", p);
+  return mine && i.side !== mine ? `${what} (${t("Gegner")})` : what;
+}
+
+function cameraLabel(c: ReelCameraMode): string {
+  return c === "look" ? t("Wie der Look") : c === "cuts" ? t("Harte Schnitte") : c === "glide" ? t("Weiche Fahrt") : c === "close" ? t("Nah dran folgen") : t("Ganzes Brett");
+}
+
+function hookLabel(h: IdeaHook): string {
+  return h === "flash" ? t("Ergebnis zuerst") : t("Satz zum Einstieg");
+}
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Shares the file through the phone's share sheet (TikTok, Instagram, YouTube appear there); false when the browser can't. */
+async function shareFile(blob: Blob, name: string, text: string): Promise<boolean> {
+  const file = new File([blob], name, { type: blob.type || "video/mp4" });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (!nav.share || !nav.canShare?.({ files: [file] })) return false;
+  try {
+    await nav.share({ files: [file], text });
+    return true;
+  } catch {
+    // dismissed by the user: nothing to do
+    return true;
+  }
+}
+
+export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Side | null; onClose: () => void }) {
+  const ideas = useMemo(() => clipIdeas(game, side ?? (game.result === "0-1" ? "black" : "white")), [game]);
+  const [pick, setPick] = useState(0);
+  const idea = ideas[pick] as VideoIdea | undefined;
+  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look" }));
+  const set = (patch: Partial<ClipOptions>) => setO((v) => ({ ...v, ...patch }));
+  const project = useMemo(() => (idea ? clipProject(idea, o) : null), [idea, o]);
+  const timeline = useMemo(() => (project ? compile(project) : null), [project]);
+
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<StudioStage | null>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState<{ k: number } | null>(null);
+  const [result, setResult] = useState<{ blob: Blob; name: string } | null>(null);
+  const [note, setNote] = useState("");
+  const cancel = useRef(false);
+
+  useEffect(() => {
+    if (!canvas.current) return;
+    const st = new StudioStage(canvas.current);
+    stage.current = st;
+    let alive = true;
+    void st.load().then(() => alive && setReady(true));
+    return () => {
+      alive = false;
+      st.destroy();
+      stage.current = null;
+    };
+  }, []);
+
+  // The preview loops like the clip will on TikTok.
+  useEffect(() => {
+    const st = stage.current;
+    if (!ready || !st || !project || !timeline) return;
+    const [w, h] = FORMAT_SIZE[project.video.format];
+    st.setSize(PREVIEW_W, Math.round((PREVIEW_W * h) / w));
+    let raf = 0;
+    const start = performance.now();
+    const tick = () => {
+      if (!busy) st.paint(timeline, project, ((performance.now() - start) / 1000) % timeline.total);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [ready, project, timeline, busy]);
+
+  useEffect(() => setResult(null), [project]);
+
+  const fileName = () => `${FILE_PREFIX}-${(idea?.keySan ?? "clip").replace(/[^A-Za-z0-9]+/g, "")}-${o.format}.mp4`;
+
+  const exportClip = async () => {
+    if (!project || !timeline) return;
+    cancel.current = false;
+    setNote("");
+    setBusy({ k: 0 });
+    try {
+      let blob = await exportProjectFile(project, (k) => setBusy({ k }), () => cancel.current);
+      let name = fileName();
+      if (!blob && !cancel.current) {
+        // No fast encoder in this browser: the clip plays once in real time and is recorded (without music).
+        const [w, h] = FORMAT_SIZE[project.video.format];
+        const c = document.createElement("canvas");
+        const st = new StudioStage(c);
+        try {
+          await st.load();
+          st.setSize(w, h);
+          const r = await recordVideo({ canvas: c, fps: project.video.fps, duration: timeline.total, paint: (tk) => st.paint(timeline, project, tk), onProgress: (k) => setBusy({ k }), isCancelled: () => cancel.current });
+          blob = r.blob;
+          name = name.replace(/\.mp4$/, `.${r.type.ext}`);
+        } finally {
+          st.destroy();
+        }
+      }
+      if (blob && !cancel.current) setResult({ blob, name });
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : t("Der Export ist fehlgeschlagen."));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const post = (pl: PostPlatform) => (idea ? postFor(idea, pl, o.format) : "");
+
+  return (
+    <div class="studio-modal" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div class="studio-modal-card wide clip-card" role="dialog" aria-label={t("TikTok-Clip erstellen")}>
+        <div class="clip-head">
+          <h3>{t("TikTok-Clip erstellen")}</h3>
+          <button class="btn ghost" onClick={onClose} disabled={!!busy}>
+            {t("Schließen")}
+          </button>
+        </div>
+        {!idea ? (
+          <p class="muted">{t("Aus dieser Partie lässt sich kein Clip bauen (Chess960 oder eine aufgebaute Stellung).")}</p>
+        ) : (
+          <div class="clip-body">
+            <div class="clip-preview" style={{ aspectRatio: o.aspect.replace(":", " / ") }}>
+              <canvas ref={canvas} />
+              {!ready && <span class="clip-wait">{t("Vorschau lädt …")}</span>}
+              {timeline && <span class="clip-len">{timeline.total.toFixed(0)} s</span>}
+            </div>
+            <div class="clip-opts">
+              {ideas.length > 1 && (
+                <label class="clip-row">
+                  <span>{t("Moment")}</span>
+                  <select value={pick} onChange={(e) => setPick(Number((e.target as HTMLSelectElement).value))} disabled={!!busy}>
+                    {ideas.map((i, k) => (
+                      <option key={i.id} value={k}>
+                        {momentLabel(i, side)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div class="clip-row">
+                <span>{t("Art")}</span>
+                <div class="clip-chips">
+                  {(["edit", "puzzle"] as const).map((f) => (
+                    <button key={f} class={o.format === f ? "on" : ""} onClick={() => set({ format: f })} disabled={!!busy}>
+                      {f === "edit" ? t("Edit") : t("Rätsel")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div class="clip-row">
+                <span>{t("Look")}</span>
+                <div class="clip-chips">
+                  {LOOKS.map((l) => (
+                    <button key={l} class={o.look === l ? "on" : ""} onClick={() => set({ look: l })} disabled={!!busy}>
+                      {REEL_LOOK_LABEL[l].split(" – ")[0]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {o.format === "edit" && (
+                <div class="clip-row">
+                  <span>{t("Einstieg")}</span>
+                  <div class="clip-chips">
+                    {IDEA_HOOKS.map((h) => (
+                      <button key={h} class={o.hook === h ? "on" : ""} onClick={() => set({ hook: h })} disabled={!!busy}>
+                        {hookLabel(h)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div class="clip-row">
+                <span>{t("Kamera")}</span>
+                <div class="clip-chips">
+                  {CAMERAS.map((c) => (
+                    <button key={c} class={o.camera === c ? "on" : ""} onClick={() => set({ camera: c })} disabled={!!busy}>
+                      {cameraLabel(c)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div class="clip-row">
+                <span>{t("Bild")}</span>
+                <div class="clip-chips">
+                  {ASPECTS.map((a) => (
+                    <button key={a} class={o.aspect === a ? "on" : ""} onClick={() => set({ aspect: a })} disabled={!!busy}>
+                      {a}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div class="clip-row">
+                <span>{t("Tempo")}</span>
+                <div class="clip-chips">
+                  {[1, 1.25].map((sp) => (
+                    <button key={sp} class={o.speed === sp ? "on" : ""} onClick={() => set({ speed: sp })} disabled={!!busy}>
+                      {sp === 1 ? t("Normal") : t("Schneller")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {busy ? (
+                <div class="clip-busy">
+                  <div class="studio-bar">
+                    <span style={{ width: `${Math.round(busy.k * 100)}%` }} />
+                  </div>
+                  <button class="btn ghost" onClick={() => (cancel.current = true)}>
+                    {t("Abbrechen")}
+                  </button>
+                </div>
+              ) : result ? (
+                <div class="clip-done">
+                  <button
+                    class="btn primary"
+                    onClick={() =>
+                      void shareFile(result.blob, result.name, post("tiktok")).then((ok) => {
+                        if (!ok) download(result.blob, result.name);
+                      })
+                    }
+                  >
+                    {t("Teilen oder speichern")}
+                  </button>
+                  <button class="btn ghost" onClick={() => download(result.blob, result.name)}>
+                    {t("Herunterladen")}
+                  </button>
+                </div>
+              ) : (
+                <button class="btn primary" onClick={() => void exportClip()} disabled={!project}>
+                  {t("Video erstellen")}
+                </button>
+              )}
+              <div class="clip-row clip-post">
+                <span>{t("Text:")}</span>
+                <div class="clip-chips">
+                  {POST_PLATFORMS.map((pl) => (
+                    <button key={pl} onClick={() => void copy(post(pl)).then((ok) => setNote(ok ? t("Beitragstext für {x} kopiert.", { x: PLATFORM_NAME[pl] }) : t("Kopieren ging nicht.")))}>
+                      {PLATFORM_NAME[pl]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {note && <small class="muted">{note}</small>}
+              <small class="faint">{t("Auf dem Handy öffnet „Teilen“ direkt TikTok, Instagram oder YouTube. Am PC wird das Video gespeichert.")}</small>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
