@@ -79,6 +79,9 @@ export interface ReelView extends ReelCam {
   W: number;
   H: number;
   dir: 1 | -1;
+  /** Picture point the camera centres on: the middle of the apps' safe area in a phone video, else the middle of the picture. */
+  ox: number;
+  oy: number;
 }
 
 const flipped = (yaw: number) => Math.cos((yaw * Math.PI) / 180) < 0;
@@ -216,13 +219,13 @@ export function reelPx(view: ReelView, sq: string): [number, number] {
   const bz = (view.dir * z - view.dir * view.fz) * view.S;
   const c = Math.cos(view.roll);
   const s = Math.sin(view.roll);
-  return [view.W / 2 + view.shakeX + bx * c - bz * s, view.H / 2 + view.shakeY + bx * s + bz * c];
+  return [view.ox + view.shakeX + bx * c - bz * s, view.oy + view.shakeY + bx * s + bz * c];
 }
 
 /** The square under a point of the picture (0..1, y down), for clicks in the editor. */
 export function reelSquareAt(view: ReelView, sx: number, sy: number): string | null {
-  const dx = sx * view.W - (view.W / 2 + view.shakeX);
-  const dy = sy * view.H - (view.H / 2 + view.shakeY);
+  const dx = sx * view.W - (view.ox + view.shakeX);
+  const dy = sy * view.H - (view.oy + view.shakeY);
   const c = Math.cos(-view.roll);
   const s = Math.sin(-view.roll);
   const bx = (dx * c - dy * s) / view.S + view.dir * view.fx;
@@ -606,17 +609,23 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: FramePiece, frame: Frame, a
 /** Paints one frame in the reel look and returns where the board ended up. */
 export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets): ReelView {
   const { width: W, height: H } = ctx.canvas;
-  const L = layout(W, H);
+  const v = project.video;
+  const L = layout(W, H, v.safeZone);
   const u = L.u;
   const st = project.style;
-  const v = project.video;
   const dir: 1 | -1 = flipped(frame.camera.yaw) ? -1 : 1;
   const look = st.reelLook;
   const close = look === "close";
   const styled = isStyled(look) ? look : null;
-  const cam = reelCamera(frame, W, H, look, project.video.reelCamera);
+  // In a phone video the camera frames the apps' free area, not the whole picture: the moves it keeps in view then never run under
+  // the like/share column or the caption block. The picture around it stays dark board-less space.
+  const frameW = L.safe.active ? L.safe.width : W;
+  const frameH = L.safe.active ? L.safe.height : H;
+  const ox = L.safe.active ? L.safe.cx : W / 2;
+  const oy = L.safe.active ? L.safe.cy : H / 2;
+  const cam = reelCamera(frame, frameW, frameH, look, project.video.reelCamera);
   const { S } = cam;
-  const view: ReelView = { ...cam, W, H, dir };
+  const view: ReelView = { ...cam, W, H, dir, ox, oy };
 
   ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, W, H);
@@ -627,11 +636,11 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     const bz = (dir * z - dir * cam.fz) * S;
     const c = Math.cos(cam.roll);
     const s = Math.sin(cam.roll);
-    return [W / 2 + cam.shakeX + bx * c - bz * s, H / 2 + cam.shakeY + bx * s + bz * c];
+    return [ox + cam.shakeX + bx * c - bz * s, oy + cam.shakeY + bx * s + bz * c];
   };
 
   ctx.save();
-  ctx.translate(W / 2 + cam.shakeX, H / 2 + cam.shakeY);
+  ctx.translate(ox + cam.shakeX, oy + cam.shakeY);
   ctx.rotate(cam.roll);
   ctx.scale(S, S);
   ctx.translate(-dir * cam.fx, -dir * cam.fz);
@@ -805,8 +814,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
 
   // ---- picture-wide light: dark edges that close in on the action, a red wash for danger
   const spot = frame.fx.find((f) => f.kind === "spotlight")?.age;
-  let cx = W / 2;
-  let cy = H / 2;
+  let cx = ox;
+  let cy = oy;
   let hole = 0.42;
   if (spot !== undefined && frame.fxSquare) {
     [cx, cy] = onScreen(frame.fxSquare);
@@ -859,7 +868,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     }
     drawStyleLight(ctx, styled, frame, W, H, hit);
     const words = st.captionStyle === "words" ? 0 : 1;
-    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: frame.title.alpha * quiet }, text: { ...frame.text, age: frame.text.run, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait);
+    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: frame.title.alpha * quiet }, text: { ...frame.text, age: frame.text.run, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait, L.safe);
   }
 
   // ---- text: almost none. A quiet headline on top, a plain caption at the bottom.
@@ -881,7 +890,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     // Only the first line of a gapless run eases in; the next lines take over in place.
     ctx.globalAlpha = frame.text.alpha * quiet * easeOut(frame.text.run / 0.3);
     const base = 42 * u * st.textScale;
-    const fit = fitText(ctx, tokens(frame.text.text), L.textMax, 3, base, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
+    const fit = fitText(ctx, tokens(frame.text.text), L.capMax, 3, base, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
     ctx.textBaseline = "alphabetic";
     const lh = fit.size * 1.3;
     const top = L.subCenter - (fit.lines.length * lh) / 2 + fit.size;
@@ -893,7 +902,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
         return ctx.measureText(tk.word).width;
       });
       const total = widths.reduce((sum, w, k) => sum + w + (k && !line[k].glue ? space : 0), 0);
-      let x = W / 2 - total / 2;
+      let x = L.capCx - total / 2;
       ctx.textAlign = "left";
       line.forEach((tk, k) => {
         if (k && !tk.glue) x += space;
@@ -937,14 +946,17 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "rgba(0,0,0,0.8)";
     ctx.shadowBlur = 6 * u;
-    ctx.fillText(`@${BRAND.toUpperCase()}`, W - 28 * u, H - (L.portrait ? 120 : 24) * u);
+    // In a phone video the corner belongs to the app (sound disc, share button): the handle sits at the corner of the free area instead.
+    if (L.safe.active) ctx.fillText(`@${BRAND.toUpperCase()}`, W - L.safe.right, H - L.safe.bottom - 24 * u);
+    else ctx.fillText(`@${BRAND.toUpperCase()}`, W - 28 * u, H - 24 * u);
     ctx.restore();
   } else if (v.brand && !(card.kind === "outro" && card.alpha > 0.5)) {
     // Square and wide pictures fill the frame with the board: the name sits at the top edge, not on the white king (e1) at the bottom.
     // Phone format too: the lower picture is the board, so the name goes up under the progress edge, above the hook text.
     const size = (L.portrait ? 28 : 24) * u * v.brandScale;
     // In the cinema look the name sits high in the top bar, above the title.
-    const y = styled === "cinema" ? Math.max(28 * u, cinemaWindow(W, H).top * 0.26) : L.portrait ? 120 * u : 36 * u;
+    // A phone's cinema bars lie under the app's top bar and caption block: there the name goes to the foot of the free area.
+    const y = styled === "cinema" ? (L.safe.active ? H - L.safe.bottom - 64 * u : Math.max(28 * u, cinemaWindow(W, H).top * 0.26)) : L.portrait ? L.safe.top + 30 * u : 36 * u;
     ctx.save();
     // A bigger brand (clips made on the site, to advertise it) is also less see-through.
     ctx.globalAlpha = Math.min(0.92, 0.72 + (v.brandScale - 1) * 0.2) * Math.max(quiet, 0.5);
@@ -1097,7 +1109,7 @@ function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, 
   }
 
   // Name, message, address.
-  const cx = W / 2;
+  const cx = L.capCx;
   const base = H * (L.portrait ? 0.62 : 0.66);
   const show = clamp01((age * pace - 0.45) / 0.5);
   ctx.globalAlpha = a * show;
@@ -1112,7 +1124,7 @@ function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, 
   ctx.fillText(BRAND, cx, base + 30 * u);
   ctx.shadowBlur = 0;
   const message = frame.title.text.trim() || t("Jetzt kostenlos auf {BRAND_DOMAIN}", { BRAND_DOMAIN });
-  const fit = fitText(ctx, tokens(message), L.textMax, 2, 46 * u * textScale, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
+  const fit = fitText(ctx, tokens(message), L.capMax, 2, 46 * u * textScale, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
   ctx.font = `600 ${fit.size}px ${SANS}`;
   ctx.fillStyle = "rgba(255,255,255,0.88)";
   fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), cx, base + 100 * u + i * fit.size * 1.3));

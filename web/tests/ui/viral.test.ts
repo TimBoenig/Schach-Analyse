@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { importAiScript, toAiScript } from "../../src/ui/studio/aiScript";
 import { tightenEdit } from "../../src/ui/studio/editTools";
 import { captionY } from "../../src/ui/studio/stage";
+import { layout } from "../../src/ui/studio/compose";
 import { FORMAT_SIZE, memeTemplate, normalizeProject, scene, storyTemplate, TEMPLATES, tutorialTemplate, versusTemplate, type StudioProject } from "../../src/ui/studio/model";
 import { isKnightJump, knightPath } from "../../src/ui/studio/reel";
 import { compile, frameAt, PORTRAIT_AT, PORTRAIT_T } from "../../src/ui/studio/timeline";
@@ -120,13 +121,16 @@ describe("project fields", () => {
     expect(broken.video).toMatchObject({ captionPos: "auto", keyColor: "gold", saturation: 1, contrast: 1 });
   });
 
-  it("places word captions where asked", () => {
-    const u = 1;
-    expect(captionY("auto", true, 1920, u)).toBeUndefined();
-    expect(captionY("top", true, 1920, u)).toBe(330);
-    expect(captionY("middle", true, 1920, u)).toBe(960);
-    expect(captionY("bottom", true, 1920, u)).toBe(1360);
-    expect(captionY("bottom", false, 1080, u)).toBe(930);
+  it("places word captions where asked, inside the apps' safe area in a phone video", () => {
+    const tall = layout(1080, 1920);
+    expect(captionY("auto", tall, 1920)).toBeUndefined();
+    // Under the top bar of the strictest app (Reels, 220) and above the caption block of the strictest app (440).
+    expect(captionY("top", tall, 1920)).toBe(330);
+    expect(captionY("middle", tall, 1920)).toBe(815);
+    expect(captionY("bottom", tall, 1920)).toBe(1300);
+    // TikTok alone leaves more room at the bottom.
+    expect(captionY("bottom", layout(1080, 1920, "tiktok"), 1920)).toBe(1340);
+    expect(captionY("bottom", layout(1080, 1080), 1080)).toBe(930);
   });
 });
 

@@ -3,6 +3,7 @@
 // browser APIs, so templates and validation are tested headless.
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { STYLE_IDS, type StyleId } from "./musicGen";
+import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { Chess, type Move } from "chess.js";
 
 import { BRAND_DOMAIN } from "../../brand";
@@ -173,6 +174,8 @@ export interface StudioVideo {
   /** Speed of the whole video: scenes and moves together (2 = twice as fast). */
   speed: number;
   platform: Platform;
+  /** Which app's buttons and captions the text and board keep clear of in a phone video ("all" = clear in every one). */
+  safeZone: SafeTarget;
   brand: boolean;
   watermark: boolean;
   progress: boolean;
@@ -444,6 +447,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   tempo: 1,
   speed: 1,
   platform: "tiktok",
+  safeZone: "all",
   brand: true,
   watermark: true,
   progress: true,
@@ -705,6 +709,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     tempo: num(vi.tempo, 0.4, 2.5, 1),
     speed: num(vi.speed, 0.5, 2.5, 1),
     platform: pick(vi.platform, Object.keys(PLATFORM_LABEL) as Platform[], "tiktok"),
+    safeZone: pick(vi.safeZone, SAFE_TARGETS, "all"),
     brand: bool(vi.brand, true),
     watermark: bool(vi.watermark, true),
     progress: bool(vi.progress, true),

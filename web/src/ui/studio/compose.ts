@@ -3,21 +3,22 @@
 // Sizes are in "units" of a 1080-pixel-wide video, so every format scales.
 import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { toScreen, type Mat4 } from "./math3d";
-import { PLATFORM_LABEL, POLL_COLOURS, type Platform, type StudioProject } from "./model";
+import { POLL_COLOURS, type StudioProject } from "./model";
+import { safeArea, type SafeArea, type SafeTarget } from "./safeZones";
 
-/** Areas the apps cover with their own buttons and captions, in units of a 1080 x 1920 video. */
-const SAFE: Record<Platform, { top: number; bottom: number; right: number }> = {
-  tiktok: { top: 130, bottom: 380, right: 140 },
-  reels: { top: 110, bottom: 420, right: 130 },
-  shorts: { top: 120, bottom: 360, right: 130 },
-  youtube: { top: 0, bottom: 0, right: 0 },
-};
 import type { Frame } from "./timeline";
 import { t } from "../../i18n";
 import { animatedText, backOut, clamp01, drawMove, easeOut, rgba, roundRect, SANS, SERIF } from "./draw2d";
 export { fitText, moveParts, tokens, type Token } from "./draw2d";
 import { lessonCard, lessonPanel, paintLessonStage, studioPanel } from "./lessonLook";
 import { shortCard, shortChrome, shortText } from "./shortLook";
+
+export const SAFE_GUIDE_LABEL: Record<SafeTarget, () => string> = {
+  all: () => t("Frei in TikTok, Reels und Shorts"),
+  tiktok: () => t("Frei in TikTok"),
+  reels: () => t("Frei in Instagram Reels"),
+  shorts: () => t("Frei in YouTube Shorts"),
+};
 
 export interface Assets {
   logo: HTMLImageElement | null;
@@ -45,14 +46,29 @@ export interface Layout {
   pillY: number;
   subCenter: number;
   textMax: number;
+  /** The area the apps leave free (safeZones.ts). */
+  safe: SafeArea;
+  /** Centre and width for text low in the picture, where the app's button column is: captions sit left of it. */
+  capCx: number;
+  capMax: number;
+  /** Lowest row text may reach: the top of the app's caption block in a phone video, else the picture's foot. */
+  freeBottom: number;
 }
 
-export function layout(W: number, H: number): Layout {
+/**
+ * Where the parts of a frame go. In a phone video everything hangs off the safe area of the chosen app(s): the story bar and brand just
+ * under the app's top bar, the captions just above its caption block, and low text left of its button column.
+ */
+export function layout(W: number, H: number, target: SafeTarget = "all"): Layout {
   const u = Math.min(W, H) / 1080;
   const ratio = H / W;
-  if (ratio > 1.4) return { u, portrait: true, brandY: 170 * u, titleTop: 262 * u, pillY: 500 * u, subCenter: H - 470 * u, textMax: 860 * u };
-  if (ratio > 0.9) return { u, portrait: false, brandY: 70 * u, titleTop: 120 * u, pillY: 270 * u, subCenter: H - 140 * u, textMax: 900 * u };
-  return { u, portrait: false, brandY: 66 * u, titleTop: 104 * u, pillY: 236 * u, subCenter: H - 120 * u, textMax: 1300 * u };
+  const safe = safeArea(W, H, target);
+  if (ratio > 1.4) {
+    const titleTop = safe.top + 80 * u;
+    return { u, portrait: true, brandY: safe.top + 54 * u, titleTop, pillY: titleTop + 210 * u, subCenter: H - safe.bottom - 140 * u, textMax: Math.min(860 * u, W - 2 * safe.left - 40 * u), safe, capCx: safe.cx, capMax: safe.width - 40 * u, freeBottom: H - safe.bottom };
+  }
+  if (ratio > 0.9) return { u, portrait: false, brandY: 70 * u, titleTop: 120 * u, pillY: 270 * u, subCenter: H - 140 * u, textMax: 900 * u, safe, capCx: W / 2, capMax: 900 * u, freeBottom: H };
+  return { u, portrait: false, brandY: 66 * u, titleTop: 104 * u, pillY: 236 * u, subCenter: H - 120 * u, textMax: 1300 * u, safe, capCx: W / 2, capMax: 1300 * u, freeBottom: H };
 }
 
 
@@ -86,10 +102,10 @@ export function compose(
   pieces?: (ctx: CanvasRenderingContext2D) => void,
 ): void {
   const { width: W, height: H } = ctx.canvas;
-  const L = layout(W, H);
+  const v = project.video;
+  const L = layout(W, H, v.safeZone);
   const { u } = L;
   const st = project.style;
-  const v = project.video;
   if (frame.lesson) paintLessonStage(ctx, frame, project, W, H);
   else background(ctx, W, H, project);
   ctx.drawImage(board, 0, 0, W, H);
@@ -259,30 +275,6 @@ export function compose(
   // ---- story bar and brand (always on top); the lesson page carries its own
   if (!frame.lesson) shortChrome(ctx, frame, project, assets, L, W);
 
-  if (opts.safeZones && L.portrait) {
-    ctx.save();
-    ctx.fillStyle = "rgba(255,80,80,0.13)";
-    ctx.strokeStyle = "rgba(255,120,120,0.7)";
-    ctx.setLineDash([12 * u, 10 * u]);
-    ctx.lineWidth = 2 * u;
-    const z = SAFE[v.platform] ?? SAFE.tiktok;
-    const zones: [number, number, number, number][] = [
-      [0, 0, W, z.top * u],
-      [0, H - z.bottom * u, W, z.bottom * u],
-      [W - z.right * u, H * 0.42, z.right * u, H * 0.58 - z.bottom * u],
-    ];
-    for (const [x, y, w, h] of zones) {
-      ctx.fillRect(x, y, w, h);
-      ctx.strokeRect(x, y, w, h);
-    }
-    ctx.setLineDash([]);
-    ctx.fillStyle = "rgba(255,200,200,0.9)";
-    ctx.font = `600 ${24 * u}px ${SANS}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(t("Hier liegen die Knöpfe von {0}", { 0: PLATFORM_LABEL[v.platform] }), W / 2, H - z.bottom * u / 2);
-    ctx.restore();
-  }
 }
 
 export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets, L: Layout, W: number, H: number): void {
@@ -303,7 +295,8 @@ export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: S
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 
-  const cx = W / 2;
+  // Cards reach down beside the app's button column: centred in the free area, as wide as it allows.
+  const cx = L.capCx;
   if (frame.card.kind === "intro") {
     const top = L.portrait ? H * 0.155 : H * 0.16;
     ctx.save();
@@ -316,8 +309,8 @@ export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: S
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     ctx.fillText(kicker.toUpperCase().split("").join(String.fromCharCode(8202)), cx, top);
-    const h = animatedText(ctx, frame.title.text, { cx, top: top + 30 * u, max: L.textMax, size: 112 * u * serifScale, font: titleFont, weight: titleWeight, color: "#ffffff", accent: st.accent, age: age - 0.15, alpha: a, line: 1.02, u, maxLines: 3 });
-    animatedText(ctx, frame.text.text, { cx, top: top + 60 * u + h, max: L.textMax, size: 46 * u, font: SANS, weight: 500, color: "rgba(235,238,248,0.88)", accent: st.accent, age: age - 0.5, alpha: a, u, maxLines: 2 });
+    const h = animatedText(ctx, frame.title.text, { cx, top: top + 30 * u, max: L.capMax, size: 112 * u * serifScale, font: titleFont, weight: titleWeight, color: "#ffffff", accent: st.accent, age: age - 0.15, alpha: a, line: 1.02, u, maxLines: 3 });
+    animatedText(ctx, frame.text.text, { cx, top: top + 60 * u + h, max: L.capMax, size: 46 * u, font: SANS, weight: 500, color: "rgba(235,238,248,0.88)", accent: st.accent, age: age - 0.5, alpha: a, u, maxLines: 2 });
     ctx.restore();
     return;
   }
@@ -326,13 +319,13 @@ export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: S
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.55)";
     ctx.shadowBlur = 30 * u;
-    const h = animatedText(ctx, frame.title.text, { cx, top, max: L.textMax, size: 78 * u * serifScale, font: titleFont, weight: titleWeight, color: "#ffffff", accent: st.accent, age, alpha: a, u, maxLines: 2 });
+    const h = animatedText(ctx, frame.title.text, { cx, top, max: L.capMax, size: 78 * u * serifScale, font: titleFont, weight: titleWeight, color: "#ffffff", accent: st.accent, age, alpha: a, u, maxLines: 2 });
     ctx.restore();
     // Answers sit in one row under the board, so the coloured arrows on the board stay visible.
     const opts = frame.scene.options;
     const gap = 18 * u;
     const n = Math.max(1, opts.length);
-    const bw = Math.min((L.textMax - gap * (n - 1)) / n, 330 * u);
+    const bw = Math.min((L.capMax - gap * (n - 1)) / n, 330 * u);
     const bh = 96 * u;
     const rowY = L.portrait ? L.subCenter - bh / 2 : H - bh - 60 * u;
     const rowX = cx - (bw * n + gap * (n - 1)) / 2;
@@ -383,7 +376,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: S
       drawMove(ctx, label, x0 + bubble + 14 * u, 2 * u, lsize, assets, null);
       ctx.restore();
     });
-    animatedText(ctx, frame.text.text, { cx, top: rowY + bh + 26 * u, max: L.textMax, size: 34 * u, font: SANS, weight: 600, color: "rgba(235,238,248,0.85)", accent: st.accent, age: age - 0.8, alpha: a, u, maxLines: 2 });
+    animatedText(ctx, frame.text.text, { cx, top: rowY + bh + 26 * u, max: L.capMax, size: 34 * u, font: SANS, weight: 600, color: "rgba(235,238,248,0.85)", accent: st.accent, age: age - 0.8, alpha: a, u, maxLines: 2 });
     if (frame.countdown !== null && frame.countdown > 0) {
       // Under the question, where the move pill usually is.
       const total = frame.scene.countdown;
@@ -415,8 +408,8 @@ export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: S
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.55)";
     ctx.shadowBlur = 30 * u;
-    const h = animatedText(ctx, frame.title.text, { cx, top, max: L.textMax, size: 84 * u * serifScale, font: titleFont, weight: titleWeight, color: "#ffffff", accent: st.accent, age, alpha: a, u, maxLines: 2 });
-    animatedText(ctx, frame.text.text, { cx, top: top + h + 20 * u, max: L.textMax, size: 50 * u, font: SANS, weight: 600, color: st.accent, accent: "#ffffff", age: age - 0.3, alpha: a, u, maxLines: 2 });
+    const h = animatedText(ctx, frame.title.text, { cx, top, max: L.capMax, size: 84 * u * serifScale, font: titleFont, weight: titleWeight, color: "#ffffff", accent: st.accent, age, alpha: a, u, maxLines: 2 });
+    animatedText(ctx, frame.text.text, { cx, top: top + h + 20 * u, max: L.capMax, size: 50 * u, font: SANS, weight: 600, color: st.accent, accent: "#ffffff", age: age - 0.3, alpha: a, u, maxLines: 2 });
     ctx.restore();
     if (frame.countdown !== null && frame.countdown > 0) {
       const total = frame.scene.countdown;
@@ -470,9 +463,9 @@ export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: S
   ctx.fillText(BRAND, cx, cy + size / 2 + 110 * u);
   ctx.restore();
   let y = cy + size / 2 + 160 * u;
-  y += animatedText(ctx, frame.title.text, { cx, top: y, max: L.textMax, size: 54 * u, font: SANS, weight: 600, color: "#ffffff", accent: st.accent, age: age - 0.4, alpha: a, u, maxLines: 2 });
+  y += animatedText(ctx, frame.title.text, { cx, top: y, max: L.capMax, size: 54 * u, font: SANS, weight: 600, color: "#ffffff", accent: st.accent, age: age - 0.4, alpha: a, u, maxLines: 2 });
   y += 16 * u;
-  y += animatedText(ctx, frame.text.text, { cx, top: y, max: L.textMax, size: 40 * u, font: SANS, weight: 500, color: "rgba(230,234,245,0.85)", accent: st.accent, age: age - 0.6, alpha: a, u, maxLines: 3 });
+  y += animatedText(ctx, frame.text.text, { cx, top: y, max: L.capMax, size: 40 * u, font: SANS, weight: 500, color: "rgba(230,234,245,0.85)", accent: st.accent, age: age - 0.6, alpha: a, u, maxLines: 3 });
   // Call-to-action button.
   const bk = easeOut((age - 0.9) / 0.5);
   if (bk > 0) {
