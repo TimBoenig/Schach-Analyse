@@ -691,11 +691,12 @@ describe("studio long lessons and short captions", () => {
       const hit = screenToBoard(m, p.x, p.y)!;
       expect(xzSquare(hit.x, hit.z)).toBe("b2");
     }
-    // In a tall video the board sits between the move pill and the subtitles and stays inside the picture.
+    // In a tall video the board sits between the move pill and the subtitles, inside the apps' safe area (left of the button column).
     const tall = boardSlot(1080, 1920, false);
-    expect(tall.size).toBeGreaterThan(650);
+    expect(tall.size).toBeGreaterThan(560);
     expect(tall.cy - tall.size / 2).toBeGreaterThan(560);
-    expect(tall.cy + tall.size / 2).toBeLessThan(1920 - 470);
+    expect(tall.cy + tall.size / 2).toBeLessThan(1920 - 510);
+    expect(tall.cx + tall.size / 2).toBeLessThanOrEqual(1080 - 150);
   });
 
   it("builds YouTube scripts as calm lessons with the board left and a move list", () => {
@@ -824,7 +825,7 @@ describe("reel look", () => {
     const [bx, bz] = squareXZ("e8");
     expect(Math.hypot(bx - ax, bz - az) * cam.S).toBeLessThan(0.75 * 1080);
     // The camera's own centre is a square of the board, and the square it looks at maps to the middle of the picture.
-    const view = { ...cam, W: 1080, H: 1080, dir: 1 as const };
+    const view = { ...cam, W: 1080, H: 1080, dir: 1 as const, ox: 540, oy: 540 };
     expect(reelSquareAt(view, 0.5 - cam.shakeX / 1080, 0.5 - cam.shakeY / 1080)).toBe(xzSquare(Math.max(-3.5, Math.min(3.5, cam.fx)), Math.max(-3.5, Math.min(3.5, cam.fz))));
   });
 

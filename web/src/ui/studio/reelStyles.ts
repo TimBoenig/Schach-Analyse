@@ -6,6 +6,7 @@
 import { fitText, tokens } from "./draw2d";
 import type { Badge, ReelLook } from "./model";
 import type { Frame } from "./timeline";
+import type { SafeArea } from "./safeZones";
 
 const SANS = '"Geist", -apple-system, "Segoe UI", sans-serif';
 const SERIF = '"Instrument Serif", Georgia, serif';
@@ -463,10 +464,15 @@ interface TextBox {
 }
 
 /** The lettering of the styled looks: in the cinema bars, as neon signs, or in comic caption boxes. */
-export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t: TextBox, W: number, H: number, textScale: number, portrait: boolean): void {
+export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t: TextBox, W: number, H: number, textScale: number, portrait: boolean, safe?: SafeArea): void {
   const m = Math.min(W, H);
   const u = m / 1080;
   const maxW = W * (portrait ? 0.84 : 0.72);
+  // In a phone video the titles go under the brand (which sits under the app's top bar) and the low line above the app's caption block,
+  // left of its button column.
+  const app = portrait && safe?.active ? safe : null;
+  const lowCx = app ? app.cx : W / 2;
+  const lowMax = app ? Math.min(maxW, app.width - 40 * u) : maxW;
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -480,21 +486,22 @@ export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t
       ctx.fillStyle = "#efe4cf";
       const lh = fit.size * 1.1;
       // Low in the top bar: the brand line sits above it.
-      const y0 = bar * 0.64 - ((fit.lines.length - 1) * lh) / 2;
+      const y0 = (app ? Math.max(bar * 0.64, app.top + 30 * u) : bar * 0.64) - ((fit.lines.length - 1) * lh) / 2;
       fit.lines.forEach((line, i) => spaced(ctx, line.map((tk) => tk.word).join(" "), W / 2, y0 + i * lh, fit.size * 0.18));
     }
     if (t.text.text.trim() && t.text.alpha > 0.01) {
       ctx.globalAlpha = t.text.alpha * easeOut(t.text.age / 0.5);
-      const fit = fitText(ctx, tokens(t.text.text), maxW, 2, 34 * u * textScale, (sz) => `italic 400 ${sz}px ${SERIF}`);
+      const fit = fitText(ctx, tokens(t.text.text), lowMax, 2, 34 * u * textScale, (sz) => `italic 400 ${sz}px ${SERIF}`);
       ctx.font = `italic 400 ${fit.size}px ${SERIF}`;
       ctx.fillStyle = "#e9dcc4";
       const lh = fit.size * 1.2;
-      const y0 = H - bar / 2 - ((fit.lines.length - 1) * lh) / 2;
-      fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), W / 2, y0 + i * lh));
+      // A phone's lower bar lies under the app's caption block: the line moves up to the foot of the picture window.
+      const y0 = (app ? Math.min(H - bar / 2, H - app.bottom - 150 * u) : H - bar / 2) - ((fit.lines.length - 1) * lh) / 2;
+      fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), lowCx, y0 + i * lh));
     }
   } else if (look === "neon") {
-    const sign = (text: string, y: number, size: number, colour: string, alpha: number, flick: number) => {
-      const fit = fitText(ctx, tokens(text.toUpperCase()), maxW, 2, size, (sz) => `800 ${sz}px ${SANS}`);
+    const sign = (text: string, y: number, size: number, colour: string, alpha: number, flick: number, cx = W / 2, max = maxW) => {
+      const fit = fitText(ctx, tokens(text.toUpperCase()), max, 2, size, (sz) => `800 ${sz}px ${SANS}`);
       ctx.font = `800 ${fit.size}px ${SANS}`;
       const lh = fit.size * 1.12;
       const y0 = y - ((fit.lines.length - 1) * lh) / 2;
@@ -505,16 +512,16 @@ export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t
         ctx.shadowColor = colour;
         ctx.shadowBlur = 26 * u;
         ctx.fillStyle = colour;
-        ctx.fillText(s, W / 2, y0 + i * lh);
+        ctx.fillText(s, cx, y0 + i * lh);
         ctx.shadowBlur = 0;
         ctx.fillStyle = "#ffffff";
         ctx.globalAlpha *= 0.85;
-        ctx.fillText(s, W / 2, y0 + i * lh);
+        ctx.fillText(s, cx, y0 + i * lh);
         ctx.globalAlpha /= 0.85;
       });
     };
-    if (t.title.text.trim() && t.title.alpha > 0.01) sign(t.title.text, (portrait ? 230 : 90) * u, 64 * u * textScale, NEON.b, t.title.alpha, t.title.age);
-    if (t.text.text.trim() && t.text.alpha > 0.01) sign(t.text.text, H - (portrait ? 330 : 90) * u, 40 * u * textScale, NEON.w, t.text.alpha, t.text.age);
+    if (t.title.text.trim() && t.title.alpha > 0.01) sign(t.title.text, app ? app.top + 110 * u : (portrait ? 230 : 90) * u, 64 * u * textScale, NEON.b, t.title.alpha, t.title.age);
+    if (t.text.text.trim() && t.text.alpha > 0.01) sign(t.text.text, app ? H - app.bottom - 70 * u : H - (portrait ? 330 : 90) * u, 40 * u * textScale, NEON.w, t.text.alpha, t.text.age, lowCx, lowMax);
   } else if (look === "aura") {
     // Thin spaced capitals glowing in the smoke at the top, a quiet italic line at the bottom.
     if (t.title.text.trim() && t.title.alpha > 0.01) {
@@ -525,24 +532,24 @@ export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t
       ctx.shadowBlur = 24 * u;
       ctx.fillStyle = "#ffffff";
       const lh = fit.size * 1.15;
-      const y0 = (portrait ? 270 : 110) * u;
+      const y0 = app ? app.top + 110 * u : (portrait ? 270 : 110) * u;
       fit.lines.forEach((line, i) => spaced(ctx, line.map((tk) => tk.word).join(" "), W / 2, y0 + i * lh, fit.size * 0.14));
       ctx.shadowBlur = 0;
     }
     if (t.text.text.trim() && t.text.alpha > 0.01) {
       ctx.globalAlpha = t.text.alpha * easeOut(t.text.age / 0.4);
-      const fit = fitText(ctx, tokens(t.text.text), maxW, 2, 40 * u * textScale, (sz) => `italic 500 ${sz}px ${SANS}`);
+      const fit = fitText(ctx, tokens(t.text.text), lowMax, 2, 40 * u * textScale, (sz) => `italic 500 ${sz}px ${SANS}`);
       ctx.font = `italic 500 ${fit.size}px ${SANS}`;
       ctx.shadowColor = "rgba(0,0,0,0.9)";
       ctx.shadowBlur = 16 * u;
       ctx.fillStyle = "#f1e9ff";
       const lh = fit.size * 1.2;
-      const y0 = H - (portrait ? 420 : 100) * u - ((fit.lines.length - 1) * lh) / 2;
-      fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), W / 2, y0 + i * lh));
+      const y0 = (app ? H - app.bottom - 70 * u : H - (portrait ? 420 : 100) * u) - ((fit.lines.length - 1) * lh) / 2;
+      fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), lowCx, y0 + i * lh));
     }
   } else {
     // Comic captions: a yellow box in the upper left for the title, a white one at the bottom for the line.
-    const box = (text: string, x: number, y: number, size: number, fill: string, alpha: number, age: number, anchorTop: boolean) => {
+    const box = (text: string, x: number, y: number, size: number, fill: string, alpha: number, age: number, anchorTop: boolean, right = W - 34 * u) => {
       const fit = fitText(ctx, tokens(text.toUpperCase()), maxW * 0.9, 3, size, (sz) => `900 italic ${sz}px ${SANS}`);
       ctx.font = `900 italic ${fit.size}px ${SANS}`;
       const lines = fit.lines.map((l) => l.map((tk) => tk.word).join(" "));
@@ -552,7 +559,7 @@ export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t
       const k = backOut(age / 0.3);
       ctx.globalAlpha = alpha;
       ctx.save();
-      const bx = Math.min(Math.max(x - w / 2, 34 * u), W - 34 * u - w);
+      const bx = Math.min(Math.max(x - w / 2, 34 * u), right - w);
       const by = anchorTop ? y : y - h;
       ctx.translate(bx + w / 2, by + h / 2);
       ctx.scale(k, k);
@@ -568,8 +575,8 @@ export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t
       lines.forEach((l, i) => ctx.fillText(l, 0, -h / 2 + 13 * u + lh / 2 + i * lh));
       ctx.restore();
     };
-    if (t.title.text.trim() && t.title.alpha > 0.01) box(t.title.text, portrait ? W / 2 : W * 0.3, (portrait ? 170 : 50) * u, 52 * u * textScale, "#ffd83d", t.title.alpha, t.title.age, true);
-    if (t.text.text.trim() && t.text.alpha > 0.01) box(t.text.text, W / 2, H - (portrait ? 260 : 50) * u, 36 * u * textScale, "#ffffff", t.text.alpha, t.text.age, false);
+    if (t.title.text.trim() && t.title.alpha > 0.01) box(t.title.text, portrait ? W / 2 : W * 0.3, app ? app.top + 60 * u : (portrait ? 170 : 50) * u, 52 * u * textScale, "#ffd83d", t.title.alpha, t.title.age, true);
+    if (t.text.text.trim() && t.text.alpha > 0.01) box(t.text.text, lowCx, app ? H - app.bottom - 20 * u : H - (portrait ? 260 : 50) * u, 36 * u * textScale, "#ffffff", t.text.alpha, t.text.age, false, app ? W - app.right : W - 34 * u);
   }
   ctx.restore();
 }
