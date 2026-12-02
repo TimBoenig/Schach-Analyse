@@ -42,7 +42,7 @@ export interface ProfileFilters {
 
 // "All Time" stays the reference for "is a filter active" (the empty-page
 // hints); the period a page starts with comes from PAGE_PERIODS.
-const DEFAULT_FILTERS: ProfileFilters = { format: "All Formats", date: "All Time", color: "All Colors" };
+export const DEFAULT_FILTERS: ProfileFilters = { format: "All Formats", date: "All Time", color: "All Colors" };
 type Shared = Pick<ProfileFilters, "format" | "color">;
 // Format and colour are shared between Start, Profil, Einblicke, Eröffnungen
 // and Züge, so switching pages keeps them. The period is each page's own: the
@@ -96,7 +96,7 @@ const COMPARE_FALLBACK = "Last 30 Days";
  * Loads the (worker-built, cached) profile for the stored usernames and filters.
  * With `compare`, also the profile of the equally long period before.
  */
-export function useProfile({ page, compare = false }: { page: PeriodPage; compare?: boolean }) {
+export function useProfile({ page, compare = false, pickable = true }: { page: PeriodPage; compare?: boolean; pickable?: boolean }) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [games, setGames] = useState<StoredGame[]>([]);
@@ -161,7 +161,8 @@ export function useProfile({ page, compare = false }: { page: PeriodPage; compar
       try {
         const all = await listGames();
         const format = statsFormat(shared.format, excludeBullet);
-        const date = pagePeriod(page, all, names, format, shared.color, chosen ?? undefined);
+        // A page without a period picker always starts from its default (an old pick would stay hidden).
+        const date = pagePeriod(page, all, names, format, shared.color, pickable ? (chosen ?? undefined) : "");
         const build = (d: string) => buildProfileInWorker({ games: all, usernames: names, ...shared, format, date: d });
         const p = await build(date);
         let cmp: Comparison | null = null;
@@ -191,7 +192,7 @@ export function useProfile({ page, compare = false }: { page: PeriodPage; compar
     return () => {
       alive = false;
     };
-  }, [shared, chosen, page, version, compare, excludeBullet, ready]);
+  }, [shared, chosen, page, version, compare, pickable, excludeBullet, ready]);
 
   return { profile, comparison, games, usernames, loading, error, filters, setFilters, excludeBullet };
 }

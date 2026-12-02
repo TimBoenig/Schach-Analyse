@@ -7,6 +7,8 @@ import type { RatingContext } from "../../domain/profile";
 import { typicalLabel } from "../../domain/profile";
 import { accuracyHistory, bucketLabel, type DayRow, dayStart, defaultRange, rangeChoices, ratingHistory, type RatingSeries } from "../../domain/profile/history";
 import type { StoredGame } from "../../domain/types";
+import { MIN_ANALYZED } from "../../domain/profile/evidence";
+import { mainPool } from "../../domain/profile/pulse";
 import { Foot } from "../kit";
 import { type ProfileFilters, useAllTimeProfile } from "../useProfile";
 import { Delta, RangeChips } from "../viz/Range";
@@ -34,9 +36,9 @@ export function TrendSection({ games, usernames, filters, excludeBullet, rating 
   const [pool, setPool] = useState<string | null>(null);
   const [range, setRange] = useState<string | null>(null);
 
-  // The line with the most games opens first.
+  // The line played most lately opens first, the same one the cards above use.
   const pools = useMemo(() => (trends ? Object.keys(trends.ratings).sort((a, b) => trends.ratings[b].length - trends.ratings[a].length) : []), [trends]);
-  const shownPool = pool && trends?.ratings[pool] ? pool : pools[0];
+  const shownPool = pool && trends?.ratings[pool] ? pool : ((trends && mainPool(trends.ratings)) ?? pools[0]);
   const series = (shownPool && trends?.ratings[shownPool]) || [];
 
   // Both charts share one span, measured over everything the section holds.
@@ -55,8 +57,8 @@ export function TrendSection({ games, usernames, filters, excludeBullet, rating 
   const accPoints: TrendPoint[] = (ah?.points ?? []).map((p) => ({ t: p.t, value: p.value, label: bucketLabel(p.key, p.bucket), detail: plural(p.games, t("Partie"), t("Partien")), weight: p.games }));
   const step = ah ? { day: t("pro Tag"), week: t("pro Woche"), month: t("pro Monat"), quarter: t("pro Quartal") }[ah.bucket] : "";
   const spanText = current.text;
-  // Best and weakest step of the span; a step with a single game is too thin to name.
-  const solid = (ah?.points ?? []).filter((p) => p.games >= 3);
+  // Best and weakest step of the span; a step needs as many games as any average the site names.
+  const solid = (ah?.points ?? []).filter((p) => p.games >= MIN_ANALYZED);
   const best = solid.length ? solid.reduce((a, b) => (b.value > a.value ? b : a)) : null;
   const worst = solid.length ? solid.reduce((a, b) => (b.value < a.value ? b : a)) : null;
 
@@ -65,7 +67,7 @@ export function TrendSection({ games, usernames, filters, excludeBullet, rating 
       <div class="span-12 sec-head" id="s-verlauf">
         <div>
           <h2>{t("Verlauf")}</h2>
-          <p>{t("Wertung und Genauigkeit über deine ganze Geschichte, unabhängig vom Zeitraum oben.")}</p>
+          <p>{t("Wertung und Genauigkeit über deine ganze Geschichte.")}</p>
         </div>
         <RangeChips choices={choices} value={current.key} onChange={setRange} />
       </div>
@@ -165,7 +167,7 @@ export function TrendSection({ games, usernames, filters, excludeBullet, rating 
         )}
         <Foot>
           
-          {t("Der Durchschnitt deiner analysierten Partien je Abschnitt; jede Partie zählt gleich. Die Säulen am unteren Rand zeigen, wie viele Partien dahinterstehen; bester und schwächster Abschnitt nennen nur Abschnitte mit mindestens 3 Partien. Je kürzer der Zeitraum, desto feiner die Abschnitte: Tage, Wochen, Monate oder Quartale.")}
+          {t("Der Durchschnitt deiner analysierten Partien je Abschnitt; jede Partie zählt gleich. Die Säulen am unteren Rand zeigen, wie viele Partien dahinterstehen; bester und schwächster Abschnitt nennen nur Abschnitte mit mindestens 10 Partien. Je kürzer der Zeitraum, desto feiner die Abschnitte: Tage, Wochen, Monate oder Quartale.")}
         </Foot>
       </section>
     </>

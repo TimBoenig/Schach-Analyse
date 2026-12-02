@@ -5,10 +5,10 @@
 // every "better / worse" sentence passes the tests of evidence.ts, like
 // everywhere else on the site.
 
-import { extractGameTimestamp, filterGames } from "../metrics/filters";
+import { dateWindow, extractGameTimestamp, filterGames } from "../metrics/filters";
 import { GameRecord, type RawGame } from "../metrics/models";
 import type { ErrorMotif } from "./errorMotifs";
-import { MIN_ERRORS, MIN_GROUP_GAMES, meansDiffer, ratesDiffer, scoresDiffer } from "./evidence";
+import { MIN_ANALYZED, MIN_ERRORS, MIN_GROUP_GAMES, meansDiffer, ratesDiffer, scoresDiffer } from "./evidence";
 import { findLookalike, type Lookalike, type OpeningUse } from "./lookalike";
 import type { Insight, PlayerProfile, StyleAxis } from "./models";
 import type { MoveHighlight, TallyGame } from "./moves";
@@ -18,25 +18,61 @@ import { dec, locale, t } from "../../i18n";
 /** Lucena's mood on a slide (same names as the orb's moods). */
 export type Mood = "happy" | "think" | "wow" | "sad";
 
-export type WrappedPeriodKey = "year" | "90" | "all";
+export type WrappedPeriodKey = "90" | "180" | "365" | "year" | "all";
 
 export interface WrappedPeriod {
   key: WrappedPeriodKey;
   /** Date filter of metrics/filters.ts. */
   date: string;
-  /** "2026", "Letzte 90 Tage", "Alle Partien". */
+  /** Shown big on the first and last slide: "Letzte 6 Monate", "2026", "Alle Partien". */
   title: string;
+  /** Short name for the period chips: "6 Monate", "2026", "Alle". */
+  chip: string;
 }
 
 /** Games before a report is worth making: below this it would be a list of zeros. */
 export const WRAPPED_MIN_GAMES = MIN_GROUP_GAMES;
 
+/** Half a year: long enough for style and patterns to settle, short enough to be about the player of today. */
+export const WRAPPED_DEFAULT: WrappedPeriodKey = "180";
+
 export function wrappedPeriods(now = new Date()): WrappedPeriod[] {
+  const year = String(now.getFullYear());
   return [
-    { key: "year", date: "This Year", title: String(now.getFullYear()) },
-    { key: "90", date: "Last 90 Days", title: t("Letzte 90 Tage") },
-    { key: "all", date: "All Time", title: t("Alle Partien") },
+    { key: "90", date: "Last 90 Days", title: t("Letzte 3 Monate"), chip: t("3 Monate") },
+    { key: "180", date: "Last 180 Days", title: t("Letzte 6 Monate"), chip: t("6 Monate") },
+    { key: "365", date: "Last 365 Days", title: t("Letzte 12 Monate"), chip: t("12 Monate") },
+    { key: "year", date: "This Year", title: year, chip: year },
+    { key: "all", date: "All Time", title: t("Alle Partien"), chip: t("Alle") },
   ];
+}
+
+/** The period for a key; unknown keys (older links) get the default. */
+export function wrappedPeriod(key: string | null | undefined, now = new Date()): WrappedPeriod {
+  const all = wrappedPeriods(now);
+  return all.find((p) => p.key === key) ?? (all.find((p) => p.key === WRAPPED_DEFAULT) as WrappedPeriod);
+}
+
+/** Own games per period, from the games' timestamps (epoch seconds; null = undated, only "all" counts it). */
+export function wrappedCounts(times: (number | null)[], now = new Date()): Record<WrappedPeriodKey, number> {
+  const out = {} as Record<WrappedPeriodKey, number>;
+  for (const p of wrappedPeriods(now)) {
+    const w = dateWindow(p.date, now.getTime() / 1000);
+    out[p.key] = w?.start == null ? times.length : times.filter((tk) => tk !== null && tk >= (w.start as number)).length;
+  }
+  return out;
+}
+
+/**
+ * When a period holds too few games: the shortest period that has enough,
+ * longer ones first (they contain the chosen one), then any. Null when even
+ * all games are too few.
+ */
+export function widerPeriod(key: WrappedPeriodKey, counts: Record<WrappedPeriodKey, number>, now = new Date()): WrappedPeriod | null {
+  const ok = wrappedPeriods(now).filter((p) => p.key !== key && counts[p.key] >= WRAPPED_MIN_GAMES);
+  if (!ok.length) return null;
+  const wider = ok.filter((p) => counts[p.key] > counts[key]).sort((a, b) => counts[a.key] - counts[b.key]);
+  return wider[0] ?? ok[0];
 }
 
 // ---------- the games, reduced to what the report tells ----------
@@ -463,7 +499,8 @@ function ratingSlide(profile: PlayerProfile): RatingSlide | null {
 
 function accuracySlide(profile: PlayerProfile, games: ReportGame[]): AccuracySlide | null {
   const analysed = games.filter((g) => g.accuracy !== null);
-  if (analysed.length < 3) return null;
+  // An average of three games is a coin toss, not a portrait.
+  if (analysed.length < MIN_ANALYZED) return null;
   const avg = Number(profile.overview.avg_accuracy) || mean(analysed.map((g) => g.accuracy as number));
   // The best game needs some length: a 12-move win against a resigning opponent is no record.
   const long = analysed.filter((g) => g.moves >= 15);

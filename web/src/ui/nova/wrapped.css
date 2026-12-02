@@ -17,25 +17,15 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 92px;
-  height: 92px;
+  width: 76px;
+  height: 76px;
 }
 .wr-launch-text {
   flex: 1;
   min-width: 0;
 }
-.wr-launch-kicker {
-  display: inline-block;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: var(--ai);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
 .wr-launch h2 {
-  margin: 8px 0 4px;
+  margin: 0 0 4px;
   font-size: 21px;
 }
 .wr-launch p {
@@ -48,6 +38,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.wr-launch-periods .chip.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.wr-launch-periods .chip.thin:not(.on) {
+  opacity: 0.55;
+}
+.wr-launch p.wr-launch-count {
+  margin: 8px 0 0;
+  color: var(--text-3);
+}
+.wr-launch p.wr-launch-count.warn {
+  color: var(--loss);
 }
 .wr-launch-go {
   flex: 0 0 auto;

@@ -30,8 +30,8 @@ export interface StatSection {
 
 export const STAT_SECTIONS: Record<"development" | "profile" | "insights" | "moves", StatSection[]> = {
   development: [
-    { id: "puls", title: t("Dein Stand"), sub: t("seit deinem letzten Besuch und in dieser Woche oder diesem Monat"), cards: [t("Seit deinem letzten Besuch"), t("Wochenbilanz"), t("Monatsbilanz")] },
-    { id: "richtung", title: t("Wohin es geht"), sub: t("nur was deine Partien klar zeigen"), cards: [t("Stärkste Verbesserung"), t("Größte Baustelle")] },
+    { id: "puls", title: t("Dein Stand"), sub: t("die letzten 7, 30 oder 90 Tage gegen die Tage davor"), cards: [t("Seit deinem letzten Besuch"), t("Bilanz der letzten Tage"), t("Dein Spielerbericht")] },
+    { id: "richtung", title: t("Wohin es geht"), sub: t("nur was deine Partien klar zeigen"), cards: [t("Veränderte Fähigkeiten"), t("Größte Baustelle")] },
     { id: "ziele", title: t("Deine Ziele"), sub: t("Wertung, Genauigkeit und Patzer im Blick"), cards: [t("Wertungsziel"), t("Genauigkeitsziel"), t("Patzerziel")] },
     { id: "verlauf", title: t("Wertung und Genauigkeit"), sub: t("wie sich beides über die Monate entwickelt"), cards: [t("Wertungsverlauf"), t("Genauigkeit im Verlauf")] },
   ],

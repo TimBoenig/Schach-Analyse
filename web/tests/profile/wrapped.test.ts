@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildPlayerProfile } from "../../src/domain/profile";
 import { findLookalike, LEGENDS, openingMatches } from "../../src/domain/profile/lookalike";
 import type { StyleProfile } from "../../src/domain/profile/models";
-import { buildWrapped, firstMoveOf, reportGames, thin, wrappedPeriods, type WrappedSlide } from "../../src/domain/profile/wrapped";
+import { buildWrapped, firstMoveOf, reportGames, thin, WRAPPED_DEFAULT, wrappedCounts, wrappedPeriod, wrappedPeriods, widerPeriod, type WrappedSlide } from "../../src/domain/profile/wrapped";
 import { buildMoves, gameRow, profileGames, PUNISHED } from "./fixtures";
 
 const period = wrappedPeriods(new Date(2026, 11, 1)).find((p) => p.key === "all")!;
@@ -27,6 +27,29 @@ function style(values: Record<string, number>, margin = 6): StyleProfile {
 }
 
 const kinds = (slides: WrappedSlide[]) => slides.map((s) => s.kind);
+
+describe("report periods", () => {
+  const now = new Date(2026, 11, 2, 12);
+  const daysAgo = (d: number) => now.getTime() / 1000 - d * 86400;
+
+  it("starts with half a year and maps unknown keys to it", () => {
+    expect(WRAPPED_DEFAULT).toBe("180");
+    expect(wrappedPeriod("180", now).date).toBe("Last 180 Days");
+    expect(wrappedPeriod("90", now).date).toBe("Last 90 Days");
+    expect(wrappedPeriod("bogus", now).key).toBe("180");
+    expect(wrappedPeriods(now).map((p) => p.key)).toEqual(["90", "180", "365", "year", "all"]);
+  });
+
+  it("counts each period's games and offers the shortest one with enough when a period is thin", () => {
+    // 4 games last month, 8 more in the spring, 20 two years ago, one undated.
+    const times = [...[5, 10, 15, 20].map(daysAgo), ...Array.from({ length: 8 }, (_, i) => daysAgo(200 + i)), ...Array.from({ length: 20 }, (_, i) => daysAgo(800 + i)), null];
+    const counts = wrappedCounts(times, now);
+    expect(counts).toEqual({ "90": 4, "180": 4, "365": 12, year: 12, all: 33 });
+    expect(widerPeriod("180", counts, now)?.key).toBe("365");
+    expect(widerPeriod("365", counts, now)?.key).toBe("all");
+    expect(widerPeriod("all", { "90": 1, "180": 2, "365": 3, year: 3, all: 4 }, now)).toBeNull();
+  });
+});
 
 describe("player report", () => {
   it("tells a period from intro to summary, with streak, rival and only tested comparisons", () => {
