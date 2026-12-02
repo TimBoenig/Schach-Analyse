@@ -45,7 +45,7 @@ export function StageHost() {
       {show.kind === "tour" && <Tour onClose={closeStage} start={show.step} />}
       {show.kind === "page" && show.subject && show.subject in PAGE_GUIDES && <PageGuide id={show.subject as GuideId} onClose={closeStage} />}
       {show.kind === "report" && show.subject && <ReportStory gameId={show.subject} onClose={closeStage} />}
-      {show.kind === "wrapped" && <WrappedShow period={(show.subject as WrappedPeriodKey) ?? "year"} />}
+      {show.kind === "wrapped" && <WrappedShow period={(show.subject as WrappedPeriodKey) ?? "180"} />}
     </ErrorBoundary>
   );
 }

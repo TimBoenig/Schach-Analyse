@@ -1,28 +1,41 @@
-// Statistik · Entwicklung: the page to look at every few days. On top what
-// changed since the last visit and how this week or month went against the
-// one before; then the clearest improvement and the biggest weakness, the
-// player's own goals, and the rating and accuracy curves of the whole history.
+// Statistik · Entwicklung: the page to look at every few days. A short line on
+// what changed since the last visit, the player report, the last 7, 30 or 90
+// days against the same span before, which skills clearly moved, the player's
+// own goals, and the rating and accuracy curves of the whole history.
+//
+// Every card brings its own span and says it; the page has no period picker,
+// because one picker that only one card obeyed made the others look broken.
 import { useEffect, useMemo, useState } from "preact/hooks";
 
-import { type PlayerProfile, comparePeriods } from "../../domain/profile";
+import { comparePeriods, type PlayerProfile } from "../../domain/profile";
+import { MIN_ANALYZED, MIN_GROUP_GAMES } from "../../domain/profile/evidence";
 import type { RatingSeries } from "../../domain/profile/history";
 import {
-  compareRecap,
+  compareWindows,
+  GOAL_DAYS,
   type GoalProgress,
   type Goals,
   goalProgress,
-  type PeriodRow,
+  lastRating,
+  mainPool,
+  type PulseDay,
   type RecapChange,
-  type RecapPeriod,
-  recapPeriods,
+  recapVerdict,
   rollVisit,
+  sinceHasNews,
   sinceVisit,
   type SinceVisit,
-  type Unit,
   type VisitSnapshot,
   type VisitStore,
+  WINDOW_CHOICES,
+  type WindowDays,
+  type WindowStats,
+  windowSeries,
+  windowStats,
 } from "../../domain/profile/pulse";
-import { MIN_ANALYZED, MIN_GROUP_GAMES } from "../../domain/profile/evidence";
+import { statsFormat } from "../../domain/analysisDepth";
+import { extractGameTimestamp, filterGames } from "../../domain/metrics/filters";
+import { addDays } from "../../domain/training/progress";
 import { localDay } from "../../domain/training";
 import { dec, locale, t } from "../../i18n";
 import { getSetting, setSetting } from "../../storage/db";
@@ -36,50 +49,36 @@ import { navigate } from "../router";
 import { GuideButton, usePageGuide } from "../stage/PageGuide";
 import { Section, SectionJump, STAT_SECTIONS, sectionOf } from "../StatsLayout";
 import { useStreak } from "../streak/useStreak";
-import { FilterBar, useAllTimeProfile, useProfile } from "../useProfile";
+import { DEFAULT_FILTERS, FilterBar, useAllTimeProfile, useProfile } from "../useProfile";
 import { Level, Stat } from "../viz/Bars";
 import { Delta } from "../viz/Range";
 import { WrappedCard } from "../wrapped/WrappedCard";
 
 const VISITS_KEY = "schach.stats.visits";
+const WINDOW_KEY = "schach.stats.window";
 const GOALS_KEY = "stats.goals";
 const de = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
+/** Below this many analysed games an average is not shown at all. */
+const SHOW_ANALYZED = 3;
 
 // ---------- shared helpers ----------
 
 interface Trends {
-  weekly: PeriodRow[];
-  monthly: PeriodRow[];
+  daily: PulseDay[];
   ratings: Record<string, RatingSeries>;
 }
 
 function trendsOf(p: PlayerProfile | null): Trends | null {
   if (!p) return null;
   const tk = (p.trends ?? {}) as Partial<Trends>;
-  return { weekly: tk.weekly ?? [], monthly: tk.monthly ?? [], ratings: tk.ratings ?? {} };
+  return { daily: tk.daily ?? [], ratings: tk.ratings ?? {} };
 }
 
-/** The rating line with the most games: the one the player cares about. */
-function mainPool(tr: Trends | null): string | null {
-  if (!tr) return null;
-  const pools = Object.keys(tr.ratings).sort((a, b) => tr.ratings[b].length - tr.ratings[a].length);
-  return pools[0] ?? null;
-}
-
-function lastRating(tr: Trends | null, pool: string | null): { pool: string; value: number } | null {
-  if (!tr || !pool) return null;
-  const s = tr.ratings[pool];
-  return s?.length ? { pool, value: s[s.length - 1][1] } : null;
-}
-
-function periodLabel(p: RecapPeriod, short = false): string {
-  if (p.unit === "week") {
-    const [y, m, d] = p.key.split("-").map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: "numeric", month: "short" });
-  }
-  const [y, m] = p.key.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString(locale(), short ? { month: "short" } : { month: "long", year: "numeric" });
-}
+const shortDay = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+};
+const rangeText = (w: WindowStats) => `${shortDay(w.from)} – ${shortDay(w.to)}`;
 
 function agoText(at: number): string {
   const hours = (Date.now() - at) / 3600000;
@@ -113,34 +112,41 @@ function useSinceVisit(snap: VisitSnapshot | null): SinceVisit | null {
   return since;
 }
 
+function readWindow(): WindowDays | null {
+  try {
+    const v = Number(localStorage.getItem(WINDOW_KEY));
+    return (WINDOW_CHOICES as readonly number[]).includes(v) ? (v as WindowDays) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------- since the last visit ----------
 
-function SinceCard({ since, streak }: { since: SinceVisit | null; streak: ReturnType<typeof useStreak> }) {
+/** One line, shown only when something happened since the last visit. */
+function SinceLine({ since, streak }: { since: SinceVisit; streak: ReturnType<typeof useStreak> }) {
+  const parts: string[] = [];
+  if (since.newGames) parts.push(since.newGames === 1 ? t("1 neue Partie") : t("{n} neue Partien", { n: since.newGames }));
+  if (since.newAnalyzed) parts.push(t("{n} analysiert", { n: since.newAnalyzed }));
+  const r = since.rating && since.rating.to !== since.rating.from ? since.rating : null;
   return (
     <section class="card span-12 pg-since">
-      <header class="card-head">
-        <div>
-          <h3>{t("Seit deinem letzten Besuch")}</h3>
-          <p class="card-sub">{since ? t("Dein letzter Besuch war {ago}.", { ago: agoText(since.at) }) : t("Beim nächsten Besuch steht hier, was sich seitdem getan hat.")}</p>
-        </div>
-      </header>
-      <div class="pg-since-row">
-        <Stat label={t("Neue Partien")} value={since ? `+${since.newGames}` : "–"} sub={since ? t("importiert") : undefined} />
-        <Stat label={t("Neu analysiert")} value={since ? `+${since.newAnalyzed}` : "–"} />
-        <Stat
-          label={since?.rating ? t("Wertung {pool}", { pool: since.rating.pool }) : t("Wertung")}
-          value={since?.rating ? since.rating.to : "–"}
-          tone={since?.rating ? (since.rating.to > since.rating.from ? "good" : since.rating.to < since.rating.from ? "bad" : undefined) : undefined}
-        >
-          {since?.rating && <Delta value={since.rating.to - since.rating.from} />}
-        </Stat>
-        <Stat label={t("Serie")} value={streak ? t("{n} Tage", { n: streak.current }) : "–"} sub={streak ? (streak.today ? t("heute erledigt") : streak.current ? t("heute noch offen") : t("starte heute")) : undefined} />
-      </div>
+      <span class="pg-since-when">{t("Seit deinem letzten Besuch {ago}", { ago: agoText(since.at) })}</span>
+      <span class="pg-since-what">
+        {parts.join(" · ")}
+        {r && (
+          <span class="pg-since-rating">
+            {parts.length ? " · " : ""}
+            {r.pool} {r.from} → <strong class="tnum">{r.to}</strong> <Delta value={r.to - r.from} />
+          </span>
+        )}
+      </span>
+      {streak && streak.current > 1 && <span class="pg-since-streak">{t("Serie: {n} Tage", { n: streak.current })}</span>}
     </section>
   );
 }
 
-// ---------- week / month ----------
+// ---------- the balance of the last days ----------
 
 const CHANGE_LABEL: Record<RecapChange["key"], string> = {
   games: t("Partien"),
@@ -150,126 +156,130 @@ const CHANGE_LABEL: Record<RecapChange["key"], string> = {
   rating: t("Wertung"),
 };
 
-function changeValue(c: RecapChange): string {
-  if (c.value === null) return "–";
-  if (c.key === "score") return `${Math.round(c.value)} %`;
-  if (c.key === "accuracy") return de(c.value);
-  if (c.key === "blunders") return de(c.value, 2);
-  return String(Math.round(c.value));
+/** Columns in the chart per window length: about two months, half a year, a year. */
+const COLUMNS: Record<WindowDays, number> = { 7: 8, 30: 6, 90: 4 };
+
+function verdictLine(changes: RecapChange[], cur: WindowStats, prev: WindowStats | undefined, days: number): { tone: "good" | "bad" | ""; text: string } {
+  const v = recapVerdict(changes, cur, prev);
+  switch (v.kind) {
+    case "both":
+      return v.dir === "better"
+        ? { tone: "good", text: t("Klar besser als in den {d} Tagen davor: mehr Punkte und genauer gespielt.", { d: days }) }
+        : { tone: "bad", text: t("Schwächer als in den {d} Tagen davor: weniger Punkte und ungenauer. Ein Blick auf die Patzer lohnt sich.", { d: days }) };
+    case "accuracy":
+      return v.dir === "better" ? { tone: "good", text: t("Du spielst klar genauer als in den {d} Tagen davor.", { d: days }) } : { tone: "bad", text: t("Du spielst klar ungenauer als in den {d} Tagen davor.", { d: days }) };
+    case "score":
+      return v.dir === "better" ? { tone: "good", text: t("Du holst klar mehr Punkte als in den {d} Tagen davor.", { d: days }) } : { tone: "bad", text: t("Du holst klar weniger Punkte als in den {d} Tagen davor.", { d: days }) };
+    case "empty":
+      return { tone: "", text: t("In den letzten {d} Tagen keine Partie. Wähle oben einen längeren Zeitraum.", { d: days }) };
+    case "thin":
+      return { tone: "", text: t("Für ein Urteil braucht es in beiden Zeiträumen mindestens {n} Partien. Bis dahin siehst du hier nur die Zahlen.", { n: v.need }) };
+    default:
+      return { tone: "", text: t("Kein klarer Unterschied: die Abweichungen liegen im Rahmen des Zufalls.") };
+  }
 }
 
-function changeDelta(c: RecapChange): number | null {
-  if (c.delta === null) return null;
-  if (c.key === "blunders") return Math.round(c.delta * 100) / 100;
-  if (c.key === "accuracy") return Math.round(c.delta * 10) / 10;
-  return Math.round(c.delta);
-}
-
-function verdictText(changes: RecapChange[], unit: Unit, cur: RecapPeriod, prev: RecapPeriod | undefined): { tone: "good" | "bad" | ""; text: string } {
-  const score = changes.find((c) => c.key === "score")?.verdict ?? null;
-  const acc = changes.find((c) => c.key === "accuracy")?.verdict ?? null;
-  const week = unit === "week";
-  if (score === "better" && acc === "better") return { tone: "good", text: week ? t("Klar besser als in der Woche davor: mehr Punkte und genauer gespielt.") : t("Klar besser als im Monat davor: mehr Punkte und genauer gespielt.") };
-  if (score === "worse" && acc === "worse") return { tone: "bad", text: week ? t("Schwächer als in der Woche davor: weniger Punkte und ungenauer. Ein Blick auf die Patzer lohnt sich.") : t("Schwächer als im Monat davor: weniger Punkte und ungenauer. Ein Blick auf die Patzer lohnt sich.") };
-  if (acc === "better") return { tone: "good", text: week ? t("Du spielst klar genauer als in der Woche davor.") : t("Du spielst klar genauer als im Monat davor.") };
-  if (acc === "worse") return { tone: "bad", text: week ? t("Du spielst klar ungenauer als in der Woche davor.") : t("Du spielst klar ungenauer als im Monat davor.") };
-  if (score === "better") return { tone: "good", text: week ? t("Du holst klar mehr Punkte als in der Woche davor.") : t("Du holst klar mehr Punkte als im Monat davor.") };
-  if (score === "worse") return { tone: "bad", text: week ? t("Du holst klar weniger Punkte als in der Woche davor.") : t("Du holst klar weniger Punkte als im Monat davor.") };
-  if (!cur.games) return { tone: "", text: week ? t("Diese Woche noch keine Partie. Spiel ein paar Partien, dann vergleiche ich sie mit der Woche davor.") : t("Diesen Monat noch keine Partie. Spiel ein paar Partien, dann vergleiche ich sie mit dem Monat davor.") };
-  const small = cur.wins + cur.draws + cur.losses < MIN_GROUP_GAMES || !prev || prev.wins + prev.draws + prev.losses < MIN_GROUP_GAMES;
-  if (small) return { tone: "", text: t("Noch zu wenige Partien für ein Urteil: ab {n} Partien je Zeitraum sage ich dir, ob es wirklich besser oder schlechter läuft.", { n: MIN_GROUP_GAMES }) };
-  return { tone: "", text: t("Kein klarer Unterschied: die Abweichungen liegen im Rahmen des Zufalls.") };
-}
-
-function RecapCard({ trends }: { trends: Trends | null }) {
-  const [unit, setUnit] = useState<Unit>("week");
-  const [picked, setPicked] = useState<string | null>(null);
+function BalanceCard({ trends }: { trends: Trends | null }) {
   const today = localDay();
-  const pool = mainPool(trends);
-  const periods = useMemo(
-    () => (trends ? recapPeriods(unit === "week" ? trends.weekly : trends.monthly, unit, today, unit === "week" ? 8 : 12, pool ? trends.ratings[pool] : []) : []),
-    [trends, unit, today, pool],
-  );
-  useEffect(() => setPicked(null), [unit]);
+  const pool = trends ? mainPool(trends.ratings) : null;
+  const ratings = (pool && trends?.ratings[pool]) || [];
+  // Without a pick: 30 days, or 90 when 30 hold too few games for a verdict.
+  const auto = useMemo((): WindowDays => {
+    if (!trends) return 30;
+    const in30 = windowStats(trends.daily, addDays(today, -29), today).games;
+    return in30 >= MIN_GROUP_GAMES ? 30 : 90;
+  }, [trends, today]);
+  const [picked, setPicked] = useState<WindowDays | null>(readWindow);
+  const days = picked ?? auto;
+  const pick = (d: WindowDays) => {
+    setPicked(d);
+    try {
+      localStorage.setItem(WINDOW_KEY, String(d));
+    } catch {
+      // The pick then lasts for this visit only.
+    }
+  };
+  const series = useMemo(() => (trends ? windowSeries(trends.daily, days, today, COLUMNS[days], ratings) : []), [trends, days, today, ratings]);
   if (!trends) return <div class="card span-12 skeleton" style={{ height: "320px" }} />;
-  const idx = picked ? periods.findIndex((p) => p.key === picked) : periods.length - 1;
-  const cur = periods[idx];
-  const prev = periods[idx - 1];
-  const changes = compareRecap(cur, prev);
-  const verdict = verdictText(changes, unit, cur, prev);
-  const maxGames = Math.max(1, ...periods.map((p) => p.games));
-  const title = unit === "week" ? t("Wochenbilanz") : t("Monatsbilanz");
-  const curName = cur.current ? (unit === "week" ? t("Diese Woche") : t("Dieser Monat")) : unit === "week" ? t("Woche ab {d}", { d: periodLabel(cur) }) : periodLabel(cur);
-  const prevName = prev ? (unit === "week" ? t("Woche ab {d}", { d: periodLabel(prev) }) : periodLabel(prev)) : "";
+  const cur = series[series.length - 1];
+  const prev = series[series.length - 2];
+  const changes = compareWindows(cur, prev);
+  const verdict = verdictLine(changes, cur, prev, days);
+  const maxGames = Math.max(1, ...series.map((p) => p.games));
+
+  const valueOf = (c: RecapChange): string => {
+    if (c.value === null) return "–";
+    if (c.key === "score") return `${Math.round(c.value)} %`;
+    if (c.key === "accuracy") return cur.analyzed >= SHOW_ANALYZED ? de(c.value) : "–";
+    if (c.key === "blunders") return cur.analyzed >= SHOW_ANALYZED ? de(c.value, 2) : "–";
+    return String(Math.round(c.value));
+  };
+  const subOf = (c: RecapChange): string | undefined => {
+    if (c.key === "games") return prev ? t("vorher {n}", { n: prev.games }) : undefined;
+    if (c.key === "score") return cur.games ? t("{w} S · {d} R · {l} N", { w: cur.wins, d: cur.draws, l: cur.losses }) : undefined;
+    if (c.key === "accuracy" || c.key === "blunders") {
+      if (!cur.analyzed) return t("keine analysierte Partie");
+      if (cur.analyzed < SHOW_ANALYZED) return t("erst {n} analysiert", { n: cur.analyzed });
+      return c.key === "accuracy" ? t("aus {n} analysierten Partien", { n: cur.analyzed }) : undefined;
+    }
+    if (c.key === "rating") return pool ?? undefined;
+    return undefined;
+  };
+
   return (
     <section class="card span-12 pg-recap">
       <div class="pg-recap-head">
         <div>
-          <h3>{title}</h3>
-          <p class="card-sub">
-            {curName}
-            {cur.current ? t(" (läuft noch)") : ""}
-            {prev ? t(" im Vergleich zu {prev}", { prev: prevName }) : ""}
-          </p>
+          <h3>{t("Letzte {d} Tage", { d: days })}</h3>
+          <p class="card-sub">{prev ? t("{range}, verglichen mit den {d} Tagen davor ({before})", { range: rangeText(cur), d: days, before: rangeText(prev) }) : rangeText(cur)}</p>
         </div>
-        <div class="segmented small-seg" role="group" aria-label={t("Woche oder Monat")}>
-          {(
-            [
-              ["week", t("Woche")],
-              ["month", t("Monat")],
-            ] as [Unit, string][]
-          ).map(([k, l]) => (
-            <button key={k} class={unit === k ? "active" : ""} aria-pressed={unit === k} onClick={() => setUnit(k)}>
-              {l}
+        <div class="segmented small-seg" role="group" aria-label={t("Zeitraum")}>
+          {WINDOW_CHOICES.map((d) => (
+            <button key={d} class={days === d ? "active" : ""} aria-pressed={days === d} onClick={() => pick(d)}>
+              {t("{d} Tage", { d })}
             </button>
           ))}
         </div>
       </div>
       <div class="pg-recap-grid">
-        {changes.map((c) => {
-          const delta = changeDelta(c);
-          const tone = c.verdict === "better" ? "good" : c.verdict === "worse" ? "bad" : undefined;
-          const sub =
-            c.key === "games"
-              ? t("{w} S · {d} R · {l} N", { w: cur.wins, d: cur.draws, l: cur.losses })
-              : c.key === "accuracy"
-                ? cur.analyzed === 1
-                  ? t("aus 1 analysierten Partie")
-                  : t("aus {n} analysierten Partien", { n: cur.analyzed })
-                : c.key === "rating" && pool
-                  ? pool
-                  : undefined;
-          return (
-            <Stat key={c.key} label={CHANGE_LABEL[c.key]} value={changeValue(c)} sub={sub} tone={tone}>
-              {delta !== null && <Delta value={c.key === "blunders" ? -delta : delta} unit={c.key === "score" ? " %" : ""} />}
-            </Stat>
-          );
-        })}
+        {changes
+          .filter((c) => c.key !== "rating" || pool)
+          .map((c) => {
+            const tone = c.verdict === "better" ? "good" : c.verdict === "worse" ? "bad" : undefined;
+            const showDelta = c.key !== "games" && c.delta !== null && valueOf(c) !== "–";
+            return (
+              <Stat key={c.key} label={c.key === "rating" && pool ? t("Wertung {pool}", { pool }) : CHANGE_LABEL[c.key]} value={valueOf(c)} sub={subOf(c)} tone={tone}>
+                {showDelta && (
+                  <Delta
+                    value={c.key === "blunders" ? Math.round((c.delta as number) * 100) / 100 : c.key === "accuracy" ? Math.round((c.delta as number) * 10) / 10 : Math.round(c.delta as number)}
+                    unit={c.key === "score" ? " %" : ""}
+                    lowerIsBetter={c.key === "blunders"}
+                    digits={c.key === "blunders" ? 2 : undefined}
+                    // Green or red only where the change passed the test; the rating is a measured fact.
+                    neutral={c.key !== "rating" && c.verdict === null}
+                  />
+                )}
+              </Stat>
+            );
+          })}
       </div>
-      <div class="pg-cols" role="group" aria-label={unit === "week" ? t("Partien je Woche") : t("Partien je Monat")}>
-        {periods.map((p, i) => (
-          <button
-            key={p.key}
-            class={`pg-col${p.current ? " current" : ""}${i === idx ? " picked" : ""}`}
-            onClick={() => setPicked(p.current ? null : p.key)}
-            aria-pressed={i === idx}
-            title={`${periodLabel(p)}: ${p.games === 1 ? t("1 Partie") : t("{n} Partien", { n: p.games })}${p.accuracy !== null ? ` · ${t("Genauigkeit")} ${de(p.accuracy)}` : ""}`}
-          >
-            <span class="pg-col-acc tnum">{p.accuracy !== null ? de(p.accuracy, 0) : ""}</span>
-            <span class="pg-col-bar" style={{ height: `${Math.max(3, (p.games / maxGames) * 80)}px` }} />
-            <span class="pg-col-label">{periodLabel(p, true)}</span>
-          </button>
+      <div class="pg-cols" role="img" aria-label={t("Partien je Abschnitt von {d} Tagen", { d: days })}>
+        {series.map((p, i) => (
+          <div key={p.from} class={`pg-col${p.current ? " current" : ""}${i === series.length - 2 ? " before" : ""}`} title={`${rangeText(p)}: ${p.games === 1 ? t("1 Partie") : t("{n} Partien", { n: p.games })}${p.analyzed >= SHOW_ANALYZED && p.accuracy !== null ? ` · ${t("Genauigkeit")} ${de(p.accuracy)}` : ""}`}>
+            <span class="pg-col-n tnum">{p.games}</span>
+            <span class="pg-col-bar" style={{ height: `${p.games ? Math.max(4, (p.games / maxGames) * 76) : 2}px` }} />
+            <span class="pg-col-label">{days === 7 ? shortDay(p.from) : shortDay(p.to)}</span>
+          </div>
         ))}
       </div>
       <div class={`pg-verdict ${verdict.tone}`}>
         <p>{verdict.text}</p>
       </div>
       <Foot>
-        {t("Säulen: Partien je {unit}, darüber die Genauigkeit. Antippen zeigt diesen Zeitraum im Vergleich zum davor. „Klar besser“ oder „klar schlechter“ steht nur da, wenn beide Zeiträume mindestens {g} Partien (für die Genauigkeit {a} analysierte) haben und der Unterschied größer ist als der Zufall erklären kann. Patzer zeigen nur die Zahlen. Die Wertung ist die deiner Hauptwertung ({pool}).", {
-          unit: unit === "week" ? t("Woche") : t("Monat"),
+        {t("Die Zeiträume enden heute und sind gleich lang, so ist ein laufender Zeitraum nie im Nachteil. Säulen: Partien je Abschnitt, die letzten beiden sind die verglichenen. „Klar besser“ oder „klar schlechter“ steht nur da, wenn beide Zeiträume mindestens {g} Partien (für die Genauigkeit {a} analysierte) haben und der Unterschied größer ist als der Zufall erklären kann. Genauigkeit und Patzer erscheinen ab {s} analysierten Partien. Die Wertung ist die Bedenkzeit, die du zuletzt am meisten spielst.", {
           g: MIN_GROUP_GAMES,
           a: MIN_ANALYZED,
-          pool: pool ?? "–",
+          s: SHOW_ANALYZED,
         })}
       </Foot>
     </section>
@@ -280,43 +290,66 @@ function RecapCard({ trends }: { trends: Trends | null }) {
 
 function DirectionCards({ current, previous, label }: { current: PlayerProfile; previous: PlayerProfile | null; label: string }) {
   const cmp = comparePeriods(current, previous);
-  const best = cmp.improved[0];
+  const moved = [...cmp.improved, ...cmp.declined];
   const weak = current.weaknesses[0];
-  const weakChange = weak ? cmp.skills.find((s) => s.key === weak.key) : undefined;
+  // Only a change that passed the noise test is named next to the weakness.
+  const weakChange = weak ? moved.find((s) => s.key === weak.key) : undefined;
   const cat = weak ? skillCategory(weak.key, current.exercises) : undefined;
+  const noBefore = !previous || !previous.total_games;
+  const changeEmpty = noBefore
+    ? t("Im gleich langen Zeitraum davor hast du keine Partien, deshalb gibt es noch keinen Vergleich.")
+    : t("Keine Fähigkeit hat sich klar verändert. Kleine Schwankungen zähle ich nicht als Fortschritt oder Rückschritt.");
+  const weakEmpty = t("Keine klare Schwäche: dafür zeigen deine analysierten Partien noch kein eindeutiges Muster.");
+
+  // Two nearly empty cards say less than one sentence.
+  if (!moved.length && !weak) {
+    return (
+      <section class="card span-12 pg-pair pg-quiet">
+        <p class="small muted">
+          {changeEmpty} {weakEmpty}
+        </p>
+      </section>
+    );
+  }
   return (
     <>
       <section class="card span-6 pg-pair">
         <header class="card-head">
           <div>
-            <h3>{t("Stärkste Verbesserung")}</h3>
-            <p class="card-sub">{t("{label} gegenüber dem Zeitraum davor", { label })}</p>
+            <h3>{t("Veränderte Fähigkeiten")}</h3>
+            <p class="card-sub">{t("{label} gegenüber dem gleich langen Zeitraum davor", { label })}</p>
           </div>
         </header>
-        {best ? (
-          <>
-            <span class="pg-tag good">{t("+{n} Punkte", { n: Math.round(best.delta as number) })}</span>
-            <h4>{best.name}</h4>
-            <p class="small muted">{t("Jetzt {now} von 100, vorher {before}. Der Sprung ist größer als die Messungenauigkeit beider Zeiträume.", { now: Math.round(best.score), before: Math.round(best.previous as number) })}</p>
-          </>
+        {moved.length ? (
+          <ul class="pg-moves">
+            {moved.map((s) => (
+              <li key={s.key}>
+                <span class="pg-move-name">{s.name}</span>
+                <span class="small muted tnum">
+                  {Math.round(s.previous as number)} → {Math.round(s.score)}
+                </span>
+                <span class={`pg-tag ${(s.delta as number) > 0 ? "good" : "bad"}`}>{(s.delta as number) > 0 ? `+${Math.round(s.delta as number)}` : `−${Math.abs(Math.round(s.delta as number))}`}</span>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p class="small muted">{previous ? t("Noch keine Fähigkeit hat sich klar verbessert. Kleine Schwankungen zähle ich nicht als Fortschritt.") : t("Für einen Vergleich fehlt der Zeitraum davor. Wähle oben einen kürzeren Zeitraum.")}</p>
+          <p class="small muted">{changeEmpty}</p>
         )}
       </section>
       <section class="card span-6 pg-pair">
         <header class="card-head">
           <div>
             <h3>{t("Größte Baustelle")}</h3>
-            <p class="card-sub">{t("Was dich {label} am meisten kostet", { label })}</p>
+            <p class="card-sub">{t("Was dich am meisten Punkte kostet ({label})", { label })}</p>
           </div>
         </header>
         {weak ? (
           <>
-            {weakChange?.delta !== null && weakChange?.delta !== undefined && Math.abs(weakChange.delta) >= 1 ? (
-              <span class={`pg-tag ${weakChange.delta > 0 ? "good" : "bad"}`}>
-                {weakChange.delta > 0 ? t("wird besser: +{n}", { n: Math.round(weakChange.delta) }) : t("wird schwächer: {n}", { n: Math.round(weakChange.delta) })}
+            {weakChange && (
+              <span class={`pg-tag ${(weakChange.delta as number) > 0 ? "good" : "bad"}`}>
+                {(weakChange.delta as number) > 0 ? t("wird besser: +{n}", { n: Math.round(weakChange.delta as number) }) : t("wird schwächer: {n}", { n: Math.round(weakChange.delta as number) })}
               </span>
-            ) : null}
+            )}
             <h4>{weak.title}</h4>
             <div class="small muted">
               <InsightText text={weak.text} />
@@ -326,7 +359,7 @@ function DirectionCards({ current, previous, label }: { current: PlayerProfile; 
             </button>
           </>
         ) : (
-          <p class="small muted">{t("Keine klare Schwäche in diesem Zeitraum. Mit mehr analysierten Partien wird das Bild genauer.")}</p>
+          <p class="small muted">{weakEmpty}</p>
         )}
       </section>
     </>
@@ -342,11 +375,14 @@ function GoalsCard({ trends }: { trends: Trends | null }) {
   useEffect(() => {
     void getSetting<Goals>(GOALS_KEY, {}).then((g) => setGoals(g && typeof g === "object" ? g : {}));
   }, []);
-  const pool = mainPool(trends);
-  const rating = lastRating(trends, pool);
-  const month = trends ? recapPeriods(trends.monthly, "month", localDay(), 1)[0] : undefined;
-  if (!goals) return <div class="card span-12 skeleton" style={{ height: "200px" }} />;
-  const progress = goalProgress(goals, month, rating);
+  if (!goals || !trends) return <div class="card span-12 skeleton" style={{ height: "160px" }} />;
+  const today = localDay();
+  const pool = mainPool(trends.ratings);
+  const rating = lastRating(trends.ratings, pool);
+  const recent = windowStats(trends.daily, addDays(today, -(GOAL_DAYS - 1)), today);
+  const progress = goalProgress(goals, recent, trends.ratings);
+  const recentAcc = recent.analyzed >= SHOW_ANALYZED ? recent.accuracy : null;
+  const recentBl = recent.analyzed >= SHOW_ANALYZED ? recent.blunders : null;
   const save = (next: Goals) => {
     setGoals(next);
     void setSetting(GOALS_KEY, next);
@@ -354,15 +390,16 @@ function GoalsCard({ trends }: { trends: Trends | null }) {
   const start = (key: keyof Goals) => {
     setEdit(key);
     const cur = progress.find((p) => p.key === key);
-    const suggest = key === "rating" ? (rating ? Math.ceil((rating.value + 50) / 50) * 50 : 1200) : key === "accuracy" ? Math.ceil((month?.accuracy ?? 75) + 2) : Math.max(0.2, Math.round(((month?.blunders ?? 1) * 0.75) * 10) / 10);
+    const suggest = key === "rating" ? (rating ? Math.ceil((rating.value + 50) / 50) * 50 : 1200) : key === "accuracy" ? Math.ceil((recentAcc ?? 75) + 2) : Math.max(0.2, Math.round((recentBl ?? 1) * 0.75 * 10) / 10);
     setDraft(String(cur?.target ?? suggest));
   };
   const commit = (key: keyof Goals) => {
     const n = Number(draft.replace(",", "."));
     if (!Number.isFinite(n) || n <= 0) return setEdit(null);
     if (key === "rating" && rating) save({ ...goals, rating: { pool: rating.pool, target: Math.round(n), start: goals.rating?.pool === rating.pool ? goals.rating.start : rating.value } });
-    if (key === "accuracy") save({ ...goals, accuracy: { target: Math.min(100, n) } });
-    if (key === "blunders") save({ ...goals, blunders: { target: n } });
+    // Where the player stands now: the bar measures the way from here to the target.
+    if (key === "accuracy") save({ ...goals, accuracy: { target: Math.min(100, n), start: goals.accuracy?.start ?? recentAcc ?? undefined } });
+    if (key === "blunders") save({ ...goals, blunders: { target: n, start: goals.blunders?.start ?? recentBl ?? undefined } });
     setEdit(null);
   };
   const remove = (key: keyof Goals) => {
@@ -370,99 +407,122 @@ function GoalsCard({ trends }: { trends: Trends | null }) {
     delete next[key];
     save(next);
   };
-  const KINDS: { key: keyof Goals; title: string; unit: string; hint: string }[] = [
-    { key: "rating", title: t("Wertungsziel"), unit: "", hint: rating ? t("in {pool}", { pool: rating.pool }) : t("braucht gewertete Partien") },
-    { key: "accuracy", title: t("Genauigkeitsziel"), unit: "", hint: t("Ø Genauigkeit in diesem Monat") },
-    { key: "blunders", title: t("Patzerziel"), unit: "", hint: t("höchstens so viele Patzer pro Partie in diesem Monat") },
+  const KINDS: { key: keyof Goals; title: string; hint: string }[] = [
+    { key: "rating", title: t("Wertungsziel"), hint: goals.rating ? goals.rating.pool : rating ? rating.pool : t("braucht gewertete Partien") },
+    { key: "accuracy", title: t("Genauigkeitsziel"), hint: t("Ø der letzten {d} Tage", { d: GOAL_DAYS }) },
+    { key: "blunders", title: t("Patzerziel"), hint: t("höchstens, Ø der letzten {d} Tage", { d: GOAL_DAYS }) },
   ];
   const fmtValue = (key: keyof Goals, v: number | null) => (v === null ? "–" : key === "rating" ? String(Math.round(v)) : key === "accuracy" ? de(v) : de(v, 2));
   const status = (p: GoalProgress) => {
     if (p.met) return t("Geschafft!");
-    if (!p.enough) return t("Noch zu wenige analysierte Partien diesen Monat (ab {n} zählt es).", { n: MIN_ANALYZED });
+    if (!p.enough) return t("Zählt ab {n} analysierten Partien in den letzten {d} Tagen.", { n: MIN_ANALYZED, d: GOAL_DAYS });
     if (p.key === "rating" && p.value !== null) return t("Noch {n} Punkte", { n: Math.max(0, Math.round(p.target - p.value)) });
-    return t("{n} % geschafft", { n: Math.round(p.progress * 100) });
+    return t("{n} % des Wegs geschafft", { n: Math.round(p.progress * 100) });
   };
+  const set = KINDS.filter((k) => progress.some((p) => p.key === k.key) || edit === k.key);
+  const open = KINDS.filter((k) => !set.includes(k));
   return (
-    <section class="card span-12">
-      <header class="card-head">
-        <div>
-          <h3>{t("Deine Ziele")}</h3>
-          <p class="card-sub">{t("Setz dir ein Ziel, ich halte den Stand hier fest. Gilt auf all deinen Geräten.")}</p>
-        </div>
-      </header>
-      <div class="pg-goals">
-        {KINDS.map((k) => {
-          const p = progress.find((x) => x.key === k.key);
-          const editing = edit === k.key;
-          return (
-            <div key={k.key} class={`pg-goal${p?.met ? " met" : ""}`}>
-              <div class="pg-goal-head">
-                <strong>{k.title}</strong>
-                <span class="small muted">{k.hint}</span>
+    <section class="card span-12 pg-goals-card">
+      {set.length > 0 && (
+        <div class="pg-goals">
+          {set.map((k) => {
+            const p = progress.find((x) => x.key === k.key);
+            return (
+              <div key={k.key} class={`pg-goal${p?.met ? " met" : ""}`}>
+                <div class="pg-goal-head">
+                  <strong>{k.title}</strong>
+                  <span class="small muted">{k.hint}</span>
+                </div>
+                {edit === k.key ? (
+                  <GoalEditor
+                    label={k.title}
+                    step={k.key === "rating" ? 10 : k.key === "accuracy" ? 0.5 : 0.1}
+                    draft={draft}
+                    setDraft={setDraft}
+                    onSave={() => commit(k.key)}
+                    onCancel={() => setEdit(null)}
+                  />
+                ) : p ? (
+                  <>
+                    <div class="pg-goal-head">
+                      <span class="pg-figure tnum">{fmtValue(k.key, p.value)}</span>
+                      <span class="small muted">{t("Ziel: {target}", { target: fmtValue(k.key, p.target) })}</span>
+                    </div>
+                    <Level value={p.progress * 100} tone={p.met ? "good" : "accent"} />
+                    <span class="small">{status(p)}</span>
+                    <div class="pg-goal-edit">
+                      <button class="btn small ghost" onClick={() => start(k.key)}>
+                        {t("Ändern")}
+                      </button>
+                      <button class="btn small ghost" onClick={() => remove(k.key)}>
+                        {t("Entfernen")}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
               </div>
-              {editing ? (
-                <form
-                  class="pg-goal-edit"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    commit(k.key);
-                  }}
-                >
-                  <input type="number" inputMode="decimal" step={k.key === "rating" ? 10 : k.key === "accuracy" ? 0.5 : 0.1} min="0" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} aria-label={k.title} autoFocus />
-                  <button class="btn small primary" type="submit">
-                    {t("Speichern")}
-                  </button>
-                  <button class="btn small ghost" type="button" onClick={() => setEdit(null)}>
-                    {t("Abbrechen")}
-                  </button>
-                </form>
-              ) : p ? (
-                <>
-                  <div class="pg-goal-head">
-                    <span class="pg-figure tnum">{fmtValue(k.key, p.value)}</span>
-                    <span class="small muted">{t("Ziel: {target}", { target: fmtValue(k.key, p.target) })}</span>
-                  </div>
-                  <Level value={p.progress * 100} tone={p.met ? "good" : "accent"} />
-                  <span class="small">{status(p)}</span>
-                  <div class="pg-goal-edit">
-                    <button class="btn small ghost" onClick={() => start(k.key)}>
-                      {t("Ändern")}
-                    </button>
-                    <button class="btn small ghost" onClick={() => remove(k.key)}>
-                      {t("Entfernen")}
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <button class="btn small" disabled={k.key === "rating" && !rating} onClick={() => start(k.key)}>
-                  {t("Ziel setzen")}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
+      {open.length > 0 && (
+        <div class="pg-goal-add">
+          <span class="small muted">{set.length ? t("Weiteres Ziel:") : t("Setz dir ein Ziel, ich halte den Stand hier fest. Gilt auf all deinen Geräten.")}</span>
+          <div class="pg-goal-edit">
+            {open.map((k) => (
+              <button key={k.key} class="btn small" disabled={k.key === "rating" && !rating} onClick={() => start(k.key)}>
+                + {k.title}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
+  );
+}
+
+function GoalEditor({ label, step, draft, setDraft, onSave, onCancel }: { label: string; step: number; draft: string; setDraft: (v: string) => void; onSave: () => void; onCancel: () => void }) {
+  return (
+    <form
+      class="pg-goal-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave();
+      }}
+    >
+      <input type="number" inputMode="decimal" step={step} min="0" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} aria-label={label} autoFocus />
+      <button class="btn small primary" type="submit">
+        {t("Speichern")}
+      </button>
+      <button class="btn small ghost" type="button" onClick={onCancel}>
+        {t("Abbrechen")}
+      </button>
+    </form>
   );
 }
 
 // ---------- page ----------
 
 export function DevelopmentView() {
-  const { profile, comparison, games, usernames, loading, error, filters, setFilters, excludeBullet } = useProfile({ page: "development", compare: true });
+  const { profile, comparison, games, usernames, loading, error, filters, setFilters, excludeBullet } = useProfile({ page: "development", compare: true, pickable: false });
   const full = useAllTimeProfile(games, usernames, filters, excludeBullet);
   const streak = useStreak();
   // With no games the all-time profile is never built; the cards then show their empty state.
   const noGames = !loading && games.length === 0;
-  const trends = useMemo(() => (noGames ? { weekly: [], monthly: [], ratings: {} } : trendsOf(full.profile)), [full.profile, noGames]);
+  const trends = useMemo(() => (noGames ? { daily: [], ratings: {} } : trendsOf(full.profile)), [full.profile, noGames]);
+  // The visit is recorded over all formats and colours only: with a filter the
+  // counts shrink and grow, and "13 new games" would just be a changed filter.
+  const unfiltered = filters.format === DEFAULT_FILTERS.format && filters.color === DEFAULT_FILTERS.color;
   const snap = useMemo((): VisitSnapshot | null => {
-    if (!full.profile) return null;
-    return { at: Date.now(), games: full.profile.total_games, analyzed: full.profile.analyzed_games, rating: lastRating(trends, mainPool(trends)) };
-  }, [full.profile, trends]);
+    if (!full.profile || !trends || !unfiltered) return null;
+    return { at: Date.now(), games: full.profile.total_games, analyzed: full.profile.analyzed_games, rating: lastRating(trends.ratings, mainPool(trends.ratings)) };
+  }, [full.profile, trends, unfiltered]);
   const since = useSinceVisit(snap);
+  // When the player's own games were played, for the report's period chips.
+  const times = useMemo(() => (usernames?.length ? filterGames(games, usernames, "All Colors", statsFormat("All Formats", excludeBullet)).map(([g]) => extractGameTimestamp(g)) : []), [games, usernames, excludeBullet]);
   usePageGuide("development", Boolean(profile && trends));
 
-  const header = <PageHeader toolbar={<FilterBar filters={filters} onChange={setFilters} />} actions={<GuideButton id="development" />} />;
+  const header = <PageHeader toolbar={<FilterBar filters={filters} onChange={setFilters} hideDate />} actions={<GuideButton id="development" />} />;
   if (usernames && !usernames.length) {
     return (
       <div>
@@ -495,10 +555,10 @@ export function DevelopmentView() {
       {header}
       <SectionJump sections={STAT_SECTIONS.development} />
       <div class="dash pg">
-        {profile && !profile.is_empty && <WrappedCard />}
+        {unfiltered && since && sinceHasNews(since) && <SinceLine since={since} streak={streak} />}
+        {times.length > 0 && <WrappedCard times={times} />}
         <Section section={sectionOf("development", "puls")} defaultOpen>
-          <SinceCard since={since} streak={streak} />
-          <RecapCard trends={trends} />
+          <BalanceCard trends={trends} />
         </Section>
         {comparison && !comparison.current.is_empty && (
           <Section section={sectionOf("development", "richtung")}>

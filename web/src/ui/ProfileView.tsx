@@ -121,7 +121,7 @@ export function ProfileView() {
         <button class="card span-12 pf-to-dev" onClick={() => navigate({ view: "development" })}>
           <span>
             <strong>{t("Wertung und Genauigkeit im Verlauf")}</strong>
-            <span class="small muted">{t("Die Kurven, deine Wochen- und Monatsbilanz und deine Ziele findest du jetzt unter Entwicklung.")}</span>
+            <span class="small muted">{t("Die Kurven, deine Bilanz der letzten Tage und deine Ziele findest du unter Entwicklung.")}</span>
           </span>
           <span aria-hidden="true">›</span>
         </button>

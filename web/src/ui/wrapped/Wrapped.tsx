@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { buildProfileInWorker } from "../../app/profileClient";
 import { statsFormat } from "../../domain/analysisDepth";
-import { buildWrapped, reportGames, WRAPPED_MIN_GAMES, type WrappedPeriodKey, wrappedPeriods, type WrappedReport, type OutroSlide } from "../../domain/profile/wrapped";
+import { buildWrapped, reportGames, WRAPPED_MIN_GAMES, type WrappedPeriod, type WrappedPeriodKey, wrappedCounts, wrappedPeriod, type WrappedReport, type OutroSlide, widerPeriod } from "../../domain/profile/wrapped";
 import { t } from "../../i18n";
 import { getSetting, listGames } from "../../storage/db";
 import { COACH_NAME, CoachAvatar } from "../Coach";
@@ -27,7 +27,7 @@ const LOADING_MIN_MS = 2600;
 const HOLD_MS = 220;
 const SWIPE_PX = 50;
 
-type State = { phase: "loading"; games: number } | { phase: "empty"; games: number } | { phase: "error"; message: string } | { phase: "ready"; report: WrappedReport; name: string };
+type State = { phase: "loading"; games: number } | { phase: "empty"; games: number; period: WrappedPeriod; wider: WrappedPeriod | null; widerGames: number } | { phase: "error"; message: string } | { phase: "ready"; report: WrappedReport; name: string };
 
 function useReport(periodKey: WrappedPeriodKey): State {
   const [state, setState] = useState<State>({ phase: "loading", games: 0 });
@@ -35,18 +35,22 @@ function useReport(periodKey: WrappedPeriodKey): State {
   useEffect(() => {
     if (!ready) return;
     let alive = true;
+    setState({ phase: "loading", games: 0 });
     const started = performance.now();
     void (async () => {
       try {
         const [names, all] = await Promise.all([getSetting<string[]>("usernames", []), listGames()]);
-        const period = wrappedPeriods().find((p) => p.key === periodKey) ?? wrappedPeriods()[0];
+        const period = wrappedPeriod(periodKey);
         const format = statsFormat("All Formats", excludeBullet);
         const games = reportGames(all, names, format, period.date);
         if (!alive) return;
         setState({ phase: "loading", games: games.length });
         if (games.length < WRAPPED_MIN_GAMES) {
+          // Too few games in this span: offer the shortest one that holds enough, instead of a dead end.
+          const counts = wrappedCounts(reportGames(all, names, format).map((g) => g.ts));
+          const wider = widerPeriod(period.key, counts);
           await wait(started);
-          if (alive) setState({ phase: "empty", games: games.length });
+          if (alive) setState({ phase: "empty", games: games.length, period, wider, widerGames: wider ? counts[wider.key] : 0 });
           return;
         }
         const profile = await buildProfileInWorker({ games: all, usernames: names, format, date: period.date, color: "All Colors" });
@@ -95,7 +99,8 @@ function Loading({ games }: { games: number }) {
   );
 }
 
-export function Wrapped({ period, onClose }: { period: WrappedPeriodKey; onClose: () => void }) {
+export function Wrapped({ period: initial, onClose }: { period: WrappedPeriodKey; onClose: () => void }) {
+  const [period, setPeriod] = useState<WrappedPeriodKey>(initial);
   const state = useReport(period);
   const root = useRef<HTMLDivElement>(null);
 
@@ -130,17 +135,30 @@ export function Wrapped({ period, onClose }: { period: WrappedPeriodKey; onClose
                 <div class="wr-orb-big">
                   <CoachAvatar mood="sad" size={130} />
                 </div>
-                <p class="wr-loading-say">{t("Für einen Bericht brauche ich mindestens {min} Partien in diesem Zeitraum. Gefunden habe ich {n}.", { min: WRAPPED_MIN_GAMES, n: state.games })}</p>
+                <p class="wr-loading-say">
+                  {state.games === 0
+                    ? t("Im Zeitraum „{period}“ hast du keine Partie gespielt.", { period: state.period.title })
+                    : t("Im Zeitraum „{period}“ finde ich nur {n} deiner Partien. Für einen ehrlichen Bericht brauche ich mindestens {min}.", { period: state.period.title, n: state.games, min: WRAPPED_MIN_GAMES })}
+                </p>
                 <div class="wr-actions">
-                  <button
-                    class="btn primary"
-                    onClick={() => {
-                      onClose();
-                      // After the closing step back in the history, or that step would undo the page change.
-                      window.setTimeout(() => navigate({ view: "games", import: true }), 120);
-                    }}
-                  >
-                    {t("Partien laden")}
+                  {state.wider ? (
+                    <button class="btn primary" onClick={() => setPeriod((state.wider as WrappedPeriod).key)}>
+                      {t("„{period}“ ansehen ({n} Partien)", { period: state.wider.title, n: state.widerGames })}
+                    </button>
+                  ) : (
+                    <button
+                      class="btn primary"
+                      onClick={() => {
+                        onClose();
+                        // After the closing step back in the history, or that step would undo the page change.
+                        window.setTimeout(() => navigate({ view: "games", import: true }), 120);
+                      }}
+                    >
+                      {t("Partien laden")}
+                    </button>
+                  )}
+                  <button class="btn ghost" onClick={onClose}>
+                    {t("Schließen")}
                   </button>
                 </div>
               </div>
