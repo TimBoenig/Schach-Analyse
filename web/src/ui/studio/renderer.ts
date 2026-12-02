@@ -180,15 +180,28 @@ export function fitDistance(aspect: number, yaw = 0): number {
 }
 
 /** `lesson`: the board sits in the left part of a wide video, the right part holds the explanation. */
-export function cameraMatrix(cam: CameraState, aspect: number, lesson = false): { viewProj: Mat4; eye: V3 } {
+/**
+ * `frame`: in a phone video the board is framed in the apps' safe area instead of the whole picture. `cx` is the area's centre and
+ * `share` its width, both as shares of the picture width: the lens shifts sideways (the room still fills the frame) and backs off a little,
+ * so the h-file does not sit under the like/share column.
+ */
+export interface LensFrame {
+  cx: number;
+  share: number;
+}
+
+export function cameraMatrix(cam: CameraState, aspect: number, lesson = false, frame?: LensFrame): { viewProj: Mat4; eye: V3 } {
   const pitch = (Math.min(89, Math.max(5, cam.pitch)) * Math.PI) / 180;
   const yaw = (cam.yaw * Math.PI) / 180;
-  const dist = fitDistance(aspect, cam.yaw) * cam.zoom * (lesson ? 1.06 : 1);
+  // The fitted board covers about 90 % of the picture width; it has to fit into the safe share instead.
+  const backOff = frame ? Math.max(1, 0.9 / frame.share) : 1;
+  const dist = fitDistance(aspect, cam.yaw) * cam.zoom * (lesson ? 1.06 : 1) * backOff;
   const target: V3 = [cam.tx, 0, cam.tz];
   const eye: V3 = [target[0] + Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, target[2] + Math.cos(yaw) * Math.cos(pitch) * dist];
   // In a tall video the board sits in the middle band, between the headline and the subtitles, so neither covers a piece.
   const shift = aspect < 0.8 ? 0.0 : 0;
-  const proj = perspective(FOV_Y, aspect, 0.5, 120, shift, lesson ? 0.46 : 0);
+  // Lens shift in clip space: positive moves the picture left (a centre at share cx needs 1 - 2 cx).
+  const proj = perspective(FOV_Y, aspect, 0.5, 120, shift, lesson ? 0.46 : frame ? 1 - 2 * frame.cx : 0);
   const viewProj = multiply(proj, lookAt(eye, target));
   // Dutch angle: the finished picture is turned about its middle (rotated in pixels, not in the stretched clip space).
   const roll = ((cam.roll ?? 0) * Math.PI) / 180;
@@ -372,14 +385,14 @@ export class StudioRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, data.length / 5);
   }
 
-  render(frame: Frame, style: StudioStyle, time = 0): void {
+  render(frame: Frame, style: StudioStyle, time = 0, lens?: LensFrame): void {
     const gl = this.gl;
     const { width: w, height: h } = this.canvas;
     gl.viewport(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.ensureBoard(style);
     this.ensureEnv(style);
-    const { viewProj, eye } = cameraMatrix(frame.camera, w / h, frame.lesson);
+    const { viewProj, eye } = cameraMatrix(frame.camera, w / h, frame.lesson, frame.lesson ? undefined : lens);
     this.viewProj = viewProj;
     const accent = hexToRgb(style.accent);
     const mat = style.material;

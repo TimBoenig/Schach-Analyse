@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { BRAND, FILE_PREFIX } from "../../brand";
 import { navigate } from "../router";
+import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { StudioAudio, mixHasSound, type AudioMix } from "./audio";
 import { canExportFast, exportFast } from "./fastExport";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
@@ -149,6 +150,8 @@ function showcase(timeline: Timeline, index: number): number {
   if (!c) return 0;
   return c.start + Math.min(c.dur - 0.05, c.annotate + 0.9);
 }
+
+const SAFE_TARGET_LABEL: Record<SafeTarget, () => string> = { all: () => t("Alle drei"), tiktok: () => "TikTok", reels: () => "Reels", shorts: () => "Shorts" };
 
 export function StudioView() {
   const [projects, setProjects] = useState<StudioProject[]>(loadProjects);
@@ -674,7 +677,7 @@ export function StudioView() {
       await saveAsset(id, blob);
       const img = await decodeImage(blob);
       rememberImage(id, img);
-      const o = newOverlay(id, file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 60), scene.id, spotPlace("tr", imageAspect(img), W, H));
+      const o = newOverlay(id, file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 60), scene.id, spotPlace("tr", imageAspect(img), W, H, project.video.safeZone));
       update((p) => ({ ...p, overlays: [...(p.overlays ?? []), o] }));
       setOvSel(o.id);
       // Mid-scene, where the picture is fully in (at the scene's end it is already fading out).
@@ -694,7 +697,8 @@ export function StudioView() {
       tag: [t("Wichtig"), ""],
       logo: ["", ""],
     };
-    const o = newTextOverlay(style, scene.id, W, H, ...first[style]);
+    const [title, sub] = first[style];
+    const o = newTextOverlay(style, scene.id, W, H, title, sub, project.video.safeZone);
     update((p) => ({ ...p, overlays: [...(p.overlays ?? []), o] }));
     setOvSel(o.id);
     const c = timeline.scenes[sel];
@@ -1120,9 +1124,28 @@ export function StudioView() {
               </option>
             ))}
           </select>
-          <label class="studio-safe" title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
-            <input type="checkbox" checked={safe} onChange={() => setSafe(!safe)} /> {t("Sichere Zone")}
-          </label>
+          <span class="studio-safe">
+            <label title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
+              <input type="checkbox" checked={safe} onChange={() => setSafe(!safe)} /> {t("Sichere Zone")}
+            </label>
+            {project.video.format === "9:16" && (
+              <select
+                value={project.video.safeZone}
+                aria-label={t("Sichere Zone für")}
+                title={t("Texte, Logo und Brett bleiben frei von den Knöpfen dieser App")}
+                onChange={(e) => {
+                  const safeZone = e.currentTarget.value as SafeTarget;
+                  update((p) => ({ ...p, video: { ...p.video, safeZone } }));
+                }}
+              >
+                {SAFE_TARGETS.map((sf) => (
+                  <option key={sf} value={sf}>
+                    {SAFE_TARGET_LABEL[sf]()}
+                  </option>
+                ))}
+              </select>
+            )}
+          </span>
         </EditTimeline>
       </section>
 
@@ -1865,14 +1888,16 @@ function VideoEditor({
   return (
     <div class="studio-form">
       <Section id="v-format" title={t("Plattform und Format")} summary={`${PLATFORM_LABEL[v.platform]} · ${v.format} · ${v.fps} fps`}>
-      <Field label={t("Plattform")} hint={t("Bestimmt die sichere Zone in der Vorschau und bei YouTube das Querformat.")}>
+      <Field label={t("Plattform")} hint={t("Bei YouTube: Querformat und Lernlayout.")}>
         <select
           class="studio-select"
           value={v.platform}
           onChange={(e) => {
             const platform = e.currentTarget.value as Platform;
             const wasYoutube = v.platform === "youtube";
-            onVideo({ platform, format: platform === "youtube" ? "16:9" : v.format === "16:9" ? "9:16" : v.format, ...(platform === "youtube" ? { lesson: true } : {}) });
+            // A video made for one app keeps clear of that app's buttons, unless it was set to fit all three.
+            const safeZone = platform !== "youtube" && v.safeZone !== "all" ? platform : v.safeZone;
+            onVideo({ platform, safeZone, format: platform === "youtube" ? "16:9" : v.format === "16:9" ? "9:16" : v.format, ...(platform === "youtube" ? { lesson: true } : {}) });
             // Lessons start with the clear 2D board, short videos with the 3D show look; both can be changed in Stil.
             if (platform === "youtube" && !wasYoutube) onStyle({ view: "2d" });
             else if (platform !== "youtube" && wasYoutube) onStyle({ view: "3d" });
@@ -1885,6 +1910,11 @@ function VideoEditor({
           ))}
         </select>
       </Field>
+      {v.format === "9:16" && (
+        <Field label={t("Sichere Zone für")} hint={t("Titel, Untertitel, Logo und Brett bleiben frei von Statusleiste, Beschreibung und Like-Spalte. „Alle drei“ passt für TikTok, Reels und Shorts zugleich.")}>
+          <Seg<SafeTarget> value={v.safeZone} options={SAFE_TARGETS.map((sf) => [sf, SAFE_TARGET_LABEL[sf]()] as [SafeTarget, string])} onChange={(safeZone) => onVideo({ safeZone })} />
+        </Field>
+      )}
       <Field label={t("Format")}>
         <Seg<Format>
           value={v.format}

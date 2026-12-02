@@ -410,7 +410,7 @@ export function LayersPanel(p: {
                 {OVERLAY_SPOTS.map((spot) => (
                   <button key={spot} onClick={() => {
                     const img = ov.kind === "text" ? null : overlayImage(ov.asset);
-                    editOv(spotPlace(spot, ov.kind === "text" ? TEXT_ASPECT[ov.textStyle ?? "lower"] : ov.frame === "circle" ? 1 : img ? imageAspect(img) : 1.5, W, H));
+                    editOv(spotPlace(spot, ov.kind === "text" ? TEXT_ASPECT[ov.textStyle ?? "lower"] : ov.frame === "circle" ? 1 : img ? imageAspect(img) : 1.5, W, H, v.safeZone));
                   }}>
                     {SPOT_LABEL[spot]()}
                   </button>

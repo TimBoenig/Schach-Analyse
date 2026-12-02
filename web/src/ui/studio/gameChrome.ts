@@ -5,6 +5,7 @@ import { captionAt } from "./captions";
 import { clamp01, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
 import { lessonGeom, PLATE_H } from "./flat";
 import { KEY_COLOR_HEX, type StudioProject } from "./model";
+import { safeArea } from "./safeZones";
 import type { Frame } from "./timeline";
 import { t } from "../../i18n";
 
@@ -114,13 +115,15 @@ export function paintSubtitleTrack(ctx: CanvasRenderingContext2D, frame: Frame, 
   // In a lesson the line stays under the board, clear of the text panel.
   const geom = frame.lesson ? lessonGeom(W, H, frame.lessonKind) : null;
   const lane = geom ? (frame.lessonKind === "page" ? { x: 0, w: geom.panel.x } : frame.lessonKind === "right" ? { x: 0, w: geom.panel.x } : { x: geom.panel.x + geom.panel.w, w: W - geom.panel.x - geom.panel.w }) : { x: 0, w: W };
-  const cx = geom ? geom.board.cx : W / 2;
-  const maxW = geom ? Math.min(geom.board.size * 1.05, lane.w - 60 * u) : W * (portrait ? 0.84 : 0.8);
+  // A phone video keeps the line inside the apps' safe area: above their caption block, left of their buttons.
+  const safe = safeArea(W, H, v.safeZone);
+  const cx = geom ? geom.board.cx : safe.active ? safe.cx : W / 2;
+  const maxW = geom ? Math.min(geom.board.size * 1.05, lane.w - 60 * u) : safe.active ? Math.min(W * 0.84, safe.width - 40 * u) : W * 0.8;
   const base = (portrait ? 54 : 44) * u * v.subSize * project.style.textScale;
   const fit = fitText(ctx, tokens(cap.text.replace(/\|/g, " ")), maxW, 2, base, (sz) => `700 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`, 0.7);
   const lh = fit.size * 1.28;
   const block = fit.lines.length * lh;
-  const top = v.subPos === "top" ? (portrait ? 300 : 70) * u : H - block - (portrait ? 470 : frame.lesson ? 34 : 64) * u;
+  const top = v.subPos === "top" ? (safe.active ? safe.top + 80 * u : 70 * u) : safe.active ? H - block - safe.bottom - 30 * u : H - block - (frame.lesson ? 34 : 64) * u;
   // Short fade at both ends of the line.
   const a = Math.min(clamp01((tk - cap.start) / 0.12), clamp01((cap.end - tk) / 0.12));
   ctx.save();

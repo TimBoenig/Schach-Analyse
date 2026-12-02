@@ -48,8 +48,9 @@ export function shortChrome(ctx: CanvasRenderingContext2D, frame: Frame, project
   const { u } = L;
   const v = project.video;
   const outro = frame.card.kind === "outro" && frame.card.alpha > 0.5;
-  const top = L.portrait ? 128 * u : 30 * u;
-  const x0 = L.portrait ? 48 * u : 60 * u;
+  // Just under the app's top bar (its tabs and search icon would cover anything higher).
+  const top = L.portrait ? L.safe.top + 8 * u : 30 * u;
+  const x0 = L.portrait ? L.safe.left : 60 * u;
   const width = W - 2 * x0;
   ctx.save();
   if (v.progress) {
@@ -369,10 +370,11 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   const take = frame.scene.takeaway.trim();
   const from = noteFrom(frame.text.dur);
   const showNote = take !== "" && frame.card.kind === "none" && frame.local >= from;
-  const cx = W / 2 + (hasLucena ? orb / 2 + 10 * u : 0);
-  const maxW = L.textMax - (hasLucena ? orb + 20 * u : 0);
+  // Captions stand low, beside the app's button column: centred in the free column left of it.
+  const cx = L.capCx + (hasLucena ? orb / 2 + 10 * u : 0);
+  const maxW = L.capMax - (hasLucena ? orb + 20 * u : 0);
   if (showNote) {
-    stickyNote(ctx, take, L, W / 2, L.textMax, frame.local - from, base * frame.text.alpha);
+    stickyNote(ctx, take, L, L.capCx, L.capMax, frame.local - from, base * frame.text.alpha);
   } else if (frame.text.text.trim() && st.captionStyle !== "words") {
     // (Word boxes are the viral kit's, painted over every look by the stage.)
     const a = base * frame.text.alpha * clamp01(frame.text.age / 0.2) * (take ? clamp01((from - frame.local) / 0.2) : 1);
@@ -380,17 +382,18 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     if (hasLucena) {
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.drawImage(assets.orb!, W / 2 - L.textMax / 2 - 10 * u, L.subCenter - orb / 2, orb, orb);
+      ctx.drawImage(assets.orb!, L.capCx - L.capMax / 2 - 10 * u, L.subCenter - orb / 2, orb, orb);
       ctx.restore();
     }
-    if (v.watermark && L.portrait) {
+    // The address under the captions, unless that would put it under the app's caption block (the brand on top carries the name then).
+    if (v.watermark && L.portrait && L.subCenter + h / 2 + 58 * u <= L.freeBottom) {
       ctx.save();
       ctx.globalAlpha = base * 0.6;
       ctx.font = `600 ${24 * u}px ${SANS}`;
       ctx.fillStyle = "#ffffff";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillText(BRAND_DOMAIN, W / 2, L.subCenter + h / 2 + 34 * u);
+      ctx.fillText(BRAND_DOMAIN, L.capCx, L.subCenter + h / 2 + 34 * u);
       ctx.restore();
     }
   } else if (v.watermark) {
@@ -400,7 +403,8 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(BRAND_DOMAIN, W / 2, L.subCenter);
+    // Without captions of the look (word boxes stand at subCenter instead), the address sits at the foot of the free area.
+    ctx.fillText(BRAND_DOMAIN, L.capCx, L.portrait ? L.subCenter + 90 * u : L.subCenter);
     ctx.restore();
   }
 }
@@ -412,7 +416,8 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   const a = frame.card.alpha;
   const age = frame.card.age;
   const kind = frame.card.kind;
-  const cx = W / 2;
+  // Cards reach down beside the app's button column: centred in the free area, as wide as it allows.
+  const cx = L.capCx;
   const serif = st.titleFont === "serif";
   const font = serif ? SERIF : SANS;
   const weight = serif ? 400 : 900;
@@ -427,12 +432,12 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     let y = L.portrait ? H * 0.2 : H * 0.18;
     tape(ctx, frame.label || t("{BRAND} erklärt", { BRAND }), cx, y, u, st.accent, -0.04, a * easeOut(age / 0.3));
     y += 60 * u;
-    y += posterText(ctx, frame.title.text, { cx, top: y, max: L.textMax, size: (L.portrait ? 128 : 104) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.1, alpha: a, u, maxLines: 3, font, weight });
+    y += posterText(ctx, frame.title.text, { cx, top: y, max: L.capMax, size: (L.portrait ? 128 : 104) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.1, alpha: a, u, maxLines: 3, font, weight });
     y += 28 * u;
     if (frame.text.text.trim()) {
       ctx.save();
       ctx.globalAlpha = a * easeOut((age - 0.5) / 0.4);
-      const fit = fitText(ctx, tokens(frame.text.text), L.textMax, 2, 52 * u, (sz) => `800 ${sz}px ${SANS}`);
+      const fit = fitText(ctx, tokens(frame.text.text), L.capMax, 2, 52 * u, (sz) => `800 ${sz}px ${SANS}`);
       ctx.font = `800 ${fit.size}px ${SANS}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
@@ -456,7 +461,7 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     const banner = kind === "poll" ? t("Was spielst du?") : t("Rätsel");
     tape(ctx, banner, cx, y - 30 * u, u, NOTE, -0.04, a * easeOut(age / 0.3));
     y += 20 * u;
-    y += posterText(ctx, frame.title.text, { cx, top: y, max: L.textMax, size: (L.portrait ? 92 : 76) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.1, alpha: a, u, maxLines: 2, font, weight });
+    y += posterText(ctx, frame.title.text, { cx, top: y, max: L.capMax, size: (L.portrait ? 92 : 76) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.1, alpha: a, u, maxLines: 2, font, weight });
     // Whose move: a white or black chip, so nobody solves it for the wrong side.
     {
       const label = side === "w" ? t("Weiß am Zug") : t("Schwarz am Zug");
@@ -490,7 +495,7 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
       const opts = frame.scene.options;
       const g = 16 * u;
       const n = Math.max(1, opts.length);
-      const bw = Math.min((L.textMax - g * (n - 1)) / n, 320 * u);
+      const bw = Math.min((L.capMax - g * (n - 1)) / n, 320 * u);
       const bh = 104 * u;
       const rowY = L.portrait ? L.subCenter - bh / 2 : H - bh - 70 * u;
       const rowX = cx - (bw * n + g * (n - 1)) / 2;
@@ -528,7 +533,7 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
         drawMove(ctx, label, -bw / 2 + 56 * u + (room - tw) / 2, 3 * u, size, assets, null, true, "paper");
         ctx.restore();
       });
-      commentLine(ctx, t("Schreib A, B oder C in die Kommentare"), cx, rowY + bh + 54 * u, u, a * easeOut((age - 0.9) / 0.4), L.textMax);
+      commentLine(ctx, t("Schreib A, B oder C in die Kommentare"), cx, rowY + bh + 54 * u, u, a * easeOut((age - 0.9) / 0.4), L.capMax);
     } else {
       // The puzzle timer in one row under the board, where the captions sit: a big number and a bar that runs out.
       // The board above stays free to look at, the comment line under it stays above the app's buttons.
@@ -538,7 +543,7 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
         const left = frame.countdown / total;
         const n = Math.ceil(frame.countdown);
         const within = frame.countdown - Math.floor(frame.countdown);
-        const rowW = Math.min(L.textMax, 760 * u);
+        const rowW = Math.min(L.capMax, 760 * u);
         const numW = 120 * u;
         const bx = cx - rowW / 2 + numW + 20 * u;
         const bw = rowW - numW - 20 * u;
@@ -566,7 +571,7 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
         ctx.restore();
       }
       const hint = frame.text.text.trim() || t("Schreib deine Lösung in die Kommentare");
-      commentLine(ctx, hint, cx, cy + 90 * u, u, a * easeOut((age - 0.6) / 0.4), L.textMax);
+      commentLine(ctx, hint, cx, cy + 90 * u, u, a * easeOut((age - 0.6) / 0.4), L.capMax);
     }
     return;
   }
@@ -589,12 +594,12 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   ctx.fillText(BRAND, cx, y);
   ctx.restore();
   y += 80 * u;
-  y += posterText(ctx, frame.title.text, { cx, top: y, max: L.textMax, size: (L.portrait ? 96 : 80) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.25, alpha: a, u, maxLines: 3, font, weight });
+  y += posterText(ctx, frame.title.text, { cx, top: y, max: L.capMax, size: (L.portrait ? 96 : 80) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.25, alpha: a, u, maxLines: 3, font, weight });
   y += 24 * u;
   if (frame.text.text.trim()) {
     ctx.save();
     ctx.globalAlpha = a * easeOut((age - 0.5) / 0.4);
-    const fit = fitText(ctx, tokens(frame.text.text), L.textMax, 2, 44 * u, (sz) => `700 ${sz}px ${SANS}`);
+    const fit = fitText(ctx, tokens(frame.text.text), L.capMax, 2, 44 * u, (sz) => `700 ${sz}px ${SANS}`);
     ctx.font = `700 ${fit.size}px ${SANS}`;
     ctx.fillStyle = "rgba(255,255,255,0.88)";
     ctx.textAlign = "center";

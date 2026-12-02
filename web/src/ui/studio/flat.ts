@@ -8,6 +8,7 @@ import type { PieceSymbol } from "chess.js";
 
 import { softBlob } from "./shadow";
 import { layout } from "./compose";
+import type { SafeTarget } from "./safeZones";
 import { screenToBoard, toScreen, type Mat4 } from "./math3d";
 import { toneColor, type StudioStyle } from "./model";
 import { arrowMesh } from "./renderer";
@@ -64,21 +65,22 @@ export function lessonGeom(W: number, H: number, kind: LessonKind, plates = fals
  * Where the flat board sits in the video: between headline and subtitles in a
  * tall or square video, beside the text in a lesson. Sizes include the frame.
  */
-export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false): Slot {
-  const L = layout(W, H);
+export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false, target: SafeTarget = "all"): Slot {
+  const L = layout(W, H, target);
   const u = L.u;
   // Name plates take a strip above and below the board.
   const room = plates ? 2 * PLATE_H * u : 0;
   if (lesson) return lessonGeom(W, H, lesson, plates).board;
   if (plates) {
-    const s = boardSlot(W, H, false);
+    const s = boardSlot(W, H, false, false, target);
     return { ...s, size: Math.min(s.size, Math.max(200 * u, s.size - room * (L.portrait ? 0.5 : 1))) };
   }
   if (L.portrait) {
     // Under the move tag and its words, above the captions: as big as the gap allows, phones are small.
+    // Sideways it stays left of the app's button column, so no piece on the h-file hides behind the like button.
     const top = L.pillY + 96 * u;
-    const bottom = L.subCenter - 104 * u;
-    return { cx: W / 2, cy: (top + bottom) / 2, size: Math.min(W - 60 * u, bottom - top) };
+    const bottom = L.subCenter - 90 * u;
+    return { cx: L.safe.cx, cy: (top + bottom) / 2, size: Math.min(L.safe.width, bottom - top) };
   }
   const top = L.pillY + 84 * u;
   const bottom = L.subCenter - 92 * u;
@@ -145,11 +147,11 @@ export class FlatBoard {
     return hit ? xzSquare(hit.x, hit.z) : null;
   }
 
-  render(frame: Frame, style: StudioStyle, pieces: Record<string, HTMLImageElement>): void {
+  render(frame: Frame, style: StudioStyle, pieces: Record<string, HTMLImageElement>, safe: SafeTarget = "all"): void {
     const ctx = this.ctx;
     const { width: W, height: H } = this.canvas;
     ctx.clearRect(0, 0, W, H);
-    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates);
+    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, safe);
     const view = flatView(frame, slot);
     this.viewProj = flatMatrix(W, H, view);
     const { S, dir } = view;

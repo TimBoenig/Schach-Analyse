@@ -13,6 +13,7 @@ import { BADGE_GLOW } from "./reel";
 import { pieceKey } from "./flat";
 import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
 import { KEY_COLOR_HEX, type StudioProject } from "./model";
+import type { SafeArea } from "./safeZones";
 import { PORTRAIT_AT, PORTRAIT_T, xzSquare, type Frame, type FramePiece } from "./timeline";
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
@@ -113,6 +114,14 @@ export interface ViralView {
   headlineTop: number;
   /** Centre line of the word-box captions, when the look wants them somewhere else than low in the picture. */
   captionY?: number;
+  /** The area the apps leave free; low text keeps left of their button column and above their caption block. */
+  safe?: SafeArea;
+}
+
+/** Centre and width for a line of text at height y: beside the button column when it reaches down there. */
+function laneAt(safe: SafeArea | undefined, W: number, y: number, h: number, u: number, share: number): { cx: number; max: number } {
+  if (!safe?.active || y + h / 2 < safe.rightFrom) return { cx: W / 2, max: W * share };
+  return { cx: safe.cx, max: Math.min(W * share, safe.width - 40 * u) };
 }
 
 /** Paints the viral kit over the finished look. */
@@ -135,10 +144,10 @@ export function paintViral(ctx: CanvasRenderingContext2D, frame: Frame, project:
     if (headline) drawHeadline(ctx, headline, frame, view.headlineTop, W, H, u, project.style.textScale, quiet);
     // A question card keeps the word boxes: they carry the question itself ("White to move. Find it.") over the countdown.
     const words = card.kind === "question" ? 1 : quiet;
-    if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY, KEY_COLOR_HEX[project.video.keyColor] ?? WORD_GOLD);
+    if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY, KEY_COLOR_HEX[project.video.keyColor] ?? WORD_GOLD, view.safe);
   }
   if (frame.react && quiet > 0.01) drawReact(ctx, frame.react, frame, view, W, H, u, quiet);
-  if (card.kind === "versus" && card.alpha > 0.01) drawVersus(ctx, frame, assets, W, H, u, project.style.textScale);
+  if (card.kind === "versus" && card.alpha > 0.01) drawVersus(ctx, frame, assets, W, H, u, project.style.textScale, view.safe);
 }
 
 /** The hook line pinned to the top: heavy white letters with a black edge, *starred* words red. It drops in at the very start and steps aside for cards. */
@@ -184,7 +193,7 @@ function drawHeadline(ctx: CanvasRenderingContext2D, text: string, frame: Frame,
 }
 
 /** Spoken captions in word boxes: the current chunk of two or three words, every word on its own dark box, key words on gold or coral. */
-function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number, key = WORD_GOLD): void {
+function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number, key = WORD_GOLD, safe?: SafeArea): void {
   const chunks = captionChunks(frame.text.text);
   if (!chunks.length) return;
   const i = chunkAt(chunks, frame.text.age, frame.text.dur);
@@ -202,17 +211,18 @@ function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number,
   ctx.save();
   ctx.font = font(size);
   const measure = () => words.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * padX + (k ? gapX : 0), 0);
-  const maxW = W * 0.9;
+  const cy = captionY ?? (safe?.active ? H - safe.bottom - 110 * u : portrait ? H - 560 * u : H - 150 * u);
+  const lane = laneAt(safe, W, cy, size * 1.32, u, 0.9);
+  const maxW = lane.max;
   const wide = measure();
   if (wide > maxW) {
     size *= maxW / wide;
     ctx.font = font(size);
   }
   const width = words.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * 0.26 * size + (k ? 0.16 * size : 0), 0);
-  const cy = captionY ?? (portrait ? H - 560 * u : H - 150 * u);
   const k = backOut(since / 0.14);
   ctx.globalAlpha = quiet * frame.text.alpha * clamp01(since / 0.06 + 0.4);
-  ctx.translate(W / 2, cy);
+  ctx.translate(lane.cx, cy);
   ctx.scale(0.88 + 0.12 * k, 0.88 + 0.12 * k);
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
@@ -489,7 +499,7 @@ function lightning(ctx: CanvasRenderingContext2D, x: number, H: number, u: numbe
 }
 
 /** The versus card: the two sides slide in from the edges in their colours, the lightning splits them, "VS" slams into the middle. */
-function drawVersus(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, W: number, H: number, u: number, textScale: number): void {
+function drawVersus(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, W: number, H: number, u: number, textScale: number, safe?: SafeArea): void {
   const a = frame.card.alpha;
   const age = frame.card.age;
   const { left, right, sub } = versusSides(frame.title.text, frame.text.text);
@@ -601,10 +611,13 @@ function drawVersus(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets,
     ctx.fillText(s, W / 2, y);
   }
   if (sub) {
-    const fit = fitText(ctx, tokens(sub), W * 0.84, 2, (portrait ? 44 : 38) * u * textScale, (sz) => `800 ${sz}px ${SANS}`);
+    // Low in the picture, but above the app's caption block and left of its buttons.
+    const base = safe?.active ? Math.min(H * 0.8, H - safe.bottom - 130 * u) : portrait ? H * 0.8 : H * 0.88;
+    const lane = laneAt(safe, W, base, 0, u, 0.84);
+    const fit = fitText(ctx, tokens(sub), lane.max, 2, (portrait ? 44 : 38) * u * textScale, (sz) => `800 ${sz}px ${SANS}`);
     ctx.font = `800 ${fit.size}px ${SANS}`;
     ctx.fillStyle = "#ffffff";
-    fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), W / 2, (portrait ? H * 0.8 : H * 0.88) + i * fit.size * 1.2));
+    fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), lane.cx, base + i * fit.size * 1.2));
   }
   ctx.restore();
 }
