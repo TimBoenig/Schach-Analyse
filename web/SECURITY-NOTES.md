@@ -4,6 +4,8 @@
   chess.com and Lichess APIs only; `wasm-unsafe-eval` is needed for the Caissa engine, inline styles
   for Preact style attributes), HSTS, nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy
   (microphone only for the video studio) and COOP. When a new external host is called, add it to `connect-src`.
+  `img-src` additionally allows `https://images.chesscomfiles.com` for chess.com profile pictures; `getAvatar()`
+  drops any avatar URL from the API that points elsewhere.
 - Data access is protected by row level security on `sync_records` (own rows only). The migration
   `20261123_harden_sync_records_grants.sql` additionally removes anon access and TRUNCATE rights.
 - The Supabase publishable key in the bundle is public by design; never ship a service-role key.

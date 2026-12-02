@@ -70,7 +70,7 @@ export function LeagueTeaser({ games, me }: { games: StoredGame[]; me: string[] 
           <h3>{t("Starte deine eigene Liga")}</h3>
           <p class="small muted">{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Die App vergleicht euch fair, simuliert euer Turnier und zeigt dir, was dir zum nächsten Platz fehlt.")}</p>
         </div>
-        <button class="btn" onClick={() => navigate({ view: "players" })}>
+        <button class="btn" onClick={() => navigate({ view: "players", tab: "alle" })}>
           <IconPlayers />  {t("Freunde hinzufügen")}
         </button>
       </section>

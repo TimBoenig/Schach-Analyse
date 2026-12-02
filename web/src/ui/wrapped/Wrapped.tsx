@@ -15,6 +15,7 @@ import { navigate } from "../router";
 import { Typed } from "../stage/Stage";
 import { useBulletPrefs } from "../useAnalysisPrefs";
 import { shareCard, type ShareOutcome } from "./shareCard";
+import { legendSrc, MeContext, useMyPicture } from "./pictures";
 import { SLIDE_SECONDS, SLIDE_TONE, SlideView, SummaryCard } from "./slides";
 import "./wrapped.css";
 
@@ -121,7 +122,9 @@ export function Wrapped({ period: initial, onClose }: { period: WrappedPeriodKey
   return (
     <div class="wr" role="dialog" aria-modal="true" aria-label={t("Spielerbericht")} tabIndex={-1} ref={root}>
       {state.phase === "ready" ? (
-        <Player report={state.report} name={state.name} onClose={onClose} />
+        <MeContext.Provider value={state.report.account}>
+          <Player report={state.report} name={state.name} onClose={onClose} />
+        </MeContext.Provider>
       ) : (
         <div class="wr-frame-wrap">
           <div class="wr-frame" data-tone="iris">
@@ -196,6 +199,7 @@ function Player({ report, name, onClose }: { report: WrappedReport; name: string
   const slide = slides[index];
   const seconds = SLIDE_SECONDS[slide.kind];
   const outro = slides.find((s): s is OutroSlide => s.kind === "outro")!;
+  const myPic = useMyPicture();
 
   const go = (to: number) => {
     const next = Math.max(0, Math.min(slides.length - 1, to));
@@ -299,7 +303,7 @@ function Player({ report, name, onClose }: { report: WrappedReport; name: string
 
   const doShare = async () => {
     setShare("busy");
-    setShare(await shareCard(outro, name));
+    setShare(await shareCard(outro, name, { me: myPic, twin: outro.twinId ? legendSrc(outro.twinId) : null }));
   };
 
   const summary = useMemo(() => <SummaryCard s={outro} name={name} />, [outro, name]);

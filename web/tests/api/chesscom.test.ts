@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetThrottle } from "../../src/api/base";
-import { extractGameId, getGameById, getLastGames, getUserGamesByDate, getUserProfile } from "../../src/api/chesscom";
+import { extractGameId, getAvatar, getGameById, getLastGames, getUserGamesByDate, getUserProfile } from "../../src/api/chesscom";
 import { json, mockFetch } from "./helpers";
 
 const ARCHIVE = "https://api.chess.com/pub/player/user/games/2023/10";
@@ -16,6 +16,21 @@ afterEach(() => {
 });
 
 describe("chess.com API", () => {
+  it.each([
+    ["https://images.chesscomfiles.com/uploads/v1/user/1.png", "https://images.chesscomfiles.com/uploads/v1/user/1.png"],
+    ["https://evil.example/images.chesscomfiles.com/x.png", null],
+    [undefined, null],
+  ])("keeps a profile picture only from chess.com's image host: %s", async (avatar, want) => {
+    mockFetch(() => json(avatar ? { avatar } : {}));
+    expect(await getAvatar("Some_User")).toBe(want);
+  });
+
+  it("asks nothing for a name that cannot be a chess.com account", async () => {
+    const calls = mockFetch(() => json({}));
+    expect(await getAvatar("../admin")).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
   it("returns the newest games across archives", async () => {
     mockFetch((url) =>
       url.pathname.endsWith("/archives")

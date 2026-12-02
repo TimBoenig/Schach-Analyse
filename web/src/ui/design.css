@@ -1345,6 +1345,17 @@ h3,
   letter-spacing: -0.02em;
   user-select: none;
 }
+.pl-avatar.photo {
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.pl-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
 .pl-avatar.sm {
   --s: 24px;
 }

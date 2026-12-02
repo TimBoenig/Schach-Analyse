@@ -154,6 +154,19 @@ export function extractGameId(url: string): string | null {
   return match ? match[1] : null;
 }
 
+/** Only chess.com's own image host is trusted for profile pictures (CSP img-src allows it). */
+export const AVATAR_HOST = "https://images.chesscomfiles.com/";
+
+/** The profile picture of a chess.com account, or null when the account has none (or the call fails). */
+export async function getAvatar(username: string, opts: CallOptions = {}): Promise<string | null> {
+  const clean = username.trim().toLowerCase();
+  if (!clean || !/^[a-z0-9_-]{2,40}$/.test(clean)) return null;
+  const prof = asRecord(await safeJson(await makeRequest(`${CHESSCOM_BASE_URL}/player/${encodeURIComponent(clean)}`, { signal: opts.signal })));
+  const url = optStr(prof.avatar);
+  // A URL from the API is untrusted input: anything but chess.com's image host is dropped.
+  return url && url.startsWith(AVATAR_HOST) ? url : null;
+}
+
 /** Public profile plus rating stats, normalized like the desktop app. */
 export async function getUserProfile(username: string, opts: CallOptions = {}): Promise<UserProfile | null> {
   const clean = username.trim().toLowerCase();

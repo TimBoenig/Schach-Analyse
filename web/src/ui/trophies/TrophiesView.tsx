@@ -430,7 +430,7 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
         {mine && friends.length === 0 && (
           <p class="small faint span-12 tr-hint">
             {t("Füge unter Spieler Freunde hinzu, dann kannst du deine Sammlung hier mit ihrer vergleichen.")}{" "}
-            <button class="tr-link" onClick={() => navigate({ view: "players" })}>
+            <button class="tr-link" onClick={() => navigate({ view: "players", tab: "alle" })}>
               {t("Zu den Spielern")}
             </button>
           </p>

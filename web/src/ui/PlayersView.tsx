@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { enqueue } from "../app/analysisService";
+import { pictureAccount } from "../app/avatars";
 import { isBulletGame, statsFormat } from "../domain/analysisDepth";
 import { addPlayer, importPlayerGames, loadPlayers, removePlayer, updatePlayer } from "../app/players";
 import { getUserColor } from "../domain/metrics";
@@ -46,13 +47,14 @@ import { ClassTiles, VersusBars } from "./MoveTally";
 import { StyleAxes } from "./profile/Findings";
 import { IconEye, IconPlay, IconPlus, IconSync, IconTrash } from "./icons";
 import { loadedAgo, SPEED_DE } from "./labels";
-import { navigate, toHash } from "./router";
+import { navigate, type PlayersTab, toHash } from "./router";
 import { CoachAvatar } from "./Coach";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { FORMATS, formatOptionLabel } from "./useProfile";
 import { AnalyzeFriends, Avatar, de, gamesOf, pct0, PlayerFilters, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
 import { LeaguePage } from "./players/League";
+import { PlayersNow } from "./players/PlayersNow";
 import { DuelStory, FaceOff, NextGameCard, TaleOfTape, TippingCard } from "./players/Rivalry";
 import { t, tj } from "../i18n";
 
@@ -399,7 +401,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
                   {list.map((c) => (
             <button key={c.player.id} class="card player-card" onClick={() => navigate({ view: "players", playerId: c.player.id })}>
               <div class="player-card-head">
-                <Avatar name={c.player.name} tone={toneOf(players, c.player.id)} size="lg" />
+                <Avatar name={c.player.name} tone={toneOf(players, c.player.id)} size="lg" pic={pictureAccount(c.player.accounts)} />
                 <span class="player-card-name">
                   <strong>{c.player.name}</strong>
                   <span class="faint small">
@@ -708,7 +710,7 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
     return (
       <div class="empty">
         <p>{t("Diesen Spieler gibt es nicht mehr.")}</p>
-        <button class="btn primary" onClick={() => navigate({ view: "players" })}>
+        <button class="btn primary" onClick={() => navigate({ view: "players", tab: "alle" })}>
           
           {t("Zu den Spielern")}
         </button>
@@ -760,7 +762,7 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
       <div class="page-title">
-        <button class="btn small ghost" onClick={() => navigate({ view: "players" })} aria-label={t("Zurück")}>
+        <button class="btn small ghost" onClick={() => navigate({ view: "players", tab: "alle" })} aria-label={t("Zurück")}>
           ←
         </button>
         {player.name}
@@ -1129,14 +1131,14 @@ function PlayerSettings({ player }: { player: TrackedPlayer }) {
           <>
             <button
               class="btn"
-              onClick={() => void removePlayer(player.id).then(() => navigate({ view: "players" }))}
+              onClick={() => void removePlayer(player.id).then(() => navigate({ view: "players", tab: "alle" }))}
             >
               
               {t("Nur Spieler entfernen")}
             </button>
             <button
               class="btn danger"
-              onClick={() => void removePlayer(player.id, { deleteGames: true }).then(() => navigate({ view: "players" }))}
+              onClick={() => void removePlayer(player.id, { deleteGames: true }).then(() => navigate({ view: "players", tab: "alle" }))}
             >
               <IconTrash />  {t("Spieler und Partien löschen")}
             </button>
@@ -1160,7 +1162,7 @@ function PlayerSettings({ player }: { player: TrackedPlayer }) {
 
 // ---------- page ----------
 
-export function PlayersView({ playerId, tab }: { playerId?: string; tab?: "rangliste" }) {
+export function PlayersView({ playerId, tab }: { playerId?: string; tab?: PlayersTab }) {
   const { players, games, me } = useData();
   const guide = tab === "rangliste" ? "ranking" : "players";
   usePageGuide(guide, Boolean(players) && !playerId);
@@ -1184,7 +1186,13 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: "rangl
           {t("Trag unter Einstellungen › Allgemein deine eigenen Spielernamen ein, damit Direktvergleich und Rangliste dich erkennen.")}
         </div>
       )}
-      {tab === "rangliste" ? <LeaguePage players={players} games={games} me={me} /> : <PlayerList players={players} games={games} me={me} />}
+      {tab === "rangliste" ? (
+        <LeaguePage players={players} games={games} me={me} />
+      ) : tab === "alle" ? (
+        <PlayerList players={players} games={games} me={me} />
+      ) : (
+        <PlayersNow players={players} games={games} me={me} />
+      )}
     </div>
   );
 }

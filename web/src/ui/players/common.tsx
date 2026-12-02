@@ -3,6 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
+import { type Account, useAvatar } from "../../app/avatars";
 import { enqueue, subscribeQueue, type QueueState } from "../../app/analysisService";
 import { importAllPlayers } from "../../app/players";
 import { buildProfileInWorker } from "../../app/profileClient";
@@ -169,19 +170,21 @@ export function toneOf(players: TrackedPlayer[], id: string): string {
 
 const initial = (name: string) => (name.trim()[0] ?? "?").toUpperCase();
 
-export function Avatar({ name, tone, size = "md", ring }: { name: string; tone: string; size?: "sm" | "md" | "lg" | "xl"; ring?: boolean }) {
+/** A player's round badge: the chess.com profile picture when there is one, else the initial in the player's colour. */
+export function Avatar({ name, tone, size = "md", ring, pic }: { name: string; tone: string; size?: "sm" | "md" | "lg" | "xl"; ring?: boolean; pic?: Account | null }) {
+  const url = useAvatar(pic);
   return (
-    <span class={`pl-avatar ${size} ${tone}${ring ? " ring" : ""}`} aria-hidden="true">
-      {initial(name)}
+    <span class={`pl-avatar ${size} ${tone}${ring ? " ring" : ""}${url ? " photo" : ""}`} aria-hidden="true">
+      {url ? <img src={url} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /> : initial(name)}
     </span>
   );
 }
 
 /** A coloured name chip: avatar and name, used in lists and legends. */
-export function Who({ name, tone, children }: { name: string; tone: string; children?: ComponentChildren }) {
+export function Who({ name, tone, children, pic }: { name: string; tone: string; children?: ComponentChildren; pic?: Account | null }) {
   return (
     <span class="pl-who">
-      <Avatar name={name} tone={tone} size="sm" />
+      <Avatar name={name} tone={tone} size="sm" pic={pic} />
       <strong>{name}</strong>
       {children}
     </span>

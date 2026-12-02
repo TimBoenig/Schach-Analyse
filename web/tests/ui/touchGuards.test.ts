@@ -47,5 +47,8 @@ describe("security headers", () => {
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/);
     const connect = csp.match(/connect-src ([^;]+)/)![1].split(" ");
     expect(connect).toEqual(expect.arrayContaining(["'self'", "https://api.chess.com", "https://lichess.org"]));
+    // Pictures: own files plus chess.com's image host for profile pictures, nothing else from outside.
+    const img = csp.match(/img-src ([^;]+)/)![1].split(" ");
+    expect(img.filter((h) => h.startsWith("https:"))).toEqual(["https://images.chesscomfiles.com"]);
   });
 });

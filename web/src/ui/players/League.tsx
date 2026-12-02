@@ -1578,7 +1578,7 @@ export function LeaguePage({ players, games, me }: { players: TrackedPlayer[]; g
         <CoachAvatar size={88} mood="think" />
         <h3>{t("Noch keine Freunde in der Liga")}</h3>
         <p>{t("Füge Freunde hinzu (Haken „In die Freundes-Rangliste aufnehmen“), dann schätzt die App eure Spielstärke aus euren eigenen Partien (Ergebnisse gegen die Gegner und Zugqualität), simuliert euer Turnier und ihr könnt gegeneinander battlen.")}</p>
-        <button class="btn primary" onClick={() => navigate({ view: "players" })}>
+        <button class="btn primary" onClick={() => navigate({ view: "players", tab: "alle" })}>
           
           {t("Zu den Spielern")}
         </button>

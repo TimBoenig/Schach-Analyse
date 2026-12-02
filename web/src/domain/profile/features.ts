@@ -18,6 +18,7 @@ import {
   PAWN,
   QUEEN,
   squareFile,
+  squareName,
   squareRank,
   WHITE,
 } from "../tactics/board";
@@ -127,14 +128,31 @@ export interface LinePly {
 // Repertoire drills never need more than the first 15 moves of a game.
 export const OPENING_LINE_PLIES = 30;
 
+/** Style signals counted for one side of a game. */
+export interface StyleCounts {
+  moves: number;
+  checks: number;
+  captures: number;
+  equal_trades: number;
+  /** Equal trades this side started (not the recapture). */
+  trade_offers: number;
+  pawn_storm_moves: number;
+}
+
+export const emptyCounts = (): StyleCounts => ({ moves: 0, checks: 0, captures: 0, equal_trades: 0, trade_offers: 0, pawn_storm_moves: 0 });
+
 export class GameFeatures {
   plies = 0;
   moves: MoveEvent[] = [];
   checks = 0;
   captures = 0;
   equal_trades = 0;
+  trade_offers = 0;
   pawn_storm_moves = 0;
+  /** The same cheap style signals for the opponent's moves: the yardstick of the same games (rating, clock, opening). */
+  opp: StyleCounts = emptyCounts();
   castle_side: "kingside" | "queenside" | null = null;
+  opp_castle_side: "kingside" | "queenside" | null = null;
   castle_move: number | null = null;
   early_queen = false;
   queens_off_by_move: number | null = null;
@@ -254,6 +272,12 @@ export function extractFeatures(
     if (moverIsWhite !== isWhite) {
       // Opponent move: remember how much it cost them (= our chance to punish).
       prevOppDrop = Math.max(0, wpA - wpB);
+      const oppMove = legalMove(board, md);
+      if (oppMove) {
+        const side = countStyle(board, oppMove, feats.opp.moves, feats.opp, !isWhite, moves[idx - 1]?.uci);
+        if (side && feats.opp_castle_side === null) feats.opp_castle_side = side;
+      }
+      feats.opp.moves += 1;
       return;
     }
 
@@ -263,14 +287,14 @@ export function extractFeatures(
     if (!isBook && bookExitUserMove === null) bookExitUserMove = userMovesSeen;
 
     const uci = md.uci || "";
-    let moveObj: Move | null = null;
-    try {
-      moveObj = uci ? moveFromUci(uci) : board.parseSan(md.san || "");
-    } catch {
-      moveObj = null;
-    }
-    if (moveObj !== null && board.isLegal(moveObj)) {
-      recordStyle(board, moveObj, userMovesSeen, feats, isWhite);
+    const moveObj = legalMove(board, md);
+    if (moveObj !== null) {
+      const side = countStyle(board, moveObj, userMovesSeen, feats, isWhite, moves[idx - 1]?.uci);
+      if (side && feats.castle_side === null) {
+        feats.castle_side = side;
+        feats.castle_move = userMovesSeen + 1;
+      }
+      if (!side && moveObj && board.pieceAt(moveObj.from)?.type === QUEEN && userMovesSeen < 6 && !board.isCapture(moveObj)) feats.early_queen = true;
     }
 
     const timeLeft = numOrNull(md.time_left);
@@ -338,48 +362,57 @@ export function equivalentMoves(lines: MoveData["multi_pvs"] | undefined): strin
   return out;
 }
 
-/** Collect cheap style signals for one of the player's moves. */
-function recordStyle(
+function legalMove(board: Board, md: MoveData): Move | null {
+  try {
+    const move = md.uci ? moveFromUci(md.uci) : board.parseSan(md.san || "");
+    return move !== null && board.isLegal(move) ? move : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Count cheap style signals of one move into `sink` (either side of the game).
+ * Returns the castling side when the move castles, so the caller keeps the first one.
+ */
+function countStyle(
   board: Board,
   move: Move,
-  userMoveIndex: number,
-  feats: GameFeatures,
-  isWhite: boolean,
-): void {
+  moveIndex: number,
+  sink: Pick<StyleCounts, "checks" | "captures" | "equal_trades" | "trade_offers" | "pawn_storm_moves">,
+  moverIsWhite: boolean,
+  prevUci: string | null | undefined,
+): "kingside" | "queenside" | null {
   const piece = board.pieceAt(move.from);
-  if (piece === null) return;
+  if (piece === null) return null;
 
   if (piece.type === KING && Math.abs(squareFile(move.to) - squareFile(move.from)) === 2) {
-    if (feats.castle_side === null) {
-      feats.castle_side = squareFile(move.to) > squareFile(move.from) ? "kingside" : "queenside";
-      feats.castle_move = userMoveIndex + 1;
-    }
-    return;
+    return squareFile(move.to) > squareFile(move.from) ? "kingside" : "queenside";
   }
 
   const after = board.copy();
   after.push(move);
-  if (after.isCheck()) feats.checks += 1;
+  if (after.isCheck()) sink.checks += 1;
 
-  const isCapture = board.isCapture(move);
-  if (isCapture) {
-    feats.captures += 1;
+  if (board.isCapture(move)) {
+    sink.captures += 1;
     const victim = board.pieceAt(move.to);
     if (victim !== null && PIECE_VALUES[victim.type] === PIECE_VALUES[piece.type]) {
-      feats.equal_trades += 1;
+      sink.equal_trades += 1;
+      // A capture on the square the opponent just took on is the recapture, not the offer.
+      if (!prevUci || prevUci.slice(2, 4) !== squareName(move.to)) sink.trade_offers += 1;
     }
   }
-
-  if (piece.type === QUEEN && userMoveIndex < 6 && !isCapture) feats.early_queen = true;
 
   if (piece.type === PAWN) {
     const enemyKing = board.king(!board.turn);
     if (enemyKing !== null) {
       const toRank = squareRank(move.to);
-      const relRank = isWhite ? toRank : 7 - toRank;
+      const relRank = moverIsWhite ? toRank : 7 - toRank;
       const fileGap = Math.abs(squareFile(move.to) - squareFile(enemyKing));
       // Pawns pushed to the 4th rank or beyond next to the enemy king = pawn storm.
-      if (relRank >= 3 && fileGap <= 1 && userMoveIndex >= 5) feats.pawn_storm_moves += 1;
+      if (relRank >= 3 && fileGap <= 1 && moveIndex >= 5) sink.pawn_storm_moves += 1;
     }
   }
+  return null;
 }

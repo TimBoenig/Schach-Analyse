@@ -65,11 +65,36 @@ export interface StyleAxis {
   margin?: number;
 }
 
+/** One style habit of the player beside the opponents of the same games. */
+export interface StyleEvidence {
+  key: string;
+  /** The style axis this signal speaks for. */
+  axis: string;
+  label: string;
+  mine: number;
+  opp: number;
+  /** 1 = clearly more than the opponents, -1 = clearly less, 0 = no difference beyond chance. */
+  side: -1 | 0 | 1;
+  games: number;
+}
+
 export interface StyleProfile {
   label: string;
   description: string;
   axes: StyleAxis[];
   facts: string[];
+  // The fields below came with the finer style reading; profiles cached
+  // before it lack them, so readers must allow them to be missing.
+  /** Stable id of the type ("attacker", "universal", ...). */
+  type_key?: string;
+  /** The strongest further side, e.g. "mit langem Atem". */
+  subtitle?: string | null;
+  /** "clear" = every side of the type well beyond its uncertainty, "tendency" = just over it, "balanced" = no type. */
+  certainty?: "clear" | "tendency" | "balanced";
+  /** Sentences with the numbers behind the type. */
+  reasons?: string[];
+  evidence?: StyleEvidence[];
+  games?: number;
 }
 
 export interface TrainingItem {
