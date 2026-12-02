@@ -18,12 +18,12 @@ describe("safe zones", () => {
       expect([all.top >= z.top, all.bottom >= z.bottom, all.left >= z.left, all.right >= z.right, all.rightFrom <= z.rightFrom]).toEqual([true, true, true, true, true]);
     }
     // A box safe for "all" is safe in every single app.
-    const box = { x: 200, y: 1300, w: 600, h: 150 };
+    const box = { x: 200, y: 1240, w: 600, h: 150 };
     expect(insideSafe(safeArea(W, H, "all"), W, H, box)).toBe(true);
     for (const app of APPS) expect(insideSafe(safeArea(W, H, app), W, H, box)).toBe(true);
     // The old caption spot (centre H - 470, full text width) ran into TikTok's button column and Reels' caption block.
-    expect(insideSafe(safeArea(W, H, "tiktok"), W, H, { x: 110, y: 1340, w: 860, h: 220 })).toBe(false);
-    expect(insideSafe(safeArea(W, H, "reels"), W, H, { x: 200, y: 1340, w: 600, h: 220 })).toBe(false);
+    expect(insideSafe(safeArea(W, H, "tiktok"), W, H, { x: 110, y: 1300, w: 860, h: 220 })).toBe(false);
+    expect(insideSafe(safeArea(W, H, "reels"), W, H, { x: 200, y: 1300, w: 600, h: 220 })).toBe(false);
   });
 
   it("applies only to phone videos; square, feed and wide pictures keep the whole frame", () => {
@@ -52,7 +52,7 @@ describe("safe zones", () => {
     // The flat board: all 64 squares free, so no piece on the h-file hides behind the like button.
     const s = boardSlot(W, H, false, false, target);
     expect(insideSafe(a, W, H, { x: s.cx - s.size / 2, y: s.cy - s.size / 2, w: s.size, h: s.size })).toBe(true);
-    expect(s.size).toBeGreaterThan(640);
+    expect(s.size).toBeGreaterThan(560);
   });
 
   it("puts new text layers and corner pictures inside the free area of a phone video", () => {

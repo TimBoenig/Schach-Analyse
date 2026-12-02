@@ -23,12 +23,12 @@ export interface SafeZone {
 }
 
 export const SAFE_ZONES: Record<Exclude<SafeTarget, "all">, SafeZone> = {
-  // Status bar + "Following | For You" tabs and the search icon; user name, caption, sound line and the search bar; avatar, like, comment, save, share.
-  tiktok: { top: 150, bottom: 400, left: 60, right: 150, rightFrom: 760 },
+  // Status bar + "Following | For You" tabs and the search icon; user name, caption, sound line and the search bar at the foot; avatar, like, comment, save, share.
+  tiktok: { top: 150, bottom: 470, left: 60, right: 150, rightFrom: 760 },
   // "Reels" header and camera icon (taller); name, follow, caption, audio line; like, comment, share, more, audio cover sit lower.
-  reels: { top: 220, bottom: 440, left: 60, right: 130, rightFrom: 1000 },
+  reels: { top: 220, bottom: 510, left: 60, right: 130, rightFrom: 1000 },
   // Search and menu icons; title, channel, subscribe, sound; the column is wider (like, dislike, comment, share, remix).
-  shorts: { top: 160, bottom: 420, left: 60, right: 150, rightFrom: 880 },
+  shorts: { top: 160, bottom: 490, left: 60, right: 150, rightFrom: 880 },
 };
 
 /** The zone of one app, or the strictest of all three for "all". */

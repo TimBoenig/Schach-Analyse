@@ -693,9 +693,9 @@ describe("studio long lessons and short captions", () => {
     }
     // In a tall video the board sits between the move pill and the subtitles, inside the apps' safe area (left of the button column).
     const tall = boardSlot(1080, 1920, false);
-    expect(tall.size).toBeGreaterThan(640);
+    expect(tall.size).toBeGreaterThan(560);
     expect(tall.cy - tall.size / 2).toBeGreaterThan(560);
-    expect(tall.cy + tall.size / 2).toBeLessThan(1920 - 440);
+    expect(tall.cy + tall.size / 2).toBeLessThan(1920 - 510);
     expect(tall.cx + tall.size / 2).toBeLessThanOrEqual(1080 - 150);
   });
 

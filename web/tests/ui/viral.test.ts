@@ -123,10 +123,10 @@ describe("project fields", () => {
     expect(captionY("auto", tall, 1920)).toBeUndefined();
     // Under the top bar of the strictest app (Reels, 220) and above the caption block of the strictest app (440).
     expect(captionY("top", tall, 1920)).toBe(330);
-    expect(captionY("middle", tall, 1920)).toBe(850);
-    expect(captionY("bottom", tall, 1920)).toBe(1370);
+    expect(captionY("middle", tall, 1920)).toBe(815);
+    expect(captionY("bottom", tall, 1920)).toBe(1300);
     // TikTok alone leaves more room at the bottom.
-    expect(captionY("bottom", layout(1080, 1920, "tiktok"), 1920)).toBe(1410);
+    expect(captionY("bottom", layout(1080, 1920, "tiktok"), 1920)).toBe(1340);
     expect(captionY("bottom", layout(1080, 1080), 1080)).toBe(930);
   });
 });
