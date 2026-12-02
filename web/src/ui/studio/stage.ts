@@ -6,7 +6,8 @@ import { drawStandees, FlatBoard, pieceKey } from "./flat";
 import { BADGE_FILE } from "./model";
 import type { BoardView, CaptionPos, StudioProject } from "./model";
 import { StudioRenderer } from "./renderer";
-import { layout } from "./compose";
+import { layout, SAFE_GUIDE_LABEL, type Layout } from "./compose";
+import { paintSafeGuide } from "./safeZones";
 import { toScreen, type Mat4 } from "./math3d";
 import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
 import { paintViral, type ViralView } from "./viral";
@@ -17,10 +18,12 @@ import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrom
 import { paintOverlays } from "./overlays";
 
 /** Centre line of the word captions for a chosen place; undefined = the look's own place. */
-export function captionY(pos: CaptionPos, portrait: boolean, H: number, u: number): number | undefined {
-  if (pos === "top") return (portrait ? 330 : 150) * u;
-  if (pos === "middle") return H / 2;
-  if (pos === "bottom") return portrait ? H - 560 * u : H - 150 * u;
+export function captionY(pos: CaptionPos, L: Layout, H: number): number | undefined {
+  const { u, portrait, safe } = L;
+  // In a phone video "top" and "bottom" hang off the apps' safe area: under their top bar, above their caption block.
+  if (pos === "top") return portrait ? safe.top + 110 * u : 150 * u;
+  if (pos === "middle") return portrait ? safe.cy : H / 2;
+  if (pos === "bottom") return portrait ? H - safe.bottom - 110 * u : H - 150 * u;
   return undefined;
 }
 
@@ -140,7 +143,7 @@ export class StudioStage {
     // With the free subtitle track the scene subtitles step aside (a lesson keeps its explanation page).
     if (project.video.subtitles === "track" && !frame.lesson && frame.card.kind === "none") frame.text = { ...frame.text, text: "" };
     const { width: W, height: H } = this.out;
-    const L = layout(W, H);
+    const L = layout(W, H, project.video.safeZone);
     let view: ViralView;
     let board: BoardRect | null = null;
     if (project.style.view === "reel") {
@@ -149,15 +152,15 @@ export class StudioStage {
       this.reelView = rv;
       // The edit's board fills the middle of a tall picture: its captions go into the free band above it (the viral tutorials do the
       // same), clear of the app's buttons at the bottom and of the pieces.
-      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: (L.portrait ? 205 : 86) * L.u, captionY: captionY(project.video.captionPos, L.portrait, H, L.u) ?? (L.portrait ? 330 * L.u : undefined) };
+      view = { toPx: (sq) => reelPx(rv, sq), squarePx: rv.S, headlineTop: L.portrait ? L.safe.top + 70 * L.u : 86 * L.u, captionY: captionY(project.video.captionPos, L, H) ?? (L.portrait ? L.safe.top + 150 * L.u : undefined), safe: L.safe };
     } else {
       let vp: Mat4;
       if (project.style.view === "2d") {
         if (!this.flat) this.flat = new FlatBoard();
         this.flat.resize(W, H);
-        this.flat.render(frame, project.style, this.assets.pieces);
+        this.flat.render(frame, project.style, this.assets.pieces, project.video.safeZone);
         vp = this.flat.viewProj;
-        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates);
+        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, project.video.safeZone);
         board = { x: slot.cx - slot.size / 2, y: slot.cy - slot.size / 2, w: slot.size, h: slot.size };
         compose(this.ctx, frame, project, this.flat.canvas, vp, this.assets, opts);
       } else {
@@ -166,7 +169,7 @@ export class StudioStage {
         if (H > W * 1.2 && frame.camera.pitch > 30 && frame.camera.pitch < 80) frame.camera = { ...frame.camera, pitch: frame.camera.pitch - 8 };
         // The camera breathes: a slow sway of a degree or two, so even a held shot never looks like a still image.
         frame.camera = { ...frame.camera, yaw: frame.camera.yaw + 1.4 * Math.sin(tk * 0.42), pitch: frame.camera.pitch + 0.7 * Math.sin(tk * 0.31 + 1) };
-        this.renderer.render(frame, project.style, tk);
+        this.renderer.render(frame, project.style, tk, L.safe.active ? { cx: L.safe.cx / W, share: L.safe.width / W } : undefined);
         vp = this.renderer.viewProj;
         const sprites = project.style.view === "billboard" ? (ctx: CanvasRenderingContext2D) => drawStandees(ctx, frame, vp, this.assets.pieces) : undefined;
         compose(this.ctx, frame, project, this.renderer.canvas, vp, this.assets, opts, sprites);
@@ -177,7 +180,7 @@ export class StudioStage {
       };
       const a = px("d4", 0);
       const b = px("e4", 0);
-      view = { toPx: (sq) => px(sq), squarePx: a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Math.min(W, H) / 10, headlineTop: (L.portrait ? 222 : 112) * L.u, captionY: captionY(project.video.captionPos, L.portrait, H, L.u) };
+      view = { toPx: (sq) => px(sq), squarePx: a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : Math.min(W, H) / 10, headlineTop: L.portrait ? L.safe.top + 70 * L.u : 112 * L.u, captionY: captionY(project.video.captionPos, L, H), safe: L.safe };
     }
     // On the 3D boards the move tag sits right above the board: the upper plate goes above the tag instead of under it.
     const tag = !board && !frame.lesson && project.video.movePill ? { top: L.pillY - 48 * L.u, bottom: L.pillY + 78 * L.u } : undefined;
@@ -190,6 +193,8 @@ export class StudioStage {
     // Pictures and the free subtitle track stay as they are, outside the colour grade.
     paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
     paintSubtitleTrack(this.ctx, frame, project, tk);
+    // Editor only: where the apps put their own buttons, over everything (never in the export).
+    if (opts.safeZones) paintSafeGuide(this.ctx, W, H, project.video.safeZone, SAFE_GUIDE_LABEL[project.video.safeZone]());
     return frame;
   }
 

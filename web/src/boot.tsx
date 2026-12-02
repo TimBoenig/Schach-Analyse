@@ -1,10 +1,12 @@
 // The app itself, imported by main.tsx once the page language is set.
 import { render } from "preact";
-import { registerSW } from "virtual:pwa-register";
 
+import { initAppUpdate } from "./app/appUpdate";
+import { initChunkRecovery } from "./app/chunkReload";
 import { initInstallPrompt } from "./app/install";
 import { App } from "./ui/App";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { UpdateNotice } from "./ui/UpdateNotice";
 import { t } from "./i18n";
 import { initMotion } from "./ui/motion";
 import { initInfoTips } from "./ui/infoTips";
@@ -29,7 +31,8 @@ try {
 }
 initInstallPrompt();
 initMotion();
-registerSW({ immediate: true });
+initChunkRecovery();
+initAppUpdate();
 // index.html carries a crawlable text version of the landing page; the app replaces it.
 document.getElementById("app")!.replaceChildren();
 // Outer boundary: an error in the app shell itself shows a message with a
@@ -40,3 +43,7 @@ render(
   </ErrorBoundary>,
   document.getElementById("app")!,
 );
+// The update notice lives outside the app, so it also shows when a page crashed.
+const updateHost = document.createElement("div");
+document.body.append(updateHost);
+render(<UpdateNotice />, updateHost);

@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { importAiScript, toAiScript } from "../../src/ui/studio/aiScript";
 import { tightenEdit } from "../../src/ui/studio/editTools";
 import { captionY } from "../../src/ui/studio/stage";
+import { layout } from "../../src/ui/studio/compose";
 import { FORMAT_SIZE, memeTemplate, normalizeProject, scene, storyTemplate, TEMPLATES, tutorialTemplate, versusTemplate, type StudioProject } from "../../src/ui/studio/model";
 import { isKnightJump, knightPath } from "../../src/ui/studio/reel";
 import { compile, frameAt, PORTRAIT_AT, PORTRAIT_T } from "../../src/ui/studio/timeline";
@@ -25,13 +26,18 @@ describe("word-box captions", () => {
       { word: "nie", tone: "coral" },
       { word: "Sf6", tone: "coral" },
     ]);
+    // A full stop after a highlight stays on the highlighted word's box.
+    expect(captionWords("ins *Zentrum*.").map((w) => w.word)).toEqual(["ins", "Zentrum."]);
   });
 
-  it("cuts into bites of at most three words, breaks at spoken pauses and never leaves one word alone", () => {
-    expect(words(captionChunks("Next game, open with your knight."))).toEqual(["Next game,", "open with your", "knight."]);
-    expect(words(captionChunks("one two three four"))).toEqual(["one two three", "four"]);
+  it("cuts into even bites of at most n words, breaks at spoken pauses and never leaves one word alone", () => {
+    expect(words(captionChunks("Next game, open with your knight."))).toEqual(["Next game,", "open with", "your knight."]);
+    expect(words(captionChunks("one two three four"))).toEqual(["one two", "three four"]);
     expect(words(captionChunks("eins zwei, drei vier fünf"))).toEqual(["eins zwei,", "drei vier fünf"]);
     expect(words(captionChunks("a b c d e"))).toEqual(["a b c", "d e"]);
+    // The studio shows bites of four: a five-word hook is 3 + 2, never 4 + a lonely word.
+    expect(words(captionChunks("Most players *fall for this*", 4))).toEqual(["Most players fall", "for this"]);
+    expect(words(captionChunks("Checkmate.", 4))).toEqual(["Checkmate."]);
   });
 
   it("walks through the chunks in order within the part, longer bites stay longer", () => {
@@ -117,13 +123,16 @@ describe("project fields", () => {
     expect(broken.video).toMatchObject({ captionPos: "auto", keyColor: "gold", saturation: 1, contrast: 1 });
   });
 
-  it("places word captions where asked", () => {
-    const u = 1;
-    expect(captionY("auto", true, 1920, u)).toBeUndefined();
-    expect(captionY("top", true, 1920, u)).toBe(330);
-    expect(captionY("middle", true, 1920, u)).toBe(960);
-    expect(captionY("bottom", true, 1920, u)).toBe(1360);
-    expect(captionY("bottom", false, 1080, u)).toBe(930);
+  it("places word captions where asked, inside the apps' safe area in a phone video", () => {
+    const tall = layout(1080, 1920);
+    expect(captionY("auto", tall, 1920)).toBeUndefined();
+    // Under the top bar of the strictest app (Reels, 220) and above the caption block of the strictest app (440).
+    expect(captionY("top", tall, 1920)).toBe(330);
+    expect(captionY("middle", tall, 1920)).toBe(815);
+    expect(captionY("bottom", tall, 1920)).toBe(1300);
+    // TikTok alone leaves more room at the bottom.
+    expect(captionY("bottom", layout(1080, 1920, "tiktok"), 1920)).toBe(1340);
+    expect(captionY("bottom", layout(1080, 1080), 1080)).toBe(930);
   });
 });
 

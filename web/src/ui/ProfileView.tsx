@@ -12,6 +12,7 @@ import { ProfileHero } from "./profile/ProfileHero";
 import { SkillsCard } from "./profile/SkillsCard";
 import { navigate } from "./router";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
+import { WrappedButton } from "./wrapped/WrappedCard";
 import { SectionJump, sectionOf, STAT_SECTIONS } from "./StatsLayout";
 import { FilterBar, filtersActive, useProfile } from "./useProfile";
 import { t, tj } from "../i18n";
@@ -52,7 +53,7 @@ export function ProfileView() {
   const ready = Boolean(profile && profile.total_games > 0 && !profile.is_empty);
   usePageGuide("profile", ready);
 
-  const header = <PageHeader toolbar={<FilterBar filters={filters} onChange={setFilters} />} actions={<GuideButton id="profile" />} />;
+  const header = <PageHeader toolbar={<FilterBar filters={filters} onChange={setFilters} />} actions={<>{profile && !profile.is_empty && <WrappedButton />}<GuideButton id="profile" /></>} />;
 
   if (usernames && !usernames.length) {
     return (
@@ -120,7 +121,7 @@ export function ProfileView() {
         <button class="card span-12 pf-to-dev" onClick={() => navigate({ view: "development" })}>
           <span>
             <strong>{t("Wertung und Genauigkeit im Verlauf")}</strong>
-            <span class="small muted">{t("Die Kurven, deine Wochen- und Monatsbilanz und deine Ziele findest du jetzt unter Entwicklung.")}</span>
+            <span class="small muted">{t("Die Kurven, deine Bilanz der letzten Tage und deine Ziele findest du unter Entwicklung.")}</span>
           </span>
           <span aria-hidden="true">›</span>
         </button>

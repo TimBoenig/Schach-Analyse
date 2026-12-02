@@ -57,9 +57,11 @@ describe("studio lesson layout", () => {
     const texts = (proj: StudioProject) => {
       const tl = compile(proj);
       const c = tl.scenes[i];
+      // Pages get their reading time and may run on over the next scenes without text (captionFlow.ts).
+      const until = tl.scenes.slice(i + 1).find((x) => x.scene.text)?.start ?? tl.total;
       const seen = new Set<string>();
-      for (let k = 0; k < 40; k++) seen.add(frameAt(tl, proj, c.start + (c.dur * (k + 0.5)) / 40)!.text.text);
-      return [...seen].filter(Boolean);
+      for (let k = 0; k < 80; k++) seen.add(frameAt(tl, proj, c.start + ((until - c.start) * (k + 0.5)) / 80)!.text.text);
+      return [...seen].filter((x) => x && LONG.includes(x.slice(0, 20)));
     };
     const studio = texts(p);
     expect(studio.length).toBeGreaterThan(1);

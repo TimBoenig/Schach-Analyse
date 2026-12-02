@@ -354,6 +354,14 @@
   white-space: nowrap;
   font-size: 13px;
 }
+.studio-safe select {
+  font: inherit;
+  padding: 2px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2, transparent);
+  color: inherit;
+}
 
 /* ---------- settings panel ---------- */
 .studio-panel {
@@ -2384,6 +2392,14 @@
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent, #fff);
+}
+.clip-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 .clip-busy,
 .clip-done {

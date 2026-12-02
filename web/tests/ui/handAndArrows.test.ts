@@ -144,15 +144,14 @@ describe("sparse arrows in an edit", () => {
 });
 
 describe("the edit prompt: rare arrows, no language in the picture", () => {
-  it("asks for almost no arrows, only sign stamps, and a single closing sentence, in both languages, with an example that follows it", () => {
+  it("leaves arrows and stamps to the studio, which keeps them rare and makes stamps signs, in both languages", () => {
     for (const lang of ["de", "en"] as const) {
       setLangNow(lang, lang === "en" ? EN : undefined);
       try {
         const prompt = buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" });
-        // Arrows: zero to two in a whole edit; stamps are signs, not words; the outro sentence is the only text.
-        expect(prompt).toMatch(lang === "de" ? /0 bis 2 Pfeile im ganzen Video/ : /zero to two arrows in the whole video/);
-        expect(prompt).toMatch(lang === "de" ? /universelle[sn]? Zeichen/ : /universal sign/);
-        expect(prompt).toMatch(lang === "de" ? /einzige Text im ganzen Video/ : /only text in the whole video/);
+        // The AI is told the studio sets arrows and stamps; no words on screen besides hook, beat words and outro.
+        expect(prompt).toMatch(lang === "de" ? /Stempel, Bewertungs-Symbole, Pfeile/ : /stamps, rating symbols, arrows/);
+        expect(prompt).toMatch(lang === "de" ? /ohne Emojis/ : /no emojis/);
         const res = importAiScript(prompt.split("```json")[1].split("```")[0]);
         const stamps = res.project!.scenes.map((s) => s.stamp).filter(Boolean);
         expect(stamps.length).toBeGreaterThan(0);

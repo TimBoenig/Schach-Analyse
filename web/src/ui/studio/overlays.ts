@@ -8,6 +8,7 @@ import { loadAsset } from "./audioStore";
 import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { clamp01, easeOut, backOut, fitText, rgba, roundRect, SANS, SERIF, tokens, type Token } from "./draw2d";
 import { newId, type Overlay, type StudioProject, type TextStyle } from "./model";
+import { safeArea, type SafeTarget } from "./safeZones";
 import type { Timeline } from "./timeline";
 
 export interface OverlayState {
@@ -42,19 +43,29 @@ export function overlayState(o: Overlay, project: StudioProject, timeline: Timel
   return { alpha: alpha * o.opacity, enter, age, life };
 }
 
+/** The apps' safe area of a phone video as shares of width and height; null for square and wide pictures. */
+function safeFractions(W: number, H: number, target: SafeTarget) {
+  const a = safeArea(W, H, target);
+  if (!a.active) return null;
+  return { left: a.left / W, right: a.right / W, top: a.top / H, bottom: a.bottom / H, cx: a.cx / W };
+}
+
 /** Where a new picture goes: one of the corners or the middle, at a sensible size for the format. */
 export type OverlaySpot = "tl" | "tr" | "bl" | "br" | "center" | "left" | "right" | "full";
 export const OVERLAY_SPOTS: OverlaySpot[] = ["tl", "tr", "bl", "br", "left", "center", "right", "full"];
 
-export function spotPlace(spot: OverlaySpot, aspect: number, W: number, H: number): Pick<Overlay, "x" | "y" | "size"> {
+export function spotPlace(spot: OverlaySpot, aspect: number, W: number, H: number, target: SafeTarget = "all"): Pick<Overlay, "x" | "y" | "size"> {
   // Size as a share of the width; the height follows the picture's own aspect.
   const portrait = H > W * 1.2;
   const small = portrait ? 0.42 : 0.24;
   const h = (size: number) => (size * W) / aspect / H;
   const margin = 0.04;
+  const z = safeFractions(W, H, target);
   const corner = (x: 0 | 1, y: 0 | 1) => {
     const hh = h(small);
-    return { size: small, x: x ? 1 - margin - small / 2 : margin + small / 2, y: y ? 1 - margin * (W / H) - hh / 2 - (portrait ? 0.12 : 0) : margin * (W / H) + hh / 2 + (portrait ? 0.07 : 0) };
+    // In a phone video the corners hang off the apps' safe area: under the top bar, above the caption block, left of the buttons below.
+    if (z) return { size: small, x: x ? 1 - (y ? z.right : z.left) - small / 2 : z.left + small / 2, y: y ? 1 - z.bottom - hh / 2 : z.top + hh / 2 };
+    return { size: small, x: x ? 1 - margin - small / 2 : margin + small / 2, y: y ? 1 - margin * (W / H) - hh / 2 : margin * (W / H) + hh / 2 };
   };
   switch (spot) {
     case "tl":
@@ -87,20 +98,31 @@ export function newOverlay(asset: string, name: string, sceneId: string, place: 
 export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2 };
 
 /** A new text layer at its usual place: name bars low left, titles in the middle, the logo low right. */
-export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: number, text: string, sub = ""): Overlay {
+export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: number, text: string, sub = "", target: SafeTarget = "all"): Overlay {
   const portrait = H > W * 1.2;
-  const grow = (x: number) => Math.min(0.92, portrait ? x * 1.9 : x);
+  const z = safeFractions(W, H, target);
+  const grow = (x: number) => Math.min(z ? 1 - z.left - z.right : 0.92, portrait ? x * 1.9 : x);
   const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2 }[style]);
   const h = (size * W) / TEXT_ASPECT[style] / H;
   const m = 0.04;
-  const place: Record<TextStyle, [number, number]> = {
-    lower: [m + size / 2, 1 - m * (W / H) - h / 2 - (portrait ? 0.2 : 0.04)],
-    title: [0.5, 0.5],
-    note: [1 - m - size / 2, 0.3],
-    quote: [0.5, portrait ? 0.3 : 0.5],
-    tag: [m + size / 2, m * (W / H) + h / 2 + (portrait ? 0.08 : 0)],
-    logo: [1 - m - size / 2, 1 - m * (W / H) - h / 2 - (portrait ? 0.16 : 0)],
-  };
+  // A phone video keeps name bars, tags and the logo inside the apps' safe area (the old spots sat under TikTok's caption and buttons).
+  const place: Record<TextStyle, [number, number]> = z
+    ? {
+        lower: [z.left + size / 2, 1 - z.bottom - h / 2 - 0.01],
+        title: [z.cx, 0.45],
+        note: [1 - z.left - size / 2, 0.3],
+        quote: [0.5, 0.3],
+        tag: [z.left + size / 2, z.top + h / 2 + 0.01],
+        logo: [1 - z.right - size / 2, 1 - z.bottom - h / 2 - 0.01],
+      }
+    : {
+        lower: [m + size / 2, 1 - m * (W / H) - h / 2 - 0.04],
+        title: [0.5, 0.5],
+        note: [1 - m - size / 2, 0.3],
+        quote: [0.5, 0.5],
+        tag: [m + size / 2, m * (W / H) + h / 2],
+        logo: [1 - m - size / 2, 1 - m * (W / H) - h / 2],
+      };
   const [x, y] = place[style];
   const anim = style === "lower" ? "slide" : style === "title" ? "zoom" : style === "tag" || style === "note" ? "pop" : "fade";
   return { id: newId("o"), kind: "text", text, sub, textStyle: style, asset: "", name: "", from: sceneId, to: sceneId, delay: 0, x, y, size, anim, fade: 0.4, frame: "none", shadow: style !== "title", opacity: 1, caption: "" };

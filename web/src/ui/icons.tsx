@@ -100,3 +100,5 @@ export const IconPawn = () => (<svg {...base}><circle cx="12" cy="6.5" r="3" /><
 export const IconSkull = () => (<svg {...base}><path d="M12 3.5c-4.4 0-7.5 3-7.5 7 0 2.4 1.1 4 2.5 5v3.5h10V15.5c1.4-1 2.5-2.6 2.5-5 0-4-3.1-7-7.5-7z" /><path d="M9.5 11h.01M14.5 11h.01M10.5 20v-2M13.5 20v-2" /></svg>);
 export const IconCalendar = () => (<svg {...base}><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>);
 export const IconLock = () => (<svg {...base}><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></svg>);
+export const IconShare = () => (<svg {...base}><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></svg>);
+export const IconPause = () => (<svg {...base}><path d="M9 5v14M15 5v14" /></svg>);

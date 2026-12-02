@@ -2,11 +2,11 @@
 // app (first start, the sidebar, a page header, a finished game) and drawn by
 // StageHost at the top of the shell. No DOM here, so the rules are testable.
 
-export type ShowKind = "onboarding" | "tour" | "page" | "report" | "session";
+export type ShowKind = "onboarding" | "tour" | "page" | "report" | "session" | "wrapped";
 
 export interface Show {
   kind: ShowKind;
-  /** What the show is about: a page id for "page", a game id for "report". */
+  /** What the show is about: a page id for "page", a game id for "report", a period for "wrapped". */
   subject?: string;
   /** Step to start on (the tour can resume where it was left). */
   step?: number;

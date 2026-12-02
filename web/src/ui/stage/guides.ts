@@ -94,11 +94,11 @@ export const PAGE_GUIDES: Record<GuideId, PageGuideText> = {
     steps: [
       {
         say: t("Hier siehst du, ob es vorangeht."),
-        sub: t("Oben, was seit deinem letzten Besuch passiert ist, und deine Woche oder dein Monat im Vergleich zum Zeitraum davor."),
+        sub: t("Oben, was seit deinem letzten Besuch passiert ist, dein Spielerbericht und die letzten 7, 30 oder 90 Tage im Vergleich zu den Tagen davor."),
         illus: "stats",
         points: [
-          { title: t("Woche und Monat"), text: t("Tippe eine Säule an, um eine frühere Woche oder einen früheren Monat anzusehen. „Klar besser“ sage ich nur, wenn genug Partien dahinterstehen.") },
-          { title: t("Wohin es geht"), text: t("Deine stärkste Verbesserung und deine größte Baustelle im Zeitraum oben, mit einem Tipp zum Üben.") },
+          { title: t("Gleich lange Zeiträume"), text: t("Beide Zeiträume enden heute und sind gleich lang, ein laufender ist also nie im Nachteil. „Klar besser“ sage ich nur, wenn genug Partien dahinterstehen.") },
+          { title: t("Wohin es geht"), text: t("Welche Fähigkeiten sich in den letzten 90 Tagen klar verändert haben und deine größte Baustelle, mit einem Tipp zum Üben.") },
         ],
       },
       {

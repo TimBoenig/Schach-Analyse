@@ -349,13 +349,37 @@
 
 .pg-since {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-size: 14px;
 }
-.pg-since-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 12px;
+.pg-since-when {
+  color: var(--text-3);
+}
+.pg-since-what {
+  flex: 1;
+  min-width: 0;
+}
+.pg-since-what .delta {
+  margin-left: 4px;
+}
+.pg-since-streak {
+  color: var(--text-2);
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .pg-since {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .pg-since-what {
+    flex: none;
+    width: 100%;
+  }
 }
 .pg-recap-head {
   display: flex;
@@ -405,10 +429,13 @@
 .pg-col.current .pg-col-bar {
   background: var(--accent);
 }
-.pg-col.picked .pg-col-bar {
-  box-shadow: 0 0 0 2px var(--accent-2);
+.pg-col.before .pg-col-bar {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
-.pg-col-acc {
+.pg-col {
+  cursor: default;
+}
+.pg-col-n {
   font-size: 11px;
   color: var(--text-2);
 }
@@ -464,6 +491,45 @@
 .pg-tag.bad {
   background: var(--neg-soft);
   color: var(--loss);
+}
+.pg-moves {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pg-moves li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pg-move-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.pg-moves .pg-tag {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.pg-quiet p {
+  margin: 0;
+}
+.pg-goals-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pg-goal-add {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .pg-goals {
   display: grid;

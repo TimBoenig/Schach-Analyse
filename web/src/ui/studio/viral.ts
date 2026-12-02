@@ -13,6 +13,7 @@ import { BADGE_GLOW } from "./reel";
 import { pieceKey } from "./flat";
 import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
 import { KEY_COLOR_HEX, type StudioProject } from "./model";
+import type { SafeArea } from "./safeZones";
 import { PORTRAIT_AT, PORTRAIT_T, xzSquare, type Frame, type FramePiece } from "./timeline";
 
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
@@ -51,31 +52,44 @@ export function captionWords(text: string): CaptionWord[] {
       coral = !coral;
       continue;
     }
-    for (const w of part.split(/\s+/)) if (w) out.push({ word: w, tone: coral ? "coral" : gold ? "gold" : "plain" });
+    for (const w of part.split(/\s+/)) {
+      if (!w) continue;
+      // Punctuation right after a *highlight* stays with its word instead of getting a box of its own.
+      if (/^[.,!?:;…"»”')]+$/.test(w) && out.length) out[out.length - 1].word += w;
+      else out.push({ word: w, tone: coral ? "coral" : gold ? "gold" : "plain" });
+    }
   }
   return out;
 }
 
 /**
- * Splits a caption into the chunks shown one after another: at most three words, and a chunk ends after a word with
- * punctuation (a spoken pause), so "Next game, open with your knight." reads "Next game," / "open with your" / "knight.".
+ * Splits a caption into the chunks shown one after another: at most `most` words, cut at spoken pauses (punctuation)
+ * first, and a stretch between pauses is shared out evenly, so "a b c d e" reads "a b c" / "d e" and no word is left
+ * alone at the end: "Next game, open with your knight." reads "Next game," / "open with" / "your knight.".
  */
 export function captionChunks(text: string, most = 3): CaptionWord[][] {
   const chunks: CaptionWord[][] = [];
-  let cur: CaptionWord[] = [];
-  for (const w of captionWords(text)) {
-    cur.push(w);
-    if (cur.length >= most || /[.,!?:;…]$/.test(w.word)) {
-      chunks.push(cur);
-      cur = [];
+  let run: CaptionWord[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    const n = Math.ceil(run.length / most);
+    // Even shares, the longer ones first: 5 words in bites of 3 are 3 + 2, 7 in bites of 4 are 4 + 3.
+    let at = 0;
+    for (let k = 0; k < n; k++) {
+      const size = Math.ceil((run.length - at) / (n - k));
+      chunks.push(run.slice(at, at + size));
+      at += size;
     }
+    run = [];
+  };
+  for (const w of captionWords(text)) {
+    run.push(w);
+    if (/[.,!?:;…]$/.test(w.word)) flush();
   }
-  if (cur.length) chunks.push(cur);
-  // A lonely last word joins the chunk before it when that one has room: one word alone flashes by too fast.
-  if (chunks.length > 1 && chunks[chunks.length - 1].length === 1 && chunks[chunks.length - 2].length < most && !/[.,!?:;…]$/.test(chunks[chunks.length - 2].slice(-1)[0].word)) {
-    const last = chunks.pop()!;
-    chunks[chunks.length - 1].push(...last);
-  }
+  flush();
+  // A lonely word after a pause still joins the bite before it when that one has room.
+  for (let i = chunks.length - 1; i > 0; i--)
+    if (chunks[i].length === 1 && chunks[i - 1].length < most && !/[.!?…]$/.test(chunks[i - 1].slice(-1)[0].word)) chunks.splice(i - 1, 2, [...chunks[i - 1], ...chunks[i]]);
   return chunks;
 }
 
@@ -113,6 +127,14 @@ export interface ViralView {
   headlineTop: number;
   /** Centre line of the word-box captions, when the look wants them somewhere else than low in the picture. */
   captionY?: number;
+  /** The area the apps leave free; low text keeps left of their button column and above their caption block. */
+  safe?: SafeArea;
+}
+
+/** Centre and width for a line of text at height y: beside the button column when it reaches down there. */
+function laneAt(safe: SafeArea | undefined, W: number, y: number, h: number, u: number, share: number): { cx: number; max: number } {
+  if (!safe?.active || y + h / 2 < safe.rightFrom) return { cx: W / 2, max: W * share };
+  return { cx: safe.cx, max: Math.min(W * share, safe.width - 40 * u) };
 }
 
 /** Paints the viral kit over the finished look. */
@@ -135,10 +157,10 @@ export function paintViral(ctx: CanvasRenderingContext2D, frame: Frame, project:
     if (headline) drawHeadline(ctx, headline, frame, view.headlineTop, W, H, u, project.style.textScale, quiet);
     // A question card keeps the word boxes: they carry the question itself ("White to move. Find it.") over the countdown.
     const words = card.kind === "question" ? 1 : quiet;
-    if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY, KEY_COLOR_HEX[project.video.keyColor] ?? WORD_GOLD);
+    if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY, KEY_COLOR_HEX[project.video.keyColor] ?? WORD_GOLD, view.safe);
   }
   if (frame.react && quiet > 0.01) drawReact(ctx, frame.react, frame, view, W, H, u, quiet);
-  if (card.kind === "versus" && card.alpha > 0.01) drawVersus(ctx, frame, assets, W, H, u, project.style.textScale);
+  if (card.kind === "versus" && card.alpha > 0.01) drawVersus(ctx, frame, assets, W, H, u, project.style.textScale, view.safe);
 }
 
 /** The hook line pinned to the top: heavy white letters with a black edge, *starred* words red. It drops in at the very start and steps aside for cards. */
@@ -183,48 +205,76 @@ function drawHeadline(ctx: CanvasRenderingContext2D, text: string, frame: Frame,
   ctx.restore();
 }
 
-/** Spoken captions in word boxes: the current chunk of two or three words, every word on its own dark box, key words on gold or coral. */
-function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number, key = WORD_GOLD): void {
-  const chunks = captionChunks(frame.text.text);
+/** Words a word-box chunk holds: four still sit on one line on a phone and read as a phrase, not as flashing single words. */
+export const WORD_CHUNK = 4;
+
+/**
+ * Spoken captions in word boxes: the current chunk of up to four words, every word on its own dark box, key words on
+ * gold or coral. The whole caption keeps one size (sized for its widest chunk), so the boxes do not jump between chunks;
+ * only the first chunk of a gapless run pops in, later chunks take over in place. Within a chunk the word being said is
+ * lit and the words still to come are dimmed, so the eye follows the voice.
+ */
+function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number, key = WORD_GOLD, safe?: SafeArea): void {
+  const chunks = captionChunks(frame.text.text, WORD_CHUNK);
   if (!chunks.length) return;
   const i = chunkAt(chunks, frame.text.age, frame.text.dur);
   const words = chunks[i];
-  // How long this chunk has been on screen, for its pop.
+  // When this chunk came up and when each of its words is said.
   const weights = chunks.map((c) => c.reduce((s, w) => s + w.word.replace(/[^\p{L}\p{N}]/gu, "").length + 3, 0));
   const total = weights.reduce((s, x) => s + x, 0) || 1;
-  const start = (weights.slice(0, i).reduce((s, x) => s + x, 0) / total) * Math.max(0.3, frame.text.dur * 0.94);
+  const span = Math.max(0.3, frame.text.dur * 0.94);
+  const start = (weights.slice(0, i).reduce((s, x) => s + x, 0) / total) * span;
+  const len = (weights[i] / total) * span;
   const since = Math.max(0, frame.text.age - (chunks.length > 1 ? start : 0));
+  const wordW = words.map((w) => w.word.replace(/[^\p{L}\p{N}]/gu, "").length + 3);
+  const wordSum = wordW.reduce((s, x) => s + x, 0) || 1;
+  let acc = 0;
+  const saidAt = wordW.map((x) => {
+    const at = (acc / wordSum) * len;
+    acc += x;
+    return at;
+  });
   const portrait = H / W > 1.4;
   let size = (portrait ? 66 : 54) * u * textScale;
-  const padX = 0.26 * size;
-  const gapX = 0.16 * size;
   const font = (sz: number) => `800 ${sz}px ${SANS}`;
   ctx.save();
   ctx.font = font(size);
-  const measure = () => words.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * padX + (k ? gapX : 0), 0);
-  const maxW = W * 0.9;
-  const wide = measure();
+  const widthOf = (list: CaptionWord[]) => list.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * 0.26 * size + (k ? 0.16 * size : 0), 0);
+  const cy = captionY ?? (safe?.active ? H - safe.bottom - 110 * u : portrait ? H - 560 * u : H - 150 * u);
+  const lane = laneAt(safe, W, cy, size * 1.32, u, 0.9);
+  const maxW = lane.max;
+  const wide = Math.max(...chunks.map(widthOf));
   if (wide > maxW) {
     size *= maxW / wide;
     ctx.font = font(size);
   }
-  const width = words.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * 0.26 * size + (k ? 0.16 * size : 0), 0);
-  const cy = captionY ?? (portrait ? H - 560 * u : H - 150 * u);
-  const k = backOut(since / 0.14);
-  ctx.globalAlpha = quiet * frame.text.alpha * clamp01(since / 0.06 + 0.4);
-  ctx.translate(W / 2, cy);
-  ctx.scale(0.88 + 0.12 * k, 0.88 + 0.12 * k);
+  const width = widthOf(words);
+  // The pop belongs to the start of a run; inside a run the boxes stay put and only their words change.
+  const fresh = i === 0 && frame.text.run < 0.3;
+  const k = fresh ? backOut(frame.text.run / 0.16) : 1;
+  ctx.globalAlpha = quiet * frame.text.alpha * (fresh ? 1 : clamp01(since / 0.05 + 0.7));
+  ctx.translate(lane.cx, cy);
+  ctx.scale(0.92 + 0.08 * k, 0.92 + 0.08 * k);
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   let x = -width / 2;
   const h = size * 1.32;
+  const base = ctx.globalAlpha;
   for (const [n, w] of words.entries()) {
     if (n) x += 0.16 * size;
     const tw = ctx.measureText(w.word).width;
     const bw = tw + 2 * 0.26 * size;
+    const said = since >= saidAt[n] - 0.02;
+    const speaking = said && (n + 1 >= words.length || since < saidAt[n + 1]);
+    ctx.globalAlpha = base * (said ? 1 : 0.62);
     roundRect(ctx, x, -h / 2, bw, h, 0.12 * size);
     ctx.fillStyle = w.tone === "gold" ? key : w.tone === "coral" ? WORD_CORAL : "rgba(10,10,12,0.92)";
     ctx.fill();
+    if (speaking && w.tone === "plain") {
+      // The word being said gets a thin line in the key colour under it: the voice's place in the line.
+      ctx.fillStyle = key;
+      ctx.fillRect(x + 0.18 * size, h / 2 - 0.12 * size, bw - 0.36 * size, 0.07 * size);
+    }
     ctx.fillStyle = w.tone === "plain" ? "#ffffff" : "#111111";
     ctx.fillText(w.word, x + 0.26 * size, size * 0.04);
     x += bw;
@@ -489,7 +539,7 @@ function lightning(ctx: CanvasRenderingContext2D, x: number, H: number, u: numbe
 }
 
 /** The versus card: the two sides slide in from the edges in their colours, the lightning splits them, "VS" slams into the middle. */
-function drawVersus(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, W: number, H: number, u: number, textScale: number): void {
+function drawVersus(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, W: number, H: number, u: number, textScale: number, safe?: SafeArea): void {
   const a = frame.card.alpha;
   const age = frame.card.age;
   const { left, right, sub } = versusSides(frame.title.text, frame.text.text);
@@ -601,10 +651,13 @@ function drawVersus(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets,
     ctx.fillText(s, W / 2, y);
   }
   if (sub) {
-    const fit = fitText(ctx, tokens(sub), W * 0.84, 2, (portrait ? 44 : 38) * u * textScale, (sz) => `800 ${sz}px ${SANS}`);
+    // Low in the picture, but above the app's caption block and left of its buttons.
+    const base = safe?.active ? Math.min(H * 0.8, H - safe.bottom - 130 * u) : portrait ? H * 0.8 : H * 0.88;
+    const lane = laneAt(safe, W, base, 0, u, 0.84);
+    const fit = fitText(ctx, tokens(sub), lane.max, 2, (portrait ? 44 : 38) * u * textScale, (sz) => `800 ${sz}px ${SANS}`);
     ctx.font = `800 ${fit.size}px ${SANS}`;
     ctx.fillStyle = "#ffffff";
-    fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), W / 2, (portrait ? H * 0.8 : H * 0.88) + i * fit.size * 1.2));
+    fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), lane.cx, base + i * fit.size * 1.2));
   }
   ctx.restore();
 }

@@ -1,0 +1,93 @@
+/* Start of the player report (ui/wrapped/WrappedCard.tsx) on Statistik ·
+   Entwicklung and in the profile header. The report itself has its own
+   stylesheet that loads with its chunk. */
+
+.wr-launch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  overflow: hidden;
+  background:
+    radial-gradient(60% 120% at 0% 0%, rgba(111, 127, 255, 0.22), transparent 70%),
+    radial-gradient(50% 120% at 100% 100%, rgba(63, 210, 234, 0.14), transparent 70%),
+    var(--surface);
+}
+.wr-launch-orb {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+}
+.wr-launch-text {
+  flex: 1;
+  min-width: 0;
+}
+.wr-launch h2 {
+  margin: 0 0 4px;
+  font-size: 21px;
+}
+.wr-launch p {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  max-width: 62ch;
+  line-height: 1.5;
+}
+.wr-launch-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wr-launch-periods .chip.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.wr-launch-periods .chip.thin:not(.on) {
+  opacity: 0.55;
+}
+.wr-launch p.wr-launch-count {
+  margin: 8px 0 0;
+  color: var(--text-3);
+}
+.wr-launch p.wr-launch-count.warn {
+  color: var(--loss);
+}
+.wr-launch-go {
+  flex: 0 0 auto;
+}
+.wr-launch-btn svg,
+.wr-launch-go svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 720px) {
+  .wr-launch {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .wr-launch-orb {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 64px;
+    height: 64px;
+  }
+  .wr-launch-orb .coach-avatar {
+    --coach-size: 60px !important;
+    width: 60px;
+    height: 60px;
+  }
+  .wr-launch-text {
+    padding-right: 60px;
+  }
+  .wr-launch-go {
+    width: 100%;
+    justify-content: center;
+  }
+  .wr-launch-btn span {
+    display: none;
+  }
+}

@@ -66,6 +66,26 @@ export function wrap(ctx: CanvasRenderingContext2D, list: Token[], max: number, 
 }
 
 /**
+ * The same number of lines, but as even as possible: a two-line subtitle reads as two halves, not as a full line
+ * with one word hanging below it. Searches the narrowest width that still gives that many lines.
+ */
+export function balanced(ctx: CanvasRenderingContext2D, list: Token[], max: number, lines: Token[][], emphFont?: string): Token[][] {
+  if (lines.length < 2) return lines;
+  let lo = max * 0.4;
+  let hi = max;
+  let best = lines;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    const try_ = wrap(ctx, list, mid, emphFont);
+    if (try_.length <= lines.length) {
+      best = try_;
+      hi = mid;
+    } else lo = mid;
+  }
+  return best;
+}
+
+/**
  * Wraps a text into at most `maxLines`: first the given size, then smaller in
  * steps down to `minScale` of it. Only a text that is far too long for even the
  * smallest size loses its end, and then visibly with "…", never silently.
@@ -75,7 +95,7 @@ export function fitText(ctx: CanvasRenderingContext2D, list: Token[], max: numbe
   for (;;) {
     ctx.font = font(sz);
     const lines = wrap(ctx, list, max, emphFont?.(sz));
-    if (lines.length <= maxLines) return { lines, size: sz };
+    if (lines.length <= maxLines) return { lines: balanced(ctx, list, max, lines, emphFont?.(sz)), size: sz };
     if (sz <= size * minScale + 0.01) {
       const kept = lines.slice(0, maxLines);
       const last = kept[kept.length - 1];

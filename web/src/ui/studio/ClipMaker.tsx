@@ -11,6 +11,7 @@ import type { StoredGame } from "../../domain/types";
 import { exportProjectFile } from "./batchExport";
 import { FORMAT_SIZE, REEL_LOOK_LABEL, type Format, type ReelCameraMode, type ReelLook, type Side, type StudioProject } from "./model";
 import { download, recordVideo } from "./record";
+import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { StudioStage } from "./stage";
 import { compile } from "./timeline";
 import { clipIdeas, ideaProject, IDEA_HOOKS, lookFor, POST_PLATFORMS, postFor, type IdeaFormat, type IdeaHook, type PostPlatform, type VideoIdea } from "./videoIdeas";
@@ -20,6 +21,7 @@ const LOOKS: ReelLook[] = ["neon", "aura", "comic", "cinema", "close"];
 const ASPECTS: Format[] = ["9:16", "4:5", "1:1"];
 const CAMERAS: ReelCameraMode[] = ["look", "cuts", "glide", "wide"];
 const PLATFORM_NAME: Record<PostPlatform, string> = { tiktok: "TikTok", reels: "Reels", shorts: "Shorts" };
+const SAFE_NAME = (s: SafeTarget) => (s === "all" ? t("Alle drei") : PLATFORM_NAME[s]);
 /** Preview size: small enough to paint smoothly on a phone, the export renders at full size. */
 const PREVIEW_W = 360;
 
@@ -31,6 +33,8 @@ export interface ClipOptions {
   /** 1 = as built, 1.25 = faster. */
   speed: number;
   camera: ReelCameraMode;
+  /** Which app's buttons the clip keeps clear of (phone format only); "all" fits every one. */
+  safe?: SafeTarget;
 }
 
 /**
@@ -44,7 +48,7 @@ const SITE_OUTRO = "Analyse your games for free";
 export function clipProject(idea: VideoIdea, o: ClipOptions): StudioProject | null {
   const p = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook, outro: true, outroText: SITE_OUTRO });
   if (!p) return null;
-  return { ...p, video: { ...p.video, speed: o.speed, brand: true, watermark: true, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera } };
+  return { ...p, video: { ...p.video, speed: o.speed, brand: true, watermark: true, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera, safeZone: o.safe ?? "all" } };
 }
 
 function momentLabel(i: VideoIdea, mine: Side | null): string {
@@ -88,7 +92,9 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
   const ideas = useMemo(() => clipIdeas(game, side ?? (game.result === "0-1" ? "black" : "white")), [game]);
   const [pick, setPick] = useState(0);
   const idea = ideas[pick] as VideoIdea | undefined;
-  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look" }));
+  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look", safe: "all" }));
+  // Editor-only guide of the app's buttons over the preview; never in the exported clip.
+  const [guide, setGuide] = useState(false);
   const set = (patch: Partial<ClipOptions>) => setO((v) => ({ ...v, ...patch }));
   const project = useMemo(() => (idea ? clipProject(idea, o) : null), [idea, o]);
   const timeline = useMemo(() => (project ? compile(project) : null), [project]);
@@ -123,12 +129,12 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
     let raf = 0;
     const start = performance.now();
     const tick = () => {
-      if (!busy) st.paint(timeline, project, ((performance.now() - start) / 1000) % timeline.total);
+      if (!busy) st.paint(timeline, project, ((performance.now() - start) / 1000) % timeline.total, { safeZones: guide });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [ready, project, timeline, busy]);
+  }, [ready, project, timeline, busy, guide]);
 
   useEffect(() => setResult(null), [project]);
 
@@ -250,6 +256,21 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                   ))}
                 </div>
               </div>
+              {o.aspect === "9:16" && (
+                <div class="clip-row">
+                  <span>{t("Für App")}</span>
+                  <div class="clip-chips">
+                    {SAFE_TARGETS.map((sf) => (
+                      <button key={sf} class={o.safe === sf ? "on" : ""} onClick={() => set({ safe: sf })} disabled={!!busy} title={t("Texte und Brett bleiben frei von den Knöpfen dieser App")}>
+                        {SAFE_NAME(sf)}
+                      </button>
+                    ))}
+                    <label class="clip-guide">
+                      <input type="checkbox" checked={guide} onChange={() => setGuide(!guide)} /> {t("Knöpfe zeigen")}
+                    </label>
+                  </div>
+                </div>
+              )}
               <div class="clip-row">
                 <span>{t("Tempo")}</span>
                 <div class="clip-chips">

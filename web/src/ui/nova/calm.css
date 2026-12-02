@@ -197,3 +197,42 @@ h2,
 .hm-form-chip {
   box-shadow: none;
 }
+
+/* New version notice (UpdateNotice.tsx): above the phone tab bar, out of the way on large screens. */
+.update-notice {
+  position: fixed;
+  z-index: 1000;
+  left: 50%;
+  bottom: calc(16px + var(--safe-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--surface-3);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 28%);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.update-notice .update-notice-go {
+  padding: 6px 14px;
+  min-height: 0;
+}
+.update-notice-later {
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: 20px;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+@media (max-width: 1023px) {
+  .update-notice {
+    bottom: calc(var(--nav-h, 64px) + 12px + var(--safe-bottom, 0px));
+  }
+}

@@ -5,6 +5,7 @@
 import type { ComponentType, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { recoverFromChunkError } from "../app/chunkReload";
 import { t } from "../i18n";
 
 type Loader<P> = () => Promise<ComponentType<P>>;
@@ -21,6 +22,8 @@ export function lazyView<P extends object>(load: Loader<P>): ComponentType<P> {
       (e) => {
         // Allow a retry (the connection may have dropped while loading).
         pending = null;
+        // After a deploy the old page's chunk names no longer exist: reload into the new version.
+        recoverFromChunkError(e);
         throw e;
       },
     ));

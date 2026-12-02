@@ -10,7 +10,10 @@ export default defineConfig({
   plugins: [
     preact(),
     VitePWA({
-      registerType: "autoUpdate",
+      // "prompt": a new version waits until src/app/appUpdate.ts swaps it in at a
+      // safe moment. "autoUpdate" reloaded every open page the moment the new
+      // service worker took over, in the middle of an analysis or a video export.
+      registerType: "prompt",
       includeAssets: ["icons/*.png", "icons/*.svg", "pieces/*.svg", "badges/*.svg"],
       manifest: {
         name: BRAND,
