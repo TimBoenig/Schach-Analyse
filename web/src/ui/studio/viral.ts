@@ -52,7 +52,12 @@ export function captionWords(text: string): CaptionWord[] {
       coral = !coral;
       continue;
     }
-    for (const w of part.split(/\s+/)) if (w) out.push({ word: w, tone: coral ? "coral" : gold ? "gold" : "plain" });
+    for (const w of part.split(/\s+/)) {
+      if (!w) continue;
+      // Punctuation right after a *highlight* stays with its word instead of getting a box of its own.
+      if (/^[.,!?:;…"»”')]+$/.test(w) && out.length) out[out.length - 1].word += w;
+      else out.push({ word: w, tone: coral ? "coral" : gold ? "gold" : "plain" });
+    }
   }
   return out;
 }

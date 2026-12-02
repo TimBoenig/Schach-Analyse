@@ -26,6 +26,8 @@ describe("word-box captions", () => {
       { word: "nie", tone: "coral" },
       { word: "Sf6", tone: "coral" },
     ]);
+    // A full stop after a highlight stays on the highlighted word's box.
+    expect(captionWords("ins *Zentrum*.").map((w) => w.word)).toEqual(["ins", "Zentrum."]);
   });
 
   it("cuts into even bites of at most n words, breaks at spoken pauses and never leaves one word alone", () => {
