@@ -40,8 +40,8 @@ function save(s: Stored): void {
   }
 }
 
-async function call(body: object, token?: string): Promise<Response> {
-  return fetch(ENDPOINT, {
+async function call(body: object, token?: string, endpoint = ENDPOINT): Promise<Response> {
+  return fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
@@ -141,11 +141,12 @@ export interface AdminFunnel {
 
 export type StatsResult<T = AdminStats> = { ok: true; stats: T } | { ok: false; reason: "unauthorized" | "unconfigured" | "migration" | "failed"; detail?: string };
 
-async function load<T>(body: object): Promise<StatsResult<T>> {
+/** Sends an admin request (stats, social media …) with this device's token. */
+export async function load<T>(body: object, endpoint = ENDPOINT): Promise<StatsResult<T>> {
   const s = stored();
   if (!s) return { ok: false, reason: "unauthorized" };
   try {
-    const r = await call(body, s.token);
+    const r = await call(body, s.token, endpoint);
     if (r.ok) return { ok: true, stats: (await r.json()) as T };
     if (r.status === 401) {
       clearAdmin();

@@ -176,9 +176,9 @@ describe("studio geometry", () => {
     expect(xzSquare(hit.x, hit.z)).toBe("c6");
   });
 
-  it("has its own hidden route", () => {
+  it("has its own hidden route inside the admin area", () => {
     expect(parseHash("#/studio")).toEqual({ view: "studio" });
-    expect(toHash({ view: "studio" })).toBe("#/studio");
+    expect(toHash({ view: "studio" })).toBe("#/admin/studio");
   });
 });
 

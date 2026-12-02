@@ -926,7 +926,7 @@ export function StudioView() {
       }}
     >
       <header class="studio-top">
-        <button class="studio-back" onClick={() => navigate({ view: "settings" })} title={t("Zurück zu den Einstellungen")}>
+        <button class="studio-back" onClick={() => navigate({ view: "admin" })} title={t("Zurück zum Admin-Bereich")}>
           ←
         </button>
         <div class="studio-brand">
