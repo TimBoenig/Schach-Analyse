@@ -34,7 +34,7 @@ export function StudioRoute() {
         <div class="card settings-card">
           <h3 style={{ marginTop: 0 }}>{t("Videostudio")}</h3>
           <AdminLogin hint={t("Das Studio ist mit dem Admin-Passwort geschützt.")} onDone={() => setState("open")} />
-          <button class="btn ghost" style={{ marginTop: "10px" }} onClick={() => navigate({ view: "home" })}>
+          <button class="btn ghost" style={{ marginTop: "10px" }} onClick={() => navigate({ view: "admin" })}>
             {t("Zurück")}
           </button>
         </div>

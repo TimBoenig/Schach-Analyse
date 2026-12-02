@@ -15,6 +15,7 @@ import { isTyping } from "./keys";
 import { Dock, Sidebar } from "./Shell";
 import { StageHost } from "./stage/Host";
 import { StudioRoute } from "./studio/StudioRoute";
+import { AdminRoute } from "./admin/AdminRoute";
 import { startSeenSync } from "./stage/seenSync";
 import { currentShow, markSeen, onSeenChange, openStage, takeAuto, wasSeen } from "./stage/store";
 import { lazyView, preloadViews } from "./lazyView";
@@ -158,7 +159,7 @@ export function App() {
   // skipped the front door gets it once by itself; anyone who already has
   // games (from a backup or another tab) skips both.
   useEffect(() => {
-    if (wasSeen("onboarding") || route.view === "studio") return;
+    if (wasSeen("onboarding") || route.view === "studio" || route.view === "admin") return;
     let alive = true;
     void Promise.all([getSetting<string[]>("usernames", []), listGames()])
       .then(([names, games]) => {
@@ -181,6 +182,14 @@ export function App() {
     return (
       <ErrorBoundary area={t("Das Videostudio")}>
         <StudioRoute />
+      </ErrorBoundary>
+    );
+
+  // The admin area is a page of its own, with its own navigation.
+  if (route.view === "admin")
+    return (
+      <ErrorBoundary area={t("Der Admin-Bereich")}>
+        <AdminRoute section={route.section} />
       </ErrorBoundary>
     );
 

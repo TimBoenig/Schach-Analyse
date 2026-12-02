@@ -8,6 +8,10 @@ export const ALL_PLAYERS_SLUG = "alle";
 export type TrainingTab = "heute" | "uebungen" | "fortschritt";
 export type SettingsTab = "analyse" | "daten";
 export type PlayersTab = "rangliste" | "alle";
+/** Pages of the admin area: usage numbers and the social media dashboard (the video studio is its own full-window view). */
+export type AdminSection = "usage" | "social" | "posts" | "findings" | "connections";
+const SOCIAL_SLUGS: Record<string, AdminSection> = { beitraege: "posts", erkenntnisse: "findings", verbindungen: "connections" };
+const SLUG_OF: Partial<Record<AdminSection, string>> = { posts: "beitraege", findings: "erkenntnisse", connections: "verbindungen" };
 
 export type Route =
   | { view: "home" }
@@ -26,6 +30,7 @@ export type Route =
   | { view: "settings"; tab?: SettingsTab }
   | { view: "account" }
   | { view: "studio" }
+  | { view: "admin"; section?: AdminSection }
   | { view: "legal"; tab?: LegalTab };
 
 export type LegalTab = "impressum" | "datenschutz" | "lizenzen";
@@ -71,6 +76,11 @@ export function parseHash(hash: string): Route {
       return { view: "account" };
     case "studio":
       return { view: "studio" };
+    case "admin": {
+      if (parts[1] === "studio") return { view: "studio" };
+      if (parts[1] !== "social") return { view: "admin" };
+      return { view: "admin", section: SOCIAL_SLUGS[parts[2] ?? ""] ?? "social" };
+    }
     case "hello":
     case "hallo":
       return { view: "landing" };
@@ -113,7 +123,10 @@ export function toHash(r: Route): string {
     case "account":
       return "#/konto";
     case "studio":
-      return "#/studio";
+      return "#/admin/studio";
+    case "admin":
+      if (!r.section || r.section === "usage") return "#/admin";
+      return r.section === "social" ? "#/admin/social" : `#/admin/social/${SLUG_OF[r.section]}`;
     case "landing":
       return "#/hello";
     case "legal":

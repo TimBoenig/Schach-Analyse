@@ -38,3 +38,4 @@
 .admin-table th, .admin-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.18)); }
 .admin-table th.tnum, .admin-table td.tnum { text-align: right; }
 .admin-table td:first-child { overflow-wrap: anywhere; }
+.studio-loading { min-height: 100vh; display: grid; place-items: center; color: var(--text-2); }

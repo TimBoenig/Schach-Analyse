@@ -1,0 +1,131 @@
+/* ==========================================================================
+   Admin area (#/admin): its own page in the Nova look. Side rail on wide
+   screens, one scrolling tab row on phones.
+   ========================================================================== */
+
+.adm {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.adm-side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 14px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+
+.adm-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 6px;
+}
+.adm-brand div { display: grid; line-height: 1.15; }
+.adm-brand strong { font-size: 1rem; }
+.adm-brand span { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+
+.adm-nav { display: grid; gap: 4px; }
+.adm-nav-group { display: grid; gap: 2px; }
+
+.adm-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.adm-nav-item svg, .adm-tabs svg { width: 20px; height: 20px; flex: none; }
+.adm-nav-item:hover { background: var(--surface-2); color: var(--text); }
+.adm-nav-item.active { background: var(--accent-soft); color: var(--text); }
+.adm-nav-item.active svg { color: var(--accent); }
+.adm-nav-tag { margin-left: auto; font-size: 0.68rem; font-weight: 600; color: var(--text-3); }
+
+.adm-nav-sub { display: grid; gap: 1px; margin: 2px 0 6px 30px; padding-left: 10px; border-left: 1px solid var(--border-strong); }
+.adm-nav-sub button {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+.adm-nav-sub button:hover { color: var(--text); }
+.adm-nav-sub button.active { color: var(--text); font-weight: 650; background: var(--surface-2); }
+
+.adm-side-foot { margin-top: auto; display: grid; gap: 2px; }
+
+.adm-tabs { display: none; }
+
+.adm-main {
+  min-width: 0;
+  padding: 30px clamp(16px, 3vw, 40px) 60px;
+  max-width: 1360px;
+}
+
+.adm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.adm-head h1 { margin: 2px 0 4px; font-size: clamp(1.5rem, 2.4vw, 2rem); letter-spacing: -0.02em; }
+.adm-head p { margin: 0; max-width: 64ch; }
+.adm-eyebrow { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); font-weight: 700; }
+.adm-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.adm-card { padding: 20px; }
+
+@media (max-width: 900px) {
+  .adm { grid-template-columns: minmax(0, 1fr); }
+  .adm-side { display: none; }
+  .adm-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 10px 16px;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+  }
+  .adm-tabs::-webkit-scrollbar { display: none; }
+  .adm-tabs button {
+    flex: none;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+  .adm-tabs button.active { background: var(--accent-soft); border-color: transparent; color: var(--text); }
+  .adm-tabs .adm-tab-back { display: grid; place-items: center; padding: 6px 9px; }
+  .adm-main { padding: 18px 16px 48px; }
+  .adm-card { padding: 14px; }
+}

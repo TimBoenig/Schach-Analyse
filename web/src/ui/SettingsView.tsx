@@ -1,4 +1,3 @@
-import type { FunctionComponent } from "preact";
 import { markFollowed, SocialLinks } from "./social/SocialNote";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -58,9 +57,8 @@ function AboutCard({ unlocked, setUnlocked }: { unlocked: boolean; setUnlocked: 
       )}
       {unlocked && (
         <div class="about-studio">
-          <button class="btn primary" onClick={() => navigate({ view: "studio" })}>
-            
-            {t("Videostudio öffnen")}
+          <button class="btn primary" onClick={() => navigate({ view: "admin" })}>
+            {t("Admin-Bereich öffnen")}
           </button>
           <button
             class="btn ghost"
@@ -75,23 +73,6 @@ function AboutCard({ unlocked, setUnlocked }: { unlocked: boolean; setUnlocked: 
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Admin dashboard: the code and numbers load only after the password was accepted. */
-function AdminCard() {
-  const [Panel, setPanel] = useState<FunctionComponent | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    Promise.all([import("./admin/AdminPanel"), import("./admin/admin.css")])
-      .then(([m]) => setPanel(() => m.AdminPanel))
-      .catch(() => setFailed(true));
-  }, []);
-  return (
-    <div class="card settings-card admin-card">
-      <SettingsHead icon={<IconInfo />} title={t("Admin-Dashboard")} sub={t("Nutzung und Aktivität auf einen Blick. Nur für dich, mit Passwort.")} />
-      {failed ? <p class="small error">{t("Das Dashboard konnte nicht geladen werden. Bist du offline?")}</p> : Panel ? <Panel /> : <p class="small muted">{t("Lädt …")}</p>}
     </div>
   );
 }
@@ -363,7 +344,6 @@ export function SettingsView({ tab }: { tab?: SettingsTab }) {
           <AccountCard />
           <AboutCard unlocked={adminShown} setUnlocked={setAdminShown} />
         </div>
-        {adminShown && <AdminCard />}
       </div>
     </div>
   );
