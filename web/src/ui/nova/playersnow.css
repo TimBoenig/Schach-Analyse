@@ -1,0 +1,191 @@
+/* Spieler › Aktuell: the news among friends since the last visit. */
+
+.pn-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pn-friends {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.pn-friend {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.2s;
+}
+.pn-friend:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.pn-friend-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pn-friend-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.pn-friend-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pn-friend-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pn-friend-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 22px;
+}
+.pn-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pn-chip.up {
+  background: var(--pos-soft);
+  color: var(--win);
+}
+.pn-chip.down {
+  background: var(--neg-soft);
+  color: var(--loss);
+}
+.pn-quiet {
+  margin: 12px 0 0;
+}
+
+.pn-game {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.pn-game.vs-me .recent-who {
+  font-weight: 600;
+}
+.pn-res {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+.pn-res.win {
+  background: var(--pos-soft);
+  color: var(--win);
+}
+.pn-res.loss {
+  background: var(--neg-soft);
+  color: var(--loss);
+}
+
+.pn-duels {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pn-duel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pn-duel:hover {
+  background: var(--surface-2);
+}
+.pn-duel-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pn-duel-name .ar-wdl {
+  height: 6px;
+}
+.pn-duel-score {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.pn-more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.pn-more-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pn-more-link:hover {
+  background: var(--surface-2);
+}
+.pn-more-link svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.pn-more-link span {
+  display: flex;
+  flex-direction: column;
+}
+.pn-empty-icon svg {
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .pn .span-7,
+  .pn .span-5 {
+    grid-column: span 12;
+  }
+}

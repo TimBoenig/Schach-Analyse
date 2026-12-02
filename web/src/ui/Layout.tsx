@@ -121,8 +121,9 @@ export const AREAS: Area[] = [
     hint: t("Freunde, Gegner, Rangliste, Trophäen"),
     icon: IconPlayers,
     sub: [
+      { label: t("Aktuell"), about: "", route: { view: "players" }, match: is("players", (r) => !r.tab && !r.playerId) },
       { label: t("Rangliste"), about: "", route: { view: "players", tab: "rangliste" }, match: is("players", (r) => r.tab === "rangliste") },
-      { label: t("Gegner & Freunde"), about: "", route: { view: "players" }, match: is("players", (r) => r.tab !== "rangliste") },
+      { label: t("Gegner & Freunde"), about: "", route: { view: "players", tab: "alle" }, match: is("players", (r) => r.tab === "alle" || Boolean(r.playerId)) },
       { label: t("Trophäen"), about: "", route: { view: "trophies" }, match: is("trophies") },
     ],
   },

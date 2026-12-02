@@ -1196,3 +1196,188 @@
     left: var(--x);
   }
 }
+
+/* ---------- faces: the player's picture, opponents, the famous players ---------- */
+
+.wr-face {
+  --s: 56px;
+  width: var(--s);
+  height: var(--s);
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(140deg, var(--a), var(--b));
+  color: #fff;
+  font-weight: 800;
+  font-size: calc(var(--s) * 0.42);
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.wr-face.photo {
+  background: #1b1e27;
+}
+.wr-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wr-me {
+  position: relative;
+  display: inline-block;
+}
+.wr-me-face {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.9), 0 0 0 10px color-mix(in srgb, var(--hi) 35%, transparent), 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.wr-me-coach {
+  position: absolute;
+  right: -18px;
+  bottom: -10px;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45));
+}
+.wr-type {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.wr-type-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--wr-ink-2);
+}
+.wr-sure {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--wr-glass-2);
+  border: 1px solid var(--wr-line);
+  color: var(--wr-ink-2);
+}
+.wr-sure.good {
+  color: #06140f;
+  background: var(--wr-good);
+  border-color: transparent;
+}
+.wr-axis-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--a);
+  width: calc(var(--b) - var(--a));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--hi) 35%, transparent);
+}
+.wr-why {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--wr-glass);
+  border: 1px solid var(--wr-line);
+}
+.wr-why ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--wr-ink);
+}
+.wr-card-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wr-twin-ring {
+  width: 128px;
+  height: 128px;
+}
+.wr-twin-ring .wr-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wr-twin-photo {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.wr-twin-me {
+  position: absolute;
+  right: -6px;
+  bottom: -2px;
+}
+.wr-twin-pct {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--wr-glass-2);
+  border: 1px solid var(--wr-line);
+  font-size: 14px;
+  font-weight: 700;
+}
+.wr-runners {
+  display: inline-flex;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.wr-runners .wr-face {
+  margin-right: -6px;
+  box-shadow: 0 0 0 2px rgba(10, 12, 17, 0.9);
+}
+.wr-credit {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--wr-ink-3);
+}
+.wr-credit a {
+  color: inherit;
+  text-decoration: underline;
+}
+.wr-summary-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.wr-summary-style small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--wr-ink-2);
+}
+.wr-summary-twin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wr-summary-head {
+  align-items: center;
+}
+@media (max-width: 420px) {
+  .wr-twin-ring {
+    width: 108px;
+    height: 108px;
+  }
+  .wr-twin-photo {
+    --s: 80px !important;
+    left: 14px;
+    top: 14px;
+  }
+}

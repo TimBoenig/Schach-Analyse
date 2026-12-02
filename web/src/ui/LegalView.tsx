@@ -10,6 +10,9 @@ import { countingOptedOut, setCountingOptOut } from "../app/siteStats";
 import { PageHeader } from "./Layout";
 import { navigate, type LegalTab } from "./router";
 import { ENGINE_NAME, ENGINE_VERSION } from "../engine/info";
+import { commonsPage, LEGEND_PHOTOS } from "../domain/profile/legendPhotos";
+import { LEGENDS } from "../domain/profile/lookalike";
+import { licenseName } from "./wrapped/pictures";
 import { changeLang, lang, t, tj } from "../i18n";
 
 /**
@@ -132,7 +135,8 @@ function Datenschutz() {
       <h3>{t("5. Import von chess.com und Lichess")}</h3>
       <p>
         
-        {t("Wenn du Partien importierst oder Freunde hinzufügst, ruft dein Browser die öffentlichen Schnittstellen von chess.com (Chess.com, LLC, USA) bzw. Lichess (lichess.org, Frankreich) direkt auf. Dabei sehen diese Dienste deine IP-Adresse und den eingegebenen Benutzernamen; es gelten ihre Datenschutzbestimmungen. Die Abrufe startest du selbst (Art. 6 Abs. 1 lit. b DSGVO).")}
+        {t("Wenn du Partien importierst oder Freunde hinzufügst, ruft dein Browser die öffentlichen Schnittstellen von chess.com (Chess.com, LLC, USA) bzw. Lichess (lichess.org, Frankreich) direkt auf. Dabei sehen diese Dienste deine IP-Adresse und den eingegebenen Benutzernamen; es gelten ihre Datenschutzbestimmungen. Die Abrufe startest du selbst (Art. 6 Abs. 1 lit. b DSGVO).")}{" "}
+        {t("Für die Profilbilder von chess.com-Konten (deins, die deiner Freunde und Gegner) fragt die App die öffentliche Profilschnittstelle von chess.com ab und lädt das Bild von deren Bildserver; die Bildadresse bleibt eine Woche auf deinem Gerät gespeichert.")}
       </p>
 
       <h3>{t("6. Daten anderer Spieler")}</h3>
@@ -207,6 +211,26 @@ function Lizenzen() {
         </li>
         <li>
           {tj("{x} aus lichess-org/chess-openings – CC0 (gemeinfrei)", { x: <strong>{t("Eröffnungsnamen")}</strong> })}
+        </li>
+        <li>
+          <strong>{t("Porträts im Spielerbericht")}</strong> {t("(Wikimedia Commons, quadratisch zugeschnitten und verkleinert):")}
+          <ul class="legal-credits">
+            {LEGENDS.filter((l) => LEGEND_PHOTOS[l.id]).map((l) => {
+              const p = LEGEND_PHOTOS[l.id];
+              return (
+                <li key={l.id}>
+                  {l.name} – {p.author ?? t("Urheber unbekannt")},{" "}
+                  <a href={p.licenseUrl ?? commonsPage(p.file)} target="_blank" rel="noopener">
+                    {licenseName(p.license)}
+                  </a>
+                  {" · "}
+                  <a href={commonsPage(p.file)} target="_blank" rel="noopener">
+                    {t("Original")}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
         </li>
       </ul>
       <p class="faint small">

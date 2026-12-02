@@ -2,6 +2,7 @@
 // with the slide (domain/profile/wrapped.ts); here only the big numbers, the
 // small charts and the cards beside them.
 import type { ComponentChildren } from "preact";
+import { useContext } from "preact/hooks";
 
 import type {
   AccuracySlide,
@@ -25,6 +26,7 @@ import { CoachAvatar } from "../Coach";
 import { CountUp } from "../kit";
 import { badgeFor } from "../labels";
 import { MOTIF_LABELS } from "../moves/motifs";
+import { Face, LegendFace, MeContext, PhotoCredit, useMyPicture } from "./pictures";
 
 const de = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
 const int = (v: number) => Math.round(v).toLocaleString(locale());
@@ -54,11 +56,23 @@ function Chip({ label, value, tone }: { label: string; value: ComponentChildren;
 }
 
 function Intro({ s }: { s: IntroSlide }) {
+  const me = useContext(MeContext);
+  const pic = useMyPicture();
   return (
     <div class="wr-center">
       <In d={0} class="wr-orb-big">
         <span class="wr-halo" aria-hidden="true" />
-        <CoachAvatar mood="happy" size={148} />
+        {pic ? (
+          // The player's own picture, Lucena beside it: this report is about you.
+          <span class="wr-me">
+            <Face account={me} name={me?.username ?? ""} size={148} cls="wr-me-face" />
+            <span class="wr-me-coach">
+              <CoachAvatar mood="happy" size={58} />
+            </span>
+          </span>
+        ) : (
+          <CoachAvatar mood="happy" size={148} />
+        )}
       </In>
       <In d={250}>
         <Kicker>{t("Dein Spielerbericht")}</Kicker>
@@ -272,13 +286,25 @@ function Accuracy({ s }: { s: AccuracySlide }) {
 }
 
 function Style({ s }: { s: StyleSlide }) {
+  const me = useContext(MeContext);
+  const pic = useMyPicture();
   return (
     <div class="wr-stack">
       <In d={0}>
         <Kicker>{t("Dein Spielertyp")}</Kicker>
       </In>
-      <In d={150}>
-        <h2 class="wr-title grad">{s.label}</h2>
+      <In d={150} class="wr-type">
+        {pic && <Face account={me} name={me?.username ?? ""} size={64} cls="wr-type-face" />}
+        <div>
+          <h2 class="wr-title grad">{s.label}</h2>
+          {(s.subtitle || s.certainty) && (
+            <div class="wr-type-sub">
+              {s.subtitle && <span>{s.subtitle}</span>}
+              {s.certainty === "clear" && <span class="wr-sure good">{t("deutlich")}</span>}
+              {s.certainty === "tendency" && <span class="wr-sure">{t("Tendenz")}</span>}
+            </div>
+          )}
+        </div>
       </In>
       <In d={400}>
         <p class="wr-body">{s.description}</p>
@@ -292,11 +318,23 @@ function Style({ s }: { s: StyleSlide }) {
             </div>
             <div class="wr-axis-track">
               <span class="wr-axis-mid" />
+              {a.margin ? <span class="wr-axis-band" style={{ "--a": `${Math.max(0, a.value - a.margin)}%`, "--b": `${Math.min(100, a.value + a.margin)}%` }} /> : null}
               <span class="wr-axis-dot" style={{ "--x": `${Math.min(100, Math.max(0, a.value))}%` }} />
             </div>
           </In>
         ))}
       </div>
+      {s.reasons.length > 0 && (
+        <In d={1350} class="wr-why">
+          <span class="wr-tags-label">{t("Woran ich das sehe")}</span>
+          <ul>
+            {s.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+          <span class="wr-foot">{t("Gemessen an {n} analysierten Partien, verglichen mit deinen Gegnern in denselben Partien.", { n: s.games })}</span>
+        </In>
+      )}
     </div>
   );
 }
@@ -492,7 +530,10 @@ function Coups({ s }: { s: CoupsSlide }) {
       {s.upset && (
         <In d={150} class="wr-card big good">
           <span class="wr-card-kicker">{s.upset.gap >= 100 ? t("Dein größter Coup") : t("Dein stärkster besiegter Gegner")}</span>
-          <strong>{s.upset.opponent}</strong>
+          <span class="wr-card-who">
+            <Face account={{ source: s.upset.source, username: s.upset.opponent }} name={s.upset.opponent} size={44} />
+            <strong>{s.upset.opponent}</strong>
+          </span>
           <span class="tnum">{t("Wertung {rating} · {gap} Punkte über dir", { rating: s.upset.rating, gap: s.upset.gap })}</span>
           {s.upset.day && <span class="faint">{dayLabel(s.upset.day)}</span>}
         </In>
@@ -506,7 +547,10 @@ function Coups({ s }: { s: CoupsSlide }) {
       {s.rival && (
         <In d={750} class="wr-card">
           <span class="wr-card-kicker">{t("Dein Dauerrivale")}</span>
-          <strong>{s.rival.name}</strong>
+          <span class="wr-card-who">
+            <Face account={{ source: s.rival.source, username: s.rival.name }} name={s.rival.name} size={44} />
+            <strong>{s.rival.name}</strong>
+          </span>
           <span class="tnum">{t("{n} Partien · {w} Siege, {d} Remis, {l} Niederlagen", { n: s.rival.games, w: s.rival.wins, d: s.rival.draws, l: s.rival.losses })}</span>
         </In>
       )}
@@ -516,6 +560,7 @@ function Coups({ s }: { s: CoupsSlide }) {
 
 function Twin({ s }: { s: TwinSlide }) {
   const m = s.match.best;
+  const me = useContext(MeContext);
   return (
     <div class="wr-stack">
       <In d={0}>
@@ -524,14 +569,15 @@ function Twin({ s }: { s: TwinSlide }) {
       <In d={600} class="wr-twin">
         <div class="wr-twin-ring">
           <Ring value={m.closeness} />
-          <span class="tnum">
-            {pct(m.closeness)}
-            <small>{t("Stil-Nähe")}</small>
-          </span>
+          <LegendFace id={m.legend.id} name={m.legend.name} size={96} cls="wr-twin-photo" />
+          <Face account={me} name={me?.username ?? t("Du")} size={40} cls="wr-twin-me" />
         </div>
         <div>
           <h2 class="wr-title grad">{m.legend.name}</h2>
           <span class="wr-twin-known">{m.legend.known}</span>
+          <span class="wr-twin-pct tnum">
+            {t("{pct} Stil-Nähe", { pct: pct(m.closeness) })}
+          </span>
         </div>
       </In>
       <In d={1000}>
@@ -560,9 +606,17 @@ function Twin({ s }: { s: TwinSlide }) {
       )}
       {s.match.runners.length > 0 && (
         <In d={1650} class="wr-foot">
+          <span class="wr-runners">
+            {s.match.runners.map((r) => (
+              <LegendFace key={r.legend.id} id={r.legend.id} name={r.legend.name} size={28} />
+            ))}
+          </span>
           {t("Auch nah dran: {names}. Die Stilwerte der Profis sind unsere Einordnung ihrer bekannten Spielweise, keine Messung ihrer Partien.", { names: s.match.runners.map((r) => r.legend.name).join(", ") })}
         </In>
       )}
+      <In d={1800}>
+        <PhotoCredit id={m.legend.id} />
+      </In>
     </div>
   );
 }
@@ -580,6 +634,7 @@ function Outro({ card }: { card: ComponentChildren }) {
 
 /** The summary as a card: the outro shows it, and the shared picture draws the same facts. */
 export function SummaryCard({ s, name }: { s: OutroSlide; name: string }) {
+  const me = useContext(MeContext);
   const rows: [string, string][] = [
     [t("Partien"), int(s.games)],
     [t("Punkte"), pct(s.scorePct)],
@@ -591,13 +646,17 @@ export function SummaryCard({ s, name }: { s: OutroSlide; name: string }) {
   return (
     <div class="wr-summary">
       <div class="wr-summary-head">
-        <span>{name}</span>
+        <span class="wr-summary-me">
+          <Face account={me} name={name} size={36} />
+          {name}
+        </span>
         <span class="tnum">{s.title}</span>
       </div>
       {s.style && (
         <div class="wr-summary-style">
           <span>{t("Spielertyp")}</span>
           <strong>{s.style}</strong>
+          {s.styleSub && <small>{s.styleSub}</small>}
         </div>
       )}
       <div class="wr-summary-grid">
@@ -617,9 +676,12 @@ export function SummaryCard({ s, name }: { s: OutroSlide; name: string }) {
             </div>
           )}
           {s.twin && (
-            <div>
-              <span>{t("Spielt wie")}</span>
-              <strong>{s.twin}</strong>
+            <div class="wr-summary-twin">
+              {s.twinId && <LegendFace id={s.twinId} name={s.twin} size={40} />}
+              <span>
+                <span>{t("Spielt wie")}</span>
+                <strong>{s.twin}</strong>
+              </span>
             </div>
           )}
         </div>

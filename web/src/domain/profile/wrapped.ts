@@ -91,6 +91,10 @@ export interface ReportGame {
   moves: number;
   opening: string;
   firstMove: string | null;
+  /** Platform of the game ("chesscom", "lichess", "file"): only chess.com accounts have pictures. */
+  source: string;
+  /** The player's own name in this game, as the platform spells it. */
+  me: string;
 }
 
 const num = (s: unknown): number => {
@@ -142,6 +146,8 @@ export function reportGames(rows: RawGame[], usernames: string[], format = "All 
         moves: color === "white" ? Math.ceil(plies / 2) : Math.floor(plies / 2),
         opening: rec.opening,
         firstMove: color === "white" ? (moves[0]?.san as string | undefined) || firstMoveOf(g.pgn ?? "") : null,
+        source: String(g.source ?? ""),
+        me: String((color === "white" ? g.white : g.black) ?? ""),
       });
     } catch {
       // One broken game must not break the report.
@@ -219,6 +225,11 @@ export interface StyleSlide extends Base {
   label: string;
   description: string;
   axes: StyleAxis[];
+  subtitle: string | null;
+  certainty: "clear" | "tendency" | "balanced" | null;
+  /** The numbers behind the type, at most three. */
+  reasons: string[];
+  games: number;
 }
 
 export interface PointItem {
@@ -276,10 +287,10 @@ export interface ShineSlide extends Base {
 
 export interface CoupsSlide extends Base {
   kind: "upsets";
-  upset: { opponent: string; rating: number; gap: number; day: string; id: string } | null;
+  upset: { opponent: string; rating: number; gap: number; day: string; id: string; source: string } | null;
   comebacks: number;
   saves: number;
-  rival: { name: string; games: number; wins: number; draws: number; losses: number } | null;
+  rival: { name: string; games: number; wins: number; draws: number; losses: number; source: string } | null;
 }
 
 export interface TwinSlide extends Base {
@@ -295,7 +306,11 @@ export interface OutroSlide extends Base {
   accuracy: number | null;
   rating: { current: number; change: number } | null;
   style: string | null;
+  /** The finer reading of the type, e.g. "mit langem Atem". */
+  styleSub: string | null;
   twin: string | null;
+  /** Legend id of the twin, for the portrait. */
+  twinId: string | null;
   brilliant: number;
   strength: string | null;
   top: ErrorMotif | null;
@@ -319,6 +334,16 @@ export type WrappedSlide =
 export interface WrappedReport {
   period: WrappedPeriod;
   slides: WrappedSlide[];
+  /** The player's chess.com account with the most games in the period: its picture stands for the player. */
+  account: { source: string; username: string } | null;
+}
+
+/** The account the report pictures the player with: the chess.com name played most in these games. */
+export function reportAccount(games: ReportGame[]): { source: string; username: string } | null {
+  const counts = new Map<string, number>();
+  for (const g of games) if (g.source === "chesscom" && g.me) counts.set(g.me, (counts.get(g.me) ?? 0) + 1);
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best ? { source: "chesscom", username: best[0] } : null;
 }
 
 // ---------- helpers ----------
@@ -550,9 +575,16 @@ function styleSlide(profile: PlayerProfile): StyleSlide | null {
     kind: "style",
     id: "style",
     mood: "wow",
-    say: t("Ich habe deinen Stil vermessen. Du bist: {label}.", { label: st.label }),
+    say:
+      st.certainty === "tendency"
+        ? t("Ich habe deinen Stil vermessen. Die Richtung ist zu sehen: {label}.", { label: st.label })
+        : t("Ich habe deinen Stil vermessen. Du bist: {label}.", { label: st.label }),
     label: st.label,
     description: st.description,
+    subtitle: st.subtitle ?? null,
+    certainty: st.certainty ?? null,
+    reasons: (st.reasons ?? []).slice(0, 3),
+    games: st.games ?? profile.analyzed_games,
     // The clearest sides first: those are what makes the style.
     axes: [...st.axes].sort((a, b) => Math.abs(b.value - 50) - Math.abs(a.value - 50)),
   };
@@ -699,7 +731,7 @@ function coupsSlide(profile: PlayerProfile, games: ReportGame[]): CoupsSlide | n
   // Ratings from the same game, so platforms and speeds never get mixed.
   const wins = games.filter((g) => g.score === 1 && g.own && g.opp);
   const upsetGame = [...wins].sort((a, b) => b.opp - b.own - (a.opp - a.own) || b.opp - a.opp)[0];
-  const upset = upsetGame && upsetGame.opp - upsetGame.own > 0 ? { opponent: upsetGame.opponent, rating: upsetGame.opp, gap: upsetGame.opp - upsetGame.own, day: tsDay(upsetGame.ts), id: upsetGame.id } : null;
+  const upset = upsetGame && upsetGame.opp - upsetGame.own > 0 ? { opponent: upsetGame.opponent, rating: upsetGame.opp, gap: upsetGame.opp - upsetGame.own, day: tsDay(upsetGame.ts), id: upsetGame.id, source: upsetGame.source } : null;
   const ta = profile.deep?.precision?.turnarounds;
   const comebacks = ta?.won_from_losing ?? 0;
   const saves = ta?.saved ?? 0;
@@ -718,6 +750,7 @@ function coupsSlide(profile: PlayerProfile, games: ReportGame[]): CoupsSlide | n
           wins: top.filter((g) => g.score === 1).length,
           draws: top.filter((g) => g.score === 0.5).length,
           losses: top.filter((g) => g.score === 0).length,
+          source: top[top.length - 1].source,
         }
       : null;
   if (!upset && !comebacks && !rival) return null;
@@ -799,10 +832,12 @@ export function buildWrapped(profile: PlayerProfile, games: ReportGame[], period
     accuracy: accuracy?.avg ?? null,
     rating: rating ? { current: rating.current, change: rating.current - rating.start } : null,
     style: style?.label ?? null,
+    styleSub: style?.subtitle ?? null,
     twin: twin ? twin.match.best.legend.name : null,
+    twinId: twin ? twin.match.best.legend.id : null,
     brilliant: shine?.brilliant ?? 0,
     strength,
     top: errors?.top ?? null,
   });
-  return { period, slides };
+  return { period, slides, account: reportAccount(games) };
 }

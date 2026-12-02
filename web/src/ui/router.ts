@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 /** Path segment of the friends ranking; never handed out as a player id. */
 export const RANKING_SLUG = "rangliste";
+/** Path segment of the full list of friends and opponents (the players area opens on the news). */
+export const ALL_PLAYERS_SLUG = "alle";
 
 export type TrainingTab = "heute" | "uebungen" | "fortschritt";
 export type SettingsTab = "analyse" | "daten";
+export type PlayersTab = "rangliste" | "alle";
 /** Pages of the admin area: usage numbers and the social media dashboard (the video studio is its own full-window view). */
 export type AdminSection = "usage" | "social" | "posts" | "findings" | "connections";
 const SOCIAL_SLUGS: Record<string, AdminSection> = { beitraege: "posts", erkenntnisse: "findings", verbindungen: "connections" };
@@ -21,7 +24,7 @@ export type Route =
   | { view: "board"; fen?: string }
   | { view: "profile" }
   | { view: "development" }
-  | { view: "players"; playerId?: string; tab?: "rangliste" }
+  | { view: "players"; playerId?: string; tab?: PlayersTab }
   | { view: "trophies"; playerId?: string }
   | { view: "training"; tab?: TrainingTab; category?: string }
   | { view: "settings"; tab?: SettingsTab }
@@ -49,6 +52,7 @@ export function parseHash(hash: string): Route {
       return { view: "insights" };
     case "spieler":
       if (parts[1] === RANKING_SLUG) return { view: "players", tab: "rangliste" };
+      if (parts[1] === ALL_PLAYERS_SLUG) return { view: "players", tab: "alle" };
       return parts[1] ? { view: "players", playerId: decodeURIComponent(parts[1]) } : { view: "players" };
     case "trophaeen":
       return parts[1] ? { view: "trophies", playerId: decodeURIComponent(parts[1]) } : { view: "trophies" };
@@ -103,6 +107,7 @@ export function toHash(r: Route): string {
       return "#/einblicke";
     case "players":
       if (r.tab === "rangliste") return `#/spieler/${RANKING_SLUG}`;
+      if (r.tab === "alle") return `#/spieler/${ALL_PLAYERS_SLUG}`;
       return r.playerId ? `#/spieler/${encodeURIComponent(r.playerId)}` : "#/spieler";
     case "trophies":
       return r.playerId ? `#/trophaeen/${encodeURIComponent(r.playerId)}` : "#/trophaeen";

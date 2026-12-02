@@ -39,12 +39,53 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-export async function drawShareCard(s: OutroSlide, name: string): Promise<HTMLCanvasElement> {
+/** Pictures for the card: the player's chess.com picture and the twin's portrait (URLs). */
+export interface CardPictures {
+  me: string | null;
+  twin: string | null;
+}
+
+/** Loads a picture for the canvas; null when it fails or takes too long (the card is drawn without it). */
+function loadImage(src: string | null): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    // chess.com's image host answers with CORS headers, so the canvas stays exportable.
+    img.crossOrigin = "anonymous";
+    const timer = window.setTimeout(() => resolve(null), 4000);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
+function drawFace(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cx: number, cy: number, r: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  const side = Math.min(img.naturalWidth, img.naturalHeight);
+  ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, cx - r, cy - r, 2 * r, 2 * r);
+  ctx.restore();
+}
+
+export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictures = { me: null, twin: null }): Promise<HTMLCanvasElement> {
   try {
     await document.fonts?.ready;
   } catch {
     // Without the font API the system font draws the card.
   }
+  const [meImg, twinImg] = await Promise.all([loadImage(pics.me), loadImage(pics.twin)]);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -80,6 +121,7 @@ export async function drawShareCard(s: OutroSlide, name: string): Promise<HTMLCa
   ctx.fillStyle = "rgba(255,255,255,0.62)";
   ctx.font = font(560, 44);
   ctx.fillText(t("Spielerbericht von {name}", { name }), x0, 320);
+  if (meImg) drawFace(ctx, meImg, W - x0 - 80, 290, 80);
 
   // The style as the headline, in the Lucena gradient.
   const style = s.style ?? t("Schachspieler");
@@ -90,6 +132,11 @@ export async function drawShareCard(s: OutroSlide, name: string): Promise<HTMLCa
   ctx.fillStyle = grad;
   ctx.font = font(760, size);
   ctx.fillText(style, x0, 320 + size + 20);
+  if (s.styleSub) {
+    ctx.fillStyle = "rgba(255,255,255,0.72)";
+    ctx.font = font(600, 44);
+    ctx.fillText(s.styleSub, x0, 320 + size + 90);
+  }
 
   // Six facts in a grid of glass tiles.
   const facts: [string, string][] = [
@@ -101,7 +148,7 @@ export async function drawShareCard(s: OutroSlide, name: string): Promise<HTMLCa
   if (s.rating) facts.push([t("Veränderung"), signed(s.rating.change)]);
   if (s.brilliant) facts.push([t("Brillante Züge"), int(s.brilliant)]);
   const tiles = facts.slice(0, 6);
-  const top = 600;
+  const top = s.styleSub ? 640 : 600;
   const gap = 24;
   const tw = (inner - gap) / 2;
   const th = 190;
@@ -125,19 +172,22 @@ export async function drawShareCard(s: OutroSlide, name: string): Promise<HTMLCa
 
   // Strength, pattern and lookalike as plain lines.
   let y = top + Math.ceil(tiles.length / 2) * (th + gap) + 50;
-  const line = (label: string, value: string) => {
+  const line = (label: string, value: string, face: HTMLImageElement | null = null) => {
+    // A face sits left of its line; the text moves over for it.
+    const x = face ? x0 + 130 : x0;
+    if (face) drawFace(ctx, face, x0 + 50, y + 30, 50);
     ctx.fillStyle = "rgba(255,255,255,0.55)";
     ctx.font = font(560, 34);
-    ctx.fillText(label, x0, y);
+    ctx.fillText(label, x, y);
     ctx.fillStyle = "#ffffff";
-    const vs = fit(ctx, value, 700, 60, inner);
+    const vs = fit(ctx, value, 700, 60, inner - (x - x0));
     ctx.font = font(700, vs);
-    ctx.fillText(value, x0, y + 64);
+    ctx.fillText(value, x, y + 64);
     y += 125;
   };
   if (s.strength) line(t("Größte Stärke"), s.strength);
   if (s.top) line(t("Häufigster Fehler"), MOTIF_LABELS[s.top].label);
-  if (s.twin) line(t("Spielt wie"), s.twin);
+  if (s.twin) line(t("Spielt wie"), s.twin, twinImg);
 
   // Footer: where to get one's own.
   ctx.fillStyle = "rgba(255,255,255,0.75)";
@@ -154,9 +204,9 @@ export async function drawShareCard(s: OutroSlide, name: string): Promise<HTMLCa
 export type ShareOutcome = "shared" | "downloaded" | "cancelled" | "failed";
 
 /** Shares the picture (system sheet) or saves it; tells which happened. */
-export async function shareCard(s: OutroSlide, name: string): Promise<ShareOutcome> {
+export async function shareCard(s: OutroSlide, name: string, pics?: CardPictures): Promise<ShareOutcome> {
   try {
-    const canvas = await drawShareCard(s, name);
+    const canvas = await drawShareCard(s, name, pics);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
     if (!blob) return "failed";
     const file = new File([blob], `${FILE_PREFIX}-${t("spielerbericht")}-${s.title.replace(/\s+/g, "-").toLowerCase()}.png`, { type: "image/png" });

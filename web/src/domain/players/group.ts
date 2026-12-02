@@ -109,8 +109,14 @@ const eloOf = (v: unknown): number | null => {
  * Blitz and Rapid) differ by hundreds of points, mixing them fakes huge jumps.
  * Players with fewer than FORM_MIN_GAMES rated games in the window are left out.
  */
-export function groupForm(inputs: Pick<RankInput, "id" | "name" | "is_me" | "usernames">[], games: RawGame[], now = Date.now() / 1000): FormRow[] {
-  const from = now - FORM_DAYS * 86400;
+export function groupForm(
+  inputs: Pick<RankInput, "id" | "name" | "is_me" | "usernames">[],
+  games: RawGame[],
+  now = Date.now() / 1000,
+  days = FORM_DAYS,
+  minGames = FORM_MIN_GAMES,
+): FormRow[] {
+  const from = now - days * 86400;
   const rows: FormRow[] = [];
   for (const inp of inputs) {
     const source = mainSource(games, inp.usernames);
@@ -126,7 +132,7 @@ export function groupForm(inputs: Pick<RankInput, "id" | "name" | "is_me" | "use
       .filter((x): x is { at: number; elo: number } => x.at !== null && x.elo !== null && x.at <= now)
       .sort((a, b) => a.at - b.at);
     const inWindow = points.filter((x) => x.at >= from);
-    if (inWindow.length < FORM_MIN_GAMES) continue;
+    if (inWindow.length < minGames) continue;
     const before = points.filter((x) => x.at < from).at(-1) ?? inWindow[0];
     const last = inWindow[inWindow.length - 1];
     rows.push({ id: inp.id, name: inp.name, is_me: inp.is_me, speed, source, rating: last.elo, delta: last.elo - before.elo, games: inWindow.length });
