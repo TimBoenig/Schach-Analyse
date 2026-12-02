@@ -26,13 +26,18 @@ describe("word-box captions", () => {
       { word: "nie", tone: "coral" },
       { word: "Sf6", tone: "coral" },
     ]);
+    // A full stop after a highlight stays on the highlighted word's box.
+    expect(captionWords("ins *Zentrum*.").map((w) => w.word)).toEqual(["ins", "Zentrum."]);
   });
 
-  it("cuts into bites of at most three words, breaks at spoken pauses and never leaves one word alone", () => {
-    expect(words(captionChunks("Next game, open with your knight."))).toEqual(["Next game,", "open with your", "knight."]);
-    expect(words(captionChunks("one two three four"))).toEqual(["one two three", "four"]);
+  it("cuts into even bites of at most n words, breaks at spoken pauses and never leaves one word alone", () => {
+    expect(words(captionChunks("Next game, open with your knight."))).toEqual(["Next game,", "open with", "your knight."]);
+    expect(words(captionChunks("one two three four"))).toEqual(["one two", "three four"]);
     expect(words(captionChunks("eins zwei, drei vier fünf"))).toEqual(["eins zwei,", "drei vier fünf"]);
     expect(words(captionChunks("a b c d e"))).toEqual(["a b c", "d e"]);
+    // The studio shows bites of four: a five-word hook is 3 + 2, never 4 + a lonely word.
+    expect(words(captionChunks("Most players *fall for this*", 4))).toEqual(["Most players fall", "for this"]);
+    expect(words(captionChunks("Checkmate.", 4))).toEqual(["Checkmate."]);
   });
 
   it("walks through the chunks in order within the part, longer bites stay longer", () => {

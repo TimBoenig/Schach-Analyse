@@ -23,7 +23,8 @@ import {
 } from "../../src/ui/studio/model";
 import { pieceMesh, triangulate } from "../../src/ui/studio/pieces";
 import { arrowMesh } from "../../src/ui/studio/renderer";
-import { compile, frameAt, holdSide, MAX_SIDE_TURN, plainMove, squareXZ, xzSquare } from "../../src/ui/studio/timeline";
+import { compile, cuesOf, frameAt, holdSide, MAX_SIDE_TURN, plainMove, squareXZ, xzSquare } from "../../src/ui/studio/timeline";
+import { MIN_CUE } from "../../src/ui/studio/captionFlow";
 import { mixHasSound } from "../../src/ui/studio/audio";
 import { duckedVolume, loopSeconds, synthLoop } from "../../src/ui/studio/music";
 import { Chess } from "chess.js";
@@ -307,14 +308,18 @@ describe("studio AI scripts", () => {
     // "zurueck: 2" from after 4. Dxf7# lands after 3. Dh5.
     expect(variation.fen).toBe(parseMoves(START_FEN, "e4 e5 Lc4 Sc6 Dh5").fen);
     const mate = p.scenes.find((s) => s.moves === "4. Dxf7#")!;
-    expect(mate.effects).toEqual(["mate", "shake"]);
-    expect(mate.tempo).toBe(0.7);
+    // The AI wrote no effects: the studio animates the mate, spotlights the best move and shows the blunder's threat itself.
+    expect(mate.effects).toEqual(["mate"]);
     expect([variation.badge, p.scenes.find((s) => s.moves === "3… Sf6")!.badge]).toEqual(["best", "blunder"]);
-    // Every effect the studio has is explained to the AI.
-    for (const word of ["matt:", "drohung:", "spotlight:", "wackeln:", "zoom:", "blitz:", "konfetti:", "zeitlupe:"]) expect(prompt).toContain(`- ${word}`);
-    expect(p.scenes.find((s) => s.title === "Ziel: f7")!.arrows).toEqual([{ from: "c4", to: "f7", tone: "bad" }]);
+    expect(variation.effects).toContain("spotlight");
+    expect(p.scenes.find((s) => s.moves === "3… Sf6")!.effects).toContain("threat");
+    // The effect glossary is gone from the prompt: the studio decides effects, the AI is told to leave them out.
+    for (const word of ["- matt:", "- zoom:", "- konfetti:", "\"zugtempo\""]) expect(prompt).not.toContain(word);
+    expect(prompt).toContain("DAS MACHT DAS STUDIO SELBST");
+    expect(p.scenes.find((s) => s.text === "Der Läufer zielt auf *f7*.")!.arrows).toEqual([{ from: "c4", to: "f7", tone: "bad" }]);
     expect(p.scenes.find((s) => s.card === "poll")!.options).toHaveLength(3);
-    expect(p.style.environment).toBe("void");
+    // No camera from the AI: the studio changes the angle with the moves.
+    expect(new Set(p.scenes.filter((s) => s.moves && s.card === "none").map((s) => s.camera)).size).toBeGreaterThan(1);
     expect(variation.takeaway).toBe("Greift die Dame früh an, vertreib sie mit Tempo.");
   });
 
@@ -544,7 +549,6 @@ describe("studio pieces and design", () => {
     // Round trip keeps the design.
     const again = importAiScript(toAiScript(p)).project!;
     expect([again.style.material, again.style.captionStyle, again.video.music]).toEqual(["wood", "outline", "epic"]);
-    expect(buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "" })).toContain("SO SIEHT DAS VIDEO AUS");
   });
 });
 
@@ -658,7 +662,8 @@ describe("studio long lessons and short captions", () => {
     const lesson = importAiScript(lessonJson.slice(lessonJson.indexOf("```json") + 7, lessonJson.lastIndexOf("```"))).project!;
     expect(lesson.style.view).toBe("2d");
     const shortJson = buildAiPrompt({ topic: "Falle", platform: "tiktok", length: 30, notes: "" });
-    expect(importAiScript(shortJson.slice(shortJson.indexOf("```json") + 7, shortJson.lastIndexOf("```"))).project!.style.view).toBe("3d");
+    // The auto prompt carries two examples (explainer, then edit): the first one is the short explainer.
+    expect(importAiScript(shortJson.split("```json")[1].split("```")[0]).project!.style.view).toBe("3d");
     // The AI can ask for either look, and the round trip keeps it.
     const asked = importAiScript(JSON.stringify({ plattform: "tiktok", design: { ansicht: "2d" }, szenen: [{ zug: "e4", titel: "x" }] })).project!;
     expect(asked.style.view).toBe("2d");
@@ -712,8 +717,8 @@ describe("studio long lessons and short captions", () => {
     const f = frameAt(tl, p, tl.scenes[2].start + tl.scenes[2].dur - 0.5)!;
     expect(f.lesson).toBe(true);
     expect(f.moveList).toEqual(["1. e4", "1… e5"]);
-    // The short prompt asks for glanceable subtitles.
-    expect(buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "" })).toContain("höchstens 60 Zeichen");
+    // The short prompt asks for one short spoken sentence; splitting and timing are the studio's.
+    expect(buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "" })).toContain("EIN kurzer, gesprochener Satz");
   });
 });
 
@@ -904,7 +909,7 @@ describe("reel look", () => {
     // A reel project exports with its type, and the prompt asks for it or sets it.
     expect(toAiScript(p)).toContain("videoart");
     expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "" })).toContain('"videoart"');
-    expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" })).toContain("EDIT-REGELN");
+    expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" })).toContain('"momente"');
     expect(buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "explain" })).toContain('"videoart": "erklaerung"');
     // The example in an edit prompt imports without a single complaint.
     const example = buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" }).split("```json")[1].split("```")[0];
@@ -1143,22 +1148,20 @@ describe("AI script: game on top, half-move numbers, cuts and strengths", () => 
     }
   });
 
-  it("teaches the prompt the game on top, the cuts, strengths and stamps, and its example uses them cleanly", () => {
+  it("asks the edit prompt only for the game and its moments, and the studio cuts strengths, stamps and the mate from them", () => {
     const prompt = buildAiPrompt({ topic: "x", platform: "reels", length: 20, notes: "", type: "edit" });
-    for (const word of ['"pgn"', "zugNr", '"kameras"', '"stempel"', "hitstop", "riser", "whip", "schraeglage", "intensitaet"]) expect(prompt).toContain(word);
-    const example = prompt.split("```json")[1].split("```")[0];
-    const res = importAiScript(example);
+    for (const word of ['"pgn"', '"momente"', '"hook"', '"texte"']) expect(prompt).toContain(word);
+    // The craft the studio decides by rule is no longer the AI's job (a long list of rules made the answers worse).
+    for (const word of ['"kameras"', '"stempel"', "intensitaet", "schraeglage", '"dauer"']) expect(prompt).not.toContain(word);
+    const res = importAiScript(prompt.split("```json")[1].split("```")[0]);
     expect(res.errors).toEqual([]);
     expect(res.warnings).toEqual([]);
     const p = res.project!;
-    // The example is built like the advice: calm build-up, impact with hit-stop and stamp, quick cuts, mate with full strength.
-    expect(p.scenes.some((s) => s.effects.includes("riser"))).toBe(true);
+    // The edit director made the impact (hit-stop with stamp) and a mate with full strength out of the moments.
     expect(p.scenes.some((s) => s.effects.includes("hitstop") && s.stamp !== "")).toBe(true);
-    expect(p.scenes.some((s) => s.cameras.length === 3 && s.effects.includes("whip"))).toBe(true);
     expect(p.scenes.find((s) => s.effects.includes("mate"))?.power).toEqual({});
-    const tl = compile(p);
-    expect(tl.scenes.every((c) => !c.error)).toBe(true);
-    // The plain (non-edit) prompt knows the new format too, and a spelled-out script keeps working.
+    expect(compile(p).scenes.every((c) => !c.error)).toBe(true);
+    // The plain (non-edit) prompt knows the game-on-top format, and a spelled-out script keeps working.
     expect(buildAiPrompt({ topic: "x", platform: "tiktok", length: 20, notes: "" })).toContain("zugNr");
   });
 });
@@ -1166,14 +1169,18 @@ describe("AI script: game on top, half-move numbers, cuts and strengths", () => 
 describe("the edit prompt", () => {
   const edit = buildAiPrompt({ topic: "Schäfermatt", platform: "tiktok", length: 30, notes: "Mit Pointe", type: "edit" });
 
-  it("tells the AI it is the editor of a fast reel, with goal, structure, beat, strengths and format, and drops the explainer sections", () => {
-    for (const part of ["DU BIST DER EDITOR", "TikTok", "Phonk", "HOOK", "AUFBAU", "AUFPRALL", "NACHSPIEL", "HÖHEPUNKT", "ABSPANN", "90 BPM", "STÄRKEN", "AUSGABEFORMAT", "PRÜF VOR DEM ANTWORTEN", "Schäfermatt", "Mit Pointe"]) expect(edit).toContain(part);
-    // Nothing that would pull the AI back to a captioned explainer: its rules, layout, design block, polls, orb.
-    for (const part of ["SO WIRD ES FÜR ZUSCHAUER", "SO SIEHT DAS VIDEO AUS (", "DESIGN (\"design\"", "Umfrage (", "Lucena:", "Tempo: \"zugtempo\""]) expect(edit).not.toContain(part);
+  it("tells the AI it directs a fast reel and makes only the creative decisions, short and without the explainer sections", () => {
+    for (const part of ["DEIN AUFTRAG", "Regisseur", "TikTok", "DEINE ENTSCHEIDUNGEN", "Pointe", '"start"', '"ende"', "DAS MACHT DAS STUDIO SELBST", "FORMAT", "PRÜF VOR DEM ANTWORTEN", "Schäfermatt", "Mit Pointe"]) expect(edit).toContain(part);
+    // Nothing that would pull the AI back to a captioned explainer, and none of the old rule lists.
+    for (const part of ["SO WIRD ES FÜR ZUSCHAUER", "DESIGN (\"design\"", "Umfrage (", "Lucena:", "90 BPM", "STÄRKEN"]) expect(edit).not.toContain(part);
+    // Short enough that every line counts (it was about 24,000 characters).
+    expect(edit.length).toBeLessThan(6000);
     // The auto prompt carries the edit brief too, with the choice up front.
     const auto = buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "" });
-    expect(auto).toContain("DU BIST DER EDITOR");
-    expect(auto.indexOf("VORAB: WAS FÜR EIN VIDEO")).toBeLessThan(auto.indexOf("DU BIST DER EDITOR"));
+    expect(auto).toContain("EDIT (nur wenn du");
+    expect(auto).toContain('"momente"');
+    expect(auto.indexOf("VORAB: WAS FÜR EIN VIDEO")).toBeLessThan(auto.indexOf("EDIT (nur wenn du"));
+    expect(auto.length).toBeLessThan(14000);
   });
 
   it("asks for durations the studio keeps as written: whole beats, just under the multiple", () => {
@@ -1194,8 +1201,8 @@ describe("the edit prompt", () => {
     setLangNow("en", EN);
     try {
       const en = buildAiPrompt({ topic: "x", platform: "tiktok", length: 30, notes: "", type: "edit" });
-      expect(en).toContain("YOU ARE THE EDITOR");
-      expect(en).not.toContain("DU BIST DER EDITOR");
+      for (const word of ["director", '"moments"', '"punch"', '"words"', '"resultFirst"']) expect(en).toContain(word);
+      for (const word of ["Regisseur", '"momente"', '"pointe"']) expect(en).not.toContain(word);
       const res = importAiScript(en.split("```json")[1].split("```")[0]);
       expect(res.errors).toEqual([]);
       expect(res.warnings).toEqual([]);
@@ -1264,9 +1271,9 @@ describe("edit defaults, calm camera and scenario prompts", () => {
     const plain = body({});
     expect(body({ answers: {} })).toBe(plain);
     const edit = body({ scenario: "edit", answers: { pace: "fast", hook: "question", point: "mate", ending: "part2", level: "club", music: "phonk", language: "en" } });
-    for (const part of ["KAMERA IM EDIT", "EFFEKTE IM EDIT", "Zielgruppe: Vereinsspieler", "so schnell wie möglich", "Siehst du das Matt", "Mattzug", "Teil 2", "Phonk", "Englisch"]) expect(edit).toContain(part);
-    // The edit hands the camera to the studio: no zoom, no turn, no focus, no zoom or confetti effect.
-    for (const part of ["zoom: Schneller Zoom", "konfetti: Konfetti", "Kameras (\"kamera\")"]) expect(edit).not.toContain(part);
+    for (const part of ["Zielgruppe: Vereinsspieler", "so schnell wie möglich", "Siehst du das Matt", "Mattzug", "Teil 2", "Englisch"]) expect(edit).toContain(part);
+    // The edit hands camera, effects and music to the studio: no camera list, no effect list, no music advice.
+    for (const part of ["zoom: Schneller Zoom", "konfetti: Konfetti", "Kameras (\"kamera\")", "KAMERA IM EDIT", "Phonk"]) expect(edit).not.toContain(part);
     const opening = body({ scenario: "opening", answers: { voice: false, poll: true, game: "1. e4 e5 2. Nf3" } });
     for (const part of ["SZENARIO: ERÖFFNUNG VORSTELLEN", "1. e4 e5 2. Nf3", "Kein Sprechtext", "Ende das Video mit einer Umfrage", "VORAB: VIDEOART"]) expect(opening).toContain(part);
     expect(opening).toContain('"videoart": "erklaerung"');
@@ -1286,12 +1293,15 @@ describe("edit defaults, calm camera and scenario prompts", () => {
     }
   });
 
-  it("keeps the editor rules the engine really follows: the edit never cuts to the overview, a mate has no rating, no arrow gives the mate away", () => {
-    const edit = buildAiPrompt({ topic: "Schäfermatt", platform: "tiktok", length: 30, notes: "", type: "edit" });
-    const rules = edit.slice(edit.indexOf("NACHSPIEL"), edit.indexOf("ABSPANN"));
-    expect(rules).toContain('"kameras": ["nah", "tief", "seitlich"]');
-    expect(edit).not.toContain('["nah", "tief", "oben"]');
-    for (const part of ["Beim Mattzug KEINE", "NIE vorab einen Pfeil", "RAHMEN:", "jedes Schach, jede Fesselung und jedes Köder-Opfer"]) expect(edit).toContain(part);
+  it("keeps the editor rules by itself: the edit never cuts to the overview, a mate has no rating, no arrow gives the mate away", () => {
+    const p = exampleOf(body({ scenario: "edit" })).project!;
+    const mate = p.scenes.findIndex((sc) => sc.effects.includes("mate"));
+    expect(mate).toBeGreaterThan(0);
+    expect(p.scenes[mate].badge).toBeFalsy();
+    expect(p.scenes.slice(0, mate + 1).flatMap((sc) => sc.arrows)).toEqual([]);
+    expect(p.scenes.flatMap((sc) => sc.cameras)).not.toContain("top");
+    // The prompt says so in one line instead of a list of rules.
+    expect(body({ scenario: "edit" })).toContain("DAS MACHT DAS STUDIO SELBST");
   });
 
   it("states durations the studio really keeps: the minimums of the prompt are the minimums of the timeline", () => {
@@ -1313,8 +1323,9 @@ describe("edit defaults, calm camera and scenario prompts", () => {
       [{ zugNr: 6, dauer: 1.3, kameras: ["nah", "tief"], effekte: ["hitstop"] }, 2, 2],
     ];
     for (const [scene, , studio] of table) expect(lengthOf(scene), JSON.stringify(scene)).toBeCloseTo(studio, 1);
+    // The prompt no longer teaches durations: the studio keeps them itself.
     const prompt = body({ scenario: "edit" });
-    for (const part of ["Eine Szene MIT Zug ist mindestens 1.3 lang", "mit Show (brillant, grossartig, bester, zeitlupe) oder Matt 2.6", "mit Matt, Zeitlupe und \"hitstop\" 4"]) expect(prompt).toContain(part);
+    expect(prompt).not.toContain('"dauer"');
     // The example the AI copies is as fast as the prompt asks for (10 to 18 s; it may be a little shorter, it shows the parts).
     const example = exampleOf(prompt).project!;
     expect(example.scenes.length).toBeGreaterThanOrEqual(5);
@@ -1325,17 +1336,14 @@ describe("edit defaults, calm camera and scenario prompts", () => {
   it("turns the answers of an edit into edit instructions instead of explainer ones", () => {
     const answers = { game: "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#", level: "beginner" as const, hook: "bold" as const, ending: "none" as const, music: "epic" as const, language: "de" as const, pace: "fast" as const };
     const edit = body({ scenario: "edit", answers });
-    for (const part of ["Schreib die Züge unverändert in \"pgn\"", "Pointe muss ohne Schachwissen sofort klar sein", "kurzer \"titel\" in der Hook-Szene", "kein Abspann: lass die Szene \"abspann\" weg", "Der Takt bleibt 90 BPM", "Pauken und Streicher", "Szenen ohne Zug 0.6", "(Hook-Titel, Stempel, Abspann)"]) expect(edit).toContain(part);
-    // Nothing that belongs to explanations: teaching beginners, captions, voice-over.
-    for (const part of ["Begriffe beim ersten Mal erklären", "Nimm genau diese Züge", "Untertitel, Sprechtext"]) expect(edit).not.toContain(part);
+    for (const part of ["Schreib die Züge unverändert in \"pgn\"", "Pointe muss ohne Schachwissen sofort klar sein", "mutige Behauptung", "kein \"abspann\"", "Einstieg 2 Halbzüge vor der Pointe", "Sprache der Wörter im Video (Hook, Texte, Abspann): Deutsch"]) expect(edit).toContain(part);
+    // Nothing that belongs to explanations: teaching beginners, captions, voice-over; the music is the studio's.
+    for (const part of ["Begriffe beim ersten Mal erklären", "Nimm genau diese Züge", "Untertitel, Sprechtext", "Pauken und Streicher"]) expect(edit).not.toContain(part);
     // The same answers in an explainer keep the explainer wording.
     const explain = body({ scenario: "explain", answers: { ...answers, music: undefined } });
     for (const part of ["Nimm genau diese Züge", "Begriffe beim ersten Mal erklären", "kein Aufruf, das Video endet mit der Pointe"]) expect(explain).toContain(part);
-    // Every music style hands the AI its own advice, and the prompt still imports.
-    const hints = (["chill", "ambient", "phonk", "epic", "thriller"] as const).map((m) => body({ scenario: "edit", answers: { music: m } }));
-    expect(new Set(hints.map((h) => h.split("Der Takt bleibt 90 BPM")[1].split("\n")[0])).size).toBe(5);
-    // A result-first hook tells the AI how to use the jump back in time.
-    expect(body({ scenario: "edit", answers: { hook: "result" } })).toContain("springt \"zugNr\" zurück");
+    // A result-first hook turns on the studio's rewind instead of asking the AI to jump back by hand.
+    expect(body({ scenario: "edit", answers: { hook: "result" } })).toContain('"ergebnisZuerst": true');
   });
 
   it("imports a realistic AI answer of a result-first edit without a complaint, with hook title, jumps back and no outro", () => {
@@ -1372,8 +1380,12 @@ describe("edit defaults, calm camera and scenario prompts", () => {
       for (const part of ["SCENARIO: PUZZLE / TACTIC", "advanced players", "bold claim", "German"]) expect(en).toContain(part);
       expect(en).not.toContain("SZENARIO");
       const edit = body({ scenario: "edit", answers: { pace: "calm" } });
-      expect(edit).toContain("CAMERA IN THE EDIT");
-      expect(edit).not.toContain("KAMERA IM EDIT");
+      expect(edit).toContain("YOUR DECISIONS");
+      expect(edit).not.toContain("DEINE ENTSCHEIDUNGEN");
+      // The English example is written with the English field names and imports as an edit.
+      const res = exampleOf(edit);
+      expect(edit).toContain('"moments"');
+      expect([res.errors, res.warnings, res.project!.style.view]).toEqual([[], [], "reel"]);
     } finally {
       setLangNow("de");
     }
@@ -1490,7 +1502,14 @@ describe("the close variant of the reel look", () => {
     expect(f(d * 0.5).title.age).toBeGreaterThanOrEqual(0.4 - 1e-6);
     expect(f(d * 0.5).title.alpha).toBe(1);
     expect(f(d - 0.001).title.alpha).toBeLessThan(0.05);
-    expect(f(d - 0.001).text.alpha).toBeLessThan(0.05);
+    // The subtitle is not chopped at the cut: it stays until it is read, then the next line takes over without a gap.
+    expect(f(d + 0.1).text.text).toBe("Untertitel");
+    expect(f(d + 0.1).text.alpha).toBe(1);
+    const cue = cuesOf(tl, short);
+    // A line on a fast beat reads quickly rather than drift off its beat, but never flickers (fastSeconds in captionFlow.ts).
+    expect(cue[0].end - cue[0].start).toBeGreaterThanOrEqual(MIN_CUE * 0.8 - 1e-6);
+    expect(cue[1].start).toBeCloseTo(cue[0].end, 5);
+    expect(f(cue[1].start + 0.01).text.text).toBe("Anderer Text");
   });
 });
 
@@ -1501,7 +1520,8 @@ describe("the long learning-video prompt", () => {
     for (const length of [60, 120, 180, 240, 420, 600]) {
       const b = longBudget(length);
       expect(b.intro + b.chapters.reduce((a, c) => a + c.sec, 0) + b.outro).toBe(length);
-      expect(ask({ length })).toContain(`genau ${length} Sekunden`);
+      // The prompt plans in scenes: the studio times each scene by its voice-over and fits the length itself.
+      expect(ask({ length })).toContain(`Kapitel 1: etwa ${b.chapters[0].scenes} Szenen`);
     }
     expect(longBudget(420).chapters).toHaveLength(3);
   });
@@ -1529,17 +1549,19 @@ describe("the long learning-video prompt", () => {
     expect(p).toContain("karte\": \"frage");
   });
 
-  it("ships an example in the video language with a voice-over in every scene and the club settings", () => {
+  it("ships an example in the video language with a voice-over in every scene, and the studio sets the look for the level", () => {
     setLangNow("de", EN);
     try {
       for (const level of ["club", "beginner"] as const) {
         for (const language of ["de", "en"] as const) {
           const prompt = ask({ answers: { level, language } });
           const json = prompt.slice(prompt.indexOf("```json") + 7, prompt.lastIndexOf("```"));
-          const raw = JSON.parse(json) as { szenen: { sprechtext?: string; zug?: string }[]; einstellungen: Record<string, boolean>; design: Record<string, unknown> };
+          const raw = JSON.parse(json) as { szenen: { sprechtext?: string; zug?: string; dauer?: number }[]; einstellungen?: unknown; design?: unknown };
           expect(raw.szenen.every((x) => (x.sprechtext ?? "").length > 20)).toBe(true);
-          expect(raw.einstellungen).toMatchObject({ koordinaten: true, zuganzeige: true, zugInWorten: level === "beginner", lucena: false, effektTon: true });
-          expect(raw.design).toMatchObject({ ansicht: "2d", untertitelStil: "kasten", musik: "lofi", figurenRand: true });
+          // Durations, design and settings are the studio's job: the example the AI copies leaves them out.
+          expect([raw.einstellungen, raw.design, raw.szenen.some((x) => x.dauer !== undefined)]).toEqual([undefined, undefined, false]);
+          const studio = importAiScript(json, { level, platform: "youtube" }).project!;
+          expect([studio.style.view, studio.video.plainMoves]).toEqual(["2d", level === "beginner"]);
           // The preview jumps straight to the point and plays only the key move, which the video later explains.
           expect(raw.szenen[0].zug).toBe(language === "en" ? "6. Nxf7" : "6. Sxf7");
           const r = importAiScript(json);

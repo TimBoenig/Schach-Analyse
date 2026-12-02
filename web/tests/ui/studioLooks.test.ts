@@ -99,8 +99,9 @@ describe("takeaways in AI scripts", () => {
   it("asks for takeaways and explains the new layout in both prompts, with examples that use them", () => {
     const long = buildAiPrompt({ topic: "Italienisch", platform: "youtube", length: 240, notes: "", type: "explain" });
     const short = buildAiPrompt({ topic: "Falle", platform: "tiktok", length: 30, notes: "", type: "explain" });
-    expect(long).toContain("MERKSÄTZE, KAPITEL UND MITLESEN");
-    expect(short).toContain("LERNEFFEKT UND KOMMENTARE");
+    expect(long).toContain("MERKSÄTZE\n");
+    expect(long).toContain("Kapitelleiste");
+    expect(short).toContain('"merksatz"');
     for (const prompt of [long, short]) {
       const r = importAiScript(prompt);
       expect(r.errors).toEqual([]);

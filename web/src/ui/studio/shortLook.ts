@@ -222,12 +222,14 @@ function karaoke(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioPro
       const said = now >= at;
       const speaking = said && now < next + 0.05;
       const k2 = speaking ? backOut(clamp01((now - at) / 0.18)) : 0;
-      const scale = 1 + 0.12 * k2 * (speaking ? 1 : 0);
+      // A small lift for the word being said: enough to follow, not so much that the line jitters.
+      const scale = 1 + 0.06 * k2 * (speaking ? 1 : 0);
       ctx.save();
       ctx.translate(x + w / 2, y - size * 0.35);
       ctx.scale(scale, scale);
       ctx.translate(-(x + w / 2), -(y - size * 0.35));
-      ctx.globalAlpha = alpha * (said ? 1 : 0.5);
+      // Words still to come stay readable (the eye reads ahead), only a little dimmer.
+      ctx.globalAlpha = alpha * (said ? 1 : 0.62);
       if (cap !== "box") {
         ctx.strokeStyle = "rgba(0,0,0,0.95)";
         ctx.lineWidth = size * 0.2;
@@ -368,7 +370,7 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   const hasLucena = v.lucena && assets.orb;
   const orb = hasLucena ? 120 * u : 0;
   const take = frame.scene.takeaway.trim();
-  const from = noteFrom(frame.text.dur);
+  const from = noteFrom(frame.dur);
   const showNote = take !== "" && frame.card.kind === "none" && frame.local >= from;
   // Captions stand low, beside the app's button column: centred in the free column left of it.
   const cx = L.capCx + (hasLucena ? orb / 2 + 10 * u : 0);
@@ -377,7 +379,7 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     stickyNote(ctx, take, L, L.capCx, L.capMax, frame.local - from, base * frame.text.alpha);
   } else if (frame.text.text.trim() && st.captionStyle !== "words") {
     // (Word boxes are the viral kit's, painted over every look by the stage.)
-    const a = base * frame.text.alpha * clamp01(frame.text.age / 0.2) * (take ? clamp01((from - frame.local) / 0.2) : 1);
+    const a = base * frame.text.alpha * (take ? clamp01((from - frame.local) / 0.2) : 1);
     const h = karaoke(ctx, frame, project, L, cx, maxW, a);
     if (hasLucena) {
       ctx.save();

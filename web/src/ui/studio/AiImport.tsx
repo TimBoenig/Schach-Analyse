@@ -103,7 +103,7 @@ export function AiImport({
     [game, level, pace, hook, ending, language, start, recipe, edit, point, music, voice, poll],
   );
   const prompt = useMemo(() => buildAiPrompt({ topic, platform, length, notes, side, scenario, answers }), [topic, platform, length, notes, side, scenario, answers, dictReady]);
-  const result = useMemo(() => (answer.trim() ? importAiScript(answer, { art: scenarioArt(scenario), platform, musicStyle: edit ? music : "auto", tighten: true, fromStart: start === "start" }) : null), [answer, scenario, platform, edit, music, start]);
+  const result = useMemo(() => (answer.trim() ? importAiScript(answer, { art: scenarioArt(scenario), platform, musicStyle: edit ? music : "auto", tighten: true, fromStart: start === "start", length, level }) : null), [answer, scenario, platform, edit, music, start, length, level]);
 
   const pick = (sc: Scenario) => {
     setRecipe(null);

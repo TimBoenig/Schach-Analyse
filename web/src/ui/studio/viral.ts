@@ -52,31 +52,44 @@ export function captionWords(text: string): CaptionWord[] {
       coral = !coral;
       continue;
     }
-    for (const w of part.split(/\s+/)) if (w) out.push({ word: w, tone: coral ? "coral" : gold ? "gold" : "plain" });
+    for (const w of part.split(/\s+/)) {
+      if (!w) continue;
+      // Punctuation right after a *highlight* stays with its word instead of getting a box of its own.
+      if (/^[.,!?:;…"»”')]+$/.test(w) && out.length) out[out.length - 1].word += w;
+      else out.push({ word: w, tone: coral ? "coral" : gold ? "gold" : "plain" });
+    }
   }
   return out;
 }
 
 /**
- * Splits a caption into the chunks shown one after another: at most three words, and a chunk ends after a word with
- * punctuation (a spoken pause), so "Next game, open with your knight." reads "Next game," / "open with your" / "knight.".
+ * Splits a caption into the chunks shown one after another: at most `most` words, cut at spoken pauses (punctuation)
+ * first, and a stretch between pauses is shared out evenly, so "a b c d e" reads "a b c" / "d e" and no word is left
+ * alone at the end: "Next game, open with your knight." reads "Next game," / "open with" / "your knight.".
  */
 export function captionChunks(text: string, most = 3): CaptionWord[][] {
   const chunks: CaptionWord[][] = [];
-  let cur: CaptionWord[] = [];
-  for (const w of captionWords(text)) {
-    cur.push(w);
-    if (cur.length >= most || /[.,!?:;…]$/.test(w.word)) {
-      chunks.push(cur);
-      cur = [];
+  let run: CaptionWord[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    const n = Math.ceil(run.length / most);
+    // Even shares, the longer ones first: 5 words in bites of 3 are 3 + 2, 7 in bites of 4 are 4 + 3.
+    let at = 0;
+    for (let k = 0; k < n; k++) {
+      const size = Math.ceil((run.length - at) / (n - k));
+      chunks.push(run.slice(at, at + size));
+      at += size;
     }
+    run = [];
+  };
+  for (const w of captionWords(text)) {
+    run.push(w);
+    if (/[.,!?:;…]$/.test(w.word)) flush();
   }
-  if (cur.length) chunks.push(cur);
-  // A lonely last word joins the chunk before it when that one has room: one word alone flashes by too fast.
-  if (chunks.length > 1 && chunks[chunks.length - 1].length === 1 && chunks[chunks.length - 2].length < most && !/[.,!?:;…]$/.test(chunks[chunks.length - 2].slice(-1)[0].word)) {
-    const last = chunks.pop()!;
-    chunks[chunks.length - 1].push(...last);
-  }
+  flush();
+  // A lonely word after a pause still joins the bite before it when that one has room.
+  for (let i = chunks.length - 1; i > 0; i--)
+    if (chunks[i].length === 1 && chunks[i - 1].length < most && !/[.!?…]$/.test(chunks[i - 1].slice(-1)[0].word)) chunks.splice(i - 1, 2, [...chunks[i - 1], ...chunks[i]]);
   return chunks;
 }
 
@@ -192,49 +205,76 @@ function drawHeadline(ctx: CanvasRenderingContext2D, text: string, frame: Frame,
   ctx.restore();
 }
 
-/** Spoken captions in word boxes: the current chunk of two or three words, every word on its own dark box, key words on gold or coral. */
+/** Words a word-box chunk holds: four still sit on one line on a phone and read as a phrase, not as flashing single words. */
+export const WORD_CHUNK = 4;
+
+/**
+ * Spoken captions in word boxes: the current chunk of up to four words, every word on its own dark box, key words on
+ * gold or coral. The whole caption keeps one size (sized for its widest chunk), so the boxes do not jump between chunks;
+ * only the first chunk of a gapless run pops in, later chunks take over in place. Within a chunk the word being said is
+ * lit and the words still to come are dimmed, so the eye follows the voice.
+ */
 function drawWordCaption(ctx: CanvasRenderingContext2D, frame: Frame, W: number, H: number, u: number, textScale: number, quiet: number, captionY?: number, key = WORD_GOLD, safe?: SafeArea): void {
-  const chunks = captionChunks(frame.text.text);
+  const chunks = captionChunks(frame.text.text, WORD_CHUNK);
   if (!chunks.length) return;
   const i = chunkAt(chunks, frame.text.age, frame.text.dur);
   const words = chunks[i];
-  // How long this chunk has been on screen, for its pop.
+  // When this chunk came up and when each of its words is said.
   const weights = chunks.map((c) => c.reduce((s, w) => s + w.word.replace(/[^\p{L}\p{N}]/gu, "").length + 3, 0));
   const total = weights.reduce((s, x) => s + x, 0) || 1;
-  const start = (weights.slice(0, i).reduce((s, x) => s + x, 0) / total) * Math.max(0.3, frame.text.dur * 0.94);
+  const span = Math.max(0.3, frame.text.dur * 0.94);
+  const start = (weights.slice(0, i).reduce((s, x) => s + x, 0) / total) * span;
+  const len = (weights[i] / total) * span;
   const since = Math.max(0, frame.text.age - (chunks.length > 1 ? start : 0));
+  const wordW = words.map((w) => w.word.replace(/[^\p{L}\p{N}]/gu, "").length + 3);
+  const wordSum = wordW.reduce((s, x) => s + x, 0) || 1;
+  let acc = 0;
+  const saidAt = wordW.map((x) => {
+    const at = (acc / wordSum) * len;
+    acc += x;
+    return at;
+  });
   const portrait = H / W > 1.4;
   let size = (portrait ? 66 : 54) * u * textScale;
-  const padX = 0.26 * size;
-  const gapX = 0.16 * size;
   const font = (sz: number) => `800 ${sz}px ${SANS}`;
   ctx.save();
   ctx.font = font(size);
-  const measure = () => words.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * padX + (k ? gapX : 0), 0);
+  const widthOf = (list: CaptionWord[]) => list.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * 0.26 * size + (k ? 0.16 * size : 0), 0);
   const cy = captionY ?? (safe?.active ? H - safe.bottom - 110 * u : portrait ? H - 560 * u : H - 150 * u);
   const lane = laneAt(safe, W, cy, size * 1.32, u, 0.9);
   const maxW = lane.max;
-  const wide = measure();
+  const wide = Math.max(...chunks.map(widthOf));
   if (wide > maxW) {
     size *= maxW / wide;
     ctx.font = font(size);
   }
-  const width = words.reduce((s, w, k) => s + ctx.measureText(w.word).width + 2 * 0.26 * size + (k ? 0.16 * size : 0), 0);
-  const k = backOut(since / 0.14);
-  ctx.globalAlpha = quiet * frame.text.alpha * clamp01(since / 0.06 + 0.4);
+  const width = widthOf(words);
+  // The pop belongs to the start of a run; inside a run the boxes stay put and only their words change.
+  const fresh = i === 0 && frame.text.run < 0.3;
+  const k = fresh ? backOut(frame.text.run / 0.16) : 1;
+  ctx.globalAlpha = quiet * frame.text.alpha * (fresh ? 1 : clamp01(since / 0.05 + 0.7));
   ctx.translate(lane.cx, cy);
-  ctx.scale(0.88 + 0.12 * k, 0.88 + 0.12 * k);
+  ctx.scale(0.92 + 0.08 * k, 0.92 + 0.08 * k);
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   let x = -width / 2;
   const h = size * 1.32;
+  const base = ctx.globalAlpha;
   for (const [n, w] of words.entries()) {
     if (n) x += 0.16 * size;
     const tw = ctx.measureText(w.word).width;
     const bw = tw + 2 * 0.26 * size;
+    const said = since >= saidAt[n] - 0.02;
+    const speaking = said && (n + 1 >= words.length || since < saidAt[n + 1]);
+    ctx.globalAlpha = base * (said ? 1 : 0.62);
     roundRect(ctx, x, -h / 2, bw, h, 0.12 * size);
     ctx.fillStyle = w.tone === "gold" ? key : w.tone === "coral" ? WORD_CORAL : "rgba(10,10,12,0.92)";
     ctx.fill();
+    if (speaking && w.tone === "plain") {
+      // The word being said gets a thin line in the key colour under it: the voice's place in the line.
+      ctx.fillStyle = key;
+      ctx.fillRect(x + 0.18 * size, h / 2 - 0.12 * size, bw - 0.36 * size, 0.07 * size);
+    }
     ctx.fillStyle = w.tone === "plain" ? "#ffffff" : "#111111";
     ctx.fillText(w.word, x + 0.26 * size, size * 0.04);
     x += bw;
