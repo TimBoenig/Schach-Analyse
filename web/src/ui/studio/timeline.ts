@@ -26,6 +26,7 @@ import { t } from "../../i18n";
 import { handAt, type HandState } from "./hand";
 import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
 import type { LessonKind } from "./flat";
+import { cueAlpha, cueAt, planCues, type Cue } from "./captionFlow";
 
 export interface PieceState {
   id: number;
@@ -206,8 +207,12 @@ export interface Frame {
   landing: { square: string; k: number } | null;
   camera: CameraState;
   title: { text: string; age: number; alpha: number };
-  /** `dur`: seconds this subtitle part stays on screen (word-by-word captions pace themselves over it). */
-  text: { text: string; age: number; alpha: number; dur: number };
+  /**
+   * The subtitle line on screen. `age`: seconds since this line came up; `dur`: seconds its words are spoken over
+   * (word-by-word captions pace themselves over it); `run`: seconds since the run of gapless lines began, so only the
+   * first line of a run animates in and the following ones simply take over.
+   */
+  text: { text: string; age: number; alpha: number; dur: number; run: number };
   label: string;
   pill: { text: string; plain: string; side: "w" | "b"; age: number; alpha: number } | null;
   card: { kind: Card; age: number; alpha: number };
@@ -954,22 +959,16 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   const quick = Math.min(1, stillDur / 1.2);
   const fadeOut = 0.3 * quick;
   const titleAlpha = titleStays ? 1 : clamp01(tail / fadeOut);
-  // A subtitle with "|" shows its parts one after another, each for an equal share of the scene.
+  // Subtitles come from the planned caption track (captionFlow.ts): phrases that run across cuts, stay long enough to
+  // read and hand over to the next line without a gap. Their clock is the real one, so a hit-stop does not stall them.
   const lesson = isLesson(project);
   const spell = (x: string) => (project.video.spellMoves ? spellNotation(x) : x);
-  const parts = textParts(spell(s.text), !lesson, lesson ? (project.video.lessonLayout === "page" ? LESSON_CHUNK : STUDIO_CHUNK) : SHORT_CHUNK);
-  let textNow = parts[0] ?? "";
-  let textAlpha = nextScene && nextScene.scene.text === s.text ? 1 : clamp01(tail / fadeOut);
-  let textStart = prev && prev.scene.text === s.text ? prev.start : c.start;
-  let textDur = stillDur + (c.start - textStart);
-  if (parts.length > 1) {
-    const share = stillDur / parts.length;
-    textDur = share;
-    const k = Math.min(parts.length - 1, Math.floor(local / share));
-    textNow = parts[k];
-    textStart = c.start + k * share;
-    if (k < parts.length - 1) textAlpha = clamp01((share * (k + 1) - local) / Math.min(0.2, share * 0.3));
-  }
+  const cue = cueAt(cuesOf(timeline, project), time);
+  const textNow = cue?.text ?? "";
+  const textAlpha = cue ? cueAlpha(cue, time) : 0;
+  const textStart = cue ? cue.start : c.start;
+  const textDur = cue ? cue.speak : stillDur;
+  const textRun = cue ? time - cue.run : 0;
 
   const current = moving ?? lastDone;
   const pill = current ? { text: current.label, plain: current.plain, side: current.color, age: local - current.t0, alpha: 1 } : null;
@@ -977,7 +976,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   const hints: Frame["hints"] = [];
   if (project.video.squareHints && s.card === "none") {
     const named = new Set((textNow.match(/\b[a-h][1-8]\b/g) ?? []).filter((sq) => !s.marks.some((m) => m.square === sq)));
-    const k = clamp01((clock - textStart - 0.2) / 0.35) * textAlpha;
+    const k = clamp01((time - textStart - 0.2) / 0.35) * textAlpha;
     for (const square of [...named].slice(0, 4)) hints.push({ square, alpha: k });
   }
 
@@ -999,7 +998,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     landing,
     camera: cameraAt(timeline, index, local, project.video.introFly),
     title: { text: spell(s.title), age: (clock - titleStart) / (titleStart === c.start ? quick : 1), alpha: titleAlpha },
-    text: { text: textNow, age: (clock - textStart) / (textStart === c.start ? quick : 1), alpha: textAlpha, dur: textDur },
+    text: { text: textNow, age: time - textStart, alpha: textAlpha, dur: textDur, run: textRun },
     label: s.label,
     pill,
     card: { kind: s.card, age: local, alpha: s.card === "none" ? 0 : Math.min(cardIn, cardOut) },
@@ -1164,6 +1163,26 @@ function balanceStars(parts: string[]): string[] {
     if (open) q += "*";
     return q;
   });
+}
+
+// The caption plan depends on the scene texts and timings (the timeline) and on how the project shows text.
+const CUE_CACHE = new WeakMap<Timeline, { key: string; cues: Cue[] }>();
+
+/** The planned subtitle lines of a compiled video (cached per timeline). */
+export function cuesOf(timeline: Timeline, project: StudioProject): Cue[] {
+  const lesson = isLesson(project);
+  const chunk = lesson ? (project.video.lessonLayout === "page" ? LESSON_CHUNK : STUDIO_CHUNK) : SHORT_CHUNK;
+  const key = `${lesson ? 1 : 0}${chunk}${project.video.spellMoves ? 1 : 0}${project.style.captionStyle}`;
+  const hit = CUE_CACHE.get(timeline);
+  if (hit && hit.key === key) return hit.cues;
+  const spell = (x: string) => (project.video.spellMoves ? spellNotation(x) : x);
+  const cues = planCues(
+    timeline.scenes.map((c) => ({ start: c.start, dur: c.dur, text: spell(c.scene.text), card: c.scene.card !== "none" })),
+    timeline.total,
+    { mode: lesson ? "lesson" : "short", pages: (x) => textParts(x, !lesson, chunk), phraseChars: project.style.captionStyle === "punch" ? 30 : undefined },
+  );
+  CUE_CACHE.set(timeline, { key, cues });
+  return cues;
 }
 
 /** Move labels of the line on the board, up to now. */

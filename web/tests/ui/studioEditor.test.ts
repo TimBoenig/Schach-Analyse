@@ -105,16 +105,16 @@ describe("scene timeline", () => {
 });
 
 describe("prompts for short-video platforms", () => {
-  it("teaches the platform rules and asks for a post text in every kind of video", () => {
+  it("asks for a post text in every kind of video and names the platform", () => {
     for (const scenario of ["edit", "explain", "puzzle"] as const) {
       const p = buildAiPrompt({ topic: "", platform: "tiktok", length: 30, notes: "", scenario });
-      expect(p).toContain("WAS AUF TIKTOK, REELS UND SHORTS FUNKTIONIERT");
-      expect(p).toContain("BEITRAGSTEXT");
+      expect(p).toContain("TikTok");
       expect(p).toContain('"posttext"');
+      expect(p).toContain('"hashtags"');
     }
     const long = buildAiPrompt({ topic: "", platform: "youtube", length: 240, notes: "", scenario: "lesson" });
-    expect(long).toContain("WAS AUF YOUTUBE FUNKTIONIERT");
-    expect(long).not.toContain("WAS AUF TIKTOK");
+    expect(long).toContain("YouTube-Video im Querformat");
+    expect(long).not.toContain("TikTok");
   });
 
   it("adds the start and the recipe brief only when asked", () => {

@@ -859,7 +859,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     }
     drawStyleLight(ctx, styled, frame, W, H, hit);
     const words = st.captionStyle === "words" ? 0 : 1;
-    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: frame.title.alpha * quiet }, text: { ...frame.text, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait);
+    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: frame.title.alpha * quiet }, text: { ...frame.text, age: frame.text.run, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait);
   }
 
   // ---- text: almost none. A quiet headline on top, a plain caption at the bottom.
@@ -878,7 +878,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   }
   // Word boxes are drawn by the viral kit over every look.
   if (!styled && !frame.lesson && st.captionStyle !== "words" && frame.text.text.trim() && quiet > 0.01) {
-    ctx.globalAlpha = frame.text.alpha * quiet * easeOut(frame.text.age / 0.3);
+    // Only the first line of a gapless run eases in; the next lines take over in place.
+    ctx.globalAlpha = frame.text.alpha * quiet * easeOut(frame.text.run / 0.3);
     const base = 42 * u * st.textScale;
     const fit = fitText(ctx, tokens(frame.text.text), L.textMax, 3, base, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
     ctx.textBaseline = "alphabetic";

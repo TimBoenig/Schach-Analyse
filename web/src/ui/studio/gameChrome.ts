@@ -1,7 +1,7 @@
 // What a game video adds around the board: the players' name plates (title,
 // name, rating and clock, like a tournament broadcast) and the free subtitle
 // track under the picture. Drawn last, over every look.
-import { captionAt } from "./captions";
+import { BRIDGE_GAP, captionAt } from "./captions";
 import { clamp01, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
 import { lessonGeom, PLATE_H } from "./flat";
 import { KEY_COLOR_HEX, type StudioProject } from "./model";
@@ -106,8 +106,15 @@ export function paintNameplates(ctx: CanvasRenderingContext2D, frame: Frame, pro
 export function paintSubtitleTrack(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, tk: number): void {
   const v = project.video;
   if (v.subtitles !== "track") return;
-  const cap = captionAt(project.captions, tk);
+  const cap = captionAt(project.captions, tk, BRIDGE_GAP);
   if (!cap || !cap.text.trim()) return;
+  // Neighbouring lines (touching or bridged) hand over without fading: only the ends of a run fade.
+  const list = project.captions ?? [];
+  const at = list.indexOf(cap);
+  const before = list[at - 1];
+  const after = list[at + 1];
+  const joinedIn = !!before && cap.start - before.end <= BRIDGE_GAP;
+  const joinedOut = !!after && after.start - cap.end <= BRIDGE_GAP;
   const { width: W, height: H } = ctx.canvas;
   const u = Math.min(W, H) / 1080;
   const portrait = H > W * 1.2;
@@ -122,7 +129,7 @@ export function paintSubtitleTrack(ctx: CanvasRenderingContext2D, frame: Frame, 
   const block = fit.lines.length * lh;
   const top = v.subPos === "top" ? (portrait ? 300 : 70) * u : H - block - (portrait ? 470 : frame.lesson ? 34 : 64) * u;
   // Short fade at both ends of the line.
-  const a = Math.min(clamp01((tk - cap.start) / 0.12), clamp01((cap.end - tk) / 0.12));
+  const a = Math.min(joinedIn ? 1 : clamp01((tk - cap.start) / 0.12), joinedOut ? 1 : clamp01((cap.end - tk) / 0.12));
   ctx.save();
   ctx.globalAlpha = a;
   ctx.textBaseline = "middle";
