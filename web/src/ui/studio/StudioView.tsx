@@ -1275,6 +1275,7 @@ export function StudioView() {
               minimum={current?.floorDur ?? 1}
               speed={Math.max(0.3, project.video.speed || 1)}
               beat={timeline.grid ? timeline.grid.period : project.style.view === "reel" ? REEL_BEAT : 0}
+              lengthAuto={Boolean(timeline.grid?.moves?.perBeat && current?.steps.length)}
               tool={tool}
               tone={tone}
               style={project.style}
@@ -1662,6 +1663,7 @@ function SceneEditor({
   minimum,
   speed,
   beat,
+  lengthAuto,
   tool,
   tone,
   style,
@@ -1681,6 +1683,8 @@ function SceneEditor({
   minimum: number;
   speed: number;
   beat: number;
+  /** The scene is as long as its moves need (one move per beat); its length cannot be set. */
+  lengthAuto: boolean;
   tool: Tool;
   tone: Tone;
   style: StudioStyle;
@@ -1694,6 +1698,9 @@ function SceneEditor({
     <div class="studio-form">
       <Section id="timing" title={t("Dauer und Tempo")} summary={`${effective.toFixed(1).replace(".", dec())} s · ${String(Math.round(scene.tempo * 100) / 100).replace(".", dec())}×`}>
         {/* The slider shows the length the scene really plays (real seconds, tempo included). Below the scene's natural length it plays moves and effects faster. */}
+        {lengthAuto ? (
+          <p class="studio-hint">{t("Die Länge folgt den Zügen: ein Beat pro Zug. Schalte „Jeder Beat ein Zug“ unter Ton aus, um sie selbst zu setzen.")}</p>
+        ) : (
         <DurationControl
           label={t("Dauer")}
           value={effective}
@@ -1702,6 +1709,7 @@ function SceneEditor({
           step={beat || 0.1}
           onChange={(real) => onChange({ duration: real * speed, squeeze: real < minimum - 1e-6 })}
         />
+        )}
         {scene.squeeze && effective < minimum - 1e-6 && <p class="studio-hint">{t("Gestaucht: Züge und Effekte laufen schneller, damit die Szene {n} s dauert (natürlich {m} s).", { n: effective.toFixed(1), m: minimum.toFixed(1) })}</p>}
         <Slider label={t("Zugtempo dieser Szene")} value={scene.tempo} min={0.3} max={3} step={0.05} unit="×" onChange={(tempo) => onChange({ tempo })} />
         <p class="studio-hint">{t("Tipp: Die Länge lässt sich auch unten in der Zeitleiste am rechten Rand jeder Szene ziehen. Das Tempo des ganzen Videos steht unter „Video“.")}</p>

@@ -16,6 +16,8 @@ export type MoveFlight = (typeof MOVE_FLIGHTS)[number];
 export interface BeatMoves {
   flight: MoveFlight;
   every: BeatEvery;
+  /** One move on every single beat: each piece lands on the beat after the last one, scenes are as long as their moves need. */
+  perBeat: boolean;
 }
 
 export interface BeatGrid {
@@ -42,7 +44,7 @@ export interface BeatGrid {
 }
 
 /** The grid of a project's video, or null when the edit does not follow an own song. */
-export function gridOf(v: Pick<StudioVideo, "music" | "beatSync" | "beatMap" | "musicStart" | "beatEvery" | "beatPulse" | "beatEnergy" | "beatMoves" | "moveFlight" | "moveEvery">): BeatGrid | null {
+export function gridOf(v: Pick<StudioVideo, "music" | "beatSync" | "beatMap" | "musicStart" | "beatEvery" | "beatPulse" | "beatEnergy" | "beatMoves" | "moveFlight" | "moveEvery" | "movePerBeat">): BeatGrid | null {
   const m = v.beatMap;
   if (v.music !== "file" || !v.beatSync || !m || !(m.bpm > 0)) return null;
   const period = 60 / m.bpm;
@@ -58,7 +60,7 @@ export function gridOf(v: Pick<StudioVideo, "music" | "beatSync" | "beatMap" | "
     pulse: v.beatPulse,
     follow: v.beatEnergy,
     accent: m.accent && m.accent.length === m.energy.length ? m.accent : null,
-    moves: v.beatMoves ? { flight: v.moveFlight, every: v.moveEvery } : null,
+    moves: v.beatMoves ? { flight: v.moveFlight, every: v.moveEvery, perBeat: v.movePerBeat } : null,
   };
 }
 

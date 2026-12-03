@@ -131,14 +131,20 @@ export function BeatPanel(p: {
                     ))}
                   </div>
                   <p class="studio-hint">{t("Eine Figur fliegt {s} s.", { s: flightSec.toFixed(2) })}</p>
-                  <span class="studio-label">{t("Züge landen auf")}</span>
-                  <div class="studio-speed wrap">
-                    {BEAT_EVERY.map((e) => (
-                      <button key={e} class={v.moveEvery === e ? "on" : ""} onClick={() => p.onVideo({ moveEvery: e })}>
-                        {EVERY_LABEL[e]()}
-                      </button>
-                    ))}
-                  </div>
+                  <Toggle label={t("Jeder Beat ein Zug")} checked={v.movePerBeat} onChange={(movePerBeat) => p.onVideo({ movePerBeat })} />
+                  <p class="studio-hint">{v.movePerBeat ? t("Auf jedem Beat landet eine Figur, eine nach der anderen. Jede Szene ist so lang, wie ihre Züge brauchen, das Video wird schnell und sauber.") : t("Aus: Züge landen nur auf den Beats unten, harte Schläge bevorzugt.")}</p>
+                  {!v.movePerBeat && (
+                    <>
+                      <span class="studio-label">{t("Züge landen auf")}</span>
+                      <div class="studio-speed wrap">
+                        {BEAT_EVERY.map((e) => (
+                          <button key={e} class={v.moveEvery === e ? "on" : ""} onClick={() => p.onVideo({ moveEvery: e })}>
+                            {EVERY_LABEL[e]()}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </>
               )}
             </>

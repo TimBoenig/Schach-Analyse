@@ -83,7 +83,7 @@ const edit = (): StudioProject => ({
 
 const onSong = (video: Partial<StudioVideo>, map = song()): StudioProject => {
   const p = edit();
-  return { ...p, video: { ...p.video, music: "file", beatMap: map, beatSync: true, musicStart: 0.1, beatEvery: 1, beatMoves: true, ...video } };
+  return { ...p, video: { ...p.video, music: "file", beatMap: map, beatSync: true, musicStart: 0.1, beatEvery: 1, beatMoves: true, movePerBeat: false, ...video } };
 };
 
 const near = (t: number, step: number) => Math.abs(t / step - Math.round(t / step)) < 1e-6;
@@ -131,8 +131,9 @@ describe("moves on the beat", () => {
     expect(nextStrong(g, 0.4, 1, 0.2)).toBeCloseTo(0.5, 6);
     // Without accents (an old analysis) the next beat is taken.
     expect(nextStrong({ ...g, accent: null }, 0.4)).toBeCloseTo(0.5, 6);
-    // Scene cuts follow the hard beats.
-    for (const c of compile(onSong({})).scenes.slice(1)) expect(near(c.start, 1)).toBe(true);
+    // Landings of a rhythm edit prefer the hard beats: the move after a soft beat waits for the next one.
+    const lands = compile(onSong({})).scenes.flatMap((c) => c.steps.map((st) => c.start + st.t1));
+    for (const t of lands) expect(near(t, 1)).toBe(true);
   });
 
   it("hands the cuts to the reel camera and puts the key move on the drop", () => {
@@ -144,6 +145,41 @@ describe("moves on the beat", () => {
     const tl = compile(r.project);
     expect(r.project.video.beatMoves).toBe(true);
     expect(tl.scenes[1].start + tl.scenes[1].fxAt).toBeCloseTo(tl.grid!.drops[0], 6);
+  });
+
+  it("one move on every beat: pieces land back to back and scenes are as long as their moves need", () => {
+    // 140 BPM, bars from 0, every beat hits (no accents): the strict mode must not skip soft beats.
+    const map = song({ bpm: 140, first: 0, accent: Array.from({ length: 200 }, (_, i) => (i % 2 ? 0.1 : 1)) });
+    const tl = compile(onSong({ movePerBeat: true, musicStart: 0, moveFlight: 2 }, map));
+    const beat = 60 / 140;
+    const lands: number[] = [];
+    for (const c of tl.scenes) for (const st of c.steps) lands.push(c.start + st.t1);
+    expect(lands.length).toBe(13);
+    // Every landing is on a beat and consecutive landings are exactly one beat apart (within one scene and across scenes without effects).
+    for (const t of lands) expect(near(t, beat)).toBe(true);
+    const first = tl.scenes[0];
+    for (let i = 1; i < first.steps.length; i++) expect(first.steps[i].t1 - first.steps[i - 1].t1).toBeCloseTo(beat, 6);
+    // A flight longer than a beat is cut to a beat; scene 2 ("5... Bxd1", no effects) is exactly one beat long.
+    expect(first.steps[0].t1 - first.steps[0].t0).toBeCloseTo(beat, 6);
+    expect(tl.scenes[2].dur).toBeCloseTo(beat, 6);
+    // The scene's set duration is ignored (auto length), so a long set value changes nothing.
+    const p = onSong({ movePerBeat: true, musicStart: 0 }, map);
+    const longer = compile({ ...p, scenes: p.scenes.map((s, i) => (i === 2 ? { ...s, duration: 9 } : s)) });
+    expect(longer.scenes[2].dur).toBeCloseTo(beat, 6);
+    // Strict mode survives saving and the old default is on.
+    expect(normalizeProject(JSON.parse(JSON.stringify(p)))!.video.movePerBeat).toBe(true);
+    expect(normalizeProject({ ...JSON.parse(JSON.stringify(p)), video: { ...p.video, movePerBeat: undefined } })!.video.movePerBeat).toBe(true);
+  });
+
+  it("scene length set by hand ends on the next beat without waiting for a harder one", () => {
+    const g = song({ first: 0 });
+    const a = compile(onSong({ musicStart: 0 }, g));
+    // Scene 2 (set to 1 s = 2 beats at 120 BPM) ends on beat 2, not pushed to a hard beat.
+    const p = onSong({ musicStart: 0 }, g);
+    const t = compile({ ...p, scenes: p.scenes.map((s, i) => (i === 2 ? { ...s, duration: 1.5 } : s)) });
+    expect(t.scenes[2].dur).toBeGreaterThanOrEqual(1.5 - 1e-6);
+    expect(near(t.scenes[2].dur, 0.5)).toBe(true);
+    expect(a.scenes[2].dur).toBeGreaterThan(0);
   });
 
   it("keeps the settings and the richer analysis through saving", () => {
