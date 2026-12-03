@@ -219,6 +219,8 @@ export interface StudioVideo {
   moveFlight: MoveFlight;
   /** On which beats a piece may land: every beat, every second beat or only on the one of a bar. */
   moveEvery: BeatEvery;
+  /** One move on every single beat (fast, clean edit): pieces land back to back, one per beat, and scenes are as long as their moves need. */
+  movePerBeat: boolean;
   /** Whether an own voice recording for this video is kept in the audio store. */
   voice: boolean;
   voiceVolume: number;
@@ -497,6 +499,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   beatMoves: true,
   moveFlight: 0,
   moveEvery: 1,
+  movePerBeat: true,
   beatEnergy: true,
   voice: false,
   voiceVolume: 1,
@@ -796,6 +799,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     beatMoves: bool(vi.beatMoves, true),
     moveFlight: (MOVE_FLIGHTS as readonly number[]).includes(vi.moveFlight as number) ? (vi.moveFlight as MoveFlight) : 0,
     moveEvery: vi.moveEvery === 2 || vi.moveEvery === 4 ? vi.moveEvery : 1,
+    movePerBeat: bool(vi.movePerBeat, true),
     voice: bool(vi.voice, false),
     voiceVolume: num(vi.voiceVolume, 0, 1.5, 1),
     lesson: bool(vi.lesson, false),

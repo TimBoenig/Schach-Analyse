@@ -466,9 +466,10 @@ export function compile(project: StudioProject): Timeline {
       if (grid && rhythm) {
         // The flight is counted in beats, so the move speeds up with a faster song. A slow-motion or showcase move flies
         // twice as long and still lands on its beat (on the drop, when the edit is fitted to the song).
-        const beats = (rhythm.flight || autoFlight(grid.period, moveDur)) * (lastMove && (hero || slowmo) ? 2 : 1);
+        // One move per beat: a piece never flies longer than a beat (so the next one can take off as it lands), nothing waits for a harder beat.
+        const beats = rhythm.perBeat ? Math.min(1, rhythm.flight || autoFlight(grid.period, moveDur)) : (rhythm.flight || autoFlight(grid.period, moveDur)) * (lastMove && (hero || slowmo) ? 2 : 1);
         flight = Math.min(4, beats) * grid.period;
-        const land = nextStrong(grid, tk + at + flight - 0.02, rhythm.every, grid.period * 1.01) - tk;
+        const land = (rhythm.perBeat ? nextOn(grid, tk + at + flight - 0.02, 1) : nextStrong(grid, tk + at + flight - 0.02, rhythm.every, grid.period * 1.01)) - tk;
         at = land - flight;
         // The camera cuts in on the half beat at (or just before) take-off and back out on the first half beat after the landing has settled.
         const half = grid.period / 2;
@@ -504,12 +505,15 @@ export function compile(project: StudioProject): Timeline {
     const freeze = hit !== null ? HITSTOP : 0;
     // Every camera angle of a cutting scene needs a moment on screen, after the hit-stop when there is one.
     const cutsNeed = s.cameras.length ? (hit ?? 0) + freeze + s.cameras.length * 0.25 : 0;
-    const visual = Math.max(
+    const visualFull = Math.max(
       annotate + (s.arrows.length || s.marks.length ? (reel ? 0.4 : 1.4) : reel ? 0.12 : 0.9) + (s.card === "question" || s.card === "poll" ? s.countdown : 0) + freeze,
       fxAt + fxTime + freeze,
       cutsNeed,
     );
-    const minimum = Math.max(visual, spoken);
+    const visual = grid?.moves?.perBeat && lastStep ? Math.max(lastStep.t1, fxAt + fxTime + freeze, cutsNeed) : visualFull;
+    // One move per beat: the scene is as long as its moves need, the cut falls on the last landing (the next scene's first piece takes off right then).
+    const fastScene = Boolean(grid?.moves?.perBeat && lastStep);
+    const minimum = fastScene ? visual : Math.max(visual, spoken);
     // A scene whose length the user set below its natural minimum is squeezed: moves, pauses and effect
     // times shrink by one factor (the hit-stop freeze keeps its length), so the chosen length really holds.
     // Speech is not in the picture, so it never forces a longer scene here.
@@ -529,7 +533,7 @@ export function compile(project: StudioProject): Timeline {
     }
     // A squeezed scene (asked below its floor incl. speech) ignores the speech, but never drops below the
     // natural visual length unless it was squeezed visually above.
-    const wanted = squeezed ? asked : Math.max(asked, s.squeeze ? visual : minimum);
+    const wanted = fastScene ? visual : squeezed ? asked : Math.max(asked, s.squeeze ? visual : minimum);
     // Reel: round up to whole beats so every cut lands on the beat.
     const beats = (x: number) => Math.max(1, Math.ceil(x / REEL_BEAT - 1e-6)) * REEL_BEAT;
     // Own song: the scene ends on the next beat of the chosen density; the video's last scene ends on the first beat of a bar
@@ -538,8 +542,8 @@ export function compile(project: StudioProject): Timeline {
     const onSong = (x: number): number => {
       const g = grid!;
       const at = Math.max(0.25, x) - 0.04;
-      // The ideal moment: a cut that would fall on a soft beat waits for a hard one right after it (kick, snare, the one).
-      const end = nextStrong(g, tk + at, g.every, g.period * 1.01) - tk;
+      // The length the creator set stays predictable: the scene ends on the next beat of the chosen density.
+      const end = nextOn(g, tk + at, g.every) - tk;
       if (!lastScene) return end;
       const bar = nextOn(g, tk + at, 4) - tk;
       return bar - end <= 2 * g.period + 1e-6 ? bar : end;
