@@ -25,6 +25,7 @@ import {
   type SoundNeed,
   type SoundSort,
   type SoundVibe,
+  relistenOld,
 } from "./soundLibrary";
 import { loadSound } from "./audioStore";
 import { t } from "../../i18n";
@@ -55,6 +56,8 @@ export function useSoundLibrary(): { list: LibrarySound[] | null; reload: () => 
       .catch(() => setList([]));
   useEffect(() => {
     reload();
+    // Songs an older analysis heard are listened to again in the background (better tempo, drops and hard beats).
+    void relistenOld().catch(() => undefined);
     window.addEventListener(LIBRARY_EVENT, reload);
     return () => window.removeEventListener(LIBRARY_EVENT, reload);
   }, []);
