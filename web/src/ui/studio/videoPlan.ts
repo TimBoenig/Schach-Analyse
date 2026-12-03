@@ -30,6 +30,8 @@ export interface PlanState {
   fromStart: boolean;
   /** Picture format of the clips. */
   aspect: Format;
+  /** Clips get songs from the sound library (each its own, the best fit first); off or with an empty library the studio's beat plays. */
+  sounds: boolean;
   /** First day of the planned seven days, YYYY-MM-DD (local time). A plan runs for seven days from the day it was made, so it never starts with days that are over. */
   week: string;
   slots: PlanSlot[];
@@ -118,7 +120,7 @@ export function replan(state: PlanState, ideas: VideoIdea[], now: Date): PlanSta
 }
 
 export function emptyPlan(now: Date, perWeek: PerWeek = 3): PlanState {
-  return { perWeek, fromStart: false, aspect: "9:16", week: dayKey(now), slots: [], used: [], skipped: [] };
+  return { perWeek, fromStart: false, aspect: "9:16", sounds: true, week: dayKey(now), slots: [], used: [], skipped: [] };
 }
 
 /** The best idea for a slot that is not taken, used or skipped (skipped ones only as a last resort). */
@@ -154,7 +156,7 @@ export function planWeek(state: PlanState, ideas: VideoIdea[], now: Date): PlanS
   // A video already built stays in the plan when the number per week goes down.
   for (const s of kept) if (s.projectId && !slots.includes(s)) slots.push(s);
   slots.sort((a, b) => a.day - b.day);
-  return { perWeek: state.perWeek, fromStart: state.fromStart, aspect: state.aspect, week, slots, used: [...used], skipped: [...skipped] };
+  return { perWeek: state.perWeek, fromStart: state.fromStart, aspect: state.aspect, sounds: state.sounds, week, slots, used: [...used], skipped: [...skipped] };
 }
 
 /** Swaps the idea of one slot for the next best one of the same kind. */
@@ -182,6 +184,7 @@ export function loadPlan(now: Date): PlanState {
         perWeek: PER_WEEK.includes(raw.perWeek as PerWeek) ? (raw.perWeek as PerWeek) : 3,
         fromStart: raw.fromStart === true,
         aspect: PLAN_ASPECTS.includes(raw.aspect as Format) ? (raw.aspect as Format) : "9:16",
+        sounds: raw.sounds !== false,
         week: typeof raw.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.week) ? raw.week : dayKey(now),
         slots: raw.slots
           .filter((s) => s && typeof s.ideaId === "string" && typeof s.day === "number")

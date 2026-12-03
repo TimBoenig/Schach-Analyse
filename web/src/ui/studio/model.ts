@@ -195,6 +195,8 @@ export interface StudioVideo {
   musicVolume: number;
   /** Name of the own music file kept in the browser's audio store. */
   musicName: string;
+  /** Song from the sound library (soundLibrary.ts) for music "file"; empty = the project's own uploaded file. */
+  soundId: string;
   /** Generator: "auto" picks the style that fits the video. */
   musicStyle: StyleId | "auto";
   musicSeed: number;
@@ -477,6 +479,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   music: "generated",
   musicVolume: 0.5,
   musicName: "",
+  soundId: "",
   musicStyle: "auto",
   musicSeed: 1,
   musicIntensity: 0.65,
@@ -768,6 +771,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     musicSeed: Math.round(num(vi.musicSeed, 1, 999999, 1)),
     musicIntensity: num(vi.musicIntensity, 0, 1, 0.65),
     musicName: typeof vi.musicName === "string" ? vi.musicName.slice(0, 120) : "",
+    soundId: typeof vi.soundId === "string" ? vi.soundId.slice(0, 64) : "",
     beatMap: normalizeBeatMap(vi.beatMap),
     musicStart: num(vi.musicStart, 0, 3600, 0),
     beatSync: bool(vi.beatSync, false),

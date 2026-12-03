@@ -8,11 +8,12 @@ import { generateMusic, planMusic } from "./musicGen";
 import { FORMAT_SIZE, type StudioProject } from "./model";
 import { verifyPlayable } from "./record";
 import { StudioStage } from "./stage";
+import { soundBuffer } from "./soundLibrary";
 import { compile } from "./timeline";
 
 const RATE = 44100;
 
-/** `song`: the decoded own song for a project with music "file" (the clip maker's uploaded sound); without it the generated beat plays. */
+/** `song`: the decoded own song for a project with music "file"; a library song (video.soundId) is loaded here. Without a song the generated beat plays. */
 export async function exportProjectFile(project: StudioProject, onProgress?: (k: number) => void, isCancelled?: () => boolean, song?: AudioBuffer | null): Promise<Blob | null> {
   const [w, h] = FORMAT_SIZE[project.video.format];
   if (!(await canExportFast(w, h, project.video.fps, true))) return null;
@@ -23,6 +24,8 @@ export async function exportProjectFile(project: StudioProject, onProgress?: (k:
     await stage.load();
     stage.setSize(w, h);
     const v = project.video;
+    // A song from the sound library is read from the store here, so a whole week exports with its songs.
+    if (!song && v.music === "file" && v.soundId) song = await soundBuffer(v.soundId);
     // Voice recordings stay with the editor export; plan videos use the generated beat unless a song is handed in.
     const music = v.music === "file" && !song ? "generated" : v.music;
     let musicGen: AudioBuffer | null = null;

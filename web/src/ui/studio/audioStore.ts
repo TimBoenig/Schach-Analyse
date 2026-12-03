@@ -83,3 +83,63 @@ export async function sweepAssets(used: Set<string>): Promise<void> {
     // no store yet
   }
 }
+
+// ---- sound library: the creator's recurring songs, kept for every project. The file lives under "snd:<id>", its details
+// (name, tags, the beat analysis) under "sndinfo:<id>", so the list loads without reading thirty songs.
+const soundKey = (id: string) => `snd:${id}`;
+const infoKey = (id: string) => `sndinfo:${id}`;
+
+async function many(fn: (s: IDBObjectStore) => void): Promise<void> {
+  const db = await open();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      fn(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Stores a song and its details together: either both are kept or neither. */
+export async function saveSound(id: string, blob: Blob, info: unknown): Promise<void> {
+  await many((s) => {
+    s.put(blob, soundKey(id));
+    s.put(info, infoKey(id));
+  });
+}
+
+export async function saveSoundInfo(id: string, info: unknown): Promise<void> {
+  await run("readwrite", (s) => s.put(info, infoKey(id)));
+}
+
+export async function loadSound(id: string): Promise<Blob | null> {
+  try {
+    return ((await run<Blob | undefined>("readonly", (s) => s.get(soundKey(id)))) ?? null) as Blob | null;
+  } catch {
+    return null;
+  }
+}
+
+/** The details of every stored song (unchecked, see soundLibrary.ts normalizeSound). */
+export async function listSoundInfos(): Promise<unknown[]> {
+  try {
+    return await run<unknown[]>("readonly", (s) => s.getAll(IDBKeyRange.bound("sndinfo:", "sndinfo:￿")));
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteSound(id: string): Promise<void> {
+  try {
+    await many((s) => {
+      s.delete(soundKey(id));
+      s.delete(infoKey(id));
+    });
+  } catch {
+    // nothing stored
+  }
+}
