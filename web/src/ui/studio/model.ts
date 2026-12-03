@@ -178,6 +178,8 @@ export interface StudioVideo {
   safeZone: SafeTarget;
   brand: boolean;
   watermark: boolean;
+  /** No EndGameKing branding anywhere: no logo, name, address, intro tape or end-card button. Some platforms hold a brand mark against a video. */
+  brandless: boolean;
   progress: boolean;
   movePill: boolean;
   lastMove: boolean;
@@ -450,6 +452,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   safeZone: "all",
   brand: true,
   watermark: true,
+  brandless: false,
   progress: true,
   movePill: true,
   lastMove: true,
@@ -712,6 +715,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     safeZone: pick(vi.safeZone, SAFE_TARGETS, "all"),
     brand: bool(vi.brand, true),
     watermark: bool(vi.watermark, true),
+    brandless: bool(vi.brandless, false),
     progress: bool(vi.progress, true),
     movePill: bool(vi.movePill, true),
     lastMove: bool(vi.lastMove, true),

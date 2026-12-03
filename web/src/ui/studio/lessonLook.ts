@@ -127,7 +127,7 @@ function lessonPage(ctx: CanvasRenderingContext2D, frame: Frame, project: Studio
   const fy = H - 52 * u;
   ctx.fillStyle = RULE;
   ctx.fillRect(x0, fy - 38 * u, maxW, 2 * u);
-  if (project.video.brand) {
+  if (project.video.brand && !project.video.brandless) {
     ctx.textBaseline = "middle";
     ctx.font = `700 ${22 * u}px ${SANS}`;
     ctx.fillStyle = INK;
@@ -195,7 +195,7 @@ function studioChrome(ctx: CanvasRenderingContext2D, frame: Frame, project: Stud
     }
   });
   const fy = P.y + P.h - 40 * u;
-  if (project.video.brand) {
+  if (project.video.brand && !project.video.brandless) {
     ctx.globalAlpha = base * 0.6;
     const ls = 24 * u;
     let tx = x0;
@@ -623,7 +623,7 @@ export function lessonPanel(ctx: CanvasRenderingContext2D, frame: Frame, project
   ctx.restore();
   if (brk > 0) drawChapterBreak(ctx, cur, chapters[cur].name, x0, maxW, H, u, pageBase * brk, frame.local);
   // Logo next to the footer's brand name.
-  if (project.video.brand && assets.logo && frame.lessonKind === "page") ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
+  if (project.video.brand && !project.video.brandless && assets.logo && frame.lessonKind === "page") ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
 }
 
 const CHAPTER_HOLD = 1.3;
@@ -895,13 +895,13 @@ export function lessonCard(ctx: CanvasRenderingContext2D, frame: Frame, project:
       const k = backOut(age / 0.6);
       const size = 96 * u * (0.7 + 0.3 * k);
       ctx.globalAlpha = a;
-      if (assets.logo) ctx.drawImage(assets.logo, x0, y, size, size);
-      y += size + 36 * u;
+      if (assets.logo && !project.video.brandless) ctx.drawImage(assets.logo, x0, y, size, size);
+      y += project.video.brandless ? 0 : size + 36 * u;
       heading(frame.title.text, 78 * u, 0.2, 3);
       y += 20 * u;
       body(frame.text.text, 36 * u, 0.5, 3);
     }
-    const bk = easeOut((age - 0.9) / 0.5);
+    const bk = project.video.brandless ? 0 : easeOut((age - 0.9) / 0.5);
     if (bk > 0) {
       const text = t("Jetzt kostenlos auf {BRAND_DOMAIN}", { BRAND_DOMAIN });
       ctx.font = `700 ${30 * u}px ${SANS}`;
@@ -918,5 +918,5 @@ export function lessonCard(ctx: CanvasRenderingContext2D, frame: Frame, project:
     }
   }
   ctx.restore();
-  if (project.video.brand && assets.logo && frame.lessonKind === "page") ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
+  if (project.video.brand && !project.video.brandless && assets.logo && frame.lessonKind === "page") ctx.drawImage(assets.logo, x0, fy - 15 * u, 30 * u, 30 * u);
 }

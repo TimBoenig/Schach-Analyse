@@ -2103,9 +2103,10 @@ function VideoEditor({
           onChange={(perspective) => onVideo({ perspective })}
         />
       </Field>
-      <Toggle label={t("Logo und Name {BRAND}", { BRAND })} checked={v.brand} onChange={(brand) => onVideo({ brand })} />
-      <Toggle label={t("Webadresse")} checked={v.watermark} onChange={(watermark) => onVideo({ watermark })} />
-      {(v.brand || v.watermark) && <Slider label={t("Größe von Logo und Adresse")} value={v.brandScale} min={0.8} max={2.5} step={0.1} unit="×" onChange={(brandScale) => onVideo({ brandScale })} />}
+      <Toggle label={t("Ohne Wasserzeichen (kein Logo, Name, Adresse oder Link-Knopf im ganzen Video)")} checked={v.brandless} onChange={(brandless) => onVideo(brandless ? { brandless, brand: false, watermark: false } : { brandless, brand: true, watermark: true })} />
+      {!v.brandless && <Toggle label={t("Logo und Name {BRAND}", { BRAND })} checked={v.brand} onChange={(brand) => onVideo({ brand })} />}
+      {!v.brandless && <Toggle label={t("Webadresse")} checked={v.watermark} onChange={(watermark) => onVideo({ watermark })} />}
+      {!v.brandless && (v.brand || v.watermark) && <Slider label={t("Größe von Logo und Adresse")} value={v.brandScale} min={0.8} max={2.5} step={0.1} unit="×" onChange={(brandScale) => onVideo({ brandScale })} />}
       <Toggle label={t("Lucena spricht die Untertitel")} checked={v.lucena} onChange={(lucena) => onVideo({ lucena })} />
       <Toggle label={t("Zug-Anzeige (z. B. 3. Lb5)")} checked={v.movePill} onChange={(movePill) => onVideo({ movePill })} />
       {v.movePill && <Toggle label={t("Zug in Worten darunter („Weiß: Läufer von f1 nach b5“)")} checked={v.plainMoves} onChange={(plainMoves) => onVideo({ plainMoves })} />}

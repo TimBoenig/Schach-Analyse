@@ -155,6 +155,10 @@ describe("ideas from games", () => {
     expect(p.video.music).not.toBe("none");
     expect(p.scenes.at(-1)).toMatchObject({ card: "outro", title: "Analyse your games for free" });
     expect(compile(p).total).toBeLessThan(compile(clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1, camera: "wide" })!).total);
+    // Without the watermark (a platform may hold a brand mark against a video): no logo, name, address and no end card at all.
+    const plain = clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1.25, camera: "wide", brandless: true })!;
+    expect(plain.video).toMatchObject({ brand: false, watermark: false, brandless: true });
+    expect(plain.scenes.some((sc) => sc.card === "outro")).toBe(false);
   });
 
   it("never shows names in the post text", () => {

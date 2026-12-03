@@ -71,7 +71,7 @@ export function shortChrome(ctx: CanvasRenderingContext2D, frame: Frame, project
       }
     }
   }
-  if (v.brand && !outro) {
+  if (v.brand && !v.brandless && !outro) {
     const y = top + 46 * u;
     const s = L.portrait ? 1 : 0.85;
     ctx.shadowColor = "rgba(0,0,0,0.6)";
@@ -388,7 +388,7 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
       ctx.restore();
     }
     // The address under the captions, unless that would put it under the app's caption block (the brand on top carries the name then).
-    if (v.watermark && L.portrait && L.subCenter + h / 2 + 58 * u <= L.freeBottom) {
+    if (v.watermark && !v.brandless && L.portrait && L.subCenter + h / 2 + 58 * u <= L.freeBottom) {
       ctx.save();
       ctx.globalAlpha = base * 0.6;
       ctx.font = `600 ${24 * u}px ${SANS}`;
@@ -398,7 +398,7 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
       ctx.fillText(BRAND_DOMAIN, L.capCx, L.subCenter + h / 2 + 34 * u);
       ctx.restore();
     }
-  } else if (v.watermark) {
+  } else if (v.watermark && !v.brandless) {
     ctx.save();
     ctx.globalAlpha = base * 0.6;
     ctx.font = `600 ${24 * u}px ${SANS}`;
@@ -432,8 +432,12 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
 
   if (kind === "intro") {
     let y = L.portrait ? H * 0.2 : H * 0.18;
-    tape(ctx, frame.label || t("{BRAND} erklärt", { BRAND }), cx, y, u, st.accent, -0.04, a * easeOut(age / 0.3));
-    y += 60 * u;
+    // Without branding the tape only carries a label the user wrote.
+    const tapeText = frame.label || (project.video.brandless ? "" : t("{BRAND} erklärt", { BRAND }));
+    if (tapeText) {
+      tape(ctx, tapeText, cx, y, u, st.accent, -0.04, a * easeOut(age / 0.3));
+      y += 60 * u;
+    }
     y += posterText(ctx, frame.title.text, { cx, top: y, max: L.capMax, size: (L.portrait ? 128 : 104) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.1, alpha: a, u, maxLines: 3, font, weight });
     y += 28 * u;
     if (frame.text.text.trim()) {
@@ -584,18 +588,19 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   const size = (L.portrait ? 170 : 130) * u * (0.75 + 0.25 * k);
   ctx.save();
   ctx.globalAlpha = a;
-  if (assets.logo) ctx.drawImage(assets.logo, cx - size / 2, y, size, size);
+  const brandless = project.video.brandless;
+  if (assets.logo && !brandless) ctx.drawImage(assets.logo, cx - size / 2, y, size, size);
   ctx.restore();
-  y += size + 40 * u;
+  y += brandless ? 0 : size + 40 * u;
   ctx.save();
   ctx.globalAlpha = a * easeOut((age - 0.15) / 0.3);
   ctx.font = `800 ${40 * u}px ${SANS}`;
   ctx.fillStyle = "rgba(255,255,255,0.7)";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(BRAND, cx, y);
+  if (!brandless) ctx.fillText(BRAND, cx, y);
   ctx.restore();
-  y += 80 * u;
+  y += brandless ? 0 : 80 * u;
   y += posterText(ctx, frame.title.text, { cx, top: y, max: L.capMax, size: (L.portrait ? 96 : 80) * u * (serif ? 1.15 : 1), accent: st.accent, age: age - 0.25, alpha: a, u, maxLines: 3, font, weight });
   y += 24 * u;
   if (frame.text.text.trim()) {
@@ -610,7 +615,7 @@ export function shortCard(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     y += fit.lines.length * fit.size * 1.25;
     ctx.restore();
   }
-  const bk = easeOut((age - 0.8) / 0.4);
+  const bk = project.video.brandless ? 0 : easeOut((age - 0.8) / 0.4);
   if (bk > 0) {
     const label = BRAND_DOMAIN;
     ctx.save();
