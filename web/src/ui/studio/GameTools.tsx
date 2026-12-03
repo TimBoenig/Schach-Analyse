@@ -87,7 +87,7 @@ export function GamePanel(p: {
   );
   return (
     <div class="studio-form game-panel">
-      <Section id="game-voice" title={t("Sprecher-Modus")} summary={p.hasVoice ? t("Stimme vorhanden") : t("noch keine Stimme")}>
+      <Section id="game-voice" defaultOpen title={t("Sprecher-Modus")} summary={p.hasVoice ? t("Stimme vorhanden") : t("noch keine Stimme")}>
         <p class="studio-hint">{t("Sprich frei über die Partie und tippe bei jedem Zug auf Weiter (Leertaste oder →). So landet jeder Zug genau dann, wenn du über ihn sprichst. Der Teleprompter zeigt deinen Sprechtext.")}</p>
         <div class="game-voice-actions">
           <button class="btn primary" onClick={() => p.onSession("record", 0)}>
@@ -244,7 +244,7 @@ export function LayersPanel(p: {
 
   return (
     <div class="studio-form layers-panel">
-      <Section id="layers-subs" title={t("Untertitel")} summary={v.subtitles === "track" ? t("Eigene Spur · {n} Zeilen", { n: caps.length }) : t("Aus den Szenentexten")}>
+      <Section id="layers-subs" defaultOpen title={t("Untertitel")} summary={v.subtitles === "track" ? t("Eigene Spur · {n} Zeilen", { n: caps.length }) : t("Aus den Szenentexten")}>
         <Field label={t("Quelle")} hint={v.subtitles === "track" ? t("Eigene Zeiten, unabhängig von den Szenen: passt zu frei gesprochenem Text.") : t("Jede Szene zeigt ihren Untertitel aus dem Tab Szene.")}>
           <Seg value={v.subtitles} options={[["scenes", t("Szenentexte")], ["track", t("Eigene Spur")]]} onChange={(subtitles) => p.onVideo({ subtitles })} />
         </Field>

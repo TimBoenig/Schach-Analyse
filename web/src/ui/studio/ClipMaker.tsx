@@ -40,12 +40,12 @@ export interface ClipOptions {
 }
 
 const BRANDLESS_KEY = "schach.clip.brandless";
-/** The last choice stays, so a creator who posts without the mark does not switch it off for every clip. */
+/** Off unless the creator switched it on once; the last choice stays. */
 function readBrandless(): boolean {
   try {
-    return localStorage.getItem(BRANDLESS_KEY) === "1";
+    return localStorage.getItem(BRANDLESS_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 

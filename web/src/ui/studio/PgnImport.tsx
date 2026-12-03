@@ -151,7 +151,7 @@ export function PgnImport({ initialText = "", onClose, onCreate }: { initialText
             </div>
 
             <div class="studio-form pgn-options">
-              <Section id="pgn-look" title={t("Format und Look")} summary={`${FORMAT_LABEL[opts.format]()} · ${THEMES[opts.theme].label}`}>
+              <Section id="pgn-look" defaultOpen title={t("Format und Look")} summary={`${FORMAT_LABEL[opts.format]()} · ${THEMES[opts.theme].label}`}>
                 <Field label={t("Format")}>
                   <Seg value={opts.format} options={GAME_FORMATS.map((f) => [f, FORMAT_LABEL[f]()] as [GameFormat, string])} onChange={(format) => set({ format, view: format === "lesson" ? "2d" : opts.view })} />
                 </Field>

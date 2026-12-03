@@ -1574,7 +1574,7 @@ function SceneEditor({
         <Slider label={t("Zugtempo dieser Szene")} value={scene.tempo} min={0.3} max={3} step={0.05} unit="×" onChange={(tempo) => onChange({ tempo })} />
         <p class="studio-hint">{t("Tipp: Die Länge lässt sich auch unten in der Zeitleiste am rechten Rand jeder Szene ziehen. Das Tempo des ganzen Videos steht unter „Video“.")}</p>
       </Section>
-      <Section id="moves" title={t("Züge und Stellung")} summary={scene.moves.trim() || (scene.card !== "none" ? CARD_LABEL[scene.card] : "")}>
+      <Section id="moves" defaultOpen title={t("Züge und Stellung")} summary={scene.moves.trim() || (scene.card !== "none" ? CARD_LABEL[scene.card] : "")}>
         <Field label={t("Karte über dem Brett")}>
           <Seg<Card> value={scene.card} options={(Object.keys(CARD_LABEL) as Card[]).map((c) => [c, CARD_LABEL[c]])} onChange={(card) => onChange({ card, countdown: (card === "question" || card === "poll") && !scene.countdown ? 3 : scene.countdown })} />
         </Field>
@@ -1887,7 +1887,7 @@ function VideoEditor({
   const leadScene = project.scenes.find((s) => s.leadIn);
   return (
     <div class="studio-form">
-      <Section id="v-format" title={t("Plattform und Format")} summary={`${PLATFORM_LABEL[v.platform]} · ${v.format} · ${v.fps} fps`}>
+      <Section id="v-format" defaultOpen title={t("Plattform und Format")} summary={`${PLATFORM_LABEL[v.platform]} · ${v.format} · ${v.fps} fps`}>
       <Field label={t("Plattform")} hint={t("Bei YouTube: Querformat und Lernlayout.")}>
         <select
           class="studio-select"

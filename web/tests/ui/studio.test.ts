@@ -138,6 +138,9 @@ describe("studio storage", () => {
     expect(p.style.accent).toBe(styleFromTheme("neon").accent);
     expect(p.video).toMatchObject({ fps: 30, tempo: 2.5 });
     expect(normalizeProject(null).scenes).toHaveLength(1);
+    // No watermark unless a project asks for one; an old project saved before the switch existed stays clean too.
+    expect(normalizeProject({ video: {} }).video).toMatchObject({ brandless: true, brand: false, watermark: false });
+    expect(normalizeProject({ video: { brandless: false, brand: true, watermark: true } }).video).toMatchObject({ brandless: false, brand: true });
   });
 });
 
