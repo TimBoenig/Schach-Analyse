@@ -15,10 +15,12 @@ import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { StudioStage } from "./stage";
 import { compile } from "./timeline";
 import { StudioAudio } from "./audio";
-import { deleteClip, loadClip, saveClip } from "./audioStore";
-import { analyzeBeats, monoOf, type BeatMap } from "./beatDetect";
+import { deleteClip, loadClip } from "./audioStore";
+import type { BeatMap } from "./beatDetect";
 import { fitToSong } from "./beatFit";
 import { SongStrip } from "./BeatPanel";
+import { SoundLibrary, useSoundLibrary } from "./SoundLibraryDialog";
+import { addSoundFiles, autoPick, markUsed, needOf, soundBuffer, withSound } from "./soundLibrary";
 import { clipIdeas, ideaProject, IDEA_HOOKS, lookFor, POST_PLATFORMS, postFor, type IdeaFormat, type IdeaHook, type PostPlatform, type VideoIdea } from "./videoIdeas";
 
 /** The looks offered here: the coloured ones of the plan first, then the bright close look. */
@@ -45,21 +47,24 @@ export interface ClipOptions {
 }
 
 const BRANDLESS_KEY = "schach.clip.brandless";
-/** The clip maker's own sound lives in the studio's audio store under this name (not a project id), so it stays for the next clip. */
-const SOUND_ID = "clipmaker";
+/** The clip maker's single own sound from before the sound library; moved into the library once. */
+const OLD_SOUND_ID = "clipmaker";
+/** Which sound the clips use: "beat" (the studio's), "auto" (the library song that fits each clip best) or a library song id. */
+const SOUND_KEY = "schach.clip.sound";
 
 interface ClipSong {
+  id: string;
   buf: AudioBuffer;
   map: BeatMap;
   name: string;
 }
 
-/** Decodes and listens to a song: the beat map the clip is cut on. */
-async function readSong(audio: StudioAudio, blob: Blob, name: string): Promise<ClipSong> {
-  const buf = await audio.decode(await blob.arrayBuffer());
-  await new Promise((r) => setTimeout(r, 30));
-  const map = analyzeBeats(monoOf(Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i))), buf.sampleRate);
-  return { buf, map, name };
+function readSoundMode(): string {
+  try {
+    return localStorage.getItem(SOUND_KEY) || "auto";
+  } catch {
+    return "auto";
+  }
 }
 /** Off unless the creator switched it on once; the last choice stays. */
 function readBrandless(): boolean {
@@ -133,54 +138,84 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
   // ---- own sound: upload an MP3 and the clip is cut on its beat, the key move on the drop
   const audioRef = useRef<StudioAudio | null>(null);
   const audio = () => (audioRef.current ??= new StudioAudio());
+  // ---- sound from the library: picked by hand, or the one that fits the clip best ("auto")
+  const { list: library } = useSoundLibrary();
+  const [mode, setModeRaw] = useState(readSoundMode);
+  const setMode = (m: string) => {
+    setModeRaw(m);
+    try {
+      localStorage.setItem(SOUND_KEY, m);
+    } catch {
+      // remembered for this clip only
+    }
+  };
   const [song, setSong] = useState<ClipSong | null>(null);
   const [songBusy, setSongBusy] = useState(false);
   const [hear, setHear] = useState(false);
+  const [libOpen, setLibOpen] = useState(false);
+  const base = useMemo(() => (idea ? clipProject(idea, o) : null), [idea, o]);
+  const need = useMemo(() => (base ? needOf(base, compile(base)) : null), [base]);
+  const chosen = useMemo(() => {
+    if (!library?.length || mode === "beat") return null;
+    if (mode !== "auto") return library.find((s) => s.id === mode) ?? null;
+    return need ? autoPick(library, need) : null;
+  }, [library, mode, need]);
+  // The old single clip-maker sound becomes the library's first song.
   useEffect(() => {
-    let live = true;
-    void loadClip(SOUND_ID, "music").then(async (blob) => {
-      if (!blob || !live) return;
-      try {
-        const name = (blob as Blob & { name?: string }).name ?? t("Eigener Sound");
-        const s = await readSong(audio(), blob, name);
-        if (live) setSong(s);
-      } catch {
-        // an unreadable old file: the clip keeps the generated beat
-      }
+    void loadClip(OLD_SOUND_ID, "music").then(async (blob) => {
+      if (!blob) return;
+      const name = (blob as Blob & { name?: string }).name ?? "Sound.mp3";
+      const r = await addSoundFiles([new File([blob], name, { type: blob.type })], (d) => audio().decode(d)).catch(() => null);
+      if (r && (r.added.length || r.skipped.length)) await deleteClip(OLD_SOUND_ID, "music");
     });
     return () => {
-      live = false;
       audioRef.current?.close();
       audioRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const uploadSong = async (f: File) => {
+  // The chosen song decoded (kept in memory by the library, so switching back is instant).
+  useEffect(() => {
+    if (!chosen) return setSong(null);
+    if (song?.id === chosen.id) return setSong({ ...song, map: chosen.map, name: chosen.name });
+    let live = true;
+    setSongBusy(true);
+    void soundBuffer(chosen.id, (d) => audio().decode(d))
+      .then((buf) => live && setSong(buf ? { id: chosen.id, buf, map: chosen.map, name: chosen.name } : null))
+      .finally(() => live && setSongBusy(false));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosen]);
+  const uploadSongs = async (files: File[]) => {
     setSongBusy(true);
     setNote("");
     try {
-      const s = await readSong(audio(), f, f.name);
-      setSong(s);
-      setHear(true);
-      await saveClip(SOUND_ID, "music", new File([f], f.name, { type: f.type }));
+      const r = await addSoundFiles(files, (d) => audio().decode(d));
+      if (r.added.length === 1) setMode(r.added[0].id);
+      else if (r.added.length) setMode("auto");
+      if (r.added.length) setHear(true);
+      if (r.failed.length) setNote(t("Nicht lesbar: {names}.", { names: r.failed.join(", ") }));
     } catch {
       setNote(t("Diese Datei kann der Browser nicht abspielen. Nimm MP3, M4A, WAV oder OGG."));
     } finally {
       setSongBusy(false);
     }
   };
-  const removeSong = () => {
-    setSong(null);
-    setHear(false);
-    audioRef.current?.cancel();
-    void deleteClip(SOUND_ID, "music");
+  const shuffleSong = () => {
+    if (!library?.length || !need) return;
+    const s = autoPick(library, need, { shuffle: true, current: song?.id ?? null });
+    if (s) setMode(s.id);
+    setHear(true);
   };
   const fit = useMemo(() => {
-    const base = idea ? clipProject(idea, o) : null;
     if (!base || !song) return base ? { project: base, onDrop: false } : null;
-    const r = fitToSong({ ...base, video: { ...base.video, musicName: song.name, musicVolume: 0.9, beatPulse: 0.55 } }, song.map);
+    const lib = library?.find((x) => x.id === song.id);
+    const withSong = lib ? withSound(base, lib) : base;
+    const r = fitToSong({ ...withSong, video: { ...withSong.video, musicName: song.name, musicVolume: 0.9, beatPulse: 0.55 } }, song.map);
     return { project: r.project, onDrop: r.onDrop };
-  }, [idea, o, song]);
+  }, [base, song, library]);
   const project = fit?.project ?? null;
   const timeline = useMemo(() => (project ? compile(project) : null), [project]);
 
@@ -243,6 +278,7 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
     setBusy({ k: 0 });
     try {
       let blob = await exportProjectFile(project, (k) => setBusy({ k }), () => cancel.current, song?.buf ?? null);
+      if (blob && song) void markUsed([song.id]);
       let name = fileName();
       if (!blob && !cancel.current) {
         // No fast encoder in this browser: the clip plays once in real time and is recorded (without music).
@@ -393,19 +429,43 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
               <div class="clip-row">
                 <span>{t("Sound")}</span>
                 <div class="clip-chips">
-                  <label class={`btn ghost small ${songBusy ? "disabled" : ""}`}>
-                    {songBusy ? t("Song wird angehört …") : song ? t("Anderer Sound …") : t("Eigener Sound (MP3) …")}
-                    <input type="file" accept="audio/*" hidden disabled={!!busy || songBusy} onChange={(e) => e.currentTarget.files?.[0] && void uploadSong(e.currentTarget.files[0])} />
-                  </label>
-                  {song && (
+                  <button class={mode === "beat" || !library?.length ? "on" : ""} onClick={() => setMode("beat")} disabled={!!busy}>
+                    {t("Beat vom Studio")}
+                  </button>
+                  {!!library?.length && (
                     <>
-                      <button class={hear ? "on" : ""} onClick={() => setHear(!hear)} disabled={!!busy}>
-                        {hear ? t("Ton an") : t("Ton aus")}
+                      <button class={mode === "auto" ? "on" : ""} onClick={() => setMode("auto")} disabled={!!busy} title={t("Der Sound aus deiner Bibliothek, der nach Länge, Energie und Tempo am besten zum Clip passt")}>
+                        {t("Passend aus Bibliothek")}
                       </button>
-                      <button onClick={removeSong} disabled={!!busy}>
-                        {t("Beat vom Studio")}
+                      <button onClick={shuffleSong} disabled={!!busy} title={t("Ein anderer gut passender Sound")}>
+                        {t("Anderer Sound")}
                       </button>
                     </>
+                  )}
+                  <button onClick={() => setLibOpen(true)} disabled={!!busy}>
+                    {library?.length ? t("Bibliothek ({n})", { n: library.length }) : t("Bibliothek …")}
+                  </button>
+                  {!library?.length && (
+                    <label class={`btn ghost small ${songBusy ? "disabled" : ""}`}>
+                      {songBusy ? t("Song wird angehört …") : t("Sounds hochladen …")}
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        multiple
+                        hidden
+                        disabled={!!busy || songBusy}
+                        onChange={(e) => {
+                          const files = [...(e.currentTarget.files ?? [])];
+                          e.currentTarget.value = "";
+                          if (files.length) void uploadSongs(files);
+                        }}
+                      />
+                    </label>
+                  )}
+                  {song && (
+                    <button class={hear ? "on" : ""} onClick={() => setHear(!hear)} disabled={!!busy}>
+                      {hear ? t("Ton an") : t("Ton aus")}
+                    </button>
                   )}
                 </div>
               </div>
@@ -414,6 +474,7 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                   <SongStrip map={song.map} start={project.video.musicStart} total={timeline.total} />
                   <small class="muted">
                     {t("{name}: {bpm} BPM. Schnitte und Züge sitzen auf dem Beat{drop}.", { name: song.name, bpm: Math.round(song.map.bpm), drop: fit?.onDrop ? t(", der Schlüsselzug auf dem Drop") : "" })}
+                    {mode === "auto" ? ` ${t("Vom Studio gewählt, weil er am besten zum Clip passt.")}` : ""}
                   </small>
                   <small class="faint">{t("Für eigene Musik brauchst du die Rechte. Auf TikTok kannst du den Sound auch dort in der App drüberlegen.")}</small>
                 </div>
@@ -475,6 +536,18 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
           </div>
         )}
       </div>
+      {libOpen && (
+        <SoundLibrary
+          onClose={() => setLibOpen(false)}
+          current={song?.id ?? null}
+          need={need}
+          onUse={(s) => {
+            setMode(s.id);
+            setHear(true);
+            setLibOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

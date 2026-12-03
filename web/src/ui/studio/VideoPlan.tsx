@@ -11,6 +11,9 @@ import { getSetting, listGames } from "../../storage/db";
 import { lang, loadDict, t } from "../../i18n";
 import { buildAiPrompt } from "./aiScript";
 import { exportProjectFile } from "./batchExport";
+import { fitToSong } from "./beatFit";
+import { SoundLibrary, useSoundLibrary } from "./SoundLibraryDialog";
+import { assignSounds, markUsed, needOf, withSound, type LibrarySound } from "./soundLibrary";
 import { download } from "./record";
 import { gameIdeas, ideaProject, libraryIdeas, pgnOf, POST_PLATFORMS, postFor, type IdeaFormat, type PostPlatform, type VideoIdea } from "./videoIdeas";
 import { dayOf, loadPlan, PER_WEEK, PLAN_ASPECTS, planDay, planProgress, planWeek, replan, restyle, savePlan, slotFromStart, swapIdea, updateSlot, type PlanSlot, type PlanState } from "./videoPlan";
@@ -82,6 +85,8 @@ export function VideoPlan({
   const [cancel, setCancel] = useState({ v: false });
   // Projects built in this dialog, before the editor's list has them.
   const [made, setMade] = useState<Record<string, StudioProject>>({});
+  const { list: library } = useSoundLibrary();
+  const [libOpen, setLibOpen] = useState(false);
 
   const setPlan = (next: PlanState) => {
     savePlan(next);
@@ -120,6 +125,27 @@ export function VideoPlan({
     return p;
   };
 
+  /**
+   * Songs from the sound library for freshly built clips: every clip its own song, the best fitting pairs first, songs the
+   * week's other clips already have only when the library runs short. The edit is then cut onto its song.
+   */
+  const withSongs = (list: StudioProject[]): StudioProject[] => {
+    if (!plan.sounds || !library?.length || !list.length) return list;
+    const taken = new Set(plan.slots.map((s) => projectOf(s)?.video.soundId).filter((x): x is string => !!x));
+    const free = library.filter((s) => !taken.has(s.id));
+    const pool = free.length >= list.length ? free : library;
+    const ids = assignSounds(
+      list.map((p) => needOf(p, compile(p))),
+      pool,
+    );
+    const out = list.map((p, i) => {
+      const s = pool.find((x) => x.id === ids[i]);
+      return s ? songOn(p, s) : p;
+    });
+    void markUsed(ids.filter((x): x is string => !!x));
+    return out;
+  };
+
   const buildSlot = (s: PlanSlot, open: boolean): StudioProject | null => {
     const have = projectOf(s);
     if (have) {
@@ -127,8 +153,9 @@ export function VideoPlan({
       return have;
     }
     const idea = byId.get(s.ideaId);
-    const p = idea && build(idea, s.format, s);
-    if (!p) return null;
+    const built = idea && build(idea, s.format, s);
+    if (!built) return null;
+    const p = withSongs([built])[0];
     setMade((m) => ({ ...m, [p.id]: p }));
     setPlan(updateSlot(plan, s.day, { projectId: p.id }));
     if (open) onOpen(p, true);
@@ -139,16 +166,27 @@ export function VideoPlan({
     let next = plan;
     const fresh: StudioProject[] = [];
     const out: { slot: PlanSlot; project: StudioProject }[] = [];
+    const raw: { slot: PlanSlot; project: StudioProject; fresh: boolean }[] = [];
     for (const s of plan.slots) {
-      let p = projectOf(s) ?? null;
-      if (!p) {
-        const idea = byId.get(s.ideaId);
-        p = idea ? build(idea, s.format, s) : null;
-        if (!p) continue;
-        fresh.push(p);
-        next = updateSlot(next, s.day, { projectId: p.id });
+      const have = projectOf(s);
+      if (have) {
+        raw.push({ slot: s, project: have, fresh: false });
+        continue;
       }
-      out.push({ slot: { ...s, projectId: p.id }, project: p });
+      const idea = byId.get(s.ideaId);
+      const p = idea ? build(idea, s.format, s) : null;
+      if (p) raw.push({ slot: s, project: p, fresh: true });
+    }
+    // The week's new clips share out the songs together, so two clips never get the same one while others are free.
+    const dressed = withSongs(raw.filter((r) => r.fresh).map((r) => r.project));
+    let k = 0;
+    for (const r of raw) {
+      const p = r.fresh ? dressed[k++] : r.project;
+      if (r.fresh) {
+        fresh.push(p);
+        next = updateSlot(next, r.slot.day, { projectId: p.id });
+      }
+      out.push({ slot: { ...r.slot, projectId: p.id }, project: p });
     }
     if (fresh.length) {
       setMade((m) => ({ ...m, ...Object.fromEntries(fresh.map((p) => [p.id, p])) }));
@@ -270,6 +308,25 @@ export function VideoPlan({
               </button>
             </div>
           </div>
+          <div class="ai-field">
+            <span>{t("Ton")}</span>
+            <div class="studio-speed">
+              <button class={!plan.sounds || !library?.length ? "on" : ""} onClick={() => setPlan({ ...plan, sounds: false })} disabled={!!busy} title={t("Der Beat, den das Studio selbst macht")}>
+                {t("Beat vom Studio")}
+              </button>
+              <button
+                class={plan.sounds && !!library?.length ? "on" : ""}
+                onClick={() => (library?.length ? setPlan({ ...plan, sounds: true }) : setLibOpen(true))}
+                disabled={!!busy}
+                title={t("Jedes Video bekommt einen eigenen Sound aus deiner Bibliothek, den, der am besten passt, und wird auf dessen Beat geschnitten.")}
+              >
+                {library?.length ? t("Meine Sounds ({n})", { n: library.length }) : t("Meine Sounds …")}
+              </button>
+              <button onClick={() => setLibOpen(true)} disabled={!!busy}>
+                {t("Bibliothek")}
+              </button>
+            </div>
+          </div>
           <button class="btn ghost" onClick={() => ideas && setPlan(replan(plan, ideas, new Date()))} disabled={!ideas || !!busy} title={t("Plant die sieben Tage ab heute neu. Videos, die schon gebaut sind, bleiben.")}>
             {t("Neu planen")}
           </button>
@@ -306,6 +363,7 @@ export function VideoPlan({
                       {s.look && <span class="vplan-chip">{REEL_LOOK_LABEL[s.look].split(" – ")[0]}</span>}
                       {slotFromStart(plan, s) && <span class="vplan-chip">{t("ab Startposition")}</span>}
                       {project && <span class="vplan-chip">{`${Math.round(compile(project).total)} s`}</span>}
+                      {project?.video.music === "file" && project.video.musicName && <span class="vplan-chip">{`♪ ${project.video.musicName}`}</span>}
                       {s.exported && <span class="vplan-chip ok">{t("exportiert")}</span>}
                     </div>
                     <small class="muted">{pitch(idea)}</small>
@@ -421,6 +479,13 @@ export function VideoPlan({
           </details>
         )}
       </div>
+      {libOpen && <SoundLibrary onClose={() => setLibOpen(false)} />}
     </div>
   );
+}
+
+/** A clip cut onto a library song, mixed like the clip maker does it (song up front, a light kick on the beat). */
+function songOn(p: StudioProject, s: LibrarySound): StudioProject {
+  const base = withSound(p, s);
+  return fitToSong({ ...base, video: { ...base.video, musicVolume: 0.9, beatPulse: 0.55 } }, s.map).project;
 }

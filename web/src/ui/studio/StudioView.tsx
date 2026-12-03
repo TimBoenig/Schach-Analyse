@@ -78,6 +78,8 @@ import { PgnImport } from "./PgnImport";
 import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
 import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, rememberImage, spotPlace } from "./overlays";
 import { saveAsset, sweepAssets } from "./audioStore";
+import { SoundLibrary } from "./SoundLibraryDialog";
+import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
 import { VideoPlan } from "./VideoPlan";
 import { EditTimeline } from "./EditTimeline";
 import { BeatPanel } from "./BeatPanel";
@@ -178,7 +180,7 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | "sounds" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
   const [imagesTick, setImagesTick] = useState(0);
@@ -203,13 +205,16 @@ export function StudioView() {
   const cancelRef = useRef(false);
 
   // ---- music and own voice (kept in IndexedDB, decoded once per project)
-  const [clips, setClips] = useState<{ id: string; music: AudioBuffer | null; voice: AudioBuffer | null }>({ id: "", music: null, voice: null });
+  // `sound`: the library song the music came from ("" = the project's own file), so a song switch reloads it.
+  const [clips, setClips] = useState<{ id: string; sound: string; music: AudioBuffer | null; voice: AudioBuffer | null }>({ id: "", sound: "", music: null, voice: null });
   const [voiceRec, setVoiceRec] = useState<{ recorder: MediaRecorder; stop: () => void } | null>(null);
   const [audioError, setAudioError] = useState("");
   const audio = () => (soundsRef.current ??= new StudioAudio());
+  const soundId = project.video.music === "file" ? project.video.soundId : "";
   useEffect(() => {
     let live = true;
     const id = project.id;
+    const sound = soundId;
     void (async () => {
       const decode = async (kind: ClipKind) => {
         const blob = await loadClip(id, kind);
@@ -220,14 +225,17 @@ export function StudioView() {
           return null;
         }
       };
-      const [music, voice] = [await decode("music"), await decode("voice")];
-      if (live) setClips({ id, music, voice });
+      const music = sound ? await soundBuffer(sound, (d) => audio().decode(d)) : await decode("music");
+      const voice = await decode("voice");
+      if (live) setClips({ id, sound, music, voice });
     })();
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.id]);
+  }, [project.id, soundId]);
+  /** The clips belong to the open project and its current song. */
+  const clipsLive = clips.id === project.id && clips.sound === soundId;
   // ---- generated soundtrack: rendered for this very video, kept while nothing that matters changes
   const GEN_RATE = 44100;
   const plan = useMemo(() => planMusic(project, timeline, GEN_RATE), [project, timeline]);
@@ -294,7 +302,7 @@ export function StudioView() {
   };
   const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
     const v = project.video;
-    const own = clips.id === project.id ? clips : { music: null, voice: null };
+    const own = clipsLive ? clips : { music: null, voice: clips.id === project.id ? clips.voice : null };
     return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume };
   };
   // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
@@ -317,8 +325,34 @@ export function StudioView() {
     const r = fitToSong(base, map);
     update(() => r.project);
     setBeatNote(fitNote(r));
+    // A tempo fix or a new listen of a library song is kept with the song, so the next video starts from it.
+    const id = base.video.music === "file" ? base.video.soundId : "";
+    if (id) void loadLibrary().then((list) => {
+      const s = list.find((x) => x.id === id);
+      if (s && JSON.stringify(s.map) !== JSON.stringify(map)) void updateSound({ ...s, map });
+    });
   };
-  const analyseSong = async (buf: AudioBuffer | null = clips.id === project.id ? clips.music : null, base: StudioProject = project) => {
+  /** Puts a library song on the video and cuts the edit onto it at once (its beat map is stored with it, no listening). */
+  const pickSound = (s: LibrarySound) => {
+    const base = withSound(project, s);
+    fitSong(s.map, base);
+    void markUsed([s.id]);
+    setAudioError("");
+    setDialog(null);
+  };
+  const [library, setLibrary] = useState<LibrarySound[]>([]);
+  useEffect(() => {
+    const reload = () => void loadLibrary().then(setLibrary).catch(() => undefined);
+    reload();
+    window.addEventListener(LIBRARY_EVENT, reload);
+    return () => window.removeEventListener(LIBRARY_EVENT, reload);
+  }, []);
+  const soundNeed = useMemo(() => needOf(project, timeline), [project, timeline]);
+  const autoSound = (shuffle: boolean) => {
+    const s = autoPick(library, soundNeed, { shuffle, current: soundId || null });
+    if (s) pickSound(s);
+  };
+  const analyseSong = async (buf: AudioBuffer | null = clipsLive ? clips.music : null, base: StudioProject = project) => {
     if (!buf) {
       setBeatNote(t("Lade den Song noch einmal hoch, dann hört das Studio ihn sich an."));
       return;
@@ -336,17 +370,32 @@ export function StudioView() {
     try {
       const buf = await audio().decode(await blob.arrayBuffer());
       await saveClip(project.id, kind, blob);
-      setClips((c) => ({ ...(c.id === project.id ? c : { id: project.id, music: null, voice: null }), [kind]: buf }));
+      setClips((c) => ({ ...(c.id === project.id ? c : { id: project.id, sound: soundId, music: null, voice: null }), [kind]: buf, ...(kind === "music" ? { sound: "" } : {}) }));
       if (kind === "voice") setVideo({ voice: true });
       else {
         // A new song: listen to it and cut the edit onto it right away (the creator only uploads).
-        const patch: Partial<StudioVideo> = { music: "file", musicName: name, beatMap: null, musicStart: 0 };
+        const patch: Partial<StudioVideo> = { music: "file", musicName: name, soundId: "", beatMap: null, musicStart: 0 };
         setVideo(patch);
         void analyseSong(buf, { ...project, video: { ...project.video, ...patch } });
       }
       setAudioError("");
     } catch {
       setAudioError(kind === "voice" ? t("Die Aufnahme ließ sich nicht speichern.") : t("Diese Datei kann der Browser nicht abspielen. Nimm MP3, M4A, WAV oder OGG."));
+    }
+  };
+  /** One song from the Sound tab goes into the library too (and is used at once), so it is there for the next video. */
+  const uploadSong = async (f: File) => {
+    setBeatBusy(true);
+    setAudioError("");
+    try {
+      const r = await addSoundFiles([f], (d) => audio().decode(d));
+      const s = r.added[0] ?? (await loadLibrary()).find((x) => sameFile(x, f));
+      if (s) pickSound(s);
+      else setAudioError(t("Diese Datei kann der Browser nicht abspielen. Nimm MP3, M4A, WAV oder OGG."));
+    } catch {
+      setAudioError(t("Diese Datei kann der Browser nicht abspielen. Nimm MP3, M4A, WAV oder OGG."));
+    } finally {
+      setBeatBusy(false);
     }
   };
   const removeVoice = () => {
@@ -1127,7 +1176,7 @@ export function StudioView() {
           beat={timeline.grid ? timeline.grid.period : project.style.view === "reel" ? REEL_BEAT : 0}
           overlay={ovSel}
           voice={clips.id === project.id ? clips.voice : null}
-          music={clips.id === project.id ? clips.music : null}
+          music={clipsLive ? clips.music : null}
           musicStart={project.video.music === "file" ? project.video.musicStart : 0}
           headRef={headRef}
           onSeek={seekTo}
@@ -1292,7 +1341,11 @@ export function StudioView() {
               recording={!!voiceRec}
               error={audioError}
               onVideo={setVideo}
-              onMusicFile={(f) => void storeClip("music", f, f.name)}
+              onMusicFile={(f) => void uploadSong(f)}
+              library={library.length}
+              songBusy={beatBusy}
+              onLibrary={() => setDialog("sounds")}
+              onAutoSound={library.length ? (shuffle) => autoSound(shuffle) : undefined}
               beat={
                 project.video.music === "file" ? (
                   <BeatPanel
@@ -1375,6 +1428,7 @@ export function StudioView() {
           }}
         />
       )}
+      {dialog === "sounds" && <SoundLibrary onClose={() => setDialog(null)} onUse={pickSound} current={soundId || null} need={soundNeed} />}
       {dialog === "templates" && <NewDialog onClose={() => setDialog(null)} onCreate={openProject} />}
       {dialog === "script" && (
         <ScriptDialog
@@ -2201,6 +2255,11 @@ function SoundPanel(p: {
   error: string;
   onVideo: (patch: Partial<StudioVideo>) => void;
   onMusicFile: (f: File) => void;
+  /** Songs in the sound library; opens it; lets the studio pick one (best fit or a random good one). */
+  library: number;
+  songBusy: boolean;
+  onLibrary: () => void;
+  onAutoSound?: (shuffle: boolean) => void;
   onVoiceFile: (f: File) => void;
   onRecord: () => void;
   onRemoveVoice: () => void;
@@ -2220,12 +2279,27 @@ function SoundPanel(p: {
               {m === "file" ? `♪ ${v.musicName}` : MUSIC_LABEL[m]}
             </button>
           ))}
-        <label class="btn ghost small">
-          
-          {t("Eigene Musik …")}
-          <input type="file" accept="audio/*" hidden onChange={(e) => e.currentTarget.files?.[0] && p.onMusicFile(e.currentTarget.files[0])} />
+        <label class={`btn ghost small ${p.songBusy ? "disabled" : ""}`}>
+          {p.songBusy ? t("Song wird angehört …") : t("Eigene Musik …")}
+          <input type="file" accept="audio/*" hidden disabled={p.songBusy} onChange={(e) => e.currentTarget.files?.[0] && p.onMusicFile(e.currentTarget.files[0])} />
         </label>
       </div>
+      <div class="studio-sndlib-bar">
+        <button class="btn primary small" onClick={p.onLibrary}>
+          {p.library ? t("Soundbibliothek ({n})", { n: p.library }) : t("Soundbibliothek …")}
+        </button>
+        {p.onAutoSound && (
+          <>
+            <button class="btn ghost small" onClick={() => p.onAutoSound?.(false)} title={t("Das Studio wählt den Sound, der nach Länge, Energie und Tempo am besten zum Video passt")}>
+              {t("Passenden Sound wählen")}
+            </button>
+            <button class="btn ghost small" onClick={() => p.onAutoSound?.(true)} title={t("Ein anderer gut passender Sound")}>
+              {t("Anderer Sound")}
+            </button>
+          </>
+        )}
+      </div>
+      {!p.library && <p class="studio-hint">{t("In der Soundbibliothek lädst du alle deine Sounds auf einmal hoch. Sie bleiben gespeichert und jedes Video wird auf den gewählten Sound geschnitten.")}</p>}
       {v.music === "generated" && (
         <div class="studio-gen">
           <div class="studio-speed wrap">
