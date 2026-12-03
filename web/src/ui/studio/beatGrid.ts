@@ -8,6 +8,15 @@ import type { StudioVideo } from "./model";
 /** How often a beat-synced edit may cut: on every beat, every second beat or only on the first beat of a bar. */
 export type BeatEvery = 1 | 2 | 4;
 export const BEAT_EVERY: BeatEvery[] = [1, 2, 4];
+/** How long a piece flies in beats when moves land on the beat; 0 = picked from the song's tempo (autoFlight). */
+export const MOVE_FLIGHTS = [0, 0.25, 0.5, 1, 2] as const;
+export type MoveFlight = (typeof MOVE_FLIGHTS)[number];
+
+/** Landing moves on the beat: how long a piece flies (beats, 0 = auto) and on which beats it may land. */
+export interface BeatMoves {
+  flight: MoveFlight;
+  every: BeatEvery;
+}
 
 export interface BeatGrid {
   /** Seconds per beat. */
@@ -26,10 +35,14 @@ export interface BeatGrid {
   pulse: number;
   /** Effect strengths follow the loudness of the song. */
   follow: boolean;
+  /** How hard every beat of the song hits (0..1), null for maps without it: cuts and landings prefer the hard beats. */
+  accent: number[] | null;
+  /** Moves take off and land in the song's rhythm (their flight follows the tempo), null = they only land on a beat. */
+  moves: BeatMoves | null;
 }
 
 /** The grid of a project's video, or null when the edit does not follow an own song. */
-export function gridOf(v: Pick<StudioVideo, "music" | "beatSync" | "beatMap" | "musicStart" | "beatEvery" | "beatPulse" | "beatEnergy">): BeatGrid | null {
+export function gridOf(v: Pick<StudioVideo, "music" | "beatSync" | "beatMap" | "musicStart" | "beatEvery" | "beatPulse" | "beatEnergy" | "beatMoves" | "moveFlight" | "moveEvery">): BeatGrid | null {
   const m = v.beatMap;
   if (v.music !== "file" || !v.beatSync || !m || !(m.bpm > 0)) return null;
   const period = 60 / m.bpm;
@@ -44,6 +57,8 @@ export function gridOf(v: Pick<StudioVideo, "music" | "beatSync" | "beatMap" | "
     songEnd: m.duration - v.musicStart,
     pulse: v.beatPulse,
     follow: v.beatEnergy,
+    accent: m.accent && m.accent.length === m.energy.length ? m.accent : null,
+    moves: v.beatMoves ? { flight: v.moveFlight, every: v.moveEvery } : null,
   };
 }
 
@@ -63,6 +78,39 @@ export function nextOn(g: BeatGrid, t: number, every: BeatEvery = g.every, sub: 
     if (every === 1 || allowed(g, k, every)) return g.offset + k * step;
   }
   return g.offset + k * step;
+}
+
+/** How hard song beat i hits (1 when the map does not know). */
+export const accentOf = (g: BeatGrid, i: number): number => (g.accent ? (g.accent[i] ?? 0) : 1);
+
+/** Beats that hit softer than this are skipped for a harder one right after them (see nextStrong). */
+const SOFT = 0.35;
+const HARD = 0.6;
+
+/**
+ * Like nextOn, but the ideal moment: when the beat found there hits soft (a held 808, a cowbell between the drums) and the
+ * next allowed beat hits hard (kick, snare, clap, a drop, the one of a bar), the cut or landing waits for that one, as an
+ * editor would. It waits at most `maxWait` seconds longer, so a scene never drags.
+ */
+export function nextStrong(g: BeatGrid, t: number, every: BeatEvery = g.every, maxWait = 0.5): number {
+  const a = nextOn(g, t, every);
+  if (!g.accent) return a;
+  const i = Math.round((a - g.offset) / g.period);
+  if (accentOf(g, i) >= SOFT || dropNear(g, a) !== null) return a;
+  const b = nextOn(g, a + g.period * 0.5, every);
+  if (b - a > maxWait + 1e-6) return a;
+  const j = Math.round((b - g.offset) / g.period);
+  return accentOf(g, j) >= HARD || dropNear(g, b) !== null || mod(j - g.bar, 4) === 0 ? b : a;
+}
+
+/**
+ * Flight of a piece in beats when moves land on the beat and the creator left it on auto: close to the studio's own move
+ * speed, so a fast edit on a phonk song (140 BPM, 0.43 s a beat) flies a whole beat and on a slow one (70 BPM) half a beat.
+ */
+export function autoFlight(period: number, natural: number): number {
+  let best = 1;
+  for (const f of [0.5, 1, 2]) if (Math.abs(Math.log2((f * period) / natural)) < Math.abs(Math.log2((best * period) / natural)) - 1e-9) best = f;
+  return best;
 }
 
 /** Index of the beat the second t falls in (fractional part dropped). */

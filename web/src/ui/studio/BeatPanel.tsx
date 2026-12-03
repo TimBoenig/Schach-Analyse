@@ -2,7 +2,7 @@
 // the one-click fit, cut density, picture kick, loudness-driven effects, where
 // the song starts, and a strip of the song with the video's window over it.
 import { beatTime, type BeatMap } from "./beatDetect";
-import { BEAT_EVERY, type BeatEvery } from "./beatGrid";
+import { autoFlight, BEAT_EVERY, MOVE_FLIGHTS, type BeatEvery, type MoveFlight } from "./beatGrid";
 import type { StudioVideo } from "./model";
 import { Slider, Toggle } from "./studioUi";
 import { t } from "../../i18n";
@@ -14,6 +14,17 @@ const EVERY_LABEL: Record<BeatEvery, () => string> = {
 };
 
 /** The whole song as loudness bars, the video's stretch of it lit, drops marked; a tap moves the video's start there. */
+const FLIGHT_LABEL: Record<MoveFlight, () => string> = {
+  0: () => t("Auto"),
+  0.25: () => t("¼ Beat"),
+  0.5: () => t("½ Beat"),
+  1: () => t("1 Beat"),
+  2: () => t("2 Beats"),
+};
+
+/** Steps of the fine adjustment of the grid, in milliseconds. */
+const NUDGE_MS = 10;
+
 export function SongStrip({ map, start, total, impact, onStart }: { map: BeatMap; start: number; total: number; impact?: number | null; onStart?: (sec: number) => void }) {
   const W = 600;
   const H = 56;
@@ -56,12 +67,16 @@ export function BeatPanel(p: {
   onFit: () => void;
   onRetime: (f: 0.5 | 2) => void;
   onShiftBar: () => void;
+  onNudge: (ms: number) => void;
 }) {
   const v = p.video;
   const map = v.beatMap;
   const beat = map ? 60 / map.bpm : 0.5;
   const nudge = (beats: number) => map && p.onVideo({ musicStart: Math.round(Math.max(0, Math.min(map.duration - 1, v.musicStart + beats * beat)) * 1000) / 1000 });
   const songLeft = map ? map.duration - v.musicStart : 0;
+  // What "auto" flies at this tempo (the studio's move speed, see timeline.ts), so the chip can say it.
+  const autoBeats = autoFlight(beat, 0.85 / Math.max(0.3, v.tempo * Math.max(0.3, v.speed || 1)));
+  const flightSec = (v.moveFlight || autoBeats) * beat;
   return (
     <div class="studio-beat">
       <h4 class="studio-sub">{t("Auf den Beat")}</h4>
@@ -103,6 +118,29 @@ export function BeatPanel(p: {
               </div>
               <Slider label={t("Beat-Puls im Bild")} value={v.beatPulse} min={0} max={1} step={0.05} unit="" onChange={(beatPulse) => p.onVideo({ beatPulse })} />
               <Toggle label={t("Effekte folgen der Lautstärke")} checked={v.beatEnergy} onChange={(beatEnergy) => p.onVideo({ beatEnergy })} />
+              <Toggle label={t("Züge landen auf dem Beat")} checked={v.beatMoves} onChange={(beatMoves) => p.onVideo({ beatMoves })} />
+              {v.beatMoves && (
+                <>
+                  <p class="studio-hint">{t("Die Figur hebt so ab, dass sie genau auf dem Beat aufs Feld knallt. Die Flugzeit zählt in Beats, also wird der Zug bei schnellen Songs schneller.")}</p>
+                  <span class="studio-label">{t("Flugzeit der Figur")}</span>
+                  <div class="studio-speed wrap">
+                    {MOVE_FLIGHTS.map((f) => (
+                      <button key={f} class={v.moveFlight === f ? "on" : ""} onClick={() => p.onVideo({ moveFlight: f })}>
+                        {f === 0 ? `${FLIGHT_LABEL[0]()} (${FLIGHT_LABEL[autoBeats as MoveFlight]()})` : FLIGHT_LABEL[f]()}
+                      </button>
+                    ))}
+                  </div>
+                  <p class="studio-hint">{t("Eine Figur fliegt {s} s.", { s: flightSec.toFixed(2) })}</p>
+                  <span class="studio-label">{t("Züge landen auf")}</span>
+                  <div class="studio-speed wrap">
+                    {BEAT_EVERY.map((e) => (
+                      <button key={e} class={v.moveEvery === e ? "on" : ""} onClick={() => p.onVideo({ moveEvery: e })}>
+                        {EVERY_LABEL[e]()}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           )}
           <details class="studio-beat-fix">
@@ -112,6 +150,12 @@ export function BeatPanel(p: {
               <button class="btn ghost small" onClick={() => p.onRetime(2)}>{t("Doppeltes Tempo")}</button>
               <button class="btn ghost small" onClick={p.onShiftBar}>{t("Eins einen Beat weiter")}</button>
               <button class="btn ghost small" onClick={p.onAnalyse} disabled={p.analysing}>{t("Neu anhören")}</button>
+            </div>
+            <p class="studio-hint">{t("Schnitte kommen einen Tick zu früh oder zu spät? Schieb das Raster in kleinen Schritten.")}</p>
+            <div class="studio-speed wrap">
+              <button class="btn ghost small" onClick={() => p.onNudge(-NUDGE_MS)}>{t("Beat früher")}</button>
+              <button class="btn ghost small" onClick={() => p.onNudge(NUDGE_MS)}>{t("Beat später")}</button>
+              <span class="studio-hint">{t("Verschoben: {ms} ms", { ms: (map.nudge ?? 0) > 0 ? `+${map.nudge}` : String(map.nudge ?? 0) })}</span>
             </div>
           </details>
         </>

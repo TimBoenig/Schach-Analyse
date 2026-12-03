@@ -6,7 +6,7 @@
 // pace of the moves), spreads songs over a week of videos without repeats, and
 // finds where a song is worth hearing. Tested in tests/ui/soundLibrary.test.ts.
 import { deleteSound, listSoundInfos, loadSound, saveSound, saveSoundInfo } from "./audioStore";
-import { analyzeBeats, beatTime, monoOf, type BeatMap } from "./beatDetect";
+import { analyzeBeats, BEAT_VERSION, beatTime, monoOf, type BeatMap } from "./beatDetect";
 import { normalizeBeatMap, type StudioProject } from "./model";
 import type { Timeline } from "./timeline";
 
@@ -384,6 +384,40 @@ export function soundBuffer(id: string, decode: Decode = offlineDecode): Promise
   void p.then((b) => b === null && buffers.get(id) === p && buffers.delete(id));
   while (buffers.size > KEEP) buffers.delete(buffers.keys().next().value as string);
   return p;
+}
+
+/** Whether a stored song was listened to by an older analysis (it hears phonk worse: tempo octave, drops, hard beats). */
+export const needsRelisten = (s: LibrarySound): boolean => (s.map.v ?? 1) < BEAT_VERSION;
+
+let upgrading: Promise<number> | null = null;
+/**
+ * Listens again, once per page visit and one song after the other, to every song an older analysis heard. Runs in the
+ * background when the studio opens; returns how many songs got a new beat map.
+ */
+export function relistenOld(decode: Decode = offlineDecode): Promise<number> {
+  if (upgrading) return upgrading;
+  upgrading = (async () => {
+    let done = 0;
+    for (const s of (await loadLibrary()).filter(needsRelisten)) {
+      // A breath between songs, so the page stays smooth while it works.
+      await new Promise((r) => setTimeout(r, 40));
+      try {
+        const blob = await loadSound(s.id);
+        if (!blob) continue;
+        const map = listenTo(await decode(await blob.arrayBuffer()));
+        // The song may have changed meanwhile (renamed, tagged): only the map is replaced.
+        const now = (await loadLibrary()).find((x) => x.id === s.id);
+        if (!now) continue;
+        await saveSoundInfo(s.id, { ...now, map });
+        done++;
+      } catch {
+        // stays on the old map
+      }
+    }
+    if (done) changed();
+    return done;
+  })();
+  return upgrading;
 }
 
 /** Puts a library song on a project: music "file" from the library; the caller lays the edit onto it (fitToSong). */

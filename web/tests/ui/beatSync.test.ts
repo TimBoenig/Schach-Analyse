@@ -110,9 +110,9 @@ const onGrid = (t: number, offset: number, step: number) => {
 };
 
 describe("beat-synced timeline", () => {
-  const synced = (every: 1 | 2 | 4 = 1, start = 0.1): StudioProject => {
+  const synced = (every: 1 | 2 | 4 = 1, start = 0.1, beatMoves = false): StudioProject => {
     const p = edit();
-    return { ...p, video: { ...p.video, music: "file", beatMap: song(), beatSync: true, musicStart: start, beatEvery: every } };
+    return { ...p, video: { ...p.video, music: "file", beatMap: song(), beatSync: true, musicStart: start, beatEvery: every, beatMoves } };
   };
 
   it("cuts, lands every move and ends on the song's beats", () => {

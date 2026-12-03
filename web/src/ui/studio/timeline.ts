@@ -27,7 +27,7 @@ import { handAt, type HandState } from "./hand";
 import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
 import type { LessonKind } from "./flat";
 import { cueAlpha, cueAt, planCues, type Cue } from "./captionFlow";
-import { energyFactor, gridOf, nextOn, snapToBeat, type BeatGrid } from "./beatGrid";
+import { autoFlight, energyFactor, gridOf, nextOn, nextStrong, snapToBeat, type BeatGrid } from "./beatGrid";
 
 export interface PieceState {
   id: number;
@@ -56,6 +56,9 @@ export interface Step {
   /** The move in plain words, for viewers who don't read notation: "Springer nach f3". */
   plain: string;
   color: "w" | "b";
+  /** Moves on the song's beat: when the camera cuts in on the move and back out (scene seconds), both on the song's grid. */
+  cutIn?: number;
+  cutOut?: number;
 }
 
 export interface CompiledScene {
@@ -172,7 +175,7 @@ export interface ReelShot {
   /** The squares of the scene's last move. */
   move: { from: string; to: string } | null;
   /** Every move of the scene with its flight in scene seconds and all squares the move touches (both ends, the castling rook): the close camera keeps each one fully in the picture while it is played. */
-  moves: { t0: number; t1: number; squares: string[] }[];
+  moves: { t0: number; t1: number; squares: string[]; cutIn?: number; cutOut?: number }[];
   /** The first arrow the scene draws (a poll's answers do not count), the first mark, and the square the effects point at. */
   arrow: { from: string; to: string } | null;
   mark: string | null;
@@ -375,6 +378,8 @@ export function compile(project: StudioProject): Timeline {
   const grid = gridOf(project.video);
   // At a slow tempo a move may also land on the half beat, so no move waits most of a second for its beat.
   const landSub: 1 | 2 = grid && grid.period > 0.6 ? 2 : 1;
+  // Moves in the song's rhythm: each piece flies a set number of beats and lands exactly on a beat (see beatGrid.ts).
+  const rhythm = grid?.moves ?? null;
 
   const chapterStarts = new Set(isLesson(project) && project.video.lessonChapters ? chaptersOf(project).map((c) => c.start) : []);
   project.scenes.forEach((s, index) => {
@@ -416,6 +421,8 @@ export function compile(project: StudioProject): Timeline {
     const steps: Step[] = [];
     // A lesson chapter opens with its big title over the page: the board waits until the title has gone, so the first move is seen with its explanation.
     let at = chapterStarts.has(index) ? Math.max(lead, CHAPTER_TITLE) : lead;
+    // In the song's rhythm a reel scene's first piece takes off right on the cut (which is on a beat) and lands on the next one.
+    if (grid?.moves && reel && index > 0 && !jumpOut.length && !jumpIn.size && at === lead) at = 0;
     const chess = new Chess(pos.before);
     pos.parsed.moves.forEach((m, mi) => {
       const fenBefore = chess.fen();
@@ -452,8 +459,27 @@ export function compile(project: StudioProject): Timeline {
       const dur = moveDur * (m.piece === "n" ? 1.12 : 1) * (hero && mi === pos.parsed.moves.length - 1 ? HERO_SLOW : slowmo && mi === pos.parsed.moves.length - 1 ? slow : heavy);
       // On the song's beat: the piece takes off a moment later so it lands (and knocks) exactly on the next beat.
       // The scene's last move (the one its effects hit on) always lands on a whole beat.
-      if (grid) at = nextOn(grid, tk + at + dur - 0.04, 1, mi === pos.parsed.moves.length - 1 ? 1 : landSub) - tk - dur;
-      steps.push({ t0: at, t1: at + dur, label: moveLabel(m, fenBefore), movers, captured, promo, from: m.from, to: m.to, check, capture: Boolean(m.captured), plain: plainMove(m), color: m.color });
+      const lastMove = mi === pos.parsed.moves.length - 1;
+      let flight = dur;
+      let cutIn: number | undefined;
+      let cutOut: number | undefined;
+      if (grid && rhythm) {
+        // The flight is counted in beats, so the move speeds up with a faster song. A slow-motion or showcase move flies
+        // twice as long and still lands on its beat (on the drop, when the edit is fitted to the song).
+        const beats = (rhythm.flight || autoFlight(grid.period, moveDur)) * (lastMove && (hero || slowmo) ? 2 : 1);
+        flight = Math.min(4, beats) * grid.period;
+        const land = nextStrong(grid, tk + at + flight - 0.02, rhythm.every, grid.period * 1.01) - tk;
+        at = land - flight;
+        // The camera cuts in on the half beat at (or just before) take-off and back out on the first half beat after the landing has settled.
+        const half = grid.period / 2;
+        const onHalf = (x: number, up: boolean) => {
+          const k = (tk + x - grid.offset) / half;
+          return grid.offset - tk + (up ? Math.ceil(k - 1e-6) : Math.floor(k + 1e-6)) * half;
+        };
+        cutIn = Math.max(0, onHalf(at, false));
+        cutOut = onHalf(land + 0.2, true);
+      } else if (grid) at = nextOn(grid, tk + at + dur - 0.04, 1, lastMove ? 1 : landSub) - tk - dur;
+      steps.push({ t0: at, t1: at + flight, label: moveLabel(m, fenBefore), movers, captured, promo, from: m.from, to: m.to, check, capture: Boolean(m.captured), plain: plainMove(m), color: m.color, cutIn, cutOut });
       // Board after the move.
       board = board.filter((p) => p.id !== captured);
       for (const mv of movers) {
@@ -461,7 +487,8 @@ export function compile(project: StudioProject): Timeline {
         if (p) p.square = mv.to;
       }
       if (promo) board = board.filter((p) => p.id !== promo.pawn).concat(promo.piece);
-      at += dur + GAP / tempo;
+      // In the song's rhythm the next piece may take off the moment this one lands; its landing beat sets the pause.
+      at += rhythm && grid ? flight : dur + GAP / tempo;
     });
     let annotate = steps.length ? steps[steps.length - 1].t1 + 0.15 : lead;
     const lastStep = steps[steps.length - 1];
@@ -488,7 +515,8 @@ export function compile(project: StudioProject): Timeline {
     // Speech is not in the picture, so it never forces a longer scene here.
     const asked = s.duration / speed;
     let squeezed = false;
-    if (s.squeeze && asked < visual - 1e-6 && visual - freeze > 0.05) {
+    // Moves in the song's rhythm keep their beats: squeezing them would pull every landing off the grid.
+    if (s.squeeze && !(grid && rhythm && steps.length) && asked < visual - 1e-6 && visual - freeze > 0.05) {
       const k = Math.max(0.2, Math.max(0.05, asked - freeze) / (visual - freeze));
       for (const st of steps) {
         st.t0 *= k;
@@ -510,7 +538,8 @@ export function compile(project: StudioProject): Timeline {
     const onSong = (x: number): number => {
       const g = grid!;
       const at = Math.max(0.25, x) - 0.04;
-      const end = nextOn(g, tk + at, g.every) - tk;
+      // The ideal moment: a cut that would fall on a soft beat waits for a hard one right after it (kick, snare, the one).
+      const end = nextStrong(g, tk + at, g.every, g.period * 1.01) - tk;
       if (!lastScene) return end;
       const bar = nextOn(g, tk + at, 4) - tk;
       return bar - end <= 2 * g.period + 1e-6 ? bar : end;
@@ -609,7 +638,7 @@ function shotOf(c: CompiledScene, index: number): ReelShot {
     zoom: c.scene.zoom,
     effects: c.scene.effects,
     move: last ? { from: last.from, to: last.to } : null,
-    moves: c.steps.map((st) => ({ t0: st.t0, t1: st.t1, squares: [...new Set([st.from, st.to, ...st.movers.flatMap((mv) => [mv.from, mv.to])])] })),
+    moves: c.steps.map((st) => ({ t0: st.t0, t1: st.t1, squares: [...new Set([st.from, st.to, ...st.movers.flatMap((mv) => [mv.from, mv.to])])], cutIn: st.cutIn, cutOut: st.cutOut })),
     arrow: arrow ? { from: arrow.from, to: arrow.to } : null,
     mark: c.scene.marks[0]?.square ?? null,
     fxSquare: c.fxSquare,

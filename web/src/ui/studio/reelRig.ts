@@ -136,10 +136,12 @@ export function moveCuts(shot: ReelShot): { move: ReelShot["moves"][number]; her
   return shot.moves.map((mv, k) => {
     const hero = shot.hero && Math.abs(shot.hero.t1 - mv.t1) < 0.05 ? shot.hero : null;
     // The video's first move still lets the overview of the whole board be seen for a moment before it cuts in.
-    const tin = Math.max(shot.index === 0 ? MOVE_FIRST_CUT : 0, (hero ? hero.t0 : mv.t0) - MOVE_LEAD);
+    // On the song's beat the timeline already put both cuts on the grid.
+    const tin = Math.max(shot.index === 0 ? MOVE_FIRST_CUT : 0, mv.cutIn ?? (hero ? hero.t0 : mv.t0) - MOVE_LEAD);
     const next = shot.moves[k + 1];
-    const tout = mv.t1 + MOVE_SETTLE;
-    return { move: mv, hero, tin, tout: next && next.t0 - MOVE_LEAD - tout < 0.25 ? null : tout };
+    const tout = mv.cutOut ?? mv.t1 + MOVE_SETTLE;
+    const nextIn = next ? (next.cutIn ?? next.t0 - MOVE_LEAD) : 0;
+    return { move: mv, hero, tin, tout: next && nextIn - tout < 0.25 ? null : tout };
   });
 }
 

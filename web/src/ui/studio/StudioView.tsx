@@ -79,11 +79,11 @@ import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
 import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, rememberImage, spotPlace } from "./overlays";
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
-import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
+import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
 import { VideoPlan } from "./VideoPlan";
 import { EditTimeline } from "./EditTimeline";
 import { BeatPanel } from "./BeatPanel";
-import { analyzeBeats, monoOf, retime, shiftBar, type BeatMap } from "./beatDetect";
+import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
 import { fitToSong, keySceneOf, type SongFit } from "./beatFit";
 import { sceneAt } from "./trackMath";
 import { applyFromStart, fromStartState } from "./leadIn";
@@ -321,16 +321,27 @@ export function StudioView() {
     ]
       .filter(Boolean)
       .join(" ");
-  const fitSong = (map: BeatMap, base: StudioProject = project) => {
-    const r = fitToSong(base, map);
-    update(() => r.project);
-    setBeatNote(fitNote(r));
-    // A tempo fix or a new listen of a library song is kept with the song, so the next video starts from it.
+  /** A tempo fix, a nudge or a new listen of a library song is kept with the song, so the next video starts from it. */
+  const keepMap = (map: BeatMap, base: StudioProject) => {
     const id = base.video.music === "file" ? base.video.soundId : "";
     if (id) void loadLibrary().then((list) => {
       const s = list.find((x) => x.id === id);
       if (s && JSON.stringify(s.map) !== JSON.stringify(map)) void updateSound({ ...s, map });
     });
+  };
+  const fitSong = (map: BeatMap, base: StudioProject = project) => {
+    const r = fitToSong(base, map);
+    update(() => r.project);
+    setBeatNote(fitNote(r));
+    keepMap(map, base);
+  };
+  /** The grid moved by a few milliseconds: everything shifts with it, the edit is not laid out again. */
+  const nudgeBeat = (ms: number) => {
+    const m = project.video.beatMap;
+    if (!m) return;
+    const map = nudgeGrid(m, ms);
+    setVideo({ beatMap: map });
+    keepMap(map, project);
   };
   /** Puts a library song on the video and cuts the edit onto it at once (its beat map is stored with it, no listening). */
   const pickSound = (s: LibrarySound) => {
@@ -344,6 +355,7 @@ export function StudioView() {
   useEffect(() => {
     const reload = () => void loadLibrary().then(setLibrary).catch(() => undefined);
     reload();
+    void relistenOld().catch(() => undefined);
     window.addEventListener(LIBRARY_EVENT, reload);
     return () => window.removeEventListener(LIBRARY_EVENT, reload);
   }, []);
@@ -1362,6 +1374,7 @@ export function StudioView() {
                     onFit={() => project.video.beatMap && fitSong(project.video.beatMap)}
                     onRetime={(f) => project.video.beatMap && fitSong(retime(project.video.beatMap, f))}
                     onShiftBar={() => project.video.beatMap && fitSong(shiftBar(project.video.beatMap))}
+                    onNudge={nudgeBeat}
                   />
                 ) : null
               }

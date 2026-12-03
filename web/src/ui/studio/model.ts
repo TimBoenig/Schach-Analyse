@@ -4,7 +4,7 @@
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { STYLE_IDS, type StyleId } from "./musicGen";
 import type { BeatMap } from "./beatDetect";
-import type { BeatEvery } from "./beatGrid";
+import { MOVE_FLIGHTS, type BeatEvery, type MoveFlight } from "./beatGrid";
 import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { Chess, type Move } from "chess.js";
 
@@ -213,6 +213,12 @@ export interface StudioVideo {
   beatPulse: number;
   /** Effect strengths follow the song's loudness: soft in quiet parts, full on the drop. */
   beatEnergy: boolean;
+  /** Moves play in the song's rhythm: the piece takes off so it lands exactly on the beat, and its flight follows the tempo. */
+  beatMoves: boolean;
+  /** How long a piece flies, in beats of the song (0 = picked from the tempo). */
+  moveFlight: MoveFlight;
+  /** On which beats a piece may land: every beat, every second beat or only on the one of a bar. */
+  moveEvery: BeatEvery;
   /** Whether an own voice recording for this video is kept in the audio store. */
   voice: boolean;
   voiceVolume: number;
@@ -488,6 +494,9 @@ export const DEFAULT_VIDEO: StudioVideo = {
   beatSync: false,
   beatEvery: 1,
   beatPulse: 0.5,
+  beatMoves: true,
+  moveFlight: 0,
+  moveEvery: 1,
   beatEnergy: true,
   voice: false,
   voiceVolume: 1,
@@ -524,6 +533,8 @@ export function normalizeBeatMap(x: unknown): BeatMap | null {
   const fin = (v: unknown) => typeof v === "number" && Number.isFinite(v);
   if (!fin(m.bpm) || (m.bpm as number) < 30 || (m.bpm as number) > 300 || !fin(m.first) || !fin(m.duration) || !Array.isArray(m.energy)) return null;
   const energy = (m.energy as unknown[]).slice(0, 4000).map((e) => (fin(e) ? Math.max(0, Math.min(1, e as number)) : 0));
+  // Per-beat lists that came with the analysis (accent, bass); one value per beat or none at all.
+  const perBeat = (v: unknown): number[] | null => (Array.isArray(v) && v.length === energy.length ? v.map((e) => (fin(e) ? Math.max(0, Math.min(1, e as number)) : 0)) : null);
   const drops = (Array.isArray(m.drops) ? m.drops : []).filter((d): d is number => fin(d) && (d as number) >= 0 && (d as number) < energy.length).slice(0, 8).map(Math.round);
   return {
     bpm: m.bpm as number,
@@ -533,6 +544,10 @@ export function normalizeBeatMap(x: unknown): BeatMap | null {
     drops,
     duration: Math.max(0, m.duration as number),
     confidence: fin(m.confidence) ? Math.max(0, Math.min(1, m.confidence as number)) : 0.5,
+    ...(perBeat(m.accent) ? { accent: perBeat(m.accent)! } : {}),
+    ...(perBeat(m.bass) ? { bass: perBeat(m.bass)! } : {}),
+    ...(fin(m.nudge) && m.nudge !== 0 ? { nudge: Math.round(Math.max(-2000, Math.min(2000, m.nudge as number))) } : {}),
+    ...(fin(m.v) ? { v: Math.round(m.v as number) } : {}),
   };
 }
 
@@ -778,6 +793,9 @@ export function normalizeProject(raw: unknown): StudioProject {
     beatEvery: vi.beatEvery === 2 || vi.beatEvery === 4 ? vi.beatEvery : 1,
     beatPulse: num(vi.beatPulse, 0, 1, 0.5),
     beatEnergy: bool(vi.beatEnergy, true),
+    beatMoves: bool(vi.beatMoves, true),
+    moveFlight: (MOVE_FLIGHTS as readonly number[]).includes(vi.moveFlight as number) ? (vi.moveFlight as MoveFlight) : 0,
+    moveEvery: vi.moveEvery === 2 || vi.moveEvery === 4 ? vi.moveEvery : 1,
     voice: bool(vi.voice, false),
     voiceVolume: num(vi.voiceVolume, 0, 1.5, 1),
     lesson: bool(vi.lesson, false),
