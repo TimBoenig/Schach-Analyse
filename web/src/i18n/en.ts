@@ -6406,4 +6406,10 @@ export const EN: Record<string, string> = {
   "Woran ich das sehe": "How I can tell",
   "Gemessen an {n} analysierten Partien, verglichen mit deinen Gegnern in denselben Partien.": "Measured over {n} analysed games, compared with your opponents in the same games.",
   "{pct} Stil-Nähe": "{pct} style match",
+  "Wasserzeichen": "Watermark",
+  "Kein Logo, kein Name, keine Adresse und keine Abspann-Karte im Video": "No logo, name, address or end card in the video",
+  "Logo, Name und Adresse im Video, mit Abspann": "Logo, name and address in the video, with end card",
+  "Aus": "Off",
+  "An": "On",
+  "Ohne Wasserzeichen (kein Logo, Name, Adresse oder Link-Knopf im ganzen Video)": "No watermark (no logo, name, address or link button anywhere in the video)",
 };

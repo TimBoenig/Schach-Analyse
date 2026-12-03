@@ -916,7 +916,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   ctx.restore();
 
   // ---- cards: question and poll reuse the usual ones, intro is the usual one on a darker board, outro is the reel's own
-  if (card.kind === "outro") drawOutro(ctx, frame, assets, L, W, H, st.textScale);
+  if (card.kind === "outro") drawOutro(ctx, frame, assets, L, W, H, st.textScale, v.brandless);
   // The versus card is the viral kit's (stage.ts paints it over every look).
   else if (card.kind !== "none" && card.kind !== "versus" && card.alpha > 0.01) drawCard(ctx, frame, project, assets, L, W, H);
 
@@ -936,7 +936,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   }
 
   // ---- branding stays small and quiet: the name at the bottom, the address under it
-  if (close && v.brand && !(card.kind === "outro" && card.alpha > 0.5)) {
+  if (close && v.brand && !v.brandless && !(card.kind === "outro" && card.alpha > 0.5)) {
     // Like the reference: the handle small in the lower right corner, upper case.
     ctx.save();
     ctx.globalAlpha = Math.min(0.92, 0.7 + (v.brandScale - 1) * 0.2) * Math.max(quiet, 0.5);
@@ -950,7 +950,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     if (L.safe.active) ctx.fillText(`@${BRAND.toUpperCase()}`, W - L.safe.right, H - L.safe.bottom - 24 * u);
     else ctx.fillText(`@${BRAND.toUpperCase()}`, W - 28 * u, H - 24 * u);
     ctx.restore();
-  } else if (v.brand && !(card.kind === "outro" && card.alpha > 0.5)) {
+  } else if (v.brand && !v.brandless && !(card.kind === "outro" && card.alpha > 0.5)) {
     // Square and wide pictures fill the frame with the board: the name sits at the top edge, not on the white king (e1) at the bottom.
     // Phone format too: the lower picture is the board, so the name goes up under the progress edge, above the hook text.
     const size = (L.portrait ? 28 : 24) * u * v.brandScale;
@@ -971,7 +971,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(BRAND, x0 + logo + 10 * u, y + 2 * u);
-    if (v.watermark) {
+    if (v.watermark && !v.brandless) {
       ctx.font = `500 ${18 * u * v.brandScale}px ${SANS}`;
       ctx.globalAlpha *= v.brandScale > 1.2 ? 0.85 : 0.65;
       ctx.textAlign = "center";
@@ -1050,7 +1050,7 @@ function drawCloseTitle(ctx: CanvasRenderingContext2D, frame: Frame, assets: Ass
 /** An outro up to this long (seconds) is an overlay on the board, not a black end screen: the video loops straight into its start. */
 export const OUTRO_OVERLAY_MAX = 2.1;
 
-function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, L: ReturnType<typeof layout>, W: number, H: number, textScale: number): void {
+function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, L: ReturnType<typeof layout>, W: number, H: number, textScale: number, brandless = false): void {
   const { u } = L;
   const a = frame.card.alpha;
   const age = frame.card.age;
@@ -1118,10 +1118,10 @@ function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, 
   ctx.shadowColor = "rgba(255,255,255,0.35)";
   ctx.shadowBlur = 30 * u;
   const logo = 140 * u;
-  if (assets.logo) ctx.drawImage(assets.logo, cx - logo / 2, base - 200 * u, logo, logo);
+  if (assets.logo && !brandless) ctx.drawImage(assets.logo, cx - logo / 2, base - 200 * u, logo, logo);
   ctx.font = `400 ${112 * u * textScale}px ${SERIF}`;
   ctx.fillStyle = "#ffffff";
-  ctx.fillText(BRAND, cx, base + 30 * u);
+  if (!brandless) ctx.fillText(BRAND, cx, base + 30 * u);
   ctx.shadowBlur = 0;
   const message = frame.title.text.trim() || t("Jetzt kostenlos auf {BRAND_DOMAIN}", { BRAND_DOMAIN });
   const fit = fitText(ctx, tokens(message), L.capMax, 2, 46 * u * textScale, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
@@ -1131,7 +1131,7 @@ function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, 
   // The call to action of the viral clips: the address on a solid button, "link in bio" under it, the button pops in last.
   const by = base + 150 * u + fit.lines.length * fit.size * 1.3;
   const pop = backOut(clamp01((age * pace - 0.75) / 0.35));
-  if (pop > 0.01) {
+  if (pop > 0.01 && !brandless) {
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(pop, pop);

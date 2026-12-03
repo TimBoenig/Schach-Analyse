@@ -35,6 +35,18 @@ export interface ClipOptions {
   camera: ReelCameraMode;
   /** Which app's buttons the clip keeps clear of (phone format only); "all" fits every one. */
   safe?: SafeTarget;
+  /** Leave out the logo, name, address and end card (some platforms hold a brand mark against a video). */
+  brandless?: boolean;
+}
+
+const BRANDLESS_KEY = "schach.clip.brandless";
+/** The last choice stays, so a creator who posts without the mark does not switch it off for every clip. */
+function readBrandless(): boolean {
+  try {
+    return localStorage.getItem(BRANDLESS_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -46,9 +58,10 @@ const SITE_OUTRO = "Analyse your games for free";
 
 /** The finished project for the chosen moment and options. */
 export function clipProject(idea: VideoIdea, o: ClipOptions): StudioProject | null {
-  const p = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook, outro: true, outroText: SITE_OUTRO });
+  const plain = Boolean(o.brandless);
+  const p = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook, outro: !plain, outroText: SITE_OUTRO });
   if (!p) return null;
-  return { ...p, video: { ...p.video, speed: o.speed, brand: true, watermark: true, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera, safeZone: o.safe ?? "all" } };
+  return { ...p, video: { ...p.video, speed: o.speed, brand: !plain, watermark: !plain, brandless: plain, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera, safeZone: o.safe ?? "all" } };
 }
 
 function momentLabel(i: VideoIdea, mine: Side | null): string {
@@ -92,7 +105,7 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
   const ideas = useMemo(() => clipIdeas(game, side ?? (game.result === "0-1" ? "black" : "white")), [game]);
   const [pick, setPick] = useState(0);
   const idea = ideas[pick] as VideoIdea | undefined;
-  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look", safe: "all" }));
+  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look", safe: "all", brandless: readBrandless() }));
   // Editor-only guide of the app's buttons over the preview; never in the exported clip.
   const [guide, setGuide] = useState(false);
   const set = (patch: Partial<ClipOptions>) => setO((v) => ({ ...v, ...patch }));
@@ -271,6 +284,29 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                   </div>
                 </div>
               )}
+              <div class="clip-row">
+                <span>{t("Wasserzeichen")}</span>
+                <div class="clip-chips">
+                  {[false, true].map((off) => (
+                    <button
+                      key={String(off)}
+                      class={Boolean(o.brandless) === off ? "on" : ""}
+                      onClick={() => {
+                        set({ brandless: off });
+                        try {
+                          localStorage.setItem(BRANDLESS_KEY, off ? "1" : "0");
+                        } catch {
+                          // The choice then counts for this clip only.
+                        }
+                      }}
+                      disabled={!!busy}
+                      title={off ? t("Kein Logo, kein Name, keine Adresse und keine Abspann-Karte im Video") : t("Logo, Name und Adresse im Video, mit Abspann")}
+                    >
+                      {off ? t("Aus") : t("An")}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div class="clip-row">
                 <span>{t("Tempo")}</span>
                 <div class="clip-chips">
