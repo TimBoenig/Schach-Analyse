@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { CARD_LABEL, type Caption, type Overlay, type StudioProject } from "./model";
 import { TEXT_STYLE_LABEL } from "./GameTools";
 import type { Timeline } from "./timeline";
+import type { BeatGrid } from "./beatGrid";
 import { dragCaption, dragOverlay, layerSpans, MAX_SCENE_SECONDS, peaks, rulerStep, snapLength, stackRows, timecode, type DragPart } from "./trackMath";
 import { dec, t } from "../../i18n";
 
@@ -26,6 +27,8 @@ export interface EditTimelineProps {
   overlay: string | null;
   voice: AudioBuffer | null;
   music: AudioBuffer | null;
+  /** Second of the own song at which the video starts. */
+  musicStart?: number;
   /** Filled by the timeline: moves the playhead straight in the DOM while playing (no redraw of the editor per frame). */
   headRef: RefObject<((t: number) => void) | null>;
   onSeek: (t: number) => void;
@@ -381,7 +384,7 @@ export function EditTimeline(p: EditTimelineProps) {
             </div>
 
             {p.voice && <Wave buffer={p.voice} total={total} buckets={buckets} loop={false} kind="voice" />}
-            {p.music && <Wave buffer={p.music} total={total} buckets={buckets} loop kind="music" />}
+            {p.music && <Wave buffer={p.music} total={total} buckets={buckets} loop kind="music" start={p.musicStart ?? 0} beats={timeline.grid ? beatTicks(timeline.grid, total) : undefined} />}
 
             <div class="etl-head" ref={headLine} aria-hidden="true">
               <span />
@@ -393,31 +396,48 @@ export function EditTimeline(p: EditTimelineProps) {
   );
 }
 
+/** The song's beats inside the video (beat sync), for the ticks over the music lane. */
+function beatTicks(g: BeatGrid, total: number): { t: number; down: boolean }[] {
+  const out: { t: number; down: boolean }[] = [];
+  for (let i = Math.ceil(-g.offset / g.period - 1e-6); ; i++) {
+    const tk = g.offset + i * g.period;
+    if (tk > total || out.length > 2000) break;
+    out.push({ t: Math.round(tk * 1000) / 1000, down: (((i - g.bar) % 4) + 4) % 4 === 0 });
+  }
+  return out;
+}
+
 /** A sound's waveform under the video's time: the voice from the start, music looping like in the mix. */
-function Wave({ buffer, total, buckets, loop, kind }: { buffer: AudioBuffer; total: number; buckets: number; loop: boolean; kind: "voice" | "music" }) {
+function Wave({ buffer, total, buckets, loop, kind, start = 0, beats }: { buffer: AudioBuffer; total: number; buckets: number; loop: boolean; kind: "voice" | "music"; start?: number; beats?: { t: number; down: boolean }[] }) {
   const path = useMemo(() => {
     const len = loop ? total : Math.min(total, buffer.duration);
     const n = Math.max(10, Math.round((buckets * len) / total));
     const data = buffer.getChannelData(0);
     // The sound's peaks, laid over the part of the video it plays under (music repeats).
     const per = peaks(data, Math.max(10, Math.round((n * buffer.duration) / Math.max(0.01, len))));
+    // The song may start further in (beat sync puts its drop on the key move): shift the peaks by that much.
+    const shift = Math.round((start / Math.max(0.01, buffer.duration)) * per.length);
     let d = "M0 50";
     const pts: string[] = [];
     for (let i = 0; i < n; i++) {
-      const v = per[i % per.length] ?? 0;
+      const v = per[(i + shift) % per.length] ?? 0;
       pts.push(`${((i / n) * 1000).toFixed(1)} ${(50 - v * 46).toFixed(1)}`);
     }
     d += " L" + pts.join(" L");
     for (let i = n - 1; i >= 0; i--) {
-      const v = per[i % per.length] ?? 0;
+      const v = per[(i + shift) % per.length] ?? 0;
       d += ` L${((i / n) * 1000).toFixed(1)} ${(50 + v * 46).toFixed(1)}`;
     }
     return { d: d + " Z", share: len / total };
-  }, [buffer, total, buckets, loop]);
+  }, [buffer, total, buckets, loop, start]);
   return (
     <div class={`etl-lane audio ${kind}`}>
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none" style={{ width: `${path.share * 100}%` }} aria-hidden="true">
         <path d={path.d} />
+        {beats?.map((b) => {
+          const x = ((b.t / total) * 1000) / path.share;
+          return <line key={b.t} class={b.down ? "etl-beat down" : "etl-beat"} x1={x} x2={x} y1={b.down ? 0 : 30} y2={b.down ? 100 : 70} />;
+        })}
       </svg>
     </div>
   );

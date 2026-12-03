@@ -14,6 +14,11 @@ import { download, recordVideo } from "./record";
 import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { StudioStage } from "./stage";
 import { compile } from "./timeline";
+import { StudioAudio } from "./audio";
+import { deleteClip, loadClip, saveClip } from "./audioStore";
+import { analyzeBeats, monoOf, type BeatMap } from "./beatDetect";
+import { fitToSong } from "./beatFit";
+import { SongStrip } from "./BeatPanel";
 import { clipIdeas, ideaProject, IDEA_HOOKS, lookFor, POST_PLATFORMS, postFor, type IdeaFormat, type IdeaHook, type PostPlatform, type VideoIdea } from "./videoIdeas";
 
 /** The looks offered here: the coloured ones of the plan first, then the bright close look. */
@@ -40,6 +45,22 @@ export interface ClipOptions {
 }
 
 const BRANDLESS_KEY = "schach.clip.brandless";
+/** The clip maker's own sound lives in the studio's audio store under this name (not a project id), so it stays for the next clip. */
+const SOUND_ID = "clipmaker";
+
+interface ClipSong {
+  buf: AudioBuffer;
+  map: BeatMap;
+  name: string;
+}
+
+/** Decodes and listens to a song: the beat map the clip is cut on. */
+async function readSong(audio: StudioAudio, blob: Blob, name: string): Promise<ClipSong> {
+  const buf = await audio.decode(await blob.arrayBuffer());
+  await new Promise((r) => setTimeout(r, 30));
+  const map = analyzeBeats(monoOf(Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i))), buf.sampleRate);
+  return { buf, map, name };
+}
 /** Off unless the creator switched it on once; the last choice stays. */
 function readBrandless(): boolean {
   try {
@@ -109,7 +130,58 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
   // Editor-only guide of the app's buttons over the preview; never in the exported clip.
   const [guide, setGuide] = useState(false);
   const set = (patch: Partial<ClipOptions>) => setO((v) => ({ ...v, ...patch }));
-  const project = useMemo(() => (idea ? clipProject(idea, o) : null), [idea, o]);
+  // ---- own sound: upload an MP3 and the clip is cut on its beat, the key move on the drop
+  const audioRef = useRef<StudioAudio | null>(null);
+  const audio = () => (audioRef.current ??= new StudioAudio());
+  const [song, setSong] = useState<ClipSong | null>(null);
+  const [songBusy, setSongBusy] = useState(false);
+  const [hear, setHear] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void loadClip(SOUND_ID, "music").then(async (blob) => {
+      if (!blob || !live) return;
+      try {
+        const name = (blob as Blob & { name?: string }).name ?? t("Eigener Sound");
+        const s = await readSong(audio(), blob, name);
+        if (live) setSong(s);
+      } catch {
+        // an unreadable old file: the clip keeps the generated beat
+      }
+    });
+    return () => {
+      live = false;
+      audioRef.current?.close();
+      audioRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const uploadSong = async (f: File) => {
+    setSongBusy(true);
+    setNote("");
+    try {
+      const s = await readSong(audio(), f, f.name);
+      setSong(s);
+      setHear(true);
+      await saveClip(SOUND_ID, "music", new File([f], f.name, { type: f.type }));
+    } catch {
+      setNote(t("Diese Datei kann der Browser nicht abspielen. Nimm MP3, M4A, WAV oder OGG."));
+    } finally {
+      setSongBusy(false);
+    }
+  };
+  const removeSong = () => {
+    setSong(null);
+    setHear(false);
+    audioRef.current?.cancel();
+    void deleteClip(SOUND_ID, "music");
+  };
+  const fit = useMemo(() => {
+    const base = idea ? clipProject(idea, o) : null;
+    if (!base || !song) return base ? { project: base, onDrop: false } : null;
+    const r = fitToSong({ ...base, video: { ...base.video, musicName: song.name, musicVolume: 0.9, beatPulse: 0.55 } }, song.map);
+    return { project: r.project, onDrop: r.onDrop };
+  }, [idea, o, song]);
+  const project = fit?.project ?? null;
   const timeline = useMemo(() => (project ? compile(project) : null), [project]);
 
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -141,13 +213,24 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
     st.setSize(PREVIEW_W, Math.round((PREVIEW_W * h) / w));
     let raf = 0;
     const start = performance.now();
+    let loop = -1;
     const tick = () => {
-      if (!busy) st.paint(timeline, project, ((performance.now() - start) / 1000) % timeline.total, { safeZones: guide });
+      const tk = (performance.now() - start) / 1000;
+      // With the sound on, the song starts again with every loop of the preview, on the same beat as in the file.
+      const k = Math.floor(tk / timeline.total);
+      if (k !== loop) {
+        loop = k;
+        if (hear && song && !busy) audio().schedule(timeline, 0, { music: "file", musicVolume: 0.9, musicFile: song.buf, musicStart: project.video.musicStart, musicGen: null, voice: null, voiceVolume: 1, effects: project.video.sound, master: 1 });
+      }
+      if (!busy) st.paint(timeline, project, tk % timeline.total, { safeZones: guide });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [ready, project, timeline, busy, guide]);
+    return () => {
+      cancelAnimationFrame(raf);
+      audioRef.current?.cancel();
+    };
+  }, [ready, project, timeline, busy, guide, hear, song]);
 
   useEffect(() => setResult(null), [project]);
 
@@ -159,7 +242,7 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
     setNote("");
     setBusy({ k: 0 });
     try {
-      let blob = await exportProjectFile(project, (k) => setBusy({ k }), () => cancel.current);
+      let blob = await exportProjectFile(project, (k) => setBusy({ k }), () => cancel.current, song?.buf ?? null);
       let name = fileName();
       if (!blob && !cancel.current) {
         // No fast encoder in this browser: the clip plays once in real time and is recorded (without music).
@@ -307,6 +390,34 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                   ))}
                 </div>
               </div>
+              <div class="clip-row">
+                <span>{t("Sound")}</span>
+                <div class="clip-chips">
+                  <label class={`btn ghost small ${songBusy ? "disabled" : ""}`}>
+                    {songBusy ? t("Song wird angehört …") : song ? t("Anderer Sound …") : t("Eigener Sound (MP3) …")}
+                    <input type="file" accept="audio/*" hidden disabled={!!busy || songBusy} onChange={(e) => e.currentTarget.files?.[0] && void uploadSong(e.currentTarget.files[0])} />
+                  </label>
+                  {song && (
+                    <>
+                      <button class={hear ? "on" : ""} onClick={() => setHear(!hear)} disabled={!!busy}>
+                        {hear ? t("Ton an") : t("Ton aus")}
+                      </button>
+                      <button onClick={removeSong} disabled={!!busy}>
+                        {t("Beat vom Studio")}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              {song && project && timeline && (
+                <div class="clip-song">
+                  <SongStrip map={song.map} start={project.video.musicStart} total={timeline.total} />
+                  <small class="muted">
+                    {t("{name}: {bpm} BPM. Schnitte und Züge sitzen auf dem Beat{drop}.", { name: song.name, bpm: Math.round(song.map.bpm), drop: fit?.onDrop ? t(", der Schlüsselzug auf dem Drop") : "" })}
+                  </small>
+                  <small class="faint">{t("Für eigene Musik brauchst du die Rechte. Auf TikTok kannst du den Sound auch dort in der App drüberlegen.")}</small>
+                </div>
+              )}
               <div class="clip-row">
                 <span>{t("Tempo")}</span>
                 <div class="clip-chips">

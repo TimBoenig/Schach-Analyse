@@ -12,7 +12,8 @@ import { compile } from "./timeline";
 
 const RATE = 44100;
 
-export async function exportProjectFile(project: StudioProject, onProgress?: (k: number) => void, isCancelled?: () => boolean): Promise<Blob | null> {
+/** `song`: the decoded own song for a project with music "file" (the clip maker's uploaded sound); without it the generated beat plays. */
+export async function exportProjectFile(project: StudioProject, onProgress?: (k: number) => void, isCancelled?: () => boolean, song?: AudioBuffer | null): Promise<Blob | null> {
   const [w, h] = FORMAT_SIZE[project.video.format];
   if (!(await canExportFast(w, h, project.video.fps, true))) return null;
   const timeline = compile(project);
@@ -22,8 +23,8 @@ export async function exportProjectFile(project: StudioProject, onProgress?: (k:
     await stage.load();
     stage.setSize(w, h);
     const v = project.video;
-    // Own music files and voice recordings stay with the editor export; plan videos use the generated beat.
-    const music = v.music === "file" ? "generated" : v.music;
+    // Voice recordings stay with the editor export; plan videos use the generated beat unless a song is handed in.
+    const music = v.music === "file" && !song ? "generated" : v.music;
     let musicGen: AudioBuffer | null = null;
     const plan = planMusic(project, timeline, RATE);
     if (music === "generated") {
@@ -38,7 +39,7 @@ export async function exportProjectFile(project: StudioProject, onProgress?: (k:
       duration: timeline.total,
       paint: (tk) => stage.paint(timeline, project, tk),
       timeline,
-      mix: { music, musicVolume: v.musicVolume, musicFile: null, musicGen, musicGenLoop: plan.loop, voice: null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume },
+      mix: { music, musicVolume: v.musicVolume, musicFile: music === "file" ? (song ?? null) : null, musicStart: v.musicStart, musicGen, musicGenLoop: plan.loop, voice: null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume },
       onProgress,
       isCancelled,
     });

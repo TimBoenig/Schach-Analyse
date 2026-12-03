@@ -2,6 +2,7 @@
 // arrows, camera) on a 3D board and export it as a vertical video for TikTok,
 // Reels or Shorts, with the EndGameKing branding in the picture.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
 
 import { BRAND, FILE_PREFIX } from "../../brand";
 import { navigate } from "../router";
@@ -79,6 +80,9 @@ import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay
 import { saveAsset, sweepAssets } from "./audioStore";
 import { VideoPlan } from "./VideoPlan";
 import { EditTimeline } from "./EditTimeline";
+import { BeatPanel } from "./BeatPanel";
+import { analyzeBeats, monoOf, retime, shiftBar, type BeatMap } from "./beatDetect";
+import { fitToSong, keySceneOf, type SongFit } from "./beatFit";
 import { sceneAt } from "./trackMath";
 import { applyFromStart, fromStartState } from "./leadIn";
 import { EditHelp } from "./EditHelp";
@@ -291,14 +295,55 @@ export function StudioView() {
   const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
     const v = project.video;
     const own = clips.id === project.id ? clips : { music: null, voice: null };
-    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume };
+    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume };
+  };
+  // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
+  const [beatBusy, setBeatBusy] = useState(false);
+  const [beatNote, setBeatNote] = useState("");
+  const listen = async (buf: AudioBuffer): Promise<BeatMap> => {
+    // A frame to paint "listening …" first: a long song takes a moment of CPU.
+    await new Promise((r) => setTimeout(r, 30));
+    const channels = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+    return analyzeBeats(monoOf(channels), buf.sampleRate);
+  };
+  const fitNote = (r: SongFit): string =>
+    [
+      r.keyScene === null ? t("Das Edit hat keine Züge, die Schnitte folgen trotzdem dem Beat.") : r.onDrop ? t("Der Schlüsselzug landet jetzt auf dem Drop.") : t("Kein Drop in Reichweite: das Video beginnt im lautesten Teil des Songs."),
+      r.songShort ? t("Der Song endet vor dem Video.") : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  const fitSong = (map: BeatMap, base: StudioProject = project) => {
+    const r = fitToSong(base, map);
+    update(() => r.project);
+    setBeatNote(fitNote(r));
+  };
+  const analyseSong = async (buf: AudioBuffer | null = clips.id === project.id ? clips.music : null, base: StudioProject = project) => {
+    if (!buf) {
+      setBeatNote(t("Lade den Song noch einmal hoch, dann hört das Studio ihn sich an."));
+      return;
+    }
+    setBeatBusy(true);
+    try {
+      fitSong(await listen(buf), base);
+    } catch {
+      setBeatNote(t("Der Song ließ sich nicht anhören."));
+    } finally {
+      setBeatBusy(false);
+    }
   };
   const storeClip = async (kind: ClipKind, blob: Blob, name = "") => {
     try {
       const buf = await audio().decode(await blob.arrayBuffer());
       await saveClip(project.id, kind, blob);
       setClips((c) => ({ ...(c.id === project.id ? c : { id: project.id, music: null, voice: null }), [kind]: buf }));
-      setVideo(kind === "voice" ? { voice: true } : { music: "file", musicName: name });
+      if (kind === "voice") setVideo({ voice: true });
+      else {
+        // A new song: listen to it and cut the edit onto it right away (the creator only uploads).
+        const patch: Partial<StudioVideo> = { music: "file", musicName: name, beatMap: null, musicStart: 0 };
+        setVideo(patch);
+        void analyseSong(buf, { ...project, video: { ...project.video, ...patch } });
+      }
       setAudioError("");
     } catch {
       setAudioError(kind === "voice" ? t("Die Aufnahme ließ sich nicht speichern.") : t("Diese Datei kann der Browser nicht abspielen. Nimm MP3, M4A, WAV oder OGG."));
@@ -1079,10 +1124,11 @@ export function StudioView() {
           time={time}
           sel={sel}
           playing={playing}
-          beat={project.style.view === "reel" ? REEL_BEAT : 0}
+          beat={timeline.grid ? timeline.grid.period : project.style.view === "reel" ? REEL_BEAT : 0}
           overlay={ovSel}
           voice={clips.id === project.id ? clips.voice : null}
           music={clips.id === project.id ? clips.music : null}
+          musicStart={project.video.music === "file" ? project.video.musicStart : 0}
           headRef={headRef}
           onSeek={seekTo}
           onPlay={() => setPlaying(!playing)}
@@ -1167,7 +1213,7 @@ export function StudioView() {
               effective={current?.dur ?? scene.duration}
               minimum={current?.floorDur ?? 1}
               speed={Math.max(0.3, project.video.speed || 1)}
-              beat={project.style.view === "reel" ? REEL_BEAT : 0}
+              beat={timeline.grid ? timeline.grid.period : project.style.view === "reel" ? REEL_BEAT : 0}
               tool={tool}
               tone={tone}
               style={project.style}
@@ -1247,6 +1293,25 @@ export function StudioView() {
               error={audioError}
               onVideo={setVideo}
               onMusicFile={(f) => void storeClip("music", f, f.name)}
+              beat={
+                project.video.music === "file" ? (
+                  <BeatPanel
+                    video={project.video}
+                    total={timeline.total}
+                    impact={(() => {
+                      const k = keySceneOf(timeline);
+                      return k === null ? null : timeline.scenes[k].start + timeline.scenes[k].fxAt;
+                    })()}
+                    analysing={beatBusy}
+                    note={beatNote}
+                    onVideo={setVideo}
+                    onAnalyse={() => void analyseSong()}
+                    onFit={() => project.video.beatMap && fitSong(project.video.beatMap)}
+                    onRetime={(f) => project.video.beatMap && fitSong(retime(project.video.beatMap, f))}
+                    onShiftBar={() => project.video.beatMap && fitSong(shiftBar(project.video.beatMap))}
+                  />
+                ) : null
+              }
               onVoiceFile={(f) => void storeClip("voice", f)}
               onRecord={() => (voiceRec ? voiceRec.stop() : void startVoice())}
               onRemoveVoice={removeVoice}
@@ -2139,6 +2204,8 @@ function SoundPanel(p: {
   onVoiceFile: (f: File) => void;
   onRecord: () => void;
   onRemoveVoice: () => void;
+  /** The "on the beat" controls, shown under the music while an own song plays. */
+  beat?: ComponentChildren;
 }) {
   const v = p.video;
   return (
@@ -2187,6 +2254,7 @@ function SoundPanel(p: {
           {p.busy && <p class="studio-hint">{t("Musik wird für dein Video erzeugt …")}</p>}
         </div>
       )}
+      {p.beat}
       {v.music !== "none" && <Slider label={t("Lautstärke Musik")} value={v.musicVolume} min={0} max={1} step={0.05} unit="" onChange={(musicVolume) => p.onVideo({ musicVolume })} />}
       <p class="studio-hint">{t("Alle Musik macht das Studio selbst, die darfst du überall frei nutzen. Bei eigener Musik brauchst du die Rechte (auf TikTok am besten den Sound dort in der App drüberlegen).")}</p>
 

@@ -3,6 +3,8 @@
 // browser APIs, so templates and validation are tested headless.
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { STYLE_IDS, type StyleId } from "./musicGen";
+import type { BeatMap } from "./beatDetect";
+import type { BeatEvery } from "./beatGrid";
 import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { Chess, type Move } from "chess.js";
 
@@ -197,6 +199,18 @@ export interface StudioVideo {
   musicStyle: StyleId | "auto";
   musicSeed: number;
   musicIntensity: number;
+  /** Beat map of the own song (music "file"), from beatDetect.ts; null = not listened to yet. */
+  beatMap: BeatMap | null;
+  /** Second of the own song at which the video starts (beat sync puts the key move on the drop this way). */
+  musicStart: number;
+  /** The edit follows the own song: cuts, landing moves, camera angles and subtitles fall on its beats (see beatGrid.ts). */
+  beatSync: boolean;
+  /** Cut on every beat, every second beat or only on the first beat of a bar. */
+  beatEvery: BeatEvery;
+  /** Picture kick on every beat (short zoom and light), 0 = off. */
+  beatPulse: number;
+  /** Effect strengths follow the song's loudness: soft in quiet parts, full on the drop. */
+  beatEnergy: boolean;
   /** Whether an own voice recording for this video is kept in the audio store. */
   voice: boolean;
   voiceVolume: number;
@@ -466,6 +480,12 @@ export const DEFAULT_VIDEO: StudioVideo = {
   musicStyle: "auto",
   musicSeed: 1,
   musicIntensity: 0.65,
+  beatMap: null,
+  musicStart: 0,
+  beatSync: false,
+  beatEvery: 1,
+  beatPulse: 0.5,
+  beatEnergy: true,
   voice: false,
   voiceVolume: 1,
   lesson: false,
@@ -493,6 +513,25 @@ export const DEFAULT_VIDEO: StudioVideo = {
   subPos: "bottom",
   subSize: 1,
 };
+
+/** A stored beat map as far as it can be trusted (projects come from files and other browsers). */
+export function normalizeBeatMap(x: unknown): BeatMap | null {
+  if (!x || typeof x !== "object") return null;
+  const m = x as Record<string, unknown>;
+  const fin = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  if (!fin(m.bpm) || (m.bpm as number) < 30 || (m.bpm as number) > 300 || !fin(m.first) || !fin(m.duration) || !Array.isArray(m.energy)) return null;
+  const energy = (m.energy as unknown[]).slice(0, 4000).map((e) => (fin(e) ? Math.max(0, Math.min(1, e as number)) : 0));
+  const drops = (Array.isArray(m.drops) ? m.drops : []).filter((d): d is number => fin(d) && (d as number) >= 0 && (d as number) < energy.length).slice(0, 8).map(Math.round);
+  return {
+    bpm: m.bpm as number,
+    first: Math.max(0, m.first as number),
+    bar: fin(m.bar) ? Math.round(Math.max(0, Math.min(3, m.bar as number))) : 0,
+    energy,
+    drops,
+    duration: Math.max(0, m.duration as number),
+    confidence: fin(m.confidence) ? Math.max(0, Math.min(1, m.confidence as number)) : 0.5,
+  };
+}
 
 let counter = 0;
 export function newId(prefix = "s"): string {
@@ -729,6 +768,12 @@ export function normalizeProject(raw: unknown): StudioProject {
     musicSeed: Math.round(num(vi.musicSeed, 1, 999999, 1)),
     musicIntensity: num(vi.musicIntensity, 0, 1, 0.65),
     musicName: typeof vi.musicName === "string" ? vi.musicName.slice(0, 120) : "",
+    beatMap: normalizeBeatMap(vi.beatMap),
+    musicStart: num(vi.musicStart, 0, 3600, 0),
+    beatSync: bool(vi.beatSync, false),
+    beatEvery: vi.beatEvery === 2 || vi.beatEvery === 4 ? vi.beatEvery : 1,
+    beatPulse: num(vi.beatPulse, 0, 1, 0.5),
+    beatEnergy: bool(vi.beatEnergy, true),
     voice: bool(vi.voice, false),
     voiceVolume: num(vi.voiceVolume, 0, 1.5, 1),
     lesson: bool(vi.lesson, false),

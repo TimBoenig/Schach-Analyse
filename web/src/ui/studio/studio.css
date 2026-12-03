@@ -3483,3 +3483,59 @@
 .edit-help-block[open] > summary {
   margin-bottom: 10px;
 }
+
+/* Beat sync: the own song as loudness bars with the video's stretch lit (BeatPanel.tsx). */
+.studio-beat {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+.studio-songstrip {
+  width: 100%;
+  height: 56px;
+  display: block;
+  cursor: pointer;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.studio-songstrip .bar {
+  fill: color-mix(in srgb, currentColor 38%, transparent);
+}
+.studio-songstrip .win {
+  fill: color-mix(in srgb, var(--accent, #3fd2ea) 26%, transparent);
+  stroke: var(--accent, #3fd2ea);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.studio-songstrip .drop {
+  stroke: #ff4f6d;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.studio-songstrip .key {
+  stroke: #f5b82e;
+  stroke-width: 3;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.studio-beat-fix summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  opacity: 0.8;
+  margin-bottom: 6px;
+}
+.clip-song {
+  display: grid;
+  gap: 4px;
+  margin: -2px 0 6px;
+}
+.etl-beat {
+  stroke: currentColor;
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.etl-beat.down {
+  stroke-opacity: 0.75;
+  stroke-width: 1.5;
+}

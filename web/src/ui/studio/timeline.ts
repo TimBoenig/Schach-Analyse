@@ -27,6 +27,7 @@ import { handAt, type HandState } from "./hand";
 import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
 import type { LessonKind } from "./flat";
 import { cueAlpha, cueAt, planCues, type Cue } from "./captionFlow";
+import { energyFactor, gridOf, nextOn, snapToBeat, type BeatGrid } from "./beatGrid";
 
 export interface PieceState {
   id: number;
@@ -102,6 +103,8 @@ export interface Timeline {
   flip: boolean;
   /** Seconds of the sounds: pieces landing (move, capture, check) and the effect sounds. */
   sounds: { t: number; kind: "boom" | "whoosh" | "sparkle" | "move" | "capture" | "check" }[];
+  /** The own song's beat grid when the edit follows it (beat sync), in seconds of the video. */
+  grid?: BeatGrid;
 }
 
 export interface CameraState {
@@ -368,6 +371,10 @@ export function compile(project: StudioProject): Timeline {
   let board: PieceState[] = piecesOf(positions[0]?.before ?? project.startFen, next);
   let prevFen = positions[0]?.before ?? project.startFen;
   let tk = 0;
+  // Beat sync: the own song's grid decides where cuts and landings fall (beatGrid.ts).
+  const grid = gridOf(project.video);
+  // At a slow tempo a move may also land on the half beat, so no move waits most of a second for its beat.
+  const landSub: 1 | 2 = grid && grid.period > 0.6 ? 2 : 1;
 
   const chapterStarts = new Set(isLesson(project) && project.video.lessonChapters ? chaptersOf(project).map((c) => c.start) : []);
   project.scenes.forEach((s, index) => {
@@ -443,6 +450,9 @@ export function compile(project: StudioProject): Timeline {
       // How slow the slow motion is depends on its power (0 = none, 1 = full).
       const slow = 1 + ((reel ? 1.8 : 2.6) - 1) * powerOf(s, "slowmo");
       const dur = moveDur * (m.piece === "n" ? 1.12 : 1) * (hero && mi === pos.parsed.moves.length - 1 ? HERO_SLOW : slowmo && mi === pos.parsed.moves.length - 1 ? slow : heavy);
+      // On the song's beat: the piece takes off a moment later so it lands (and knocks) exactly on the next beat.
+      // The scene's last move (the one its effects hit on) always lands on a whole beat.
+      if (grid) at = nextOn(grid, tk + at + dur - 0.04, 1, mi === pos.parsed.moves.length - 1 ? 1 : landSub) - tk - dur;
       steps.push({ t0: at, t1: at + dur, label: moveLabel(m, fenBefore), movers, captured, promo, from: m.from, to: m.to, check, capture: Boolean(m.captured), plain: plainMove(m), color: m.color });
       // Board after the move.
       board = board.filter((p) => p.id !== captured);
@@ -494,9 +504,21 @@ export function compile(project: StudioProject): Timeline {
     const wanted = squeezed ? asked : Math.max(asked, s.squeeze ? visual : minimum);
     // Reel: round up to whole beats so every cut lands on the beat.
     const beats = (x: number) => Math.max(1, Math.ceil(x / REEL_BEAT - 1e-6)) * REEL_BEAT;
-    const dur = reel ? beats(wanted) : wanted;
-    const minDur = reel ? beats(visual) : visual;
-    const floorDur = reel ? beats(minimum) : minimum;
+    // Own song: the scene ends on the next beat of the chosen density; the video's last scene ends on the first beat of a bar
+    // when that is at most two beats further, so the edit stops on "the one".
+    const lastScene = index === project.scenes.length - 1;
+    const onSong = (x: number): number => {
+      const g = grid!;
+      const at = Math.max(0.25, x) - 0.04;
+      const end = nextOn(g, tk + at, g.every) - tk;
+      if (!lastScene) return end;
+      const bar = nextOn(g, tk + at, 4) - tk;
+      return bar - end <= 2 * g.period + 1e-6 ? bar : end;
+    };
+    const fit = (x: number) => (grid ? onSong(x) : reel ? beats(x) : x);
+    const dur = fit(wanted);
+    const minDur = fit(visual);
+    const floorDur = fit(minimum);
     const focus = lastStep?.to ?? s.arrows[0]?.to ?? s.marks[0]?.square ?? null;
     let mate: CompiledScene["mate"] = null;
     if (s.effects.includes("mate")) {
@@ -535,14 +557,19 @@ export function compile(project: StudioProject): Timeline {
       });
     }
     const cutFrom = hit ?? 0;
-    const cutIv = s.cameras.length ? Math.max(0.2, (dur - freeze - cutFrom) / s.cameras.length) : 1;
+    let cutIv = s.cameras.length ? Math.max(0.2, (dur - freeze - cutFrom) / s.cameras.length) : 1;
+    // Own song: every angle holds whole beats (or half a beat when the scene is too short), so the cuts go with the song.
+    if (grid && s.cameras.length) cutIv = cutIv >= grid.period ? Math.floor(cutIv / grid.period + 1e-6) * grid.period : cutIv >= grid.period / 2 ? grid.period / 2 : cutIv;
     if (s.effects.includes("punch") || s.effects.includes("whip")) sounds.push({ t: tk, kind: "whoosh" });
     if (hit !== null || s.effects.includes("invert")) sounds.push({ t: tk + fxAt, kind: "boom" });
     // A short outro right after the mating scene (no new position, no moves) is laid over the shattered board:
     // the mate carries on from where the scene before ended, so the broken side stays gone under the outro.
     const last = scenes[scenes.length - 1];
     const carry = reel && s.card === "outro" && !steps.length && !jumpOut.length && !jumpIn.size && !mate && last?.mate && !s.effects.includes("mate");
-    const shown: Scene = carry ? { ...s, effects: [...s.effects, "mate"], power: { ...s.power, mate: 0 } } : s;
+    // Own song with "follow the loudness": every effect of the scene hits as hard as the song is loud at the impact.
+    const k = grid?.follow && s.effects.length ? energyFactor(grid, tk + fxAt) : 1;
+    const loud: Scene = k === 1 ? s : { ...s, power: Object.fromEntries(s.effects.map((e) => [e, Math.round(Math.min(1, powerOf(s, e) * k) * 100) / 100])) as Scene["power"] };
+    const shown: Scene = carry ? { ...loud, effects: [...loud.effects, "mate"], power: { ...loud.power, mate: 0 } } : loud;
     scenes.push({
       turn: chess.turn(),
       scene: shown,
@@ -570,7 +597,7 @@ export function compile(project: StudioProject): Timeline {
     tk += dur;
     prevFen = pos.after;
   });
-  return { scenes, total: tk, sounds, flip: project.video.perspective === "black" };
+  return { scenes, total: tk, sounds, flip: project.video.perspective === "black", grid: grid ?? undefined };
 }
 
 function shotOf(c: CompiledScene, index: number): ReelShot {
@@ -1181,8 +1208,28 @@ export function cuesOf(timeline: Timeline, project: StudioProject): Cue[] {
     timeline.total,
     { mode: lesson ? "lesson" : "short", pages: (x) => textParts(x, !lesson, chunk), phraseChars: project.style.captionStyle === "punch" ? 30 : undefined },
   );
-  CUE_CACHE.set(timeline, { key, cues });
-  return cues;
+  // Own song: a subtitle that changes close to a beat changes on it (cues stay joined: start and end snap alike).
+  const g = timeline.grid;
+  const synced = g && !lesson ? snapCues(cues, g) : cues;
+  CUE_CACHE.set(timeline, { key, cues: synced });
+  return synced;
+}
+
+/** Moves each subtitle's start and end onto the nearest beat when one is close; lines too short after that keep their times. */
+function snapCues(cues: Cue[], g: BeatGrid): Cue[] {
+  const tol = Math.min(0.2, g.period * 0.45);
+  const out = cues.map((c) => {
+    const start = snapToBeat(g, c.start, tol);
+    const end = snapToBeat(g, c.end, tol);
+    return end - start >= 0.35 ? { ...c, start, end, run: c.run, speak: Math.min(c.speak, end - start) } : { ...c };
+  });
+  // Runs: the first line of a run gives its (possibly moved) start to the run.
+  out.forEach((c, i) => {
+    const prev = out[i - 1];
+    if (prev && prev.end > c.start) prev.end = c.start;
+    c.run = c.joined && prev ? prev.run : c.start;
+  });
+  return out.filter((c) => c.end - c.start > 0.05);
 }
 
 /** Move labels of the line on the board, up to now. */
