@@ -943,9 +943,33 @@ export async function loadData(env: SocialEnv, f: Fetch = fetch, now = Date.now(
 }
 
 /** Which platforms have app keys; works before the migration, so setup can be checked first. */
-export function configStatus(env: SocialEnv): { tokenKey: boolean; database: boolean; platforms: Record<Platform, boolean> } {
+/** Vercel Cron authenticates with this secret; shorter than 16 characters counts as not set. */
+export const cronSecretConfigured = (env: SocialEnv): boolean => (env.CRON_SECRET ?? "").length >= 16;
+
+/** Result per connected platform ("ok <posts>" or the error); platforms nobody connected are left out. */
+export async function syncAllConnected(env: SocialEnv): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  try {
+    const data = await loadData(env);
+    for (const p of SOCIAL_PLATFORMS) {
+      if (!data.accounts.find((a) => a.platform === p)?.connected) continue;
+      try {
+        const r = await syncPlatform(env, p);
+        out[p] = `ok ${r.posts}`;
+      } catch (e) {
+        out[p] = e instanceof Error ? e.message.slice(0, 120) : "failed";
+      }
+    }
+  } catch (e) {
+    out.error = e instanceof Error ? e.message.slice(0, 120) : "failed";
+  }
+  return out;
+}
+
+export function configStatus(env: SocialEnv): { tokenKey: boolean; database: boolean; cron: boolean; platforms: Record<Platform, boolean> } {
   return {
     tokenKey: tokenKeyConfigured(env),
+    cron: cronSecretConfigured(env),
     database: supabaseServer(env) !== null,
     platforms: { youtube: youtube.configured(env), instagram: instagram.configured(env), tiktok: tiktok.configured(env) },
   };

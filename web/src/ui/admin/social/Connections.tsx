@@ -3,7 +3,7 @@
 // delivers at all.
 import { useState } from "preact/hooks";
 
-import { socialConnect, socialDisconnect, type SocialStatus } from "../../../app/socialApi";
+import { socialConnect, socialCronTest, socialDisconnect, type SocialStatus } from "../../../app/socialApi";
 import { METRIC_SUPPORT } from "../../../domain/social/overview";
 import { PLATFORM_NAMES, PLATFORMS, type Platform, type SocialData, type Support } from "../../../domain/social/types";
 import { t } from "../../../i18n";
@@ -107,6 +107,9 @@ export function Connections({
   const [busy, setBusy] = useState<Platform | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Platform | null>(null);
+  const [cronBusy, setCronBusy] = useState(false);
+  const [cronResult, setCronResult] = useState<string | null>(null);
+  const anyConnected = data.accounts.some((a) => a.connected);
   const redirect = `${location.origin}/api/social-callback`;
 
   const connect = async (p: Platform) => {
@@ -116,6 +119,16 @@ export function Connections({
     setBusy(null);
     if (r.ok) location.assign(r.stats.url);
     else setError(r.detail ?? t("Der Anmelde-Link konnte nicht erstellt werden."));
+  };
+  const testCron = async () => {
+    setCronBusy(true);
+    setCronResult(null);
+    const r = await socialCronTest();
+    setCronBusy(false);
+    if (!r.ok) return setCronResult(r.detail ?? t("Der Test hat nicht geklappt."));
+    const lines = Object.entries(r.stats.results).map(([k, v]) => `${k === "error" ? t("Fehlermeldung") : PLATFORM_NAMES[k as Platform] ?? k}: ${v.startsWith("ok ") ? t("{n} Beiträge abgerufen", { n: v.slice(3) }) : v}`);
+    setCronResult(lines.length ? lines.join(" · ") : t("Das Geheimwort passt. Es ist aber noch kein Kanal verbunden, deshalb gab es nichts abzurufen."));
+    onChanged();
   };
   const drop = async (p: Platform, wipe: boolean) => {
     const question = wipe
@@ -142,8 +155,26 @@ export function Connections({
           <Check ok={status ? status.database : null} label={t("Datenbank-Anbindung")} hint={t("SUPABASE_SERVICE_ROLE_KEY in Vercel (für das Nutzungs-Dashboard schon nötig)")} />
           <Check ok={status ? !missingTables : null} label={t("Tabellen")} hint={t("Migration 20261202_social_media.sql in Supabase einspielen")} />
           <Check ok={status ? status.tokenKey : null} label={t("Token-Schlüssel")} hint={t("SOCIAL_TOKEN_KEY in Vercel: ein Zufallswert mit mindestens 32 Zeichen. Später nicht mehr ändern, sonst müssen alle Kanäle neu verbunden werden.")} />
-          <Check ok={null} label={t("Täglicher Abruf")} hint={t("CRON_SECRET in Vercel (Zufallswert, mindestens 16 Zeichen). Dann holt der Server jeden Morgen um 4:15 Uhr UTC neue Zahlen.")} />
+          <Check
+            ok={status ? status.cron && anyConnected : null}
+            label={t("Täglicher Abruf")}
+            hint={
+              !status
+                ? t("Wird geprüft …")
+                : !status.cron
+                  ? t("CRON_SECRET fehlt in Vercel (Zufallswert, mindestens 16 Zeichen, für Production). Danach neu deployen.")
+                  : anyConnected
+                    ? t("Bereit. Der Server holt jeden Morgen um 4:15 Uhr UTC neue Zahlen.")
+                    : t("CRON_SECRET ist gesetzt. Es ist aber noch kein Kanal verbunden, daher gibt es nichts abzurufen.")
+            }
+          />
         </ul>
+        <div class="row soc-connect-actions">
+          <button class="btn ghost" disabled={cronBusy} onClick={() => void testCron()}>
+            {cronBusy ? t("Lädt …") : t("Täglichen Abruf jetzt testen")}
+          </button>
+        </div>
+        {cronResult && <p class="small muted">{cronResult}</p>}
         <p class="small muted">
           {t("Weiterleitungsadresse für alle drei Entwickler-Apps:")} <code class="soc-code">{redirect}</code>
         </p>
