@@ -6,7 +6,7 @@
 //   {action:"disconnect", platform, wipe?} → forgets the access (and with wipe the numbers)
 // Every action needs the admin token (Authorization: Bearer …). No CORS headers.
 import { bearer, passwordConfigured, verifyToken } from "./_admin.js";
-import { authorizeUrl, configStatus, disconnect, isPlatform, loadData, redirectUriFor, SocialError, syncPlatform, tokenKeyConfigured, type SocialEnv } from "./_social.js";
+import { authorizeUrl, configStatus, cronSecretConfigured, disconnect, syncAllConnected, isPlatform, loadData, redirectUriFor, SocialError, syncPlatform, tokenKeyConfigured, type SocialEnv } from "./_social.js";
 
 /** A sync fetches up to a few hundred posts; give it room. */
 export const maxDuration = 120;
@@ -31,6 +31,8 @@ export async function POST(req: Request): Promise<Response> {
   try {
     if (body.action === "status") return json(200, configStatus(env));
     if (body.action === "data") return json(200, await loadData(env));
+    // Manual run of exactly what the daily cron does, so the setup can be checked without waiting for 4:15 UTC.
+    if (body.action === "cron-test") return json(200, { cron: cronSecretConfigured(env), results: await syncAllConnected(env) });
     if (!isPlatform(body.platform)) return json(400, { error: "bad-request" });
     if (!tokenKeyConfigured(env)) return json(503, { error: "failed", detail: "SOCIAL_TOKEN_KEY fehlt oder ist kürzer als 32 Zeichen." });
     if (body.action === "connect") return json(200, { url: authorizeUrl(env, body.platform, redirectUriFor(env, req)) });

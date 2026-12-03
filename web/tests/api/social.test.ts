@@ -128,7 +128,7 @@ describe("endpoints", () => {
     expect((await call({ action: "status" })).status).toBe(401);
     expect((await call({ action: "status" }, "v1.123.forged")).status).toBe(401);
     const { token } = issueToken(env);
-    expect(await (await call({ action: "status" }, token)).json()).toEqual({ tokenKey: true, database: true, platforms: { youtube: true, instagram: false, tiktok: true } });
+    expect(await (await call({ action: "status" }, token)).json()).toEqual({ tokenKey: true, database: true, cron: true, platforms: { youtube: true, instagram: false, tiktok: true } });
     const r = await (await call({ action: "connect", platform: "tiktok" }, token)).json();
     expect(new URL(r.url).searchParams.get("redirect_uri")).toBe("https://endgameking.com/api/social-callback");
     expect((await call({ action: "connect", platform: "myspace" }, token)).status).toBe(400);
@@ -152,5 +152,8 @@ describe("endpoints", () => {
     const ok = await cron(new Request("https://endgameking.com/api/social-cron", { headers: { Authorization: `Bearer ${env.CRON_SECRET}` } }));
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({});
+    // the admin "test now" button runs the same fetch and reports whether the secret is set
+    const { token } = issueToken(env);
+    expect(await (await call({ action: "cron-test" }, token)).json()).toEqual({ cron: true, results: {} });
   });
 });

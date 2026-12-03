@@ -8,11 +8,14 @@ const ENDPOINT = "/api/social";
 export interface SocialStatus {
   tokenKey: boolean;
   database: boolean;
+  cron: boolean;
   platforms: Record<Platform, boolean>;
 }
 
 export const socialStatus = (): Promise<StatsResult<SocialStatus>> => load<SocialStatus>({ action: "status" }, ENDPOINT);
 export const socialData = (): Promise<StatsResult<SocialData>> => load<SocialData>({ action: "data" }, ENDPOINT);
+/** Runs the daily fetch now; results maps each connected platform to "ok <posts>" or its error. */
+export const socialCronTest = (): Promise<StatsResult<{ cron: boolean; results: Record<string, string> }>> => load({ action: "cron-test" }, ENDPOINT);
 export const socialConnect = (platform: Platform): Promise<StatsResult<{ url: string }>> => load<{ url: string }>({ action: "connect", platform }, ENDPOINT);
 export const socialSync = (platform: Platform): Promise<StatsResult<{ posts: number; warnings: string[] }>> => load({ action: "sync", platform }, ENDPOINT);
 export const socialDisconnect = (platform: Platform, wipe: boolean): Promise<StatsResult<{ ok: true }>> => load({ action: "disconnect", platform, wipe }, ENDPOINT);
