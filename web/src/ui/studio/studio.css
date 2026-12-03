@@ -3428,3 +3428,58 @@
 .etl-bar .studio-speed button {
   padding: 4px 8px;
 }
+
+/* ---- Right panel, decluttered: tabs wrap instead of clipping, Edit blocks fold */
+.studio-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  overflow: visible;
+  gap: 4px;
+}
+.studio-tabs button {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 8px 4px;
+}
+.edit-help-mark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.edit-help-mark > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.edit-help-block > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 650;
+}
+.edit-help-block > summary::-webkit-details-marker {
+  display: none;
+}
+.edit-help-block > summary::after {
+  content: "+";
+  color: var(--text-2);
+  font-weight: 500;
+}
+.edit-help-block[open] > summary::after {
+  content: "–";
+}
+.edit-help-block[open] > summary {
+  margin-bottom: 10px;
+}

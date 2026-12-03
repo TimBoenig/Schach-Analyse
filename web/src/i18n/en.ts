@@ -6409,6 +6409,8 @@ export const EN: Record<string, string> = {
   "Wasserzeichen": "Watermark",
   "Kein Logo, kein Name, keine Adresse und keine Abspann-Karte im Video": "No logo, name, address or end card in the video",
   "Logo, Name und Adresse im Video, mit Abspann": "Logo, name and address in the video, with end card",
+  "Kein Logo, Name oder Link im Video.": "No logo, name or link in the video.",
+  "Logo, Name und Link sind im Video.": "Logo, name and link are in the video.",
   "Aus": "Off",
   "An": "On",
   "Ohne Wasserzeichen (kein Logo, Name, Adresse oder Link-Knopf im ganzen Video)": "No watermark (no logo, name, address or link button anywhere in the video)",

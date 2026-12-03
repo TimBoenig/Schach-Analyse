@@ -47,12 +47,12 @@ export function Slider({ label, value, min, max, step, unit, onChange }: { label
 }
 
 const SECTIONS_KEY = "schach.studio.sections";
-function sectionOpen(id: string): boolean {
+function sectionOpen(id: string, fallback: boolean): boolean {
   try {
     const map = JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "{}") as Record<string, boolean>;
-    return map[id] !== false;
+    return map[id] ?? fallback;
   } catch {
-    return true;
+    return fallback;
   }
 }
 function rememberSection(id: string, open: boolean): void {
@@ -64,9 +64,9 @@ function rememberSection(id: string, open: boolean): void {
   }
 }
 
-/** A foldable group of the editor: the head shows what is set inside, so a closed group still tells its state. Open or closed is remembered. */
-export function Section({ id, title, summary, children }: { id: string; title: string; summary?: string; children: ComponentChildren }) {
-  const [open, setOpen] = useState(() => sectionOpen(id));
+/** A foldable group of the editor: the head shows what is set inside, so a closed group still tells its state. Closed until opened (`defaultOpen` for the one a tab starts with); the choice is remembered. */
+export function Section({ id, title, summary, defaultOpen = false, children }: { id: string; title: string; summary?: string; defaultOpen?: boolean; children: ComponentChildren }) {
+  const [open, setOpen] = useState(() => sectionOpen(id, defaultOpen));
   return (
     <section class={`studio-sec ${open ? "open" : ""}`}>
       <button

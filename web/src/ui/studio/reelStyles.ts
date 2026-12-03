@@ -52,25 +52,47 @@ export const STYLE_VIGNETTE: Record<StyledLook, number> = { cinema: 0.85, neon: 
 export function drawBoardExtras(ctx: CanvasRenderingContext2D, look: StyledLook, S: number, pulse: number): void {
   ctx.save();
   if (look === "neon") {
+    // A tube has a coloured halo and a white-hot core: every line is drawn twice, wide and soft, then thin and bright.
+    const lines = (): void => {
+      ctx.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        ctx.moveTo(i - 4, -4);
+        ctx.lineTo(i - 4, 4);
+        ctx.moveTo(-4, i - 4);
+        ctx.lineTo(4, i - 4);
+      }
+      ctx.stroke();
+    };
+    // Squares catch a faint wash of the two side colours, so the night board is not flat black.
+    ctx.globalAlpha = 0.07 + 0.1 * pulse;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? NEON.w : NEON.b;
+        ctx.fillRect(c - 4, r - 4, 1, 1);
+      }
+    }
     ctx.strokeStyle = NEON.grid;
     ctx.shadowColor = NEON.grid;
-    ctx.shadowBlur = (0.18 + 0.25 * pulse) * S;
-    ctx.globalAlpha = 0.32 + 0.4 * pulse;
-    ctx.lineWidth = 0.025;
-    ctx.beginPath();
-    for (let i = 0; i <= 8; i++) {
-      ctx.moveTo(i - 4, -4);
-      ctx.lineTo(i - 4, 4);
-      ctx.moveTo(-4, i - 4);
-      ctx.lineTo(4, i - 4);
-    }
-    ctx.stroke();
-    // The board's edge glows magenta, brighter than the grid.
-    ctx.globalAlpha = 0.85;
-    ctx.strokeStyle = NEON.b;
+    ctx.shadowBlur = (0.22 + 0.3 * pulse) * S;
+    ctx.globalAlpha = 0.3 + 0.4 * pulse;
+    ctx.lineWidth = 0.05;
+    lines();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.55 + 0.4 * pulse;
+    ctx.strokeStyle = "#d8ffff";
+    ctx.lineWidth = 0.014;
+    lines();
+    // The board's edge: magenta halo, white core.
     ctx.shadowColor = NEON.b;
-    ctx.lineWidth = 0.06;
-    ctx.strokeRect(-4.03, -4.03, 8.06, 8.06);
+    ctx.shadowBlur = 0.5 * S;
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = NEON.b;
+    ctx.lineWidth = 0.09;
+    ctx.strokeRect(-4.04, -4.04, 8.08, 8.08);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#ffe3fa";
+    ctx.lineWidth = 0.025;
+    ctx.strokeRect(-4.04, -4.04, 8.08, 8.08);
   } else if (look === "comic") {
     // Halftone dots on the blue squares, a little bigger towards the lower right like a printed shadow.
     ctx.fillStyle = "rgba(20,30,70,0.22)";
@@ -314,6 +336,19 @@ export function drawStyleLight(ctx: CanvasRenderingContext2D, look: StyledLook, 
     ctx.fillRect(0, 0, W, win.top * k);
     ctx.fillRect(0, H - win.top * k, W, win.top * k);
   } else if (look === "neon") {
+    // Synthwave wash: magenta glow from the top edge, cyan from the bottom, so the dark picture has depth.
+    ctx.globalCompositeOperation = "screen";
+    const top = ctx.createLinearGradient(0, 0, 0, H * 0.45);
+    top.addColorStop(0, hexA(NEON.b, 0.22));
+    top.addColorStop(1, hexA(NEON.b, 0));
+    ctx.fillStyle = top;
+    ctx.fillRect(0, 0, W, H);
+    const foot = ctx.createLinearGradient(0, H, 0, H * 0.55);
+    foot.addColorStop(0, hexA(NEON.w, 0.2));
+    foot.addColorStop(1, hexA(NEON.w, 0));
+    ctx.fillStyle = foot;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over";
     // Scan lines.
     ctx.fillStyle = "rgba(0,0,0,0.16)";
     const step = Math.max(3, Math.round(4 * u));
@@ -510,8 +545,10 @@ export function drawStyleText(ctx: CanvasRenderingContext2D, look: StyledLook, t
       fit.lines.forEach((line, i) => {
         const s = line.map((tk) => tk.word).join(" ");
         ctx.shadowColor = colour;
-        ctx.shadowBlur = 26 * u;
         ctx.fillStyle = colour;
+        ctx.shadowBlur = 44 * u;
+        ctx.fillText(s, cx, y0 + i * lh);
+        ctx.shadowBlur = 14 * u;
         ctx.fillText(s, cx, y0 + i * lh);
         ctx.shadowBlur = 0;
         ctx.fillStyle = "#ffffff";

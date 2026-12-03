@@ -34,6 +34,8 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
       window.setTimeout(() => setCopied(""), 1500);
     }
   };
+  const brandless = project.video.brandless;
+  const setBrandless = (off: boolean) => onProject({ ...project, video: { ...project.video, brandless: off, brand: !off, watermark: !off } });
   const musicOff = project.video.music === "none";
 
   return (
@@ -46,8 +48,22 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
         ))}
       </div>
 
-      <section class="edit-help-block">
-        <h4>{t("Kürzer und dichter")}</h4>
+      <section class="edit-help-mark">
+        <div>
+          <b>{t("Wasserzeichen")}</b>
+          <span class="studio-hint">{brandless ? t("Kein Logo, Name oder Link im Video.") : t("Logo, Name und Link sind im Video.")}</span>
+        </div>
+        <div class="segmented studio-seg" role="group" aria-label={t("Wasserzeichen")}>
+          {[true, false].map((off) => (
+            <button key={String(off)} class={brandless === off ? "active" : ""} aria-pressed={brandless === off} onClick={() => setBrandless(off)}>
+              {off ? t("Aus") : t("An")}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <details class="edit-help-block" open>
+        <summary>{t("Kürzer und dichter")}</summary>
         <p class="studio-hint">
           {t("Dein Edit ist {s} s lang, ideal sind {lo} bis {hi} s.", { s: seconds, lo, hi })} {long && <b class="bad">{t("Das ist lang für TikTok und Shorts.")}</b>}
         </p>
@@ -70,10 +86,10 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
             ))}
           </ul>
         )}
-      </section>
+      </details>
 
-      <section class="edit-help-block">
-        <h4>{t("Einstieg und Ende")}</h4>
+      <details class="edit-help-block">
+        <summary>{t("Einstieg und Ende")}</summary>
         <p class="studio-hint">{t("„Ergebnis zuerst“ zeigt in der ersten Sekunde den Höhepunkt mit Stempel („How did this happen?“), danach springt das Video zurück. Ohne Abspann endet das Video auf der Pointe und läuft nahtlos von vorn.")}</p>
         <div class="edit-help-row">
           <button
@@ -90,10 +106,10 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
             {hasOutro(project) ? t("Abspann weg (Loop)") : t("Endet schon auf der Pointe")}
           </button>
         </div>
-      </section>
+      </details>
 
-      <section class="edit-help-block">
-        <h4>{t("Hook-Text oben im Rand")}</h4>
+      <details class="edit-help-block">
+        <summary>{t("Hook-Text oben im Rand")}</summary>
         <p class="studio-hint">{t("Ein Text in den ersten zwei Sekunden holt auch Zuschauer ab, die kaum Schach spielen. Ein Klick setzt ihn als Text der ersten Szene.")}</p>
         <ul class="edit-help-list">
           {[...hookStamps(lang).map((text) => ({ text, kind: "stamp" })), ...hookIdeas(lang)].map((h) => (
@@ -105,10 +121,10 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
             </li>
           ))}
         </ul>
-      </section>
+      </details>
 
-      <section class="edit-help-block">
-        <h4>{t("Caption und Kommentar-Frage")}</h4>
+      <details class="edit-help-block">
+        <summary>{t("Caption und Kommentar-Frage")}</summary>
         <p class="studio-hint">{t("Eine konkrete Frage in der Caption oder als angepinnter Kommentar provoziert Antworten und Korrekturen.")}</p>
         <label class="studio-field">
           <textarea readOnly rows={6} value={kit.caption} />
@@ -121,10 +137,10 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
             {copied === "question" ? t("Kopiert") : t("Nur die Frage kopieren")}
           </button>
         </div>
-      </section>
+      </details>
 
-      <section class="edit-help-block">
-        <h4>{t("Export und Reichweite")}</h4>
+      <details class="edit-help-block">
+        <summary>{t("Export und Reichweite")}</summary>
         <label class="studio-toggle">
           <input type="checkbox" checked={musicOff} onChange={() => onProject({ ...project, video: { ...project.video, music: musicOff ? "generated" : "none" } })} />
           <span class="studio-switch" aria-hidden="true" />
@@ -138,7 +154,7 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
             </li>
           ))}
         </ul>
-      </section>
+      </details>
     </div>
   );
 }
