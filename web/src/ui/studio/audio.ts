@@ -9,6 +9,8 @@ export interface AudioMix {
   music: MusicId;
   musicVolume: number;
   musicFile: AudioBuffer | null;
+  /** Second of the own song at which the video starts (beat sync lays the key move on the drop this way). */
+  musicStart?: number;
   /** The generated soundtrack (music "generated"), as long as the video. */
   musicGen: AudioBuffer | null;
   /** The generated track is a short bed that repeats under a long video. */
@@ -84,20 +86,24 @@ export class StudioAudio {
   }
 
   /** Plays a buffer from video second `from`, starting at context time `now`. */
-  private play(buf: AudioBuffer, now: number, from: number, volume: number, loop: boolean, total: number): void {
+  private play(buf: AudioBuffer, now: number, from: number, volume: number, loop: boolean, total: number, start = 0): void {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = loop;
     const g = this.ctx.createGain();
     const rest = total - from;
-    g.gain.setValueAtTime(volume, now);
+    const offset = loop ? (start + from) % buf.duration : start + from;
+    // Starting inside the song: a few milliseconds of fade-in, so it does not click.
+    if (offset > 0.01) {
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(volume, now + 0.012);
+    } else g.gain.setValueAtTime(volume, now);
     // Music fades out over the last second of the video.
     if (loop && rest > 1) {
       g.gain.setValueAtTime(volume, now + rest - 1);
       g.gain.linearRampToValueAtTime(0.0001, now + rest);
     }
     src.connect(g).connect(this.out);
-    const offset = loop ? from % buf.duration : from;
     if (!loop && offset >= buf.duration) return;
     src.start(now, offset);
     src.stop(now + Math.max(0.05, rest));
@@ -210,7 +216,7 @@ export class StudioAudio {
     const gen = mix.music === "generated";
     const music = mix.music === "file" ? mix.musicFile : mix.music === "generated" ? mix.musicGen : mix.music === "none" ? null : this.loop(mix.music);
     // A generated track is already as long as the video and ends by itself, so it neither loops nor fades again (unless it is a loop bed).
-    if (music && mix.musicVolume > 0) this.play(music, now, from, duckedVolume(mix.musicVolume, !!mix.voice), !gen || !!mix.musicGenLoop, timeline.total);
+    if (music && mix.musicVolume > 0) this.play(music, now, from, duckedVolume(mix.musicVolume, !!mix.voice), !gen || !!mix.musicGenLoop, timeline.total, mix.music === "file" ? (mix.musicStart ?? 0) : 0);
     if (mix.voice && mix.voiceVolume > 0) this.play(mix.voice, now, from, mix.voiceVolume, false, timeline.total);
     if (!mix.effects) return;
     for (const s of timeline.sounds) {

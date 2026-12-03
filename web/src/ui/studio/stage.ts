@@ -11,7 +11,7 @@ import { paintSafeGuide } from "./safeZones";
 import { toScreen, type Mat4 } from "./math3d";
 import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
 import { paintViral, type ViralView } from "./viral";
-import { paintImpact } from "./impact";
+import { paintBeatPulse, paintImpact } from "./impact";
 import { frameAt, type Frame, type Timeline } from "./timeline";
 import { boardSlot } from "./flat";
 import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
@@ -189,6 +189,8 @@ export class StudioStage {
     paintViral(this.ctx, frame, project, this.assets, view);
     // Whip blur, RGB split, invert flash and the stamped word go over every look.
     paintImpact(this.ctx, frame, project.style.view === "reel" && project.style.reelLook === "close");
+    // Beat sync: the picture kicks on every beat of the own song. Over the impact effects: under an inverted flash its light would turn black.
+    if (timeline.grid) paintBeatPulse(this.ctx, timeline.grid, tk);
     grade(this.ctx, project.video.saturation, project.video.contrast);
     // Pictures and the free subtitle track stay as they are, outside the colour grade.
     paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);

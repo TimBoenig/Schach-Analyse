@@ -4,6 +4,7 @@
 // (Frame.impact); this file only draws it, so preview and export match.
 import type { Frame, Impact } from "./timeline";
 import { STAMP_T } from "./timeline";
+import { pulseAt, type BeatGrid } from "./beatGrid";
 
 const SANS = '"Geist", -apple-system, "Segoe UI", sans-serif';
 
@@ -149,4 +150,34 @@ export function paintImpact(ctx: CanvasRenderingContext2D, frame: Frame, wireIns
     ctx.restore();
   }
   if (im.stamp) drawStamp(ctx, im.stamp);
+}
+
+/**
+ * The picture kick of a beat-synced edit: on every beat of the own song the picture jumps a little closer and lights up,
+ * then settles within a fraction of a second. The one of a bar kicks harder, a drop hardest (a white flash on top).
+ */
+export function paintBeatPulse(ctx: CanvasRenderingContext2D, grid: BeatGrid, tk: number): void {
+  const p = pulseAt(grid, tk);
+  if (!p) return;
+  const zoomK = Math.exp(-p.age / (p.drop ? 0.22 : 0.12));
+  const lightK = Math.exp(-p.age / (p.drop ? 0.2 : 0.07));
+  const zoom = (p.drop ? 0.08 : 0.04) * p.strength * zoomK;
+  const light = (p.drop ? 0.35 : 0.1) * p.strength * lightK;
+  if (zoom < 0.002 && light < 0.01) return;
+  const { width: W, height: H } = ctx.canvas;
+  ctx.save();
+  if (zoom >= 0.002) {
+    const snap = work(0, W, H);
+    snap.drawImage(ctx.canvas, 0, 0);
+    const s = 1 + zoom;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(snap.canvas, (W - W * s) / 2, (H - H * s) / 2, W * s, H * s);
+  }
+  if (light >= 0.01) {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = Math.min(1, light);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
 }
