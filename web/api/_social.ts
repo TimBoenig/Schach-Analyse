@@ -407,7 +407,8 @@ const instagram: Provider = {
       redirect_uri: redirectUri,
       response_type: "code",
       state,
-      ...(env.INSTAGRAM_CONFIG_ID ? { config_id: env.INSTAGRAM_CONFIG_ID } : { scope: IG_SCOPES }),
+      // Meta's own generated login link for a configuration carries override_default_response_type too.
+      ...(env.INSTAGRAM_CONFIG_ID ? { config_id: env.INSTAGRAM_CONFIG_ID, override_default_response_type: "true" } : { scope: IG_SCOPES }),
     })}`,
   async exchange(env, code, redirectUri, f, now) {
     type Tok = { access_token: string; expires_in?: number };
