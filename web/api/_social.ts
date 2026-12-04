@@ -24,6 +24,7 @@ export interface SocialEnv extends AdminEnv {
   YOUTUBE_CLIENT_SECRET?: string;
   INSTAGRAM_APP_ID?: string;
   INSTAGRAM_APP_SECRET?: string;
+  INSTAGRAM_CONFIG_ID?: string;
   TIKTOK_CLIENT_KEY?: string;
   TIKTOK_CLIENT_SECRET?: string;
   CRON_SECRET?: string;
@@ -384,7 +385,13 @@ const youtube: Provider = {
   },
 };
 
-const IG = "https://graph.instagram.com/v23.0";
+// Instagram goes through Facebook Login for Business ("Unified Login"): Meta no
+// longer offers new apps the separate Instagram Login with its own app id.
+// INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET are therefore the Meta app's id and
+// secret; the optional INSTAGRAM_CONFIG_ID is the id of the Facebook Login for
+// Business configuration (it decides which permissions are asked for).
+const FB = "https://graph.facebook.com/v23.0";
+const IG_SCOPES = "instagram_basic,instagram_manage_insights,pages_show_list,pages_read_engagement";
 
 type IgInsight = { name: string; values?: { value: unknown; end_time?: string }[]; total_value?: { value: unknown } };
 const igValue = (list: IgInsight[], name: string): number | null => {
@@ -395,57 +402,75 @@ const igValue = (list: IgInsight[], name: string): number | null => {
 const instagram: Provider = {
   configured: (env) => Boolean(env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET),
   authorizeUrl: (env, redirectUri, state) =>
-    `https://www.instagram.com/oauth/authorize?${qs({
-      enable_fb_login: "0",
-      force_authentication: "1",
+    `https://www.facebook.com/v23.0/dialog/oauth?${qs({
       client_id: env.INSTAGRAM_APP_ID,
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: "instagram_business_basic,instagram_business_manage_insights",
       state,
+      // Meta's own generated login link for a configuration carries override_default_response_type too.
+      ...(env.INSTAGRAM_CONFIG_ID ? { config_id: env.INSTAGRAM_CONFIG_ID, override_default_response_type: "true" } : { scope: IG_SCOPES }),
     })}`,
   async exchange(env, code, redirectUri, f, now) {
-    type Short = { access_token: string; user_id: number | string; permissions?: string | string[] };
-    const r = await api<Short | { data: Short[] }>(
-      f,
-      "https://api.instagram.com/oauth/access_token",
-      form({ client_id: env.INSTAGRAM_APP_ID ?? "", client_secret: env.INSTAGRAM_APP_SECRET ?? "", grant_type: "authorization_code", redirect_uri: redirectUri, code }),
-      "Instagram-Anmeldung",
-    );
-    const short = "data" in r ? r.data[0] : r;
-    // The short-lived token (1 hour) is traded for a long-lived one (60 days), renewed by every sync.
-    const long = await api<{ access_token: string; expires_in: number }>(
-      f,
-      `${IG.replace("/v23.0", "")}/access_token?${qs({ grant_type: "ig_exchange_token", client_secret: env.INSTAGRAM_APP_SECRET, access_token: short.access_token })}`,
-      {},
-      "Instagram-Token",
-    );
+    type Tok = { access_token: string; expires_in?: number };
+    const app = { client_id: env.INSTAGRAM_APP_ID ?? "", client_secret: env.INSTAGRAM_APP_SECRET ?? "" };
+    let tok = await api<Tok>(f, `${FB}/oauth/access_token?${qs({ ...app, redirect_uri: redirectUri, code })}`, {}, "Instagram-Anmeldung");
+    // A user token is good for about an hour; traded for a long-lived one (60 days), renewed by every sync.
+    // A system user token (Business Login configuration) has no expiry and stays as it is.
+    if (tok.expires_in !== undefined) {
+      const long = await api<Tok>(f, `${FB}/oauth/access_token?${qs({ ...app, grant_type: "fb_exchange_token", fb_exchange_token: tok.access_token })}`, {}, "Instagram-Token").catch(() => null);
+      if (long) tok = long;
+    }
+
+    // The Instagram account the person picked in the dialog: debug_token lists it per permission,
+    // the pages' linked accounts are the fallback for plain user tokens.
+    type Dbg = { data?: { scopes?: string[]; granular_scopes?: { scope: string; target_ids?: string[] }[] } };
+    const dbg = await api<Dbg>(f, `${FB}/debug_token?${qs({ input_token: tok.access_token, access_token: `${app.client_id}|${app.client_secret}` })}`, {}, "Instagram-Token prüfen").catch(() => null);
+    const granular = dbg?.data?.granular_scopes ?? [];
+    let accountId = granular.find((g) => g.scope === "instagram_basic")?.target_ids?.[0] ?? null;
+    if (!accountId) {
+      const pages = await api<{ data?: { instagram_business_account?: { id: string } }[] }>(
+        f,
+        `${FB}/me/accounts?${qs({ fields: "instagram_business_account", access_token: tok.access_token })}`,
+        {},
+        "Instagram-Seiten",
+      ).catch(() => null);
+      accountId = pages?.data?.find((p) => p.instagram_business_account)?.instagram_business_account?.id ?? null;
+    }
+    if (!accountId) throw new SocialError("Instagram: Kein Instagram-Konto gefunden. Es muss ein Creator- oder Business-Konto sein, das mit einer Facebook-Seite verknüpft ist.", 400);
     return {
-      access: long.access_token,
+      access: tok.access_token,
       refresh: null,
-      accessExpiresAt: now + long.expires_in * 1000,
+      accessExpiresAt: tok.expires_in !== undefined ? now + tok.expires_in * 1000 : null,
       refreshExpiresAt: null,
-      scopes: Array.isArray(short.permissions) ? short.permissions.join(",") : (short.permissions ?? null),
-      accountId: String(short.user_id),
+      scopes: dbg?.data?.scopes?.join(",") ?? null,
+      accountId,
     };
   },
-  async refresh(_env, t, f, now) {
-    // Long-lived tokens can be renewed once they are a day old; renewing with two weeks left keeps them alive.
+  async refresh(env, t, f, now) {
+    // Long-lived user tokens are renewed by trading them in again while they are still valid;
+    // two weeks before the end keeps them alive. Tokens without expiry need nothing.
     if (!t.accessExpiresAt || t.accessExpiresAt - now > 15 * DAY_MS) return null;
     if (t.accessExpiresAt < now) throw new SocialError("Instagram: Zugang abgelaufen. Bitte neu verbinden.", 401);
-    const r = await api<{ access_token: string; expires_in: number }>(f, `https://graph.instagram.com/refresh_access_token?${qs({ grant_type: "ig_refresh_token", access_token: t.access })}`, {}, "Instagram-Token erneuern");
-    return { ...t, access: r.access_token, accessExpiresAt: now + r.expires_in * 1000 };
+    const r = await api<{ access_token: string; expires_in?: number }>(
+      f,
+      `${FB}/oauth/access_token?${qs({ grant_type: "fb_exchange_token", client_id: env.INSTAGRAM_APP_ID ?? "", client_secret: env.INSTAGRAM_APP_SECRET ?? "", fb_exchange_token: t.access })}`,
+      {},
+      "Instagram-Token erneuern",
+    );
+    return { ...t, access: r.access_token, accessExpiresAt: r.expires_in !== undefined ? now + r.expires_in * 1000 : null };
   },
   async fetch(t, f, now) {
     const warnings: string[] = [];
-    const get = <T>(path: string, params: Record<string, string>) => api<T>(f, `${IG}/${path}?${qs({ ...params, access_token: t.access })}`, {}, `Instagram ${path.split("/")[0]}`);
-    const me = await get<{ user_id?: string; id: string; username: string; name?: string; profile_picture_url?: string; followers_count?: number; follows_count?: number; media_count?: number }>("me", {
-      fields: "user_id,username,name,profile_picture_url,followers_count,follows_count,media_count",
+    if (!t.accountId) throw new SocialError("Instagram: Konto unbekannt. Bitte neu verbinden.", 401);
+    const igId = t.accountId;
+    const get = <T>(path: string, params: Record<string, string>) => api<T>(f, `${FB}/${path}?${qs({ ...params, access_token: t.access })}`, {}, `Instagram ${path.split("/")[0]}`);
+    const me = await get<{ id: string; username: string; name?: string; profile_picture_url?: string; followers_count?: number; follows_count?: number; media_count?: number }>(igId, {
+      fields: "username,name,profile_picture_url,followers_count,follows_count,media_count",
     });
 
     type Media = { id: string; caption?: string; media_type: string; media_product_type?: string; permalink?: string; thumbnail_url?: string; media_url?: string; timestamp: string; like_count?: number; comments_count?: number };
     const media: Media[] = [];
-    let url: string | null = `${IG}/me/media?${qs({ fields: "id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count", limit: 50, access_token: t.access })}`;
+    let url: string | null = `${FB}/${igId}/media?${qs({ fields: "id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count", limit: 50, access_token: t.access })}`;
     for (let i = 0; i < 4 && url; i++) {
       const r: { data?: Media[]; paging?: { next?: string } } = await api(f, url, {}, "Instagram media");
       media.push(...(r.data ?? []));
@@ -515,7 +540,7 @@ const instagram: Provider = {
     const dayRow = (day: string) => byDay.get(day) ?? (byDay.set(day, { day, views: null, watchMinutes: null, followersGained: null, followersLost: null, reach: null }), byDay.get(day))!;
     for (const metric of ["reach", "follower_count"]) {
       try {
-        const r = await get<{ data?: IgInsight[] }>("me/insights", { metric, period: "day", since: String(since), until: String(until) });
+        const r = await get<{ data?: IgInsight[] }>(`${igId}/insights`, { metric, period: "day", since: String(since), until: String(until) });
         for (const v of r.data?.[0]?.values ?? []) {
           if (!v.end_time) continue;
           // end_time is the end of the day (midnight after it): the day before.
@@ -530,7 +555,7 @@ const instagram: Provider = {
 
     let onlineHours: number[] | null = null;
     try {
-      const r = await get<{ data?: IgInsight[] }>("me/insights", { metric: "online_followers", period: "lifetime" });
+      const r = await get<{ data?: IgInsight[] }>(`${igId}/insights`, { metric: "online_followers", period: "lifetime" });
       const v = r.data?.[0]?.values?.[r.data[0].values.length - 1]?.value as Record<string, number> | undefined;
       if (v && typeof v === "object") onlineHours = Array.from({ length: 24 }, (_, h) => num(v[String(h)]) ?? 0);
     } catch {
@@ -539,7 +564,7 @@ const instagram: Provider = {
 
     return {
       account: {
-        accountId: me.user_id ?? me.id,
+        accountId: me.id,
         handle: me.username,
         name: me.name ?? null,
         avatarUrl: me.profile_picture_url ?? null,
