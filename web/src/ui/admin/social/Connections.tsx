@@ -62,11 +62,11 @@ function steps(p: Platform, redirect: string): string[] {
     ];
   if (p === "instagram")
     return [
-      t("Dein Instagram-Konto in der App auf ein professionelles Konto umstellen (Creator oder Business)."),
-      t("Auf developers.facebook.com eine App erstellen und den Anwendungsfall Instagram mit „API-Einrichtung mit Instagram-Login“ wählen."),
-      t("Dort beim Business-Login diese Weiterleitungs-URL eintragen: {redirect}", { redirect }),
-      t("Unter „App-Rollen“ dein Instagram-Konto als Instagram-Tester hinzufügen und die Einladung in Instagram annehmen (Einstellungen → Apps und Websites). Im Entwicklungsmodus reicht das für dein eigenes Konto, ohne App-Prüfung."),
-      t("Instagram-App-ID und Instagram-App-Geheimcode (nicht die Facebook-App-ID) in Vercel als {id} und {secret} speichern.", { id, secret }),
+      t("Dein Instagram-Konto in der App auf ein professionelles Konto umstellen (Creator oder Business) und mit einer Facebook-Seite verknüpfen."),
+      t("Auf developers.facebook.com eine App erstellen und den Anwendungsfall „Messaging und Content auf Instagram verwalten“ wählen. Neue Apps nutzen dafür „Unified Login“ (Facebook Login for Business)."),
+      t("Unter „Facebook Login for Business“ → „Konfigurationen“ eine Konfiguration mit den Berechtigungen instagram_basic und instagram_manage_insights anlegen und dort diese Weiterleitungs-URL eintragen: {redirect}", { redirect }),
+      t("Unter „App-Rollen“ dein Facebook-Konto als Administrator oder Tester eintragen. Im Entwicklungsmodus reicht das für dein eigenes Konto, ohne App-Prüfung."),
+      t("App-ID und App-Geheimcode (App-Einstellungen → Allgemeines) in Vercel als {id} und {secret} speichern, die Konfigurations-ID als INSTAGRAM_CONFIG_ID.", { id, secret }),
     ];
   return [
     t("Auf developers.tiktok.com ein Entwicklerkonto anlegen und eine App erstellen."),

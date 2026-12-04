@@ -58,6 +58,15 @@ describe("token sealing and OAuth state", () => {
     const tt = new URL(authorizeUrl(env, "tiktok", "https://a.test/cb"));
     expect(tt.searchParams.get("scope")).toBe("user.info.basic,user.info.profile,user.info.stats,video.list");
     expect(() => authorizeUrl(env, "instagram", "https://a.test/cb")).toThrow(/App-Schlüssel/);
+    // Instagram runs through Facebook Login: a configuration id replaces the scopes when set.
+    const igEnv = { ...env, INSTAGRAM_APP_ID: "meta-app", INSTAGRAM_APP_SECRET: "meta-secret" };
+    const ig = new URL(authorizeUrl(igEnv, "instagram", "https://a.test/cb"));
+    expect(ig.hostname).toBe("www.facebook.com");
+    expect(ig.searchParams.get("client_id")).toBe("meta-app");
+    expect(ig.searchParams.get("scope")).toContain("instagram_manage_insights");
+    const igCfg = new URL(authorizeUrl({ ...igEnv, INSTAGRAM_CONFIG_ID: "cfg1" }, "instagram", "https://a.test/cb"));
+    expect(igCfg.searchParams.get("config_id")).toBe("cfg1");
+    expect(igCfg.searchParams.has("scope")).toBe(false);
   });
 });
 
@@ -113,6 +122,33 @@ describe("storage and sync", () => {
     expect(snap).toContainEqual({ platform: "tiktok", day: "2026-12-02", followers: 1234 });
     const account = writes.find((w) => w.url.includes("social_accounts") && (w.body[0] as Record<string, unknown>).handle)?.body[0] as Record<string, unknown>;
     expect(account).toMatchObject({ handle: "egk", followers: 1234, total_likes: 99, sync_error: null });
+  });
+});
+
+describe("Instagram via Facebook Login", () => {
+  it("reads profile, posts and insights of the stored Instagram account id", async () => {
+    const now = Date.UTC(2026, 11, 2, 9);
+    const igEnv = { ...env, INSTAGRAM_APP_ID: "meta-app", INSTAGRAM_APP_SECRET: "meta-secret" };
+    const writes: { url: string; body: unknown[] }[] = [];
+    const f = vi.fn(async (input: string, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/rest/v1/social_accounts?platform=eq.instagram&select=*"))
+        return json([{ platform: "instagram", access_enc: seal(igEnv, "fbtok"), refresh_enc: null, access_expires_at: null, refresh_expires_at: null, account_id: "ig1", scopes: null }]);
+      if (url.includes("/rest/v1/")) {
+        writes.push({ url, body: JSON.parse(String(init?.body ?? "[]")) });
+        return new Response(null, { status: 201 });
+      }
+      expect(url).toContain("access_token=fbtok");
+      if (url.startsWith("https://graph.facebook.com/v23.0/ig1?")) return json({ id: "ig1", username: "egk", followers_count: 50, media_count: 1 });
+      if (url.startsWith("https://graph.facebook.com/v23.0/ig1/media?"))
+        return json({ data: [{ id: "m1", media_type: "VIDEO", media_product_type: "REELS", timestamp: new Date(now - 86_400_000).toISOString(), like_count: 7, comments_count: 1 }] });
+      if (url.startsWith("https://graph.facebook.com/v23.0/m1/insights?")) return json({ data: [{ name: "views", values: [{ value: 900 }] }, { name: "shares", values: [{ value: 4 }] }] });
+      return json({ data: [] });
+    });
+    const r = await syncPlatform(igEnv, "instagram", f as unknown as typeof fetch, now);
+    expect(r.posts).toBe(1);
+    const posts = writes.find((w) => w.url.includes("social_posts"))?.body as Record<string, unknown>[];
+    expect(posts[0]).toMatchObject({ platform: "instagram", post_id: "m1", kind: "reel", views: 900, shares: 4, likes: 7 });
   });
 });
 
