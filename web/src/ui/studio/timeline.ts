@@ -363,6 +363,8 @@ export const REEL_BEAT = 2 / 3;
 const GAP = 0.3;
 const CARD_FADE = 0.45;
 
+const WHOOSH_SEAMS = new Set(["whip", "slide", "zoom"]);
+
 export function compile(project: StudioProject): Timeline {
   let nextId = 1;
   const next = () => nextId++;
@@ -594,6 +596,8 @@ export function compile(project: StudioProject): Timeline {
     // Own song: every angle holds whole beats (or half a beat when the scene is too short), so the cuts go with the song.
     if (grid && s.cameras.length) cutIv = cutIv >= grid.period ? Math.floor(cutIv / grid.period + 1e-6) * grid.period : cutIv >= grid.period / 2 ? grid.period / 2 : cutIv;
     if (s.effects.includes("punch") || s.effects.includes("whip")) sounds.push({ t: tk, kind: "whoosh" });
+    // A moving seam (whip, push, zoom through) carries its own swoosh, a few frames before the cut so it peaks on it.
+    else if (scenes.length && s.transition && WHOOSH_SEAMS.has(s.transition)) sounds.push({ t: Math.max(0, tk - 0.06), kind: "whoosh" });
     if (hit !== null || s.effects.includes("invert")) sounds.push({ t: tk + fxAt, kind: "boom" });
     // A short outro right after the mating scene (no new position, no moves) is laid over the shattered board:
     // the mate carries on from where the scene before ended, so the broken side stays gone under the outro.

@@ -93,7 +93,47 @@ export interface Scene {
   leadIn?: boolean;
   /** Clocks of White and Black after this scene's moves (from a PGN's [%clk]); shown on the name plates. */
   clocks?: [string, string];
+  /** How the scene comes in after the one before it (transitions.ts). Missing = a hard cut. */
+  transition?: Transition;
 }
+
+/**
+ * Seams between scenes. "cut" is the default and Tim's rule for edits; the others are short (0.1-0.4 s) and each wants a cause on
+ * screen: "dip" darkens the last frames before a hard cut, "flash" goes through white (a blow), "whip" smears sideways (a jump in time),
+ * "zoom" pushes through the picture (into a detail), "iris" opens a circle from the move's square, "glitch" tears the picture in RGB
+ * slices (a blunder), "slide" pushes the new scene in (a new chapter), "blur" swaps through a soft focus, "flood" washes the accent
+ * colour over the picture.
+ */
+export type Transition = "cut" | "dip" | "flash" | "whip" | "zoom" | "iris" | "glitch" | "slide" | "blur" | "flood";
+// i18n: ids, not text
+export const TRANSITIONS: Transition[] = ["cut", "dip", "flash", "whip", "zoom", "iris", "glitch", "slide", "blur", "flood"];
+export const TRANSITION_LABEL: Record<Transition, string> = {
+  cut: t("Harter Schnitt"),
+  dip: t("Abdunkeln und Schnitt"),
+  flash: t("Weißblitz"),
+  whip: t("Wischer"),
+  zoom: t("Durchzoomen"),
+  iris: t("Kreisblende"),
+  glitch: t("Glitch"),
+  slide: t("Hereinschieben"),
+  blur: t("Unschärfe"),
+  flood: t("Farbflut"),
+};
+
+/** Colour looks over the finished picture (looks.ts). */
+export type Look = "none" | "warm" | "cool" | "teal" | "mono" | "film" | "vivid" | "noir";
+// i18n: ids, not text
+export const LOOKS: Look[] = ["none", "warm", "cool", "teal", "mono", "film", "vivid", "noir"];
+export const LOOK_LABEL: Record<Look, string> = {
+  none: t("Wie gezeichnet"),
+  warm: t("Warm"),
+  cool: t("Kühl"),
+  teal: t("Teal & Orange"),
+  mono: t("Schwarz-Weiß"),
+  film: t("Film"),
+  vivid: t("Kräftig"),
+  noir: t("Noir"),
+};
 
 export type ThemeId = "nova" | "marmor" | "holz" | "walnuss" | "turnier" | "neon" | "mono";
 export type Material = "porcelain" | "chrome" | "matte" | "wood";
@@ -269,6 +309,12 @@ export interface StudioVideo {
   subLook: SubLook;
   subPos: "bottom" | "top";
   subSize: number;
+  /** Colour look over the finished picture (looks.ts). */
+  look: Look;
+  /** Film grain over the picture, 0 = off. */
+  grain: number;
+  /** Darker edges of the picture, 0 = off. */
+  vignette: number;
 }
 
 export type SubtitleSource = "scenes" | "track";
@@ -295,9 +341,9 @@ export const OVERLAY_FRAMES: OverlayFrame[] = ["none", "round", "photo", "circle
  * Text layers: "lower" = lower third (name bar with an accent edge), "title" = big title over the picture,
  * "note" = a paper note, "quote" = a quote with its source, "tag" = a small label, "logo" = the site's logo and address.
  */
-export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo";
+export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo" | "comment" | "follow" | "counter";
 // i18n: style ids, not text
-export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo"];
+export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo", "comment", "follow", "counter"];
 
 /** A picture or a text layer over the video (player photo, tournament hall, name bar, note), shown from one scene to another. */
 export interface Overlay {
@@ -527,6 +573,9 @@ export const DEFAULT_VIDEO: StudioVideo = {
   subLook: "box",
   subPos: "bottom",
   subSize: 1,
+  look: "none",
+  grain: 0,
+  vignette: 0,
 };
 
 /** A stored beat map as far as it can be trusted (projects come from files and other browsers). */
@@ -826,6 +875,9 @@ export function normalizeProject(raw: unknown): StudioProject {
     subLook: pick(vi.subLook, SUB_LOOKS, "box"),
     subPos: vi.subPos === "top" ? "top" : "bottom",
     subSize: num(vi.subSize, 0.6, 1.8, 1),
+    look: pick(vi.look, LOOKS, "none"),
+    grain: num(vi.grain, 0, 1, 0),
+    vignette: num(vi.vignette, 0, 1, 0),
   };
   const scenes = (Array.isArray(r.scenes) ? r.scenes : []).slice(0, MAX_SCENES).map((x): Scene => {
     const s = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
@@ -872,6 +924,7 @@ export function normalizeProject(raw: unknown): StudioProject {
           .map(([k, v]) => [k, Math.min(1, Math.max(0, v as number))]),
       ),
       ...(s.leadIn === true ? { leadIn: true } : {}),
+      ...(typeof s.transition === "string" && s.transition !== "cut" && (TRANSITIONS as string[]).includes(s.transition) ? { transition: s.transition as Transition } : {}),
       ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),
     });
   });

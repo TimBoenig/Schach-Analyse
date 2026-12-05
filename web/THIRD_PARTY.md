@@ -11,6 +11,8 @@
 | Geist, Instrument Serif | Fonts in `public/fonts/` | SIL OFL 1.1 |
 | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | Opening names | CC0 |
 | Chess Analyzer Pro (imutkarsht) | Origin of this repository; accuracy and classification logic were ported from it | MIT |
+| [@anthropic-ai/sdk](https://github.com/anthropics/anthropic-sdk-typescript) | Studio AI editor, server only (`api/_studioAi.ts`), never shipped to the browser | MIT |
+| [HyperFrames](https://github.com/heygen-com/hyperframes) (HeyGen) | Ideas only for the video studio: transition kinds, colour looks, the craft rules of the video check and the contact-sheet review. No code was copied; everything was written for the studio's own Canvas2D renderer | Apache-2.0 |
 
 ## What this means
 
