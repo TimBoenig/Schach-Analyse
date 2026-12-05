@@ -6,6 +6,7 @@
 // the editor and the export fill from the browser's studio store.
 import { loadAsset } from "./audioStore";
 import { BRAND, BRAND_DOMAIN } from "../../brand";
+import { locale, t } from "../../i18n";
 import { clamp01, easeOut, backOut, fitText, rgba, roundRect, SANS, SERIF, tokens, type Token } from "./draw2d";
 import { newId, type Overlay, type StudioProject, type TextStyle } from "./model";
 import { safeArea, type SafeTarget } from "./safeZones";
@@ -95,14 +96,14 @@ export function newOverlay(asset: string, name: string, sceneId: string, place: 
 }
 
 /** Width to height of each text layer's box; the text is fitted into it, so a layer scales like a picture. */
-export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2 };
+export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2, comment: 3.4, follow: 4.4, counter: 2.4 };
 
 /** A new text layer at its usual place: name bars low left, titles in the middle, the logo low right. */
 export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: number, text: string, sub = "", target: SafeTarget = "all"): Overlay {
   const portrait = H > W * 1.2;
   const z = safeFractions(W, H, target);
   const grow = (x: number) => Math.min(z ? 1 - z.left - z.right : 0.92, portrait ? x * 1.9 : x);
-  const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2 }[style]);
+  const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2, comment: 0.42, follow: 0.3, counter: 0.26 }[style]);
   const h = (size * W) / TEXT_ASPECT[style] / H;
   const m = 0.04;
   // A phone video keeps name bars, tags and the logo inside the apps' safe area (the old spots sat under TikTok's caption and buttons).
@@ -114,6 +115,9 @@ export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: 
         quote: [0.5, 0.3],
         tag: [z.left + size / 2, z.top + h / 2 + 0.01],
         logo: [1 - z.right - size / 2, 1 - z.bottom - h / 2 - 0.01],
+        comment: [z.cx, z.top + h / 2 + 0.03],
+        follow: [z.cx, 1 - z.bottom - h / 2 - 0.02],
+        counter: [z.cx, 0.24],
       }
     : {
         lower: [m + size / 2, 1 - m * (W / H) - h / 2 - 0.04],
@@ -122,9 +126,12 @@ export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: 
         quote: [0.5, 0.5],
         tag: [m + size / 2, m * (W / H) + h / 2],
         logo: [1 - m - size / 2, 1 - m * (W / H) - h / 2],
+        comment: [m + size / 2, m * (W / H) + h / 2 + 0.02],
+        follow: [0.5, 1 - m * (W / H) - h / 2 - 0.04],
+        counter: [0.5, 0.3],
       };
   const [x, y] = place[style];
-  const anim = style === "lower" ? "slide" : style === "title" ? "zoom" : style === "tag" || style === "note" ? "pop" : "fade";
+  const anim = style === "lower" ? "slide" : style === "title" || style === "counter" ? "zoom" : style === "tag" || style === "note" || style === "follow" || style === "comment" ? "pop" : "fade";
   return { id: newId("o"), kind: "text", text, sub, textStyle: style, asset: "", name: "", from: sceneId, to: sceneId, delay: 0, x, y, size, anim, fade: 0.4, frame: "none", shadow: style !== "title", opacity: 1, caption: "" };
 }
 
@@ -214,7 +221,7 @@ export function paintOverlays(ctx: CanvasRenderingContext2D, project: StudioProj
     ctx.translate(cx + dx, cy + dy);
     ctx.scale(scale, scale);
     if (isText(o)) {
-      paintText(ctx, o, r.w, r.h, u, project.style.accent, logo ?? null, k);
+      paintText(ctx, o, r.w, r.h, u, project.style.accent, logo ?? null, k, st.age);
       ctx.restore();
       if (selected === o.id) outline(ctx, r, u);
       continue;
@@ -303,7 +310,7 @@ function block(ctx: CanvasRenderingContext2D, text: string, x: number, top: numb
 }
 
 /** A text layer in its box (centre at 0,0). `k` is the entry progress: the name bar wipes in with it. */
-function paintText(ctx: CanvasRenderingContext2D, o: Overlay, w: number, h: number, u: number, accent: string, logo: HTMLImageElement | null, k: number): void {
+function paintText(ctx: CanvasRenderingContext2D, o: Overlay, w: number, h: number, u: number, accent: string, logo: HTMLImageElement | null, k: number, age = 1e9): void {
   const x = -w / 2;
   const y = -h / 2;
   const main = o.text ?? "";
@@ -416,7 +423,74 @@ function paintText(ctx: CanvasRenderingContext2D, o: Overlay, w: number, h: numb
       block(ctx, sub.trim() || BRAND_DOMAIN, tx, y + h * 0.53, room, 1, h * 0.22, (sz) => `500 ${sz}px ${SANS}`, "rgba(255,255,255,0.66)");
       return;
     }
+    case "comment": {
+      // A viewer's comment the video answers: avatar dot, handle, the comment itself (ideas from HyperFrames' comment card).
+      ctx.save();
+      shadow();
+      roundRect(ctx, x, y, w, h, h * 0.14);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.restore();
+      const av = h * 0.3;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(x + h * 0.12 + av / 2, y + h * 0.12 + av / 2, av / 2, 0, Math.PI * 2);
+      ctx.fill();
+      const name = sub.trim() || "@viewer";
+      block(ctx, name.replace(/^@/, "").slice(0, 1).toUpperCase(), x + h * 0.12 + av / 2, y + h * 0.12 + av * 0.18, av, 1, av * 0.56, (sz) => `800 ${sz}px ${SANS}`, "#0b0c10", "center");
+      const tx = x + h * 0.12 + av + h * 0.1;
+      const room = w - (tx - x) - h * 0.12;
+      block(ctx, name, tx, y + h * 0.13, room, 1, h * 0.14, (sz) => `700 ${sz}px ${SANS}`, "rgba(20,21,26,0.6)");
+      block(ctx, main, tx, y + h * 0.34, room, 3, h * 0.17, (sz) => `600 ${sz}px ${SANS}`, "#14151a");
+      return;
+    }
+    case "follow": {
+      // A follow call: dark pill, handle, and an accent button that presses in once it has landed. No emoji.
+      ctx.save();
+      shadow();
+      roundRect(ctx, x, y, w, h, h / 2);
+      ctx.fillStyle = "rgba(12,13,17,0.9)";
+      ctx.fill();
+      ctx.restore();
+      const bw = w * 0.36;
+      const press = age > 0.7 && age < 0.9 ? 0.94 : 1;
+      const done = age >= 0.9;
+      ctx.save();
+      ctx.translate(x + w - h * 0.14 - bw / 2, 0);
+      ctx.scale(press, press);
+      roundRect(ctx, -bw / 2, -h * 0.34, bw, h * 0.68, h * 0.34);
+      ctx.fillStyle = done ? "rgba(255,255,255,0.16)" : accent;
+      ctx.fill();
+      block(ctx, done ? t("Gefolgt") : t("Folgen"), 0, -h * 0.2, bw * 0.86, 1, h * 0.3, (sz) => `800 ${sz}px ${SANS}`, done ? "#ffffff" : "#0b0c10", "center");
+      ctx.restore();
+      const room = w - bw - h * 0.6;
+      block(ctx, main.trim() || BRAND, x + h * 0.42, y + h * (sub.trim() ? 0.16 : 0.27), room, 1, h * 0.36, (sz) => `800 ${sz}px ${SANS}`, "#ffffff");
+      if (sub.trim()) block(ctx, sub, x + h * 0.42, y + h * 0.56, room, 1, h * 0.22, (sz) => `500 ${sz}px ${SANS}`, "rgba(255,255,255,0.66)");
+      return;
+    }
+    case "counter": {
+      // A number that counts up to its target in the first second, then holds (the text's own digits are the target).
+      const { before, target, decimals, after } = counterParts(main);
+      const p = easeOut(clamp01(age / 1));
+      const shown = before + (target * p).toLocaleString(locale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + after;
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.6)";
+      ctx.shadowBlur = 26 * u;
+      const used = block(ctx, shown, 0, y + h * 0.02, w, 1, h * (sub.trim() ? 0.56 : 0.7), (sz) => `800 ${sz}px ${SANS}`, "#ffffff", "center");
+      if (sub.trim()) block(ctx, sub.toUpperCase(), 0, y + h * 0.06 + used, w * 0.92, 1, h * 0.16, (sz) => `800 ${sz}px ${SANS}`, accent, "center");
+      ctx.restore();
+      return;
+    }
   }
+}
+
+/** The number in a counter text: "+350 Elo" counts from 0 to 350 and keeps "+" and " Elo" around it. */
+export function counterParts(text: string): { before: string; target: number; decimals: number; after: string } {
+  const m = /(-?\d+(?:[.,]\d+)?)/.exec(text);
+  if (!m) return { before: text, target: 0, decimals: 0, after: "" };
+  const raw = m[1].replace(",", ".");
+  const decimals = raw.includes(".") ? raw.split(".")[1].length : 0;
+  return { before: text.slice(0, m.index), target: Number(raw), decimals, after: text.slice(m.index + m[1].length) };
 }
 
 /** The topmost picture under a point of the picture (0..1), for dragging in the editor. */

@@ -16,6 +16,8 @@ import { frameAt, type Frame, type Timeline } from "./timeline";
 import { boardSlot } from "./flat";
 import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
 import { paintOverlays } from "./overlays";
+import { paintTransition, transitionAt, TWO_FRAME } from "./transitions";
+import { paintLook } from "./looks";
 
 /** Centre line of the word captions for a chosen place; undefined = the look's own place. */
 export function captionY(pos: CaptionPos, L: Layout, H: number): number | undefined {
@@ -48,6 +50,9 @@ function boardBox(view: ViralView, W: number, H: number): BoardRect {
   const y = Math.min(...ys) - half;
   return { x, y, w: Math.max(...xs) + half - x, h: Math.max(...ys) + half - y };
 }
+
+const W = (c: HTMLCanvasElement) => c.width;
+const H = (c: HTMLCanvasElement) => c.height;
 
 export class StudioStage {
   readonly out: HTMLCanvasElement;
@@ -127,12 +132,49 @@ export class StudioStage {
     return this.lastView === "2d" && this.flat ? this.flat.squareAt(sx, sy) : this.renderer.squareAt(sx, sy);
   }
 
+  /** The outgoing scene's picture while a two-frame transition (push, iris) runs. */
+  private seamBuffer: HTMLCanvasElement | null = null;
+  /** Where the last painted board put a square on the picture (iris centre). */
+  private boardMap: ViralView | null = null;
+
   paint(timeline: Timeline, project: StudioProject, tk: number, opts: ComposeOptions = {}): Frame | null {
+    const tr = transitionAt(timeline, tk);
+    let frame: Frame | null;
+    if (tr && TWO_FRAME.has(tr.kind)) {
+      // Old scene first (frozen just before the seam once it is reached), into the buffer; then the new one on the canvas.
+      const before = this.paintScene(timeline, project, Math.min(tk, tr.seam - 1e-3), opts, true);
+      const buf = (this.seamBuffer ??= document.createElement("canvas"));
+      if (buf.width !== this.out.width || buf.height !== this.out.height) {
+        buf.width = this.out.width;
+        buf.height = this.out.height;
+      }
+      const bc = buf.getContext("2d")!;
+      bc.globalCompositeOperation = "copy";
+      bc.drawImage(this.out, 0, 0);
+      const after = this.paintScene(timeline, project, Math.max(tk, tr.seam), opts, false);
+      frame = tk < tr.seam ? before : after;
+    } else frame = this.paintScene(timeline, project, tk, opts, false);
+    if (!frame) return null;
+    if (tr) {
+      const at = tr.square && this.boardMap ? this.boardMap.toPx(tr.square) : null;
+      paintTransition(this.ctx, tr, project.style.accent, this.seamBuffer, at);
+    }
+    paintLook(this.ctx, project.video.look ?? "none", project.video.grain ?? 0, project.video.vignette ?? 0, tk);
+    // Pictures and the free subtitle track stay as they are, outside the colour grade and the seams.
+    paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
+    paintSubtitleTrack(this.ctx, frame, project, tk);
+    // Editor only: where the apps put their own buttons, over everything (never in the export).
+    if (opts.safeZones) paintSafeGuide(this.ctx, W(this.out), H(this.out), project.video.safeZone, SAFE_GUIDE_LABEL[project.video.safeZone]());
+    return frame;
+  }
+
+  /** One frame of the scenes up to the colour grade; `quiet` = a helper frame (no Lucena clock tick). */
+  private paintScene(timeline: Timeline, project: StudioProject, tk: number, opts: ComposeOptions, quiet: boolean): Frame | null {
     const frame = frameAt(timeline, project, tk);
     if (!frame) return null;
     if (!project.video.lastMove) frame.lastMove = null;
     this.ensureOrb(project.video.lucena);
-    if (this.orb) {
+    if (this.orb && !quiet) {
       this.orb.setMood(frame.mood);
       // Video time, not wall time: the fast export paints frames quicker than real time.
       this.orb.tick(tk * 1000);
@@ -192,11 +234,7 @@ export class StudioStage {
     // Beat sync: the picture kicks on every beat of the own song. Over the impact effects: under an inverted flash its light would turn black.
     if (timeline.grid) paintBeatPulse(this.ctx, timeline.grid, tk);
     grade(this.ctx, project.video.saturation, project.video.contrast);
-    // Pictures and the free subtitle track stay as they are, outside the colour grade.
-    paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
-    paintSubtitleTrack(this.ctx, frame, project, tk);
-    // Editor only: where the apps put their own buttons, over everything (never in the export).
-    if (opts.safeZones) paintSafeGuide(this.ctx, W, H, project.video.safeZone, SAFE_GUIDE_LABEL[project.video.safeZone]());
+    this.boardMap = view;
     return frame;
   }
 

@@ -193,6 +193,9 @@ export const TEXT_STYLE_LABEL: Record<TextStyle, () => string> = {
   quote: () => t("Zitat"),
   tag: () => t("Etikett"),
   logo: () => t("Logo"),
+  comment: () => t("Kommentar-Antwort"),
+  follow: () => t("Folgen-Aufruf"),
+  counter: () => t("Zähler"),
 };
 const SPOT_LABEL: Record<OverlaySpot, () => string> = { tl: () => "↖", tr: () => "↗", center: () => "●", bl: () => "↙", br: () => "↘", left: () => t("Links"), right: () => t("Rechts"), full: () => t("Ganz") };
 

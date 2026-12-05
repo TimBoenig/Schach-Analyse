@@ -168,3 +168,15 @@ export const adminStats = (): Promise<StatsResult> => load<AdminStats>({ action:
 
 /** Visitors and conversion over the last `days` days (7, 30, 90 or 365). */
 export const adminFunnel = (days: number): Promise<StatsResult<AdminFunnel>> => load<AdminFunnel>({ action: "funnel", days });
+
+/** Whether the server has a key for the studio's AI editor (ANTHROPIC_API_KEY). */
+export const adminAiStatus = (): Promise<StatsResult<{ configured: boolean }>> => load<{ configured: boolean }>({ action: "ai-status" });
+
+export interface AiImagePart {
+  data: string;
+  media_type: "image/jpeg" | "image/png";
+}
+
+/** One request to the studio's AI editor on the server; the answer is the model's text. */
+export const adminAi = (prompt: string, images: AiImagePart[] = [], effort: "low" | "medium" | "high" = "medium"): Promise<StatsResult<{ text: string; model: string }>> =>
+  load<{ text: string; model: string }>({ action: "ai", prompt, images, effort });

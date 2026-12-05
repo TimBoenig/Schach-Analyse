@@ -70,7 +70,14 @@ import {
   REEL_CAMERA_MODES,
   type ReelCameraMode,
   type TextStyle,
+  TRANSITIONS,
+  TRANSITION_LABEL,
+  LOOKS,
+  LOOK_LABEL,
 } from "./model";
+import { transitionOf } from "./transitions";
+import { AiPanel, type ContactSheet } from "./AiPanel";
+import { sheetTimes } from "./aiEdit";
 import { Field, Section, Seg, Slider, Toggle } from "./studioUi";
 import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
@@ -98,7 +105,7 @@ import { currentId, loadProjects, mergeProjects, PROJECTS_KEY, saveProjects, set
 import { compile, REEL_BEAT, type Timeline } from "./timeline";
 import { t, dec, lang, changeStudioLang, LANG_NAMES, LANGS, siteLang, studioSetting, type StudioLang } from "../../i18n";
 
-type Tab = "szene" | "game" | "layers" | "stil" | "sound" | "video" | "edit";
+type Tab = "szene" | "game" | "layers" | "stil" | "sound" | "video" | "edit" | "ki";
 type Tool = "none" | "arrow" | "mark";
 
 interface ExportState {
@@ -150,6 +157,25 @@ const GRADES: [() => string, number, number][] = [
   [() => t("Knallig"), 1.6, 1.15],
   [() => t("Matt"), 0.75, 0.95],
 ];
+
+/** Film looks over the finished picture (looks.ts): grade, grain and dark edges. */
+function LookFields({ video, onVideo }: { video: StudioVideo; onVideo: (p: Partial<StudioVideo>) => void }) {
+  return (
+    <>
+      <Field label={t("Filmlook")} hint={t("Farbstimmung wie bei einem gegradeten Film. Texte und Bilder-Ebenen bleiben unverändert.")}>
+        <div class="studio-speed wrap studio-presets">
+          {LOOKS.map((k) => (
+            <button key={k} class={video.look === k ? "on" : ""} onClick={() => onVideo({ look: k })}>
+              {LOOK_LABEL[k]}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Slider label={t("Filmkorn")} value={video.grain} min={0} max={1} step={0.05} unit="" onChange={(grain) => onVideo({ grain })} />
+      <Slider label={t("Dunkle Ränder")} value={video.vignette} min={0} max={1} step={0.05} unit="" onChange={(vignette) => onVideo({ vignette })} />
+    </>
+  );
+}
 
 function showcase(timeline: Timeline, index: number): number {
   const c = timeline.scenes[index];
@@ -563,6 +589,41 @@ export function StudioView() {
     stage.setSize(Math.round(W * previewScale * quality), Math.round(H * previewScale * quality));
     stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" ? ovSel : null });
   };
+  /** Contact sheet for the AI review: each scene just after its start and at its middle, labelled with second and scene. */
+  const renderSheet = async (): Promise<ContactSheet | null> => {
+    const stage = stageRef.current;
+    if (!stage || !ready) return null;
+    setPlaying(false);
+    const times = sheetTimes(timeline);
+    const portrait = H > W;
+    const cols = portrait ? 6 : 4;
+    const cellW = portrait ? 240 : 360;
+    const cellH = Math.round((cellW * H) / W);
+    const band = 26;
+    const sheet = document.createElement("canvas");
+    sheet.width = cols * cellW;
+    sheet.height = Math.ceil(times.length / cols) * (cellH + band);
+    const sc = sheet.getContext("2d");
+    if (!sc) return null;
+    sc.fillStyle = "#111";
+    sc.fillRect(0, 0, sheet.width, sheet.height);
+    stage.setSize(Math.round(W * 0.4), Math.round(H * 0.4));
+    for (let i = 0; i < times.length; i++) {
+      const { t: tk, scene } = times[i];
+      stage.paint(timeline, project, tk, {});
+      const x = (i % cols) * cellW;
+      const y = Math.floor(i / cols) * (cellH + band);
+      sc.drawImage(stage.out, x, y + band, cellW, cellH);
+      sc.fillStyle = "#fff";
+      sc.font = "600 15px sans-serif";
+      sc.fillText(`${tk.toFixed(1)}s · S${scene + 1}`, x + 8, y + 18);
+      // Let the page breathe between frames: a long video has two dozen of them.
+      await new Promise((r) => window.setTimeout(r, 0));
+    }
+    paint(time);
+    return { data: sheet.toDataURL("image/jpeg", 0.72).split(",")[1] ?? "", times };
+  };
+
   // Pictures over the video are decoded once; the preview repaints when they are ready.
   useEffect(() => {
     if (!project.overlays?.length) return;
@@ -802,6 +863,9 @@ export function StudioView() {
       quote: [t("Dein Zitat"), t("Quelle")],
       tag: [t("Wichtig"), ""],
       logo: ["", ""],
+      comment: [t("Wie spielt man gegen diese Eröffnung?"), "@viewer"],
+      follow: [BRAND, t("Jeden Tag eine Falle")],
+      counter: ["+350 Elo", t("in 30 Tagen")],
     };
     const [title, sub] = first[style];
     const o = newTextOverlay(style, scene.id, W, H, title, sub, project.video.safeZone);
@@ -1258,9 +1322,9 @@ export function StudioView() {
 
       <aside class="studio-panel">
         <div class="studio-tabs" role="tablist">
-          {(["szene", "game", "layers", "stil", "sound", "video", "edit"] as Tab[]).map((tk) => (
+          {(["szene", "game", "layers", "stil", "sound", "video", "edit", "ki"] as Tab[]).map((tk) => (
             <button key={tk} role="tab" aria-selected={tab === tk} class={tab === tk ? "on" : ""} onClick={() => setTab(tk)}>
-              {tk === "szene" ? t("Szene {0}", { 0: sel + 1 }) : tk === "game" ? t("Partie & Stimme") : tk === "layers" ? t("Ebenen") : tk === "stil" ? t("Stil") : tk === "sound" ? t("Ton") : tk === "edit" ? t("Edit") : t("Video")}
+              {tk === "szene" ? t("Szene {0}", { 0: sel + 1 }) : tk === "game" ? t("Partie & Stimme") : tk === "layers" ? t("Ebenen") : tk === "stil" ? t("Stil") : tk === "sound" ? t("Ton") : tk === "edit" ? t("Edit") : tk === "ki" ? t("KI & Check") : t("Video")}
             </button>
           ))}
         </div>
@@ -1287,6 +1351,7 @@ export function StudioView() {
               onTone={setTone}
               onChange={updateScene}
               onBoard={() => setDialog("board")}
+              first={sel === 0}
               onAuto={() => {
                 const pos = positions[sel];
                 const r = pos ? autoScene(pos.before, scene.moves) : null;
@@ -1332,6 +1397,20 @@ export function StudioView() {
             />
           )}
           {tab === "stil" && <StyleEditor style={project.style} onChange={setStyle} />}
+          {tab === "ki" && (
+            <AiPanel
+              project={project}
+              timeline={timeline}
+              onProject={(next) => update(() => next)}
+              onScene={(i) => {
+                setPlaying(false);
+                setSel(i);
+                setTab("szene");
+                setTime(showcase(timeline, i));
+              }}
+              renderSheet={renderSheet}
+            />
+          )}
           {tab === "edit" && (
             <EditHelp
               project={project}
@@ -1672,9 +1751,12 @@ function SceneEditor({
   onChange,
   onBoard,
   onAuto,
+  first,
 }: {
   onBoard: () => void;
   onAuto: () => void;
+  /** The first scene: nothing comes before it, so it has no transition. */
+  first: boolean;
   scene: Scene;
   error?: string;
   lucena: boolean;
@@ -1714,6 +1796,19 @@ function SceneEditor({
         <Slider label={t("Zugtempo dieser Szene")} value={scene.tempo} min={0.3} max={3} step={0.05} unit="×" onChange={(tempo) => onChange({ tempo })} />
         <p class="studio-hint">{t("Tipp: Die Länge lässt sich auch unten in der Zeitleiste am rechten Rand jeder Szene ziehen. Das Tempo des ganzen Videos steht unter „Video“.")}</p>
       </Section>
+      {!first && (
+        <Section id="seam" title={t("Übergang")} summary={TRANSITION_LABEL[transitionOf(scene)]}>
+          <Field label={t("So kommt diese Szene herein")} hint={t("Zug auf Zug bleibt am besten ein harter Schnitt. Ein Übergang braucht einen Anlass: Glitch beim Patzer, Blitz beim Matt, Kreisblende in eine Variante.")}>
+            <div class="studio-speed wrap studio-presets">
+              {TRANSITIONS.map((k) => (
+                <button key={k} class={transitionOf(scene) === k ? "on" : ""} onClick={() => onChange(k === "cut" ? { transition: undefined } : { transition: k })}>
+                  {TRANSITION_LABEL[k]}
+                </button>
+              ))}
+            </div>
+          </Field>
+        </Section>
+      )}
       <Section id="moves" defaultOpen title={t("Züge und Stellung")} summary={scene.moves.trim() || (scene.card !== "none" ? CARD_LABEL[scene.card] : "")}>
         <Field label={t("Karte über dem Brett")}>
           <Seg<Card> value={scene.card} options={(Object.keys(CARD_LABEL) as Card[]).map((c) => [c, CARD_LABEL[c]])} onChange={(card) => onChange({ card, countdown: (card === "question" || card === "poll") && !scene.countdown ? 3 : scene.countdown })} />
@@ -2125,6 +2220,7 @@ function VideoEditor({
           </Field>
           <Slider label={t("Farbstärke")} value={v.saturation} min={0.4} max={1.8} step={0.05} unit="×" onChange={(saturation) => onVideo({ saturation })} />
           <Slider label={t("Kontrast")} value={v.contrast} min={0.7} max={1.4} step={0.05} unit="×" onChange={(contrast) => onVideo({ contrast })} />
+          <LookFields video={v} onVideo={onVideo} />
         </Section>
       )}
 
@@ -2198,6 +2294,7 @@ function VideoEditor({
               ))}
             </div>
           </Field>
+          <LookFields video={v} onVideo={onVideo} />
           <p class="studio-hint">{t("Textgröße, Brettfarben und Schrift stellst du unter „Stil“ ein, den Merksatz pro Szene unter „Szene“.")}</p>
         </Section>
       )}

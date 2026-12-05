@@ -1,5 +1,10 @@
 {
   "cleanUrls": true,
+  "functions": {
+    "api/admin.ts": {
+      "maxDuration": 300
+    }
+  },
   "crons": [
     {
       "path": "/api/social-cron",
