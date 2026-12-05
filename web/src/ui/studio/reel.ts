@@ -850,6 +850,9 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   // ---- the styled looks: their light over the whole picture, with the moment's hit (mate, showcase landing, a rated move, a check)
   const card = frame.card;
   const quiet = card.kind === "none" ? 1 : 1 - card.alpha;
+  // A card (the outro above all) draws its own title. The plain headline under it would show for a moment while the card
+  // fades in, vanish, and come back in the card's design: so under a card the title is left out altogether.
+  const cardTitle = card.kind !== "none" && card.kind !== "versus";
   if (styled) {
     const hero = frame.shot.hero;
     const kind = frame.badge?.kind ?? null;
@@ -868,7 +871,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     }
     drawStyleLight(ctx, styled, frame, W, H, hit);
     const words = st.captionStyle === "words" ? 0 : 1;
-    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: frame.title.alpha * quiet }, text: { ...frame.text, age: frame.text.run, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait, L.safe);
+    if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: cardTitle ? 0 : frame.title.alpha * quiet }, text: { ...frame.text, age: frame.text.run, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait, L.safe);
   }
 
   // ---- text: almost none. A quiet headline on top, a plain caption at the bottom.
@@ -876,8 +879,8 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   ctx.textAlign = "center";
   ctx.shadowColor = "rgba(0,0,0,0.9)";
   ctx.shadowBlur = 18 * u;
-  if (close && !frame.lesson && frame.title.text.trim() && quiet > 0.01) drawCloseTitle(ctx, frame, assets, L, quiet, st.textScale);
-  else if (!styled && !frame.lesson && frame.title.text.trim() && quiet > 0.01) {
+  if (close && !frame.lesson && !cardTitle && frame.title.text.trim() && quiet > 0.01) drawCloseTitle(ctx, frame, assets, L, quiet, st.textScale);
+  else if (!styled && !frame.lesson && !cardTitle && frame.title.text.trim() && quiet > 0.01) {
     ctx.globalAlpha = frame.title.alpha * quiet * easeOut(frame.title.age / 0.4);
     const fit = fitText(ctx, tokens(frame.title.text), L.textMax, 2, 78 * u * st.textScale, (sz) => `400 ${sz}px ${SERIF}`);
     ctx.font = `400 ${fit.size}px ${SERIF}`;
@@ -1125,8 +1128,11 @@ function drawOutro(ctx: CanvasRenderingContext2D, frame: Frame, assets: Assets, 
   ctx.shadowBlur = 0;
   const message = frame.title.text.trim() || t("Jetzt kostenlos auf {BRAND_DOMAIN}", { BRAND_DOMAIN });
   const fit = fitText(ctx, tokens(message), L.capMax, 2, 46 * u * textScale, (sz) => `600 ${sz}px ${SANS}`, (sz) => `800 ${sz}px ${SANS}`);
-  ctx.font = `600 ${fit.size}px ${SANS}`;
-  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.font = `700 ${fit.size}px ${SANS}`;
+  ctx.fillStyle = "#ffffff";
+  // Dark halo: the address must stay readable over the knight's trail and the board behind the veil.
+  ctx.shadowColor = "rgba(0,0,0,0.85)";
+  ctx.shadowBlur = 14 * u;
   fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), cx, base + 100 * u + i * fit.size * 1.3));
   // The call to action of the viral clips: the address on a solid button, "link in bio" under it, the button pops in last.
   const by = base + 150 * u + fit.lines.length * fit.size * 1.3;

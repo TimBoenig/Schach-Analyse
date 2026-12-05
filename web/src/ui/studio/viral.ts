@@ -12,7 +12,7 @@ import type { Assets } from "./compose";
 import { BADGE_GLOW } from "./reel";
 import { pieceKey } from "./flat";
 import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
-import { KEY_COLOR_HEX, type StudioProject } from "./model";
+import { headlineFade, headlineShown, KEY_COLOR_HEX, type StudioProject } from "./model";
 import type { SafeArea } from "./safeZones";
 import { PORTRAIT_AT, PORTRAIT_T, xzSquare, type Frame, type FramePiece } from "./timeline";
 
@@ -154,7 +154,7 @@ export function paintViral(ctx: CanvasRenderingContext2D, frame: Frame, project:
   if (inPortrait) drawPortrait(ctx, frame, project, assets, portrait! - PORTRAIT_AT, W, H, u);
   if (!frame.lesson) {
     const headline = project.video.headline.trim();
-    if (headline) drawHeadline(ctx, headline, frame, view.headlineTop, W, H, u, project.style.textScale, quiet);
+    if (headline && headlineShown(project, frame.time)) drawHeadline(ctx, headline, frame, view.headlineTop, W, H, u, project.style.textScale, quiet * headlineFade(project, frame.time));
     // A question card keeps the word boxes: they carry the question itself ("White to move. Find it.") over the countdown.
     const words = card.kind === "question" ? 1 : quiet;
     if (project.style.captionStyle === "words" && frame.text.text.trim() && words > 0.01 && !inPortrait) drawWordCaption(ctx, frame, W, H, u, project.style.textScale, words, view.captionY, KEY_COLOR_HEX[project.video.keyColor] ?? WORD_GOLD, view.safe);

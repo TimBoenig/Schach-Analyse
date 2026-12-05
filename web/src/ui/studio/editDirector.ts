@@ -252,6 +252,10 @@ const KINDS: Record<string, IdeaKind> = {
 export interface DirectedEdit {
   script: Obj;
   repaired: ("start" | "end" | "punch" | "order")[];
+  /** The half-moves the clip really shows (first and last). */
+  range: [number, number];
+  /** Half-moves the AI asked for that do not fit a fast edit (0 when none were cut away). */
+  cutAway: number;
 }
 
 /**
@@ -292,8 +296,11 @@ export function directEdit(root: Obj, sans: string[], o: { outro?: boolean } = {
   }
   // A mate soon after the stated end is the natural finish: the clip should not stop one move before it.
   for (let p = end + 1; p <= Math.min(n, end + 2); p++) if (sans[p - 1].endsWith("#") && !sans[end - 1].endsWith("#")) end = p;
+  let cutAway = 0;
   if (start === undefined || start > key || end - start + 1 > MAX_SHOWN) {
     if (start !== undefined) repaired.push("start");
+    // The clip is limited to MAX_SHOWN half-moves: say how many of the asked ones fall away instead of dropping them silently.
+    if (start !== undefined && start <= key && end - start + 1 > MAX_SHOWN) cutAway = end - start + 1 - MAX_SHOWN;
     start = Math.max(1, Math.min(key, error ?? key) - 2, end - MAX_SHOWN + 1);
   }
   if (error !== undefined && (error < start || error >= key)) {
@@ -347,11 +354,11 @@ export function directEdit(root: Obj, sans: string[], o: { outro?: boolean } = {
   });
   // The AI's own top-level choices win over the director's defaults where it made them.
   // i18n: field names and words of the script format, not texts
-  for (const k of ["plattform", "platform", "format", "posttext", "postText", "design", "musik", "music"]) {
+  for (const k of ["plattform", "platform", "format", "posttext", "postText", "design", "musik", "music", "kopfzeile", "headline", "kopfzeileSekunden", "headlineSeconds", "subtitles"]) {
     const v = pickField(root, k);
     if (v !== undefined) script[k] = v;
   }
   if (look) script.schnittstil = look;
   script.titel = name;
-  return { script, repaired: [...new Set(repaired)] };
+  return { script, repaired: [...new Set(repaired)], range: [start, end], cutAway };
 }

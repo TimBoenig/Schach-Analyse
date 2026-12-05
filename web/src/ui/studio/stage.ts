@@ -3,7 +3,7 @@
 import { Orb } from "../coach/orb";
 import { compose, type Assets, type ComposeOptions } from "./compose";
 import { drawStandees, FlatBoard, pieceKey } from "./flat";
-import { BADGE_FILE } from "./model";
+import { BADGE_FILE, headlineShown } from "./model";
 import type { BoardView, CaptionPos, StudioProject } from "./model";
 import { StudioRenderer } from "./renderer";
 import { layout, SAFE_GUIDE_LABEL, type Layout } from "./compose";
@@ -181,9 +181,9 @@ export class StudioStage {
     }
     this.lastView = project.style.view;
     // A pinned hook line takes the place of the scene titles (cards keep theirs).
-    if (project.video.headline.trim() && !frame.lesson && frame.card.kind === "none") frame.title = { ...frame.title, text: "" };
-    // With the free subtitle track the scene subtitles step aside (a lesson keeps its explanation page).
-    if (project.video.subtitles === "track" && !frame.lesson && frame.card.kind === "none") frame.text = { ...frame.text, text: "" };
+    if (headlineShown(project, frame.time) && !frame.lesson && frame.card.kind === "none") frame.title = { ...frame.title, text: "" };
+    // With the free subtitle track the scene subtitles step aside; "off" removes them altogether (a lesson keeps its explanation page).
+    if ((project.video.subtitles === "track" || project.video.subtitles === "off") && !frame.lesson && frame.card.kind === "none") frame.text = { ...frame.text, text: "" };
     const { width: W, height: H } = this.out;
     const L = layout(W, H, project.video.safeZone);
     let view: ViralView;
