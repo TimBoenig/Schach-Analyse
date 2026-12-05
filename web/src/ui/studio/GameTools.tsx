@@ -247,9 +247,9 @@ export function LayersPanel(p: {
 
   return (
     <div class="studio-form layers-panel">
-      <Section id="layers-subs" defaultOpen title={t("Untertitel")} summary={v.subtitles === "track" ? t("Eigene Spur · {n} Zeilen", { n: caps.length }) : t("Aus den Szenentexten")}>
-        <Field label={t("Quelle")} hint={v.subtitles === "track" ? t("Eigene Zeiten, unabhängig von den Szenen: passt zu frei gesprochenem Text.") : t("Jede Szene zeigt ihren Untertitel aus dem Tab Szene.")}>
-          <Seg value={v.subtitles} options={[["scenes", t("Szenentexte")], ["track", t("Eigene Spur")]]} onChange={(subtitles) => p.onVideo({ subtitles })} />
+      <Section id="layers-subs" defaultOpen title={t("Untertitel")} summary={v.subtitles === "track" ? t("Eigene Spur · {n} Zeilen", { n: caps.length }) : v.subtitles === "off" ? t("Aus") : t("Aus den Szenentexten")}>
+        <Field label={t("Quelle")} hint={v.subtitles === "track" ? t("Eigene Zeiten, unabhängig von den Szenen: passt zu frei gesprochenem Text.") : v.subtitles === "off" ? t("Keine Untertitel im Video. Karten behalten ihren eigenen Text.") : t("Jede Szene zeigt ihren Untertitel aus dem Tab Szene.")}>
+          <Seg value={v.subtitles} options={[["scenes", t("Szenentexte")], ["track", t("Eigene Spur")], ["off", t("Aus")]]} onChange={(subtitles) => p.onVideo({ subtitles })} />
         </Field>
         <div class="game-row wrap">
           <button class="btn ghost" onClick={() => fill("speech")}>

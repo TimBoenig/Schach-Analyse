@@ -2175,10 +2175,15 @@ function VideoEditor({
       {v.format === "16:9" && <Toggle label={t("Lernvideo: Brett links, Erklärung und Züge rechts")} checked={v.lesson} onChange={(lesson) => onVideo({ lesson })} />}
       </Section>
 
-      <Section id="v-hook" title={t("Kopfzeile")} summary={v.headline.trim() || t("keine")}>
+      <Section id="v-hook" title={t("Kopfzeile")} summary={v.headline.trim() ? (v.headlineSecs > 0 ? t("{x} (nur am Anfang)", { x: v.headline.trim() }) : v.headline.trim()) : t("keine")}>
         <Field label={t("Kopfzeile oben")} hint={t("Steht das ganze Video über oben, wie bei den viralen Meme-Clips (z. B. „Die frechste Eröffnung 💀“). Ersetzt die Szenen-Titel, *Sternchen*-Wörter werden rot.")}>
           <input value={v.headline} maxLength={80} onInput={(e) => onVideo({ headline: e.currentTarget.value })} placeholder={t("Optional")} />
         </Field>
+        {v.headline.trim() && (
+          <Field label={t("Wie lange")} hint={t("Nur am Anfang blendet die Kopfzeile nach ein paar Sekunden aus. Standard ist keine Kopfzeile.")}>
+            <Seg value={v.headlineSecs > 0 ? "start" : "all"} options={[["start", t("Nur am Anfang")], ["all", t("Ganzes Video")]]} onChange={(m) => onVideo({ headlineSecs: m === "start" ? 2.5 : 0 })} />
+          </Field>
+        )}
       </Section>
 
       {project.style.view === "reel" && (

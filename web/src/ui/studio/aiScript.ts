@@ -627,29 +627,73 @@ export interface AiImport {
   stats: { scenes: number; moves: number; variations: number; seconds: number } | null;
 }
 
-/** Finds the JSON in an AI answer: code fences, text around it, comments, trailing commas, curly quotes. */
-export function extractJson(text: string): unknown {
-  let tk = text.trim();
-  const fence = tk.match(/```(?:json|JSON)?\s*([\s\S]*?)```/);
-  if (fence) tk = fence[1];
-  const a = tk.indexOf("{");
-  const b = tk.lastIndexOf("}");
-  if (a < 0 || b <= a) throw new Error(t("Kein JSON gefunden"));
-  tk = tk.slice(a, b + 1);
-  const attempts = [
-    tk,
-    tk.replace(/^\s*\/\/.*$/gm, "").replace(/,\s*([}\]])/g, "$1"),
-    // Curly quotes as JSON quotes break only when the AI used them instead of ".
-    tk.replace(/^\s*\/\/.*$/gm, "").replace(/,\s*([}\]])/g, "$1").replace(/[“”„]/g, '"'),
-  ];
-  let last: unknown;
-  for (const x of attempts) {
-    try {
-      return JSON.parse(x);
-    } catch (e) {
-      last = e;
+/** Every top-level {...} block of a text, braces inside strings ignored, so prose with braces around the JSON does not confuse it. */
+function braceBlocks(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = -1;
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (depth > 0 && (c === '"' || c === "“")) quote = c === "“" ? "”" : c;
+    else if (c === "{") {
+      if (depth === 0) from = i;
+      depth++;
+    } else if (c === "}" && depth > 0) {
+      depth--;
+      if (depth === 0) out.push(text.slice(from, i + 1));
     }
   }
+  return out;
+}
+
+/** The repairs an AI answer needs most often, tried one after the other (each includes the ones before). */
+function repairs(raw: string): string[] {
+  const clean = raw.replace(/^\uFEFF/, "").replace(/[\u00A0\u2028\u2029]/g, " ");
+  const noComments = clean.replace(/^\s*\/\/.*$/gm, "").replace(/(?<=[,{[\]}"]|\d|true|false|null)[ \t]*\/\/[^\n"]*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const noCommas = noComments.replace(/,\s*([}\]])/g, "$1");
+  // Curly quotes as JSON quotes break only when the AI used them instead of ".
+  const straight = noCommas.replace(/[“”„]/g, '"');
+  // A raw line break inside a string (a long hook or post text wrapped by the chat window).
+  const lines = straight.replace(/"((?:[^"\\\n]|\\.)*)\n((?:[^"\\]|\\.)*)"/g, (_m, x: string, y: string) => `"${x} ${y.replace(/\n/g, " ")}"`);
+  // Keys without quotes and 'single quoted' strings (JavaScript object notation).
+  const loose = lines.replace(/([{,]\s*)([A-Za-z_][\w-]*)\s*:/g, '$1"$2":').replace(/'([^'\n]*)'/g, (_m, x: string) => JSON.stringify(x));
+  return [raw, clean, noCommas, straight, lines, loose];
+}
+
+/** Finds the JSON in an AI answer: code fences (any of them), text around it, comments, trailing commas, curly quotes, wrapped lines, loose keys. */
+export function extractJson(text: string): unknown {
+  const tk = text.trim();
+  // Candidates: every code fence, then every {...} block of the whole answer (a fence may hold only a snippet, or not be closed).
+  const fences = [...tk.matchAll(/```[A-Za-z]*\s*([\s\S]*?)(?:```|$)/g)].map((m) => m[1]);
+  const candidates = [...fences.flatMap(braceBlocks), ...braceBlocks(tk)];
+  if (!candidates.length) {
+    const a = tk.indexOf("{");
+    const b = tk.lastIndexOf("}");
+    if (a < 0 || b <= a) throw new Error(t("Kein JSON gefunden"));
+    candidates.push(tk.slice(a, b + 1));
+  }
+  // The biggest block that parses and looks like a video script wins; otherwise the biggest object that parses.
+  const SCRIPT_KEYS = /"(?:pgn|partie|szenen|scenes|momente|moments)"\s*:/i;
+  let fallback: unknown;
+  let last: unknown;
+  for (const c of [...new Set(candidates)].sort((x, y) => y.length - x.length)) {
+    for (const x of repairs(c)) {
+      try {
+        const v = JSON.parse(x);
+        if (!v || typeof v !== "object") continue;
+        if (SCRIPT_KEYS.test(x)) return v;
+        fallback ??= v;
+        break;
+      } catch (e) {
+        last = e;
+      }
+    }
+  }
+  if (fallback !== undefined) return fallback;
   throw last instanceof Error ? last : new Error(t("JSON ist fehlerhaft"));
 }
 
@@ -832,7 +876,8 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
     const g = readGame(text(field(root, "pgn", "partie", "game"), 12000), sf0 && validFen(sf0) ? sf0 : START_FEN);
     const directed = directEdit(root, g.moves.map((m) => m.san));
     if (!directed) return { project: null, errors: [t("Für die Momente fehlt die Partie („pgn“) mit lesbaren Zügen.")], warnings, stats: null };
-    if (directed.repaired.length) warnings.push(t("Einige Momente passten nicht zur Partie und wurden aus den Zügen ergänzt."));
+    if (directed.cutAway > 0) warnings.push(t("Ein schneller Edit zeigt höchstens 10 Halbzüge. Von deinen Momenten bleiben die Halbzüge {a} bis {b} übrig, die davor ({n} Halbzüge) fallen weg. Die Partie selbst wurde vollständig gelesen ({total} Halbzüge).", { a: directed.range[0], b: directed.range[1], n: directed.cutAway, total: g.moves.length }));
+    else if (directed.repaired.length) warnings.push(t("Einige Momente passten nicht zur Partie und wurden aus den Zügen ergänzt."));
     root = directed.script;
   }
   const rawScenes = asList(field(root, "szenen", "scenes", "szene", "scene"));
@@ -1046,6 +1091,9 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
   const formatWord = String(field(root, "format", "seitenverhaeltnis", "aspect") ?? "").trim().toLowerCase();
   const format: Format | undefined = formatWord === "4:5" || formatWord === "feed" ? "4:5" : formatWord === "9:16" ? "9:16" : formatWord === "16:9" ? "16:9" : formatWord === "1:1" ? "1:1" : undefined;
   const headline = text(field(root, "kopfzeile", "headline", "pinnedtitle", "ueberschrift"), 80);
+  // The pinned headline is off unless asked for; "headlineSeconds" shows it only at the very start.
+  const headlineSecs = number(field(root, "kopfzeilesekunden", "headlineseconds", "headlinesecs"));
+  const subsWord = word(field(root, "subtitles", "untertitelquelle", "captions"));
   const speed = number(field(root, "geschwindigkeit", "speed", "gesamttempo"));
   const tempo = number(field(root, "zugtempo", "tempo", "movespeed"));
   let project: StudioProject = normalizeProject({
@@ -1070,6 +1118,8 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
       ...DEFAULT_VIDEO,
       format: format ?? (platform === "youtube" ? "16:9" : "9:16"),
       headline,
+      ...(headline && headlineSecs !== null ? { headlineSecs } : {}),
+      ...(["aus", "off", "none", "no", "false", "keine"].includes(subsWord) ? { subtitles: "off" as const } : {}),
       perspective,
       // Club players read notation; for everyone else the move is also written out in words.
       plainMoves: setting(defaults.level !== "club" && defaults.level !== "strong", "zuginworten", "plainmoves", "moveinwords"),

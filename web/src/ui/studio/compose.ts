@@ -227,7 +227,9 @@ export function compose(
     if (frame.card.kind !== "none" && frame.card.kind !== "versus" && frame.card.alpha > 0.01) lessonCard(ctx, frame, project, assets, W, H, u);
     else if (textAlphaBase > 0.01) (frame.lessonKind === "page" ? lessonPanel : studioPanel)(ctx, frame, project, assets, W, H, u, textAlphaBase);
   } else {
-    shortText(ctx, frame, project, assets, L, W, textAlphaBase, mateAge !== undefined && mateAge > 0.25);
+    // A card draws its own title; the plain one under it would flash while the card fades in and come back in the card's design.
+    const own = frame.card.kind !== "none" && frame.card.kind !== "versus";
+    shortText(ctx, own ? { ...frame, title: { ...frame.title, text: "" } } : frame, project, assets, L, W, textAlphaBase, mateAge !== undefined && mateAge > 0.25);
   }
 
   // ---- mate stamp

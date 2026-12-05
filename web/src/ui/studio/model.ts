@@ -270,6 +270,8 @@ export interface StudioVideo {
   fromStart: boolean;
   /** The hook line pinned to the top for the whole video ("Die frechste Eröffnung 💀"); empty = none. Replaces the scene titles. */
   headline: string;
+  /** 0 = the headline stays the whole video; above 0 = it shows only for this many seconds at the very start. */
+  headlineSecs: number;
   /** Where the word-box captions of the edit sit: "auto" = above the board in portrait, low in the picture otherwise. */
   captionPos: CaptionPos;
   /** Colour of the *starred* words in word-box captions. */
@@ -317,7 +319,19 @@ export interface StudioVideo {
   vignette: number;
 }
 
-export type SubtitleSource = "scenes" | "track";
+/** Whether the pinned headline is on screen at second `time` (always, or only the first `headlineSecs` seconds). */
+export function headlineShown(project: Pick<StudioProject, "video">, time: number): boolean {
+  const v = project.video;
+  return v.headline.trim() !== "" && (v.headlineSecs <= 0 || time < v.headlineSecs);
+}
+/** Fade of a start-only headline over its last third of a second (1 while it stays the whole video). */
+export function headlineFade(project: Pick<StudioProject, "video">, time: number): number {
+  const secs = project.video.headlineSecs;
+  return secs <= 0 ? 1 : Math.max(0, Math.min(1, (secs - time) / 0.3));
+}
+
+/** "off" removes every subtitle line (cards and lesson pages keep their own text). */
+export type SubtitleSource = "scenes" | "track" | "off";
 /** "box": dark box behind the line; "outline": white letters with a dark edge; "bar": a band across the whole picture. */
 export type SubLook = "box" | "outline" | "bar";
 export type LessonLayout = "studio" | "page";
@@ -552,6 +566,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   lesson: false,
   fromStart: false,
   headline: "",
+  headlineSecs: 0,
   captionPos: "auto",
   keyColor: "gold",
   reelCamera: "look",
@@ -854,6 +869,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     lesson: bool(vi.lesson, false),
     fromStart: bool(vi.fromStart, false),
     headline: str(vi.headline, "", 80),
+    headlineSecs: num(vi.headlineSecs, 0, 10, 0),
     captionPos: pick(vi.captionPos, CAPTION_POS, "auto"),
     reelCamera: pick(vi.reelCamera, REEL_CAMERA_MODES, "look"),
     brandScale: num(vi.brandScale, 0.8, 2.5, 1),
@@ -871,7 +887,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     lessonReadAlong: bool(vi.lessonReadAlong, true),
     nameplates: bool(vi.nameplates, false),
     clocks: bool(vi.clocks, true),
-    subtitles: vi.subtitles === "track" ? "track" : "scenes",
+    subtitles: vi.subtitles === "track" ? "track" : vi.subtitles === "off" ? "off" : "scenes",
     subLook: pick(vi.subLook, SUB_LOOKS, "box"),
     subPos: vi.subPos === "top" ? "top" : "bottom",
     subSize: num(vi.subSize, 0.6, 1.8, 1),
