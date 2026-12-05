@@ -47,15 +47,18 @@ const NAV: NavItem[] = [
     icon: IconSocial,
     sub: [
       { key: "social", label: t("Überblick") },
+      { key: "compare", label: t("Vergleich und Verlauf") },
       { key: "posts", label: t("Beiträge") },
       { key: "findings", label: t("Erkenntnisse") },
+      { key: "feedback", label: t("Feedback") },
+      { key: "export", label: t("KI-Export") },
       { key: "connections", label: t("Verbindungen") },
     ],
   },
   { key: "studio", label: t("Videostudio"), icon: IconFilm },
 ];
 
-const SOCIAL: AdminSection[] = ["social", "posts", "findings", "connections"];
+const SOCIAL: AdminSection[] = ["social", "compare", "posts", "findings", "feedback", "export", "connections"];
 
 export function AdminShell({ section }: { section: AdminSection }) {
   const inSocial = SOCIAL.includes(section);

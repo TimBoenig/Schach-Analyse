@@ -10,6 +10,9 @@ describe("admin routes", () => {
       ["#/admin/social", { view: "admin", section: "social" }],
       ["#/admin/social/beitraege", { view: "admin", section: "posts" }],
       ["#/admin/social/erkenntnisse", { view: "admin", section: "findings" }],
+      ["#/admin/social/vergleich", { view: "admin", section: "compare" }],
+      ["#/admin/social/feedback", { view: "admin", section: "feedback" }],
+      ["#/admin/social/export", { view: "admin", section: "export" }],
       ["#/admin/social/verbindungen", { view: "admin", section: "connections" }],
       ["#/admin/studio", { view: "studio" }],
     ];

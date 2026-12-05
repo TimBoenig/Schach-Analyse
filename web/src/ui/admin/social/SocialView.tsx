@@ -8,7 +8,10 @@ import { analyse } from "../../../domain/social/insights";
 import { PLATFORM_NAMES, PLATFORMS, type Platform, type SocialData } from "../../../domain/social/types";
 import { t } from "../../../i18n";
 import type { AdminSection } from "../../router";
+import { Compare } from "./Compare";
 import { Connections } from "./Connections";
+import { Export } from "./Export";
+import { Feedback } from "./Feedback";
 import { Insights } from "./Insights";
 import { Overview } from "./Overview";
 import { Posts } from "./Posts";
@@ -18,15 +21,21 @@ type Tab = Exclude<AdminSection, "usage">;
 
 const TITLES: Record<Tab, string> = {
   social: t("Social Media"),
+  compare: t("Vergleich und Verlauf"),
   posts: t("Beiträge"),
   findings: t("Erkenntnisse"),
+  feedback: t("Feedback"),
+  export: t("KI-Export"),
   connections: t("Verbindungen"),
 };
 
 const SUBS: Record<Tab, string> = {
   social: t("Alle Kanäle auf einen Blick: Wachstum, Reichweite und was gerade funktioniert."),
+  compare: t("Plattformen nebeneinander und wie sich deine Beiträge über die Monate entwickeln."),
   posts: t("Jeder Beitrag mit allen Zahlen, die die Plattform liefert, und warum er gut oder schwach lief."),
   findings: t("Muster aus allen Beiträgen: Länge, Format, Uhrzeit, Einstieg und Hashtags. Nur mit genug Beiträgen und echtem Abstand."),
+  feedback: t("Rückmeldung zu deinen eigenen Beiträgen: was lief, was bremste, was du als Nächstes tun solltest."),
+  export: t("Alle Social-Daten als Markdown für eine KI oder als JSON."),
   connections: t("YouTube, Instagram und TikTok über die offiziellen Schnittstellen verbinden."),
 };
 
@@ -175,8 +184,14 @@ export function SocialView({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }
         </section>
       ) : tab === "social" ? (
         <Overview data={view} insights={insights} onTab={onTab} />
+      ) : tab === "compare" ? (
+        <Compare data={view} insights={insights} />
       ) : tab === "posts" ? (
         <Posts data={view} insights={insights} />
+      ) : tab === "feedback" ? (
+        <Feedback data={view} insights={insights} />
+      ) : tab === "export" ? (
+        <Export data={view} insights={insights} />
       ) : (
         <Insights data={view} insights={insights} />
       )}

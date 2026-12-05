@@ -270,3 +270,7 @@
   .soc-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.68rem; color: var(--text-3); font-weight: 600; }
   .soc-cell-post { min-width: 0; }
 }
+
+/* Compare tab: scrolling table and short verdict lists */
+.soc-table-wrap { overflow-x: auto; }
+.soc-verdicts { margin: 12px 0 0; padding-left: 18px; display: grid; gap: 6px; }
