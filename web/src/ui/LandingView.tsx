@@ -3,7 +3,7 @@
 // anything: a showreel of puzzles and games that play themselves with the
 // app's badges, the pattern many games reveal, a fair comparison, the sample
 // report and the 3D king and cup. That it is completely free is said in the
-// hero, in a band under it, in the table and in the price answer.
+// hero (with the start form and the list of what is free), in the table and in the price answer.
 // Price, privacy and the person behind it are answered where a visitor looks
 // for them; the founder only shows when someone opens that question.
 import type { ComponentChildren } from "preact";
@@ -11,7 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { BRAND, SUPPORT_EMAIL } from "../brand";
 import { COACH_NAME, CoachAvatar } from "./Coach";
-import { IconBolt, IconCheck, IconChevron, IconShield } from "./icons";
+import { IconBolt, IconCheck, IconChevron } from "./icons";
 import { MAKER, PRICE, QUOTES } from "./landing/content";
 import { HeroStage } from "./landing/HeroStage";
 import { CompareTable } from "./landing/CompareTable";
@@ -35,6 +35,58 @@ function openApp(): void {
 function startAnalysis(): void {
   markSeen("landing");
   openStage({ kind: "onboarding" });
+}
+
+/**
+ * Asks the one thing the analysis needs right where the visitor reads about
+ * it, so the first click is already the start: site and name go into Lucena's
+ * walk, which begins fetching games at once instead of asking again.
+ */
+function StartForm({ id }: { id: string }) {
+  const [site, setSite] = useState<"chesscom" | "lichess">("chesscom");
+  const [name, setName] = useState("");
+  const submit = (e: Event) => {
+    e.preventDefault();
+    const who = name.trim();
+    if (!who) return startAnalysis();
+    markSeen("landing");
+    openStage({ kind: "onboarding", prefill: { site, name: who } });
+  };
+  return (
+    <form class="ld-start" onSubmit={submit}>
+      <div class="ld-start-sites" role="group" aria-label={t("Wo spielst du?")}>
+        {(["chesscom", "lichess"] as const).map((k) => (
+          <button type="button" key={k} aria-pressed={site === k} onClick={() => setSite(k)}>
+            {k === "chesscom" ? "chess.com" : "Lichess"}
+          </button>
+        ))}
+      </div>
+      <div class="ld-start-row">
+        <input
+          id={id}
+          value={name}
+          onInput={(e) => setName((e.target as HTMLInputElement).value)}
+          placeholder={site === "chesscom" ? t("Dein Benutzername bei chess.com") : t("Dein Benutzername bei Lichess")}
+          autocomplete="username"
+          autocapitalize="off"
+          spellcheck={false}
+          enterkeyhint="go"
+          aria-label={t("Benutzername")}
+        />
+        <button class="btn primary big" type="submit">
+          <IconBolt />
+          {t("Kostenlos analysieren")}
+        </button>
+      </div>
+      <p class="ld-start-note">
+        <IconCheck />
+        <span>{t("Kostenlos, ohne Konto und ohne Passwort. Nur dein öffentlicher Benutzername.")}</span>
+      </p>
+      <button type="button" class="ld-start-other" onClick={startAnalysis}>
+        {t("Ich habe Partien als PGN-Datei oder spiele woanders")}
+      </button>
+    </form>
+  );
 }
 
 function scrollTo(id: string): void {
@@ -121,37 +173,21 @@ export function LandingView() {
             <IconCheck />
             {t("Komplett kostenlos")}
           </p>
-          <h1>{t("Dein Schach hat ein Muster. {COACH_NAME} findet es.", { COACH_NAME })}</h1>
+          <h1>{t("Finde heraus, warum du Partien verlierst.")}</h1>
           <p class="ld-lead">
             {t("{BRAND} liest alle deine Partien von chess.com und Lichess, findet die Fehler, die sich bei dir wiederholen, und macht daraus dein Training. Mit deinen eigenen Stellungen statt zufälliger Rätsel.", { BRAND })}
           </p>
-          <div class="ld-cta-row">
-            <button class="btn primary big ld-cta" onClick={startAnalysis}>
-              <IconBolt />
-              {t("Kostenlos analysieren")}
-            </button>
-            <button class="btn big ld-ghost" onClick={() => scrollTo("muster")}>
-              {t("Wie das funktioniert")}
-            </button>
-          </div>
-          <p class="ld-assure">
-            <IconShield />
-            <span>{t("Komplett kostenlos, ohne Anmeldung. Die Analyse läuft auf deinem Gerät.")}</span>
-          </p>
+          <StartForm id="ld-name-hero" />
+          <ul class="ld-trust" aria-label={t("Komplett kostenlos")}>
+            {[t("Kein Abo"), t("Keine Werbung"), t("Keine Kreditkarte"), t("Unbegrenzt viele Partien")].map((x) => (
+              <li key={x}>
+                <IconCheck />
+                {x}
+              </li>
+            ))}
+          </ul>
         </div>
         <HeroStage />
-      </section>
-
-      <section class="ld-free" aria-labelledby="ld-free-title">
-        <h2 id="ld-free-title">{t("Komplett kostenlos")}</h2>
-        <ul>
-          {[t("Kein Abo"), t("Keine Werbung"), t("Keine Kreditkarte"), t("Unbegrenzt viele Partien")].map((x) => (
-            <li key={x}>
-              <IconCheck />
-              {x}
-            </li>
-          ))}
-        </ul>
       </section>
 
       <section class="ld-why" id="muster" aria-labelledby="ld-why-title">
@@ -269,10 +305,7 @@ export function LandingView() {
         <CoachAvatar mood="happy" size={96} />
         <h2>{t("Finde heraus, was dich Punkte kostet.")}</h2>
         <p class="ld-lead">{t("Namen eingeben, {COACH_NAME} holt deine Partien und zeigt dir den ersten Befund.", { COACH_NAME })}</p>
-        <button class="btn primary big ld-cta" onClick={startAnalysis}>
-          {t("Kostenlos analysieren")}
-          <IconChevron />
-        </button>
+        <StartForm id="ld-name-final" />
         <p class="ld-assure ld-assure-final">{t("Komplett kostenlos, ohne Anmeldung, in wenigen Minuten.")}</p>
       </section>
 

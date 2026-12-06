@@ -41,7 +41,7 @@ export function StageHost() {
   const key = `${show.kind}:${show.subject ?? ""}`;
   return (
     <ErrorBoundary area="Lucena" key={key}>
-      {show.kind === "onboarding" && <Onboarding onClose={closeStage} />}
+      {show.kind === "onboarding" && <Onboarding onClose={closeStage} prefill={show.prefill} />}
       {show.kind === "tour" && <Tour onClose={closeStage} start={show.step} />}
       {show.kind === "page" && show.subject && show.subject in PAGE_GUIDES && <PageGuide id={show.subject as GuideId} onClose={closeStage} />}
       {show.kind === "report" && show.subject && <ReportStory gameId={show.subject} onClose={closeStage} />}

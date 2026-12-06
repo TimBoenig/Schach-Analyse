@@ -1646,3 +1646,128 @@
     animation: none;
   }
 }
+
+/* ---------- start form: site + name right in the hero ---------- */
+.ld-hero h1 {
+  max-width: 14ch;
+}
+.ld-start {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+  margin-top: 30px;
+}
+.ld-start-sites {
+  display: inline-flex;
+  justify-self: start;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.ld-start-sites button {
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ld-start-sites button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+.ld-start-row {
+  display: flex;
+  gap: 10px;
+}
+.ld-start-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 54px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.ld-start-row input:focus-visible {
+  outline: 2px solid var(--ai-a);
+  outline-offset: 2px;
+}
+.ld-start-row .btn.big {
+  flex: none;
+  min-height: 54px;
+  padding: 0 24px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.ld-start-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.ld-start-note svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--win);
+}
+.ld-start-other {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3, var(--text-2));
+  font: inherit;
+  font-size: 13.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ld-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-trust li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.ld-trust svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--win);
+}
+.ld-final .ld-start {
+  margin-inline: auto;
+  justify-items: center;
+}
+.ld-final .ld-start-sites,
+.ld-final .ld-start-other {
+  justify-self: center;
+}
+@media (max-width: 520px) {
+  .ld-start-row {
+    flex-direction: column;
+  }
+  .ld-start-row .btn.big {
+    width: 100%;
+  }
+}
