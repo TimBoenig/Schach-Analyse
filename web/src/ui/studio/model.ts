@@ -76,6 +76,10 @@ export interface Scene {
   speech: string;
   /** Speed of this scene's piece moves, 1 = normal. */
   tempo: number;
+  /** Voice-over timing: seconds the board waits before the scene's first move (the speaker starts first). Missing = the studio's own short lead. */
+  pause?: number;
+  /** Voice-over timing: seconds of rest between two moves of this scene. Missing = the studio's own gap. */
+  gap?: number;
   /**
    * Camera angles that cut through the scene on the beat (empty = the scene's own `camera` all the way).
    * With a hit-stop they start after it: build-up, freeze, then fast cuts.
@@ -584,7 +588,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   lessonReadAlong: true,
   nameplates: false,
   clocks: true,
-  subtitles: "scenes",
+  subtitles: "off",
   subLook: "box",
   subPos: "bottom",
   subSize: 1,
@@ -939,6 +943,8 @@ export function normalizeProject(raw: unknown): StudioProject {
           .filter(([k, v]) => k in EFFECT_LABEL && typeof v === "number" && Number.isFinite(v))
           .map(([k, v]) => [k, Math.min(1, Math.max(0, v as number))]),
       ),
+      ...(typeof s.pause === "number" && s.pause > 0 ? { pause: num(s.pause, 0, 20, 0) } : {}),
+      ...(typeof s.gap === "number" && s.gap > 0 ? { gap: num(s.gap, 0, 10, 0) } : {}),
       ...(s.leadIn === true ? { leadIn: true } : {}),
       ...(typeof s.transition === "string" && s.transition !== "cut" && (TRANSITIONS as string[]).includes(s.transition) ? { transition: s.transition as Transition } : {}),
       ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),
@@ -1090,7 +1096,7 @@ export function reelTemplate(): StudioProject {
   return {
     ...base,
     style: styleFromTheme("mono", { view: "reel", titleFont: "serif", environment: "void" }),
-    video: { ...DEFAULT_VIDEO, format: "1:1", platform: "reels", tempo: 2.4, lucena: false, movePill: false, music: "generated" },
+    video: { ...DEFAULT_VIDEO, format: "1:1", platform: "reels", tempo: 2.4, lucena: false, movePill: false, subtitles: "scenes", music: "generated" },
   };
 }
 
@@ -1116,7 +1122,7 @@ export function closeTemplate(): StudioProject {
   return {
     ...base,
     style: styleFromTheme("mono", { view: "reel", reelLook: "close", titleFont: "sans", environment: "void", coords: false }),
-    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "reels", tempo: 2.4, lucena: false, movePill: false, music: "generated" },
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "reels", tempo: 2.4, lucena: false, movePill: false, subtitles: "scenes", music: "generated" },
   };
 }
 
@@ -1137,7 +1143,7 @@ export function memeTemplate(): StudioProject {
   return {
     ...base,
     style: styleFromTheme("nova", { view: "2d", coords: true }),
-    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 1.6, lucena: false, movePill: false, music: "generated", headline: t("Die *frechste* Eröffnung der Welt 💀") },
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 1.6, lucena: false, movePill: false, subtitles: "scenes", music: "generated", headline: t("Die *frechste* Eröffnung der Welt 💀") },
   };
 }
 
@@ -1161,7 +1167,7 @@ export function versusTemplate(): StudioProject {
   return {
     ...base,
     style: styleFromTheme("mono", { view: "reel", reelLook: "neon", titleFont: "sans", environment: "void", coords: false }),
-    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 2.4, lucena: false, movePill: false, music: "generated" },
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 2.4, lucena: false, movePill: false, subtitles: "scenes", music: "generated" },
   };
 }
 
@@ -1181,7 +1187,7 @@ export function tutorialTemplate(): StudioProject {
   return {
     ...base,
     style: { ...styleFromTheme("nova"), captionStyle: "words" },
-    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 1.4, lucena: false, movePill: false },
+    video: { ...DEFAULT_VIDEO, format: "9:16", platform: "tiktok", tempo: 1.4, lucena: false, movePill: false, subtitles: "scenes" },
   };
 }
 
@@ -1204,7 +1210,7 @@ export function storyTemplate(): StudioProject {
   return {
     ...base,
     style: styleFromTheme("mono", { view: "reel", reelLook: "aura", titleFont: "serif", environment: "void", coords: false }),
-    video: { ...DEFAULT_VIDEO, format: "4:5", platform: "reels", tempo: 2, lucena: false, movePill: false, music: "generated" },
+    video: { ...DEFAULT_VIDEO, format: "4:5", platform: "reels", tempo: 2, lucena: false, movePill: false, subtitles: "scenes", music: "generated" },
   };
 }
 

@@ -2,7 +2,8 @@
 // the switched-off subtitles.
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { extractJson, importAiScript } from "../../src/ui/studio/aiScript";
+import { buildAiPrompt, extractJson, importAiScript, toAiScript } from "../../src/ui/studio/aiScript";
+import { compile } from "../../src/ui/studio/timeline";
 import { blankProject, headlineFade, headlineShown, normalizeProject } from "../../src/ui/studio/model";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
@@ -114,6 +115,38 @@ describe("headline and subtitles", () => {
   it("an answer without headline stays free of one", () => {
     const r = importAiScript(JSON.stringify(script({ start: 73, punch: 82, end: 82 })));
     expect(r.project?.video.headline).toBe("");
+    // An edit keeps its few words on screen.
     expect(r.project?.video.subtitles).toBe("scenes");
+  });
+
+  it("a standard explainer has no subtitles unless the script asks for them, and the choice survives export", () => {
+    const base = { videoart: "erklaerung", titel: "T", pgn: "1. e4 e5 2. Nf3", szenen: [{ zug: "e4", untertitel: "Center" }] };
+    const off = importAiScript(JSON.stringify(base));
+    expect(off.project?.video.subtitles).toBe("off");
+    const on = importAiScript(JSON.stringify({ ...base, subtitles: "on" }));
+    expect(on.project?.video.subtitles).toBe("scenes");
+    expect(importAiScript(toAiScript(on.project!)).project?.video.subtitles).toBe("scenes");
+  });
+});
+
+describe("voice-over timing", () => {
+  const script = (extra: Record<string, unknown>) => ({ videoart: "erklaerung", titel: "T", pgn: "1. e4 e5 2. Nf3 Nc6", szenen: [{ zug: "e4 e5", dauer: 6, ...extra }] });
+
+  it("pause delays the first move and abstand spaces the moves, and both survive export", () => {
+    const plain = compile(importAiScript(JSON.stringify(script({}))).project!);
+    const r = importAiScript(JSON.stringify(script({ pause: 2, abstand: 1.5 })));
+    expect([r.project?.scenes[0].pause, r.project?.scenes[0].gap]).toEqual([2, 1.5]);
+    const timed = compile(r.project!).scenes[0].steps;
+    const base = plain.scenes[0].steps;
+    expect(timed[0].t0 - base[0].t0).toBeCloseTo(2, 1);
+    expect(timed[1].t0 - timed[0].t1).toBeGreaterThan(base[1].t0 - base[0].t1 + 1);
+    const back = importAiScript(toAiScript(r.project!)).project!;
+    expect([back.scenes[0].pause, back.scenes[0].gap]).toEqual([2, 1.5]);
+  });
+
+  it("the explainer prompt teaches the timing only when a voice-over is wanted", () => {
+    const o = { type: "explain" as const, platform: "tiktok" as const, topic: "Fork", length: 30, notes: "" };
+    expect(buildAiPrompt({ ...o, answers: { voice: true } })).toContain("STIMME UND TAKT");
+    expect(buildAiPrompt({ ...o, answers: { voice: false } })).not.toContain("STIMME UND TAKT");
   });
 });
