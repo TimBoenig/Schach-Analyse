@@ -355,9 +355,9 @@ export const OVERLAY_FRAMES: OverlayFrame[] = ["none", "round", "photo", "circle
  * Text layers: "lower" = lower third (name bar with an accent edge), "title" = big title over the picture,
  * "note" = a paper note, "quote" = a quote with its source, "tag" = a small label, "logo" = the site's logo and address.
  */
-export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo" | "comment" | "follow" | "counter";
+export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo" | "comment" | "follow" | "counter" | "engage";
 // i18n: style ids, not text
-export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo", "comment", "follow", "counter"];
+export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo", "comment", "follow", "counter", "engage"];
 
 /** A picture or a text layer over the video (player photo, tournament hall, name bar, note), shown from one scene to another. */
 export interface Overlay {
