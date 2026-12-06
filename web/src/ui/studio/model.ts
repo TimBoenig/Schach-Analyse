@@ -81,6 +81,11 @@ export interface Scene {
   /** Voice-over timing: seconds of rest between two moves of this scene. Missing = the studio's own gap. */
   gap?: number;
   /**
+   * Voice-over timing, exact: the second (since the scene start) at which each move takes off, e.g. tapped while the line was
+   * recorded. Wins over `pause` and `gap`; a move never takes off before the one before it has landed.
+   */
+  moveTimes?: number[];
+  /**
    * Camera angles that cut through the scene on the beat (empty = the scene's own `camera` all the way).
    * With a hit-stop they start after it: build-up, freeze, then fast cuts.
    */
@@ -422,6 +427,31 @@ export interface StudioProject {
   captions?: Caption[];
   /** Pictures shown over the video. */
   overlays?: Overlay[];
+  /** Calls to like, comment, save or follow, animated over the video (engage.ts). */
+  engage?: Engage[];
+  /** Language of the words drawn by the studio itself (call labels); unset = the site's language. */
+  lang?: "de" | "en";
+}
+
+/**
+ * The kinds of engagement calls. Each one is a small animated moment, not a banner: a heart that gets double-tapped,
+ * a comment field that types the question, a bookmark that drops in, an A/B quiz, a follow button that is pressed,
+ * and an arrow that points at the app's own button column.
+ */
+export type EngageKind = "like" | "comment" | "save" | "quiz" | "follow" | "point";
+export const ENGAGE_KINDS: EngageKind[] = ["like", "comment", "save", "quiz", "follow", "point"];
+
+export interface Engage {
+  id: string;
+  kind: EngageKind;
+  /** Second of the video it pops up at. */
+  at: number;
+  /** How long it stays, seconds. */
+  dur: number;
+  /** Main line ("Double-tap if you knew this"); empty = the kind's own default line. */
+  text: string;
+  /** Quiz answers ("A) Nf3", "B) Bc4") or the button the arrow points at ("like" | "comment" | "save"). */
+  options: string[];
 }
 
 export const THEMES: Record<ThemeId, { label: string } & Omit<StudioStyle, "theme" | "reflection" | "coords" | "titleFont" | "environment" | "pieceRim" | "captionStyle" | "textScale" | "view" | "reelLook">> = {
@@ -945,6 +975,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       ),
       ...(typeof s.pause === "number" && s.pause > 0 ? { pause: num(s.pause, 0, 20, 0) } : {}),
       ...(typeof s.gap === "number" && s.gap > 0 ? { gap: num(s.gap, 0, 10, 0) } : {}),
+      ...(Array.isArray(s.moveTimes) && s.moveTimes.length && s.moveTimes.every((x) => typeof x === "number" && Number.isFinite(x)) ? { moveTimes: (s.moveTimes as number[]).slice(0, 16).map((x) => Math.round(Math.min(60, Math.max(0, x)) * 1000) / 1000) } : {}),
       ...(s.leadIn === true ? { leadIn: true } : {}),
       ...(typeof s.transition === "string" && s.transition !== "cut" && (TRANSITIONS as string[]).includes(s.transition) ? { transition: s.transition as Transition } : {}),
       ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),
@@ -962,14 +993,30 @@ export function normalizeProject(raw: unknown): StudioProject {
     ...(typeof r.game === "string" && r.game.trim() ? { game: r.game.slice(0, 12000) } : {}),
     ...(typeof r.post === "string" && r.post.trim() ? { post: r.post.slice(0, 2200) } : {}),
     ...normalizeExtras(r, sceneIds),
+    ...(r.lang === "de" || r.lang === "en" ? { lang: r.lang } : {}),
   };
 }
 
 const INFO_KEYS = ["white", "black", "whiteElo", "blackElo", "whiteTitle", "blackTitle", "event", "site", "year", "date", "round", "result", "eco", "opening", "annotator"] as const;
 
 /** Players, subtitle track and pictures of a stored project; anything broken is dropped, never thrown. */
-function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pick<StudioProject, "players" | "captions" | "overlays"> {
-  const out: Pick<StudioProject, "players" | "captions" | "overlays"> = {};
+function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pick<StudioProject, "players" | "captions" | "overlays" | "engage"> {
+  const out: Pick<StudioProject, "players" | "captions" | "overlays" | "engage"> = {};
+  if (Array.isArray(r.engage)) {
+    const list = r.engage
+      .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
+      .filter((e) => typeof e.kind === "string" && (ENGAGE_KINDS as string[]).includes(e.kind) && typeof e.at === "number" && Number.isFinite(e.at))
+      .slice(0, 12)
+      .map((e) => ({
+        id: str(e.id, "", 60) || newId("e"),
+        kind: e.kind as EngageKind,
+        at: num(e.at, 0, 3600, 0),
+        dur: num(e.dur, 0.8, 12, 3),
+        text: str(e.text, "", 120),
+        options: (Array.isArray(e.options) ? e.options : []).filter((o): o is string => typeof o === "string").slice(0, 3).map((o) => o.slice(0, 40)),
+      }));
+    if (list.length) out.engage = list;
+  }
   if (r.players && typeof r.players === "object") {
     const p = r.players as Record<string, unknown>;
     out.players = Object.fromEntries(INFO_KEYS.map((k) => [k, str(p[k], "", 120)])) as unknown as GameInfo;

@@ -442,7 +442,7 @@ function scenarioBrief(sc: Scenario | undefined, long = false): string {
 const KEY_EN: Record<string, string> = {
   titel: "title", untertitel: "subtitle", sprechtext: "voiceover", kleineZeile: "label", dauer: "duration", kamera: "camera",
   drehung: "rotation", fokus: "focus", pfeile: "arrows", markierungen: "highlights", effekte: "effects", bewertung: "rating",
-  pause: "pause", abstand: "gap", zugtempo: "moveSpeed", stimmung: "mood", antworten: "answers", variante: "variation", zurueck: "back", hauptvariante: "mainLine",
+  pause: "pause", abstand: "gap", zugzeiten: "moveTimes", zugtempo: "moveSpeed", stimmung: "mood", antworten: "answers", variante: "variation", zurueck: "back", hauptvariante: "mainLine",
   karte: "card", zug: "moves", szenen: "scenes", plattform: "platform", laenge: "length", perspektive: "perspective",
   geschwindigkeit: "speed", umgebung: "environment", ansicht: "view", figuren: "pieces", untertitelStil: "subtitleStyle",
   schrift: "font", akzent: "accent", textgroesse: "textSize", musik: "music", figurenRand: "pieceRim", startstellung: "startPosition",
@@ -1030,6 +1030,8 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
     // Voice-over timing: how long the board waits before the first move, and the rest between two moves (edits are cut by the studio alone).
     const pauseSecs = edit ? 0 : Math.min(20, Math.max(0, number(field(o, "pause", "warten", "wartezeit", "delay")) ?? 0));
     const gapSecs = edit ? 0 : Math.min(10, Math.max(0, number(field(o, "abstand", "zugabstand", "zugpause", "gap", "movegap")) ?? 0));
+    const timesRaw = edit ? [] : asList(field(o, "zugzeiten", "movetimes"));
+    const moveTimes = timesRaw.map((x) => Number(x)).filter((x) => Number.isFinite(x) && x >= 0 && x <= 60).slice(0, 16);
     scenes.push(
       scene({
         moves: label,
@@ -1064,6 +1066,7 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
         tempo: Math.min(3, Math.max(0.3, number(field(o, "zugtempo", "tempo", "movespeed")) ?? 1)),
         ...(pauseSecs ? { pause: pauseSecs } : {}),
         ...(gapSecs ? { gap: gapSecs } : {}),
+        ...(moveTimes.length ? { moveTimes } : {}),
       }),
     );
   });
@@ -1249,6 +1252,7 @@ export function toAiScript(project: StudioProject): string {
       ...(s.tempo !== 1 ? { zugtempo: s.tempo } : {}),
       ...(s.pause ? { pause: s.pause } : {}),
       ...(s.gap ? { abstand: s.gap } : {}),
+      ...(s.moveTimes?.length ? { zugzeiten: s.moveTimes } : {}),
       ...(s.options.length ? { antworten: s.options } : {}),
       ...(s.countdown ? { countdown: s.countdown } : {}),
       stimmung: rev(MOODS, s.mood),

@@ -430,6 +430,9 @@ export function compile(project: StudioProject): Timeline {
     const chess = new Chess(pos.before);
     pos.parsed.moves.forEach((m, mi) => {
       const fenBefore = chess.fen();
+      // A recorded voice-over says when each move comes: the piece takes off then (never before the one before it has landed).
+      const timed = s.moveTimes?.[mi];
+      if (timed !== undefined && !(grid && rhythm)) at = Math.max(mi === 0 ? 0 : (steps[steps.length - 1]?.t1 ?? 0) + 0.04, timed);
       chess.move(m.san);
       const movers: Mover[] = [];
       const piece = board.find((p) => p.square === m.from)!;
