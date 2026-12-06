@@ -7,6 +7,7 @@
 import { loadAsset } from "./audioStore";
 import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { locale, t } from "../../i18n";
+import { bookmarkPath, bubblePath, heartPath, tapState } from "./engageIcons";
 import { clamp01, easeOut, backOut, fitText, rgba, roundRect, SANS, SERIF, tokens, type Token } from "./draw2d";
 import { newId, type Overlay, type StudioProject, type TextStyle } from "./model";
 import { safeArea, type SafeTarget } from "./safeZones";
@@ -96,14 +97,14 @@ export function newOverlay(asset: string, name: string, sceneId: string, place: 
 }
 
 /** Width to height of each text layer's box; the text is fitted into it, so a layer scales like a picture. */
-export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2, comment: 3.4, follow: 4.4, counter: 2.4 };
+export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2, comment: 3.4, follow: 4.4, counter: 2.4, engage: 3.8 };
 
 /** A new text layer at its usual place: name bars low left, titles in the middle, the logo low right. */
 export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: number, text: string, sub = "", target: SafeTarget = "all"): Overlay {
   const portrait = H > W * 1.2;
   const z = safeFractions(W, H, target);
   const grow = (x: number) => Math.min(z ? 1 - z.left - z.right : 0.92, portrait ? x * 1.9 : x);
-  const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2, comment: 0.42, follow: 0.3, counter: 0.26 }[style]);
+  const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2, comment: 0.42, follow: 0.36, counter: 0.26, engage: 0.46 }[style]);
   const h = (size * W) / TEXT_ASPECT[style] / H;
   const m = 0.04;
   // A phone video keeps name bars, tags and the logo inside the apps' safe area (the old spots sat under TikTok's caption and buttons).
@@ -118,6 +119,7 @@ export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: 
         comment: [z.cx, z.top + h / 2 + 0.03],
         follow: [z.cx, 1 - z.bottom - h / 2 - 0.02],
         counter: [z.cx, 0.24],
+        engage: [z.cx, 1 - z.bottom - h / 2 - 0.02],
       }
     : {
         lower: [m + size / 2, 1 - m * (W / H) - h / 2 - 0.04],
@@ -129,9 +131,10 @@ export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: 
         comment: [m + size / 2, m * (W / H) + h / 2 + 0.02],
         follow: [0.5, 1 - m * (W / H) - h / 2 - 0.04],
         counter: [0.5, 0.3],
+        engage: [0.5, 1 - m * (W / H) - h / 2 - 0.04],
       };
   const [x, y] = place[style];
-  const anim = style === "lower" ? "slide" : style === "title" || style === "counter" ? "zoom" : style === "tag" || style === "note" || style === "follow" || style === "comment" ? "pop" : "fade";
+  const anim = style === "lower" ? "slide" : style === "title" || style === "counter" ? "zoom" : style === "tag" || style === "note" || style === "follow" || style === "comment" || style === "engage" ? "pop" : "fade";
   return { id: newId("o"), kind: "text", text, sub, textStyle: style, asset: "", name: "", from: sceneId, to: sceneId, delay: 0, x, y, size, anim, fade: 0.4, frame: "none", shadow: style !== "title", opacity: 1, caption: "" };
 }
 
@@ -466,6 +469,48 @@ function paintText(ctx: CanvasRenderingContext2D, o: Overlay, w: number, h: numb
       const room = w - bw - h * 0.6;
       block(ctx, main.trim() || BRAND, x + h * 0.42, y + h * (sub.trim() ? 0.16 : 0.27), room, 1, h * 0.36, (sz) => `800 ${sz}px ${SANS}`, "#ffffff");
       if (sub.trim()) block(ctx, sub, x + h * 0.42, y + h * 0.56, room, 1, h * 0.22, (sz) => `500 ${sz}px ${SANS}`, "rgba(255,255,255,0.66)");
+      return;
+    }
+    case "engage": {
+      // Like, comment, save: three round buttons that are tapped one after another (the heart bursts), with the ask beside them. No emoji.
+      ctx.save();
+      shadow();
+      roundRect(ctx, x, y, w, h, h / 2);
+      ctx.fillStyle = "rgba(12,13,17,0.9)";
+      ctx.fill();
+      ctx.restore();
+      const d = h * 0.46;
+      const gap = h * 0.1;
+      const icons = [heartPath, bubblePath, bookmarkPath] as const;
+      icons.forEach((path, i) => {
+        const cx = x + h * 0.2 + d / 2 + i * (d + gap);
+        const st = tapState(i, age);
+        ctx.save();
+        ctx.translate(cx, 0);
+        ctx.scale(st.scale, st.scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, d / 2, 0, Math.PI * 2);
+        ctx.fillStyle = st.done ? accent : "rgba(255,255,255,0.14)";
+        ctx.fill();
+        path(ctx, 0, 0, d * 0.2);
+        ctx.fillStyle = st.done ? "#0b0c10" : "#ffffff";
+        ctx.fill();
+        ctx.restore();
+        if (st.ring >= 0 && st.ring < 1) {
+          ctx.save();
+          ctx.globalAlpha *= 1 - st.ring;
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = Math.max(2, d * 0.06);
+          ctx.beginPath();
+          ctx.arc(cx, 0, d / 2 + st.ring * d * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+      const tx = x + h * 0.2 + 3 * d + 2 * gap + h * 0.22;
+      const room = w - (tx - x) - h * 0.26;
+      const used = block(ctx, main, tx, y + h * (sub.trim() ? 0.2 : 0.3), room, sub.trim() ? 1 : 2, h * (sub.trim() ? 0.3 : 0.28), (sz) => `800 ${sz}px ${SANS}`, "#ffffff");
+      if (sub.trim()) block(ctx, sub, tx, y + h * 0.2 + used, room, 1, h * 0.2, (sz) => `500 ${sz}px ${SANS}`, "rgba(255,255,255,0.68)");
       return;
     }
     case "counter": {
