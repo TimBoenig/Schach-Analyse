@@ -10,6 +10,8 @@ export interface Show {
   subject?: string;
   /** Step to start on (the tour can resume where it was left). */
   step?: number;
+  /** Onboarding only: the landing page already asked for site and name, so the walk starts by fetching. */
+  prefill?: { site: "chesscom" | "lichess"; name: string };
 }
 
 type Listener = (show: Show | null) => void;

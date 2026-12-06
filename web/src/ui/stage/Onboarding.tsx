@@ -20,7 +20,7 @@ import { navigate } from "../router";
 import { Illus } from "./Illus";
 import { backStep, canAdvance, type ImportPhase, onboardPath, onboardPhases, type SitePick, tourStop } from "./script";
 import { Stage, StagePoint } from "./Stage";
-import { markSeen } from "./store";
+import { markSeen, type Show } from "./store";
 import { t, tj, locale } from "../../i18n";
 
 const SITE_LABEL: Record<Site, string> = { chesscom: "chess.com", lichess: "Lichess" };
@@ -172,10 +172,10 @@ function FindingCard({ f, onOpen }: { f: FirstFinding; onOpen: (gameId: string, 
   );
 }
 
-export function Onboarding({ onClose }: { onClose: () => void }) {
-  const [pick, setPick] = useState<SitePick | null>(null);
-  const [index, setIndex] = useState(0);
-  const [name, setName] = useState("");
+export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?: Show["prefill"] }) {
+  const [pick, setPick] = useState<SitePick | null>(prefill?.site ?? null);
+  const [index, setIndex] = useState(() => (prefill ? onboardPath(prefill.site).indexOf("import") : 0));
+  const [name, setName] = useState(prefill?.name ?? "");
   const [load, setLoad] = useState<Load>({ phase: "idle" });
   // What Lucena can already say while games arrive, and the ids for her first finding.
   const [thoughts, setThoughts] = useState<string[]>([]);
@@ -193,7 +193,7 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
   // A name the import dialog used before is offered again, for the site picked:
   // a Lichess name sent to chess.com was stored as the chess.com name from then on.
   useEffect(() => {
-    if (pick !== "chesscom" && pick !== "lichess") return;
+    if (prefill || (pick !== "chesscom" && pick !== "lichess")) return;
     void getSetting<Record<string, string>>("import.lastUser", {}).then((u) => {
       if (!alive.current) return;
       const remembered = new Set(Object.values(u).map((v) => v.trim()));
@@ -247,6 +247,11 @@ export function Onboarding({ onClose }: { onClose: () => void }) {
       if (alive.current) setLoad({ phase: "error", message: e instanceof Error ? e.message : String(e) });
     }
   };
+
+  // The landing page's own form already has site and name: start fetching at once.
+  useEffect(() => {
+    if (prefill) void fetchGames();
+  }, []);
 
   const ok = canAdvance(step, { pick, name, phase });
   const next = () => {
