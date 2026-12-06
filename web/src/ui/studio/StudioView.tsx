@@ -87,6 +87,7 @@ import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
 import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
+import { QuickVideo } from "./QuickVideo";
 import { VideoPlan } from "./VideoPlan";
 import { EditTimeline } from "./EditTimeline";
 import { BeatPanel } from "./BeatPanel";
@@ -206,7 +207,7 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | "sounds" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | "sounds" | "quick" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
   const [imagesTick, setImagesTick] = useState(0);
@@ -866,6 +867,7 @@ export function StudioView() {
       comment: [t("Wie spielt man gegen diese Eröffnung?"), "@viewer"],
       follow: [BRAND, t("Jeden Tag eine Falle")],
       counter: ["+350 Elo", t("in 30 Tagen")],
+      engage: [t("Doppeltippen, wenn es dir geholfen hat"), t("Kommentier deine Variante, speicher es für später")],
     };
     const [title, sub] = first[style];
     const o = newTextOverlay(style, scene.id, W, H, title, sub, project.video.safeZone);
@@ -1129,6 +1131,9 @@ export function StudioView() {
           </button>
         </div>
         <div class="studio-top-actions">
+          <button class="btn primary studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lehrvideo über eine Eröffnung in wenigen Minuten: Varianten, Text zum Sprechen, Aufnahme Szene für Szene und Aufrufe zum Liken und Kommentieren")}>
+            {t("Schnellvideo")}
+          </button>
           <button class="btn ghost studio-plan-btn" onClick={() => setDialog("plan")} title={t("Fertige Videos für die Woche: aus deinen Partien, Freundes-Partien und bekannten Fallen, mit Beitragstexten")}>
             {t("Videoplan")}
           </button>
@@ -1481,6 +1486,7 @@ export function StudioView() {
         {saved.state === "error" && <p class="studio-warn">{t("Speicher voll: Änderungen sind nicht gesichert. Sichere das Projekt als Datei.")}</p>}
       </aside>
 
+      {dialog === "quick" && <QuickVideo onClose={() => setDialog(null)} onCreate={openProject} />}
       {dialog === "new" && <Assistant onClose={() => setDialog(null)} onCreate={openProject} onTemplates={() => setDialog("templates")} onAi={() => setDialog("ai")} />}
       {dialog === "plan" && (
         <VideoPlan

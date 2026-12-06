@@ -3808,3 +3808,218 @@
   background: var(--warn);
   color: #111;
 }
+
+/* ---------- Schnellvideo (QuickVideo.tsx) ---------- */
+.qv-card {
+  width: min(980px, 100%);
+}
+.qv-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.qv-head h3 {
+  flex: 0 0 auto;
+}
+.qv-steps {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+}
+.qv-steps button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.qv-steps button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--ai);
+}
+.qv-steps button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.qv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 22px;
+  align-items: start;
+}
+.qv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.qv-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+.qv-phone {
+  width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: var(--shadow-lg);
+}
+.qv-phone canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.qv-sum {
+  text-align: center;
+  font-weight: 600;
+}
+.qv-row {
+  display: flex;
+  gap: 8px;
+}
+.qv-row select {
+  flex: 1;
+  min-width: 0;
+}
+.qv-lines {
+  display: grid;
+  gap: 6px;
+}
+.qv-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.qv-line.on {
+  border-color: var(--ai);
+  background: var(--surface-3);
+}
+.qv-line span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.qv-line small {
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qv-hooks {
+  display: grid;
+  gap: 6px;
+}
+.qv-hooks button {
+  text-align: left;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.qv-hooks button.on {
+  border-color: var(--ai);
+  background: var(--surface-3);
+}
+.qv-prompter {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.qv-prompter.rec {
+  border-color: #ff5d5d;
+  box-shadow: 0 0 0 3px rgba(255, 93, 93, 0.18);
+}
+.qv-say {
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.qv-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.qv-ctrl audio {
+  height: 34px;
+  max-width: 220px;
+}
+.qv-meter {
+  flex: 1;
+  min-width: 80px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.qv-meter span {
+  display: block;
+  height: 100%;
+  background: var(--ai);
+}
+.qv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.qv-item {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.qv-item.on {
+  border-color: var(--ai);
+}
+.qv-item.done .qv-item-head span {
+  color: #34d3a1;
+}
+.qv-item-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.qv-item textarea {
+  min-height: 0;
+  height: 58px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .qv-grid {
+    grid-template-columns: 1fr;
+  }
+  .qv-side {
+    position: static;
+    order: -1;
+    max-width: 220px;
+    margin: 0 auto;
+  }
+}
