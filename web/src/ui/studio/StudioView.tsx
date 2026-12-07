@@ -10,7 +10,12 @@ import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { PopItems, PopMenu, useContextMenu, type MenuItem } from "./ContextMenu";
 import { Icon, type IconName } from "./studioIcons";
 import { StudioAudio, mixHasSound, type AudioMix } from "./audio";
-import { canExportFast, exportFast } from "./fastExport";
+import { canExportFast, exportFast, renderMix } from "./fastExport";
+import { MediaFrames, type ClipSound } from "./media/mediaFrames";
+import { MediaLibraryPanel, useMediaLibrary } from "./media/MediaLibraryPanel";
+import { ExportDialog } from "./media/ExportDialog";
+import { encodeWav, type ExportPlan } from "./media/exportProfiles";
+import type { MediaItem } from "./media/mediaLibrary";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { STYLE_HINT, STYLE_IDS, STYLE_LABEL, generateMusic, planKey, planMusic, type GenSpec, type StyleId } from "./musicGen";
@@ -113,7 +118,7 @@ import { currentId, loadProjects, mergeProjects, PROJECTS_KEY, saveProjects, set
 import { compile, REEL_BEAT, type Timeline } from "./timeline";
 import { t, dec, lang, changeStudioLang, LANG_NAMES, LANGS, siteLang, studioSetting, type StudioLang } from "../../i18n";
 
-type Tab = "szene" | "game" | "layers" | "stil" | "sound" | "video" | "edit" | "ki";
+type Tab = "szene" | "game" | "layers" | "media" | "stil" | "sound" | "video" | "edit" | "ki";
 type Tool = "none" | "arrow" | "mark";
 
 /**
@@ -123,6 +128,7 @@ type Tool = "none" | "arrow" | "mark";
 const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[] }[] = [
   { id: "szene", icon: "scene", label: () => t("Szene"), tabs: ["szene"] },
   { id: "layers", icon: "layers", label: () => t("Ebenen"), tabs: ["layers"] },
+  { id: "media", icon: "media", label: () => t("Medien"), tabs: ["media"] },
   { id: "look", icon: "look", label: () => t("Look"), tabs: ["stil", "video"] },
   { id: "sound", icon: "sound", label: () => t("Ton"), tabs: ["sound"] },
   { id: "tools", icon: "tools", label: () => t("Tools"), tabs: ["game", "edit", "ki"] },
@@ -130,6 +136,7 @@ const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[]
 const TAB_LABEL: Record<Tab, () => string> = {
   szene: () => t("Szene"),
   layers: () => t("Ebenen"),
+  media: () => t("Medien"),
   stil: () => t("Brett & Stil"),
   video: () => t("Video & Format"),
   sound: () => t("Ton"),
@@ -147,7 +154,15 @@ interface ExportState {
   error?: string;
   /** What the finished file carries: AAC/Opus sound track, "recorded" (real-time capture), nothing (silent mix) or lost (sound was wanted but could not be encoded). */
   sound?: "aac" | "opus" | "recorded" | "none" | "lost";
+  /** Size, frame rate and file name of the finished file (from the export window's plan). */
+  w?: number;
+  h?: number;
+  fps?: number;
+  file?: string;
+  kind?: ExportPlan["kind"];
 }
+
+const NO_MEDIA: MediaItem[] = [];
 
 /** Long side of the editor preview in pixels (the export always renders at full size). */
 const PREVIEW_MAX = 1280;
@@ -242,6 +257,7 @@ export function StudioView() {
   const [imagesTick, setImagesTick] = useState(0);
   const [session, setSession] = useState<{ mode: "record" | "tap"; first: number } | null>(null);
   const [exp, setExp] = useState<ExportState | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [saved, setSaved] = useState<{ state: "saved" | "pending" | "error"; at: number }>({ state: "saved", at: Date.now() });
   const [glError, setGlError] = useState<string | null>(null);
   const ctx = useContextMenu();
@@ -304,6 +320,26 @@ export function StudioView() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id, sfxIds]);
+  // Films, sound files and pictures of the free timeline tracks (media library): one set of players for the preview and the decoded
+  // sound of every clip for the mix.
+  const mediaLib = useMediaLibrary().list ?? NO_MEDIA;
+  const framesRef = useRef<MediaFrames | null>(null);
+  const frames = () => (framesRef.current ??= new MediaFrames());
+  const [clipSnd, setClipSnd] = useState<ClipSound[]>([]);
+  const [mediaTick, setMediaTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const f = frames();
+    f.onReady = () => live && setMediaTick((n) => n + 1);
+    void f.sync(project, mediaLib).then(() => live && setMediaTick((n) => n + 1));
+    void f.mix(project, mediaLib, (d) => audio().decode(d)).then((c) => live && setClipSnd(c));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, project.clips, project.tracks, mediaLib]);
+  useEffect(() => () => framesRef.current?.destroy(), []);
+  void mediaTick;
   /** The clips belong to the open project and its current song. */
   const clipsLive = clips.id === project.id && clips.sound === soundId;
   // The voice of the video: with a voice file and scene pieces, built from the scenes as they are now (so a removed, moved or
@@ -388,7 +424,7 @@ export function StudioView() {
   const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
     const v = project.video;
     const own = { music: clipsLive ? clips.music : null, voice: ownVoice };
-    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume, files: sfxFiles };
+    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume, files: sfxFiles, clips: clipSnd };
   };
   // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
   const [beatBusy, setBeatBusy] = useState(false);
@@ -655,6 +691,10 @@ export function StudioView() {
     const stage = stageRef.current;
     if (!stage || exp?.phase === "recording") return;
     stage.setSize(Math.round(W * previewScale * quality), Math.round(H * previewScale * quality));
+    if (project.clips?.length) {
+      stage.media = frames();
+      frames().live(project, tk, playing);
+    }
     stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" ? ovSel : null });
   };
   /** Contact sheet for the AI review: each scene just after its start and at its middle, labelled with second and scene. */
@@ -1024,7 +1064,9 @@ export function StudioView() {
   };
 
   // ---- export
-  const startExport = async () => {
+  /** Exports what the export window planned: size, frame rate, bitrates, range and kind (media/exportProfiles.ts). */
+  const startExport = async (ep: ExportPlan) => {
+    setExportOpen(false);
     setPlaying(false);
     const out = document.createElement("canvas");
     let stage: StudioStage;
@@ -1035,14 +1077,37 @@ export function StudioView() {
       setExp({ phase: "error", progress: 0, error: e instanceof Error ? e.message : String(e) });
       return;
     }
-    stage.setSize(W, H);
+    const EW = ep.w;
+    const EH = ep.h;
+    const len = Math.max(0, ep.to - ep.from);
+    const done = { w: EW, h: EH, fps: ep.fps, file: ep.file, kind: ep.kind };
+    stage.setSize(EW, EH);
     await loadOverlayImages(project);
+    // The export has its own film players: they seek to every exact frame instead of running along.
+    const media = new MediaFrames();
+    const finish = () => {
+      stage.destroy();
+      media.destroy();
+    };
+    if (project.clips?.length) {
+      await media.sync(project, mediaLib);
+      stage.media = media;
+    }
     cancelRef.current = false;
     setExp({ phase: "recording", progress: 0 });
+    // A still picture: the frame at the in point, at full size.
+    if (ep.kind === "frame") {
+      await media.exact(project, ep.from);
+      stage.paint(timeline, project, ep.from);
+      const blob = await new Promise<Blob | null>((r) => out.toBlob(r, "image/png"));
+      finish();
+      if (!blob) return setExp({ phase: "error", progress: 0, error: t("Das Bild ließ sich nicht speichern.") });
+      return setExp({ phase: "done", progress: 1, blob, url: URL.createObjectURL(blob), ext: "png", sound: "none", ...done });
+    }
     const sounds = audio();
     // The generated music is rendered for this exact video first (a few seconds), so the file always carries the current track.
     let genBuf = gen?.key === key ? gen.buf : null;
-    if (project.video.music === "generated" && !genBuf) {
+    if (project.video.music === "generated" && !genBuf && ep.kind !== "video") {
       try {
         genBuf = await renderGen(plan);
       } catch {
@@ -1050,34 +1115,55 @@ export function StudioView() {
       }
     }
     const audioMix = mix(genBuf);
-    let soundResult: ExportState["sound"] = mixHasSound(audioMix, timeline) ? "recorded" : "none";
     const progress = (k: number) => setExp((x) => (x && x.phase === "recording" ? { ...x, progress: k } : x));
+    // The sound alone, mixed offline and written as a WAV file.
+    if (ep.kind === "audio") {
+      try {
+        const r = await renderMix({ mix: audioMix, duration: len, timeline, from: ep.from });
+        finish();
+        if (!r) throw new Error(t("Kein Ton zum Exportieren."));
+        const blob = encodeWav([r.rendered.getChannelData(0), r.rendered.getChannelData(1)], r.rendered.sampleRate);
+        return setExp({ phase: "done", progress: 1, blob, url: URL.createObjectURL(blob), ext: "wav", sound: r.peak > 0.001 ? "recorded" : "none", ...done });
+      } catch (e) {
+        finish();
+        return setExp({ phase: "error", progress: 0, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    const fileMix = ep.kind === "av" ? audioMix : null;
+    let soundResult: ExportState["sound"] = fileMix && mixHasSound(fileMix, timeline) ? "recorded" : "none";
     // Fast path: frames as fast as the device renders them, no waiting for the video's length.
-    if (await canExportFast(W, H, project.video.fps, true)) {
+    if (await canExportFast(EW, EH, ep.fps, !!fileMix)) {
       try {
         const blob = await exportFast({
           canvas: out,
-          fps: project.video.fps,
-          duration: timeline.total,
+          fps: ep.fps,
+          duration: len,
+          from: ep.from,
+          videoBitrate: ep.videoBitrate,
+          audioBitrate: ep.audioBitrate,
+          prepare: project.clips?.length ? (tk) => media.exact(project, tk) : undefined,
           paint: (tk) => stage.paint(timeline, project, tk),
           timeline,
-          mix: audioMix,
+          mix: fileMix,
           onProgress: progress,
-          onAudio: ({ codec }) => (soundResult = codec !== "none" ? codec : mixHasSound(audioMix, timeline) ? "lost" : "none"),
+          onAudio: ({ codec }) => (soundResult = codec !== "none" ? codec : fileMix && mixHasSound(fileMix, timeline) ? "lost" : "none"),
           isCancelled: () => cancelRef.current,
         });
         if (!blob) {
-          stage.destroy();
+          finish();
           return setExp(null);
         }
         // Check the file decodes before calling it done; if not, the real-time recording below takes over.
-        if (!(await verifyPlayable(blob, W, H, timeline.total))) throw new Error("unplayable");
-        stage.destroy();
-        setExp({ phase: "done", progress: 1, blob, url: URL.createObjectURL(blob), ext: "mp4", sound: soundResult });
+        if (!(await verifyPlayable(blob, EW, EH, len))) throw new Error("unplayable");
+        finish();
+        setExp({ phase: "done", progress: 1, blob, url: URL.createObjectURL(blob), ext: "mp4", sound: soundResult, ...done });
         return;
       } catch {
         // Some encoder setups fail late; the real-time recording below still works there.
-        if (cancelRef.current) return setExp(null);
+        if (cancelRef.current) {
+          finish();
+          return setExp(null);
+        }
         progress(0);
       }
     }
@@ -1086,19 +1172,23 @@ export function StudioView() {
       if (!sounds.stream) throw new Error(t("Ton fehlt"));
       const { blob, type } = await recordVideo({
         canvas: out,
-        fps: project.video.fps,
-        duration: timeline.total,
-        paint: (tk) => stage.paint(timeline, project, tk),
+        fps: ep.fps,
+        duration: len,
+        paint: (tk) => {
+          media.live(project, ep.from + tk, true);
+          stage.paint(timeline, project, ep.from + tk);
+        },
         audio: sounds.stream.stream,
-        onStart: () => sounds.schedule(timeline, 0, audioMix),
+        onStart: () => sounds.schedule(timeline, ep.from, fileMix ?? { ...audioMix, master: 0 }),
         onProgress: progress,
         isCancelled: () => cancelRef.current,
       });
-      stage.destroy();
+      finish();
       sounds.speakers(true);
       if (cancelRef.current) return setExp(null);
-      setExp({ phase: "done", progress: 1, blob, url: URL.createObjectURL(blob), ext: type.ext, sound: soundResult });
+      setExp({ phase: "done", progress: 1, blob, url: URL.createObjectURL(blob), ext: type.ext, sound: soundResult, ...done });
     } catch (e) {
+      finish();
       sounds.speakers(true);
       setExp({ phase: "error", progress: 0, error: e instanceof Error ? e.message : String(e) });
     }
@@ -1347,7 +1437,7 @@ export function StudioView() {
               </>
             )}
           </PopMenu>
-          <button class="btn primary studio-export" onClick={() => void startExport()} disabled={!type || !ready}>
+          <button class="btn primary studio-export" onClick={() => setExportOpen(true)} disabled={!type || !ready}>
             <Icon name="export" size={15} />
             {t("Exportieren")}
           </button>
@@ -1582,6 +1672,7 @@ export function StudioView() {
               onRemoveOverlay={removeOverlay}
             />
           )}
+          {tab === "media" && <MediaLibraryPanel project={project} time={time} onChange={update} onSeek={setTime} />}
           {tab === "layers" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
           {tab === "stil" && <StyleEditor style={project.style} onChange={setStyle} />}
           {tab === "ki" && (
@@ -1760,6 +1851,20 @@ export function StudioView() {
           }}
         />
       )}
+      {exportOpen && !exp && (
+        <ExportDialog
+          format={project.video.format}
+          platform={project.video.platform}
+          fps={project.video.fps}
+          name={`${FILE_PREFIX}-${slug(project.name)}`}
+          scenes={timeline.scenes}
+          total={timeline.total}
+          time={time}
+          scene={sel}
+          onExport={(ep) => void startExport(ep)}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
       {exp && (
         <div class="studio-modal" role="dialog" aria-modal="true">
           <div class="studio-modal-card">
@@ -1779,13 +1884,24 @@ export function StudioView() {
             {exp.phase === "done" && exp.url && (
               <>
                 <h3>{t("Fertig!")}</h3>
-                <video src={exp.url} controls autoplay loop playsInline class={`studio-result f${project.video.format.replace(":", "x")}`} />
+                {exp.ext === "png" ? (
+                  <img src={exp.url} alt="" class={`studio-result f${project.video.format.replace(":", "x")}`} />
+                ) : exp.ext === "wav" ? (
+                  <audio src={exp.url} controls class="mx-result-audio" />
+                ) : (
+                  <video src={exp.url} controls autoplay loop playsInline class={`studio-result f${project.video.format.replace(":", "x")}`} />
+                )}
                 <p class="small muted">
-                  {t("{W}×{H}, {fps} fps, {n}, {n2} MB{n3}", { W, H, fps: project.video.fps, n: exp.ext?.toUpperCase(), n2: ((exp.blob?.size ?? 0) / 1e6).toFixed(1), n3: exp.ext === "webm" ? t(" · TikTok und Instagram nehmen MP4 am liebsten: in Chrome oder Safari exportieren.") : "" })}
+                  {exp.ext === "wav"
+                    ? t("WAV, {n2} MB", { n2: ((exp.blob?.size ?? 0) / 1e6).toFixed(1) })
+                    : exp.ext === "png"
+                      ? t("PNG, {W}×{H}", { W: exp.w ?? W, H: exp.h ?? H })
+                      : t("{W}×{H}, {fps} fps, {n}, {n2} MB{n3}", { W: exp.w ?? W, H: exp.h ?? H, fps: exp.fps ?? project.video.fps, n: exp.ext?.toUpperCase(), n2: ((exp.blob?.size ?? 0) / 1e6).toFixed(1), n3: exp.ext === "webm" ? t(" · TikTok und Instagram nehmen MP4 am liebsten: in Chrome oder Safari exportieren.") : "" })}
                 </p>
                 {exp.ext === "mp4" && exp.sound === "aac" && (
                   <p class="small muted">{t("✓ H.264-Video im MP4, mit Ton AAC: läuft auf iPhone, Android, Windows, Mac, WhatsApp, TikTok, Instagram und YouTube.")}</p>
                 )}
+                {(exp.kind ?? "av") === "av" && (
                 <p class={`small ${exp.sound === "lost" || exp.sound === "none" ? "studio-warn" : "muted"}`}>
                   {exp.sound === "aac" || exp.sound === "opus" || exp.sound === "recorded"
                     ? t("🔊 Mit Ton ({n}). Zum Prüfen oben im Video den Lautsprecher aufdrehen.", { n: exp.sound === "aac" ? "AAC" : exp.sound === "opus" ? "Opus" : "AAC/Opus" }) + (exp.sound === "opus" ? " " + t("TikTok und Instagram mögen Opus im MP4 nicht immer: am besten in Chrome auf Windows, Mac oder Android exportieren (dort gibt es AAC).") : "")
@@ -1793,8 +1909,9 @@ export function StudioView() {
                       ? t("⚠ Der Ton ließ sich in diesem Browser nicht in die Datei schreiben. Probier Chrome oder Edge.")
                       : t("🔇 Dieses Video hat keinen Ton: Musik, Stimme und Töne sind aus. Schalte sie im Tab Video unter Ton ein und exportier neu.")}
                 </p>
+                )}
                 <div class="studio-modal-actions">
-                  <button class="btn primary" onClick={() => exp.blob && download(exp.blob, `${FILE_PREFIX}-${slug(project.name)}.${exp.ext}`)}>
+                  <button class="btn primary" onClick={() => exp.blob && download(exp.blob, exp.file && exp.file.endsWith(`.${exp.ext}`) ? exp.file : `${FILE_PREFIX}-${slug(project.name)}.${exp.ext}`)}>
                     
                     {t("Herunterladen")}
                   </button>

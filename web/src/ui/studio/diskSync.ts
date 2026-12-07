@@ -24,6 +24,7 @@ interface FileEntry {
   getFile(): Promise<File>;
 }
 
+// i18n: folder names on the disk, the same in every language
 export const KIND_DIR: Record<LibKind, string> = { sfx: "Soundeffekte", music: "Music", media: "Medien" };
 const META_KEY = "diskroot";
 export const DISK_EVENT = "schach-disk-sync";
