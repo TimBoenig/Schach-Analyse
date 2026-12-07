@@ -152,7 +152,10 @@ describe("ideas from games", () => {
     expect(p.video).toMatchObject({ format: "1:1", speed: 1.25, reelCamera: "wide", brand: true, watermark: true });
     expect(p.video.brandScale).toBeGreaterThan(1.5);
     expect(p.video.music).not.toBe("none");
-    expect(p.scenes.at(-1)).toMatchObject({ card: "outro", title: "Analyse your games for free" });
+    // The closing clip: an app example first, the address last.
+    expect(p.scenes.at(-1)).toMatchObject({ card: "outro", endClip: true });
+    expect(p.scenes.at(-2)?.endClip).toBe(true);
+    expect(clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1.25, camera: "wide", endClip: "off" })!.scenes.at(-1)).toMatchObject({ card: "outro", title: "Analyse your games for free" });
     expect(compile(p).total).toBeLessThan(compile(clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1, camera: "wide" })!).total);
     // Without the watermark (a platform may hold a brand mark against a video): no logo, name, address and no end card at all.
     const plain = clipProject(ideas[1], { format: "edit", look: "comic", hook: "line", aspect: "1:1", speed: 1.25, camera: "wide", brandless: true })!;
