@@ -4,9 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { BRAND_DOMAIN, FILE_PREFIX } from "../../brand";
 import { lang, t } from "../../i18n";
+import { StudioAudio } from "./audio";
 import { exportProjectFile } from "./batchExport";
 import { FORMAT_SIZE, type StudioProject } from "./model";
 import { PromoSeries } from "./PromoSeries";
+import { promoBeats, promoSpeech, withVoiceLines } from "./promoVoice";
+import { encodeWav } from "./voiceTrack";
+import { linesFor, VoiceFile, type FileVoice } from "./VoiceFile";
 import { promoHook, promoHooks, promoProject, PROMOS, type PromoId } from "./promo";
 import { download } from "./record";
 import { StudioStage } from "./stage";
@@ -16,7 +20,7 @@ import { compile } from "./timeline";
 type Lang = "de" | "en";
 const PREVIEW_W = 240;
 
-export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (p: StudioProject) => void }) {
+export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (p: StudioProject, voice: Blob | null) => void }) {
   const [id, setId] = useState<PromoId>("locked");
   const [l, setL] = useState<Lang>(lang());
   const [hook, setHook] = useState("");
@@ -25,7 +29,20 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
   const [copied, setCopied] = useState(false);
   const [series, setSeries] = useState(false);
   const cancel = useRef(false);
-  const project = useMemo(() => promoProject(id, l, hook), [id, l, hook]);
+  // What is said over each scene can be rewritten (by scene number); a voice file laid onto the scenes makes the picture follow it.
+  const [said, setSaid] = useState<Record<number, string>>({});
+  const [file, setFile] = useState<FileVoice | null>(null);
+  const audioRef = useRef<StudioAudio | null>(null);
+  const audio = () => (audioRef.current ??= new StudioAudio());
+  useEffect(() => () => audioRef.current?.close(), []);
+  const base = useMemo(() => promoProject(id, l, hook), [id, l, hook]);
+  const spoken = useMemo(() => promoSpeech(base, l).map((x, i) => said[i] ?? x), [base, l, said]);
+  const beats = useMemo(() => promoBeats(base, spoken), [base, spoken]);
+  const voiced = useMemo(() => {
+    if (!file) return null;
+    return withVoiceLines(base, linesFor(file, beats), { samples: file.samples, rate: file.buffer.sampleRate }, spoken);
+  }, [base, file, beats, spoken]);
+  const project = voiced?.project ?? base;
   const timeline = useMemo(() => compile(project), [project]);
 
   useEffect(() => setResult(null), [project]);
@@ -34,7 +51,12 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
     cancel.current = false;
     setBusy(0);
     try {
-      const blob = await exportProjectFile(project, (k) => setBusy(k), () => cancel.current);
+      let voice: AudioBuffer | null = null;
+      if (voiced) {
+        voice = new AudioBuffer({ length: voiced.track.length, numberOfChannels: 1, sampleRate: voiced.rate });
+        voice.copyToChannel(voiced.track as Float32Array<ArrayBuffer>, 0);
+      }
+      const blob = await exportProjectFile(project, (k) => setBusy(k), () => cancel.current, null, voice);
       if (blob) setResult({ blob, url: URL.createObjectURL(blob) });
     } finally {
       setBusy(null);
@@ -84,6 +106,7 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
                     onClick={() => {
                       setId(p.id);
                       setHook("");
+                      setSaid({});
                     }}
                   >
                     <strong>{p.label()}</strong>
@@ -113,6 +136,19 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
                 ]}
                 onChange={setL}
               />
+            </div>
+            <div class="pm-voice">
+              <strong>{t("Stimme")}</strong>
+              <p class="pm-meta">{t("Was gesprochen wird, steht pro Szene unten. Kopier den Text in ElevenLabs (oder eine andere Seite), lade die fertige Audiodatei hoch, und die Szenen laufen im Takt der Stimme.")}</p>
+              <ol class="pm-said">
+                {project.scenes.map((s, i) => (
+                  <li key={s.id}>
+                    <span>{i + 1}</span>
+                    <input value={spoken[i] ?? ""} aria-label={t("Gesprochener Text von Szene {n}", { n: i + 1 })} onInput={(e) => setSaid({ ...said, [i]: e.currentTarget.value })} maxLength={240} />
+                  </li>
+                ))}
+              </ol>
+              <VoiceFile beats={beats} file={file} setFile={setFile} audio={audio} />
             </div>
             <label class="pm-field">
               <span>{t("Text unter dem Post")}</span>
@@ -147,7 +183,7 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
                 <button class="btn primary" onClick={() => void exportMp4()}>
                   {t("MP4 exportieren")}
                 </button>
-                <button class="btn" onClick={() => onOpen(project)}>
+                <button class="btn" onClick={() => onOpen(project, voiced ? new Blob([encodeWav(voiced.source, voiced.rate)], { type: "audio/wav" }) : null)}>
                   {t("Im Studio öffnen und anpassen")}
                 </button>
               </div>

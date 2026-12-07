@@ -23,6 +23,8 @@ import {
   type Tone,
 } from "./model";
 import { t } from "../../i18n";
+import type { EffectKind } from "./audio";
+import { cardSounds, splitCues } from "./sfx";
 import { handAt, type HandState } from "./hand";
 import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
 import type { LessonKind } from "./flat";
@@ -105,7 +107,9 @@ export interface Timeline {
   /** The board is seen from Black's side in every scene. */
   flip: boolean;
   /** Seconds of the sounds: pieces landing (move, capture, check) and the effect sounds. */
-  sounds: { t: number; kind: "boom" | "whoosh" | "sparkle" | "move" | "capture" | "check" }[];
+  sounds: { t: number; kind: EffectKind; vol?: number }[];
+  /** The creator's own sound files on their seconds (project.sfx). */
+  fileSfx?: { t: number; file: string; vol: number }[];
   /** The own song's beat grid when the edit follows it (beat sync), in seconds of the video. */
   grid?: BeatGrid;
 }
@@ -584,6 +588,8 @@ export function compile(project: StudioProject): Timeline {
     // Every move lands with a wooden tock (heavier for captures, a bell on top for check).
     for (const st of steps) sounds.push({ t: tk + st.t1, kind: st.check ? "check" : st.capture ? "capture" : "move" });
     if (mate) sounds.push({ t: tk + fxAt + 0.85, kind: "boom" });
+    // An off-board card (or the versus card) makes its own sounds on the picture's clock.
+    for (const cs of cardSounds(s.card, s.options, s.title)) sounds.push({ t: tk + cs.t, kind: cs.kind });
     if (s.effects.includes("zoom") || s.effects.includes("flash")) sounds.push({ t: tk + Math.max(0, fxAt - 0.15), kind: "whoosh" });
     if (s.effects.includes("confetti")) sounds.push({ t: tk + fxAt, kind: "sparkle" });
     if (s.effects.includes("portrait")) sounds.push({ t: tk + fxAt + PORTRAIT_AT, kind: "whoosh" });
@@ -641,7 +647,11 @@ export function compile(project: StudioProject): Timeline {
     tk += dur;
     prevFen = pos.after;
   });
-  return { scenes, total: tk, sounds, flip: project.video.perspective === "black", grid: grid ?? undefined };
+  // The creator's own cues join the sounds the studio made; sound files are played from their own list.
+  const cues = splitCues(project.sfx);
+  for (const c of cues.synth) if (c.t <= tk) sounds.push(c);
+  sounds.sort((a, b) => a.t - b.t);
+  return { scenes, total: tk, sounds, fileSfx: cues.files.filter((f) => f.t <= tk), flip: project.video.perspective === "black", grid: grid ?? undefined };
 }
 
 function shotOf(c: CompiledScene, index: number): ReelShot {

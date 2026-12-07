@@ -95,6 +95,8 @@ import { BeatPanel } from "./BeatPanel";
 import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
 import { assembleVoice } from "./voiceTrack";
 import { PromoMaker } from "./PromoMaker";
+import { SfxPanel } from "./SfxPanel";
+import { loadSfxFiles } from "./sfx";
 import { fitToSong, keySceneOf, type SongFit } from "./beatFit";
 import { sceneAt } from "./trackMath";
 import { applyFromStart, fromStartState } from "./leadIn";
@@ -266,6 +268,17 @@ export function StudioView() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id, soundId]);
+  // The creator's own sound-effect files (project.sfx), decoded once per set of files.
+  const sfxIds = (project.sfx ?? []).filter((c) => c.kind === "file").map((c) => c.file).join("|");
+  const [sfxFiles, setSfxFiles] = useState<Map<string, AudioBuffer>>(new Map());
+  useEffect(() => {
+    let live = true;
+    void loadSfxFiles(project, (d) => audio().decode(d)).then((m) => live && setSfxFiles(m));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, sfxIds]);
   /** The clips belong to the open project and its current song. */
   const clipsLive = clips.id === project.id && clips.sound === soundId;
   // The voice of the video: with a voice file and scene pieces, built from the scenes as they are now (so a removed, moved or
@@ -350,7 +363,7 @@ export function StudioView() {
   const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
     const v = project.video;
     const own = { music: clipsLive ? clips.music : null, voice: ownVoice };
-    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume };
+    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume, files: sfxFiles };
   };
   // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
   const [beatBusy, setBeatBusy] = useState(false);
@@ -1515,6 +1528,7 @@ export function StudioView() {
             />
           )}
           {tab === "video" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
+          {tab === "video" && <SfxPanel project={project} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} onSeek={setTime} />}
         </div>
         {saved.state === "error" && <p class="studio-warn">{t("Speicher voll: Änderungen sind nicht gesichert. Sichere das Projekt als Datei.")}</p>}
       </aside>
@@ -1535,10 +1549,14 @@ export function StudioView() {
       {dialog === "promo" && (
         <PromoMaker
           onClose={() => setDialog(null)}
-          onOpen={(p) => {
-            setDialog(null);
-            openProject(p);
-          }}
+          onOpen={(p, voice) =>
+            void (async () => {
+              // As in the Schnellvideo: the voice file is stored under the new project first; the scenes carry their pieces of it.
+              setDialog(null);
+              if (voice) await saveClip(p.id, "voicesrc", voice).catch(() => setAudioError(t("Die Stimme ließ sich nicht speichern.")));
+              openProject(p);
+            })()
+          }
         />
       )}
       {dialog === "new" && <Assistant onClose={() => setDialog(null)} onCreate={openProject} onTemplates={() => setDialog("templates")} onAi={() => setDialog("ai")} />}
@@ -1897,10 +1915,10 @@ function SceneEditor({
             {t("+ Zu einer anderen Stellung springen")}
           </button>
         )}
-        {(scene.card === "chat" || scene.card === "list") && (
+        {(scene.card === "chat" || scene.card === "list" || scene.card === "search" || scene.card === "split" || scene.card === "ticker") && (
           <Field
-            label={scene.card === "chat" ? t("Nachrichten des Chats") : t("Zeilen der Checkliste")}
-            hint={scene.card === "chat" ? t("Mit „> “ am Anfang schreibst du, ohne schreibt die andere Seite.") : t("Jede Zeile wird nacheinander abgehakt.")}
+            label={scene.card === "chat" ? t("Nachrichten des Chats") : scene.card === "ticker" ? t("Wörter der Folge") : scene.card === "split" ? t("Zeilen der Spalten") : scene.card === "search" ? t("Vorschläge der Suche") : t("Zeilen der Checkliste")}
+            hint={scene.card === "chat" ? t("Mit „> “ am Anfang schreibst du, ohne schreibt die andere Seite.") : scene.card === "split" ? t("Pro Zeile „links | rechts“. Die Spaltennamen stehen in der kleinen Zeile über der Überschrift als „Links|Rechts“.") : t("Jede Zeile wird nacheinander gezeigt.")}
           >
             {[0, 1, 2, 3].map((i) => (
               <input

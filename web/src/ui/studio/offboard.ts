@@ -7,6 +7,9 @@
 //   - "chat":   a message thread; the options are the bubbles. "> text" = from you (right, accent), anything else from the other side
 //               (left, grey) after typing dots.
 //   - "list":   a checklist; the options are the lines, each ticked off in turn. The title is the question or claim above.
+//   - "search": a search bar types the title letter by letter, the options are the suggestions, the subtitle is the answer card.
+//   - "split":  two columns, one "left | right" row per option (the label "Left|Right" names the columns): the pain against the answer.
+//   - "ticker": the options flash one after the other, full screen, one word per hard cut: the pace of a trailer.
 //   - "graph":  an evaluation curve that drifts along level and collapses at a blunder; the label names the moment. The curve is
 //               drawn from a fixed shape, it stands for "a game", it is not any real game's data.
 import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
@@ -22,6 +25,22 @@ const BAD = "#ef5b4c";
 const GOOD = "#34d3a1";
 const BG_TOP = "#05070c";
 const BG_BOT = "#0e1424";
+
+// When things happen inside a card (seconds since it started). The card sounds (timeline.ts) use the same numbers, so every
+// hit, pop and tick of the sound track lands on the picture.
+export const CHAT_AT = (i: number): number => 0.15 + i * 0.8;
+export const LIST_AT = (i: number): number => 0.3 + i * 0.5;
+export const TICKER_AT = (i: number): number => 0.1 + i * 0.5;
+export const SPLIT_AT = (i: number): number => 0.35 + i * 0.55;
+export const SEARCH_START = 0.3;
+export const SEARCH_CPS = 16;
+export const STRIKE_LINE_AT = 0.4;
+export const STRIKE_ANSWER_AT = 0.85;
+/** The graph's curve runs for 1.5 s from 0.15 s; the blunder is where it has covered this share of the width. */
+export const GRAPH_DROP = 0.68;
+export const GRAPH_DROP_AT = 0.15 + 1.5 * GRAPH_DROP;
+/** Seconds the search bar needs to type `chars` letters, and where the answer shows. */
+export const searchTyped = (chars: number): number => SEARCH_START + chars / SEARCH_CPS;
 
 const rgb = (hex: string): string => {
   const n = parseInt(hex.slice(1), 16);
@@ -73,11 +92,14 @@ export function drawOffBoard(ctx: CanvasRenderingContext2D, frame: Frame, projec
   const label = frame.label.trim();
   const title = frame.title.text.trim();
   const sub = frame.text.text.replace(/\|/g, " ").trim();
-  if (label && kind !== "graph") kicker(ctx, label, lane, H * 0.24, accent, u, age);
+  if (label && kind !== "graph" && kind !== "split") kicker(ctx, label, lane, H * 0.24, accent, u, age);
   if (kind === "stat") stat(ctx, title, sub, W, H, u, k, accent, age, lane);
   else if (kind === "strike") strike(ctx, title, sub, W, H, u, k, accent, age, lane);
   else if (kind === "chat") chat(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
   else if (kind === "list") list(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+  else if (kind === "search") search(ctx, title, frame.scene.options, sub, H, u, k, accent, age, lane);
+  else if (kind === "split") split(ctx, title, label, frame.scene.options, H, u, k, accent, age, lane);
+  else if (kind === "ticker") ticker(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
   else if (kind === "graph") graph(ctx, title, label, sub, H, u, k, accent, age, lane);
   ctx.restore();
 }
@@ -186,14 +208,14 @@ function strike(ctx: CanvasRenderingContext2D, title: string, sub: string, W: nu
   const y = H * 0.4;
   const b = block(ctx, title, lane, y, 2, (portrait ? 128 : 104) * u * k, 800);
   // After the strike the pain steps back and the answer takes the middle.
-  const back = easeOut((age - 0.95) / 0.3);
+  const back = easeOut((age - STRIKE_ANSWER_AT - 0.1) / 0.3);
   ctx.save();
   ctx.translate(0, -H * 0.1 * back);
   ctx.globalAlpha *= 1 - 0.55 * back;
   ctx.shadowBlur = 0;
   drawLines(ctx, b.lines, b.cx, y, b.size, 800, SOFT, accent);
   // The red line cuts through every line of the pain, left to right.
-  const run = easeOut((age - 0.4) / 0.35);
+  const run = easeOut((age - STRIKE_LINE_AT) / 0.35);
   ctx.font = `800 ${b.size}px ${SANS}`;
   ctx.strokeStyle = BAD;
   ctx.lineCap = "round";
@@ -209,8 +231,8 @@ function strike(ctx: CanvasRenderingContext2D, title: string, sub: string, W: nu
     ctx.stroke();
   });
   ctx.restore();
-  if (sub && age > 0.85) {
-    const a2 = age - 0.85;
+  if (sub && age > STRIKE_ANSWER_AT) {
+    const a2 = age - STRIKE_ANSWER_AT;
     const sb = block(ctx, sub, lane, H * 0.5, 2, (portrait ? 150 : 120) * u * k, 900, 0.88);
     const s = 1 + 0.5 * (1 - backOut(a2 / 0.26));
     const sy = H * 0.52;
@@ -237,11 +259,9 @@ function chat(ctx: CanvasRenderingContext2D, title: string, options: string[], H
   const maxW = first.max * 0.86;
   const size = 50 * u * k;
   const pad = 30 * u;
-  const STEP = 0.8;
   let y = H * 0.34;
   msgs.forEach((m, i) => {
-    const t0 = 0.15 + i * STEP;
-    const t = age - t0;
+    const t = age - CHAT_AT(i);
     if (t < -0.55) return;
     const l = lane(y, size * 2, 0.9);
     const fit = fitText(ctx, tokens(m.text), maxW - pad * 2, 3, size, (sz) => `700 ${sz}px ${SANS}`);
@@ -298,9 +318,8 @@ function list(ctx: CanvasRenderingContext2D, title: string, options: string[], H
     ctx.restore();
   }
   const size = 62 * u * k;
-  const STEP = 0.5;
   items.forEach((it, i) => {
-    const t = age - (0.3 + i * STEP);
+    const t = age - LIST_AT(i);
     const l = lane(y, size * 2, 0.88);
     const fit = fitText(ctx, tokens(it), l.max - size * 1.8, 2, size, (sz) => `800 ${sz}px ${SANS}`);
     const rowH = Math.max(size * 1.5, fit.lines.length * fit.size * 1.12 + 10 * u);
@@ -344,7 +363,7 @@ function graph(ctx: CanvasRenderingContext2D, title: string, label: string, sub:
   const gh = Math.min(H * 0.34, gw * 0.9);
   const x0 = l.cx - gw / 2;
   const y0 = H * 0.36;
-  const DROP = 0.68;
+  const DROP = GRAPH_DROP;
   const curve = evalCurve(DROP);
   const run = clamp01((age - 0.15) / 1.5);
   const px = (p: [number, number]): [number, number] => [x0 + p[0] * gw, y0 + (1 - p[1]) * gh];
@@ -417,4 +436,209 @@ function graph(ctx: CanvasRenderingContext2D, title: string, label: string, sub:
       ctx.restore();
     }
   }
+}
+
+/** The rows of a split card: "left | right", a missing side stays empty. */
+export function splitRows(options: string[]): { left: string; right: string }[] {
+  return options
+    .map((o) => o.trim())
+    .filter(Boolean)
+    .map((o) => {
+      const [left, ...rest] = o.split("|");
+      return { left: left.trim(), right: rest.join("|").trim() };
+    });
+}
+
+/** The words of a ticker card, and the colour each flashes in (the accent, white and the two signal colours in turn). */
+export function tickerWords(options: string[]): string[] {
+  return options.map((o) => o.trim()).filter(Boolean);
+}
+
+/** How long a card needs to show all it has (the editor and the promo templates use it to size a scene). */
+export function cardSeconds(kind: string, options: string[], title = ""): number {
+  const n = options.filter((o) => o.trim()).length;
+  if (kind === "chat") return CHAT_AT(Math.max(0, n - 1)) + 1.2;
+  if (kind === "list") return LIST_AT(Math.max(0, n - 1)) + 1;
+  if (kind === "ticker") return TICKER_AT(n) + 0.3;
+  if (kind === "split") return SPLIT_AT(Math.max(0, n - 1)) + 1;
+  if (kind === "search") return searchTyped(title.length) + 1.4;
+  if (kind === "graph") return GRAPH_DROP_AT + 1.2;
+  if (kind === "strike") return STRIKE_ANSWER_AT + 1;
+  return 1.6;
+}
+
+function search(ctx: CanvasRenderingContext2D, title: string, options: string[], sub: string, H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const y = H * 0.3;
+  const l = lane(y, 120 * u, 0.9);
+  const bw = l.max * 0.94;
+  const bh = 120 * u;
+  const x = l.cx - bw / 2;
+  // The bar: a pill with a magnifier, the typed text and a blinking caret.
+  const pop = backOut(age / 0.25);
+  ctx.save();
+  ctx.translate(l.cx, y + bh / 2);
+  ctx.scale(0.85 + 0.15 * pop, 0.85 + 0.15 * pop);
+  ctx.translate(-l.cx, -(y + bh / 2));
+  ctx.globalAlpha *= clamp01(age / 0.12);
+  ctx.fillStyle = "#f4f6fb";
+  ctx.shadowColor = `rgba(${rgb(accent)},0.45)`;
+  ctx.shadowBlur = 40 * u;
+  roundRect(ctx, x, y, bw, bh, bh / 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  const mx = x + 58 * u;
+  const my = y + bh / 2 - 4 * u;
+  ctx.strokeStyle = "#6b7488";
+  ctx.lineWidth = 7 * u;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(mx, my, 20 * u, 0, Math.PI * 2);
+  ctx.moveTo(mx + 14 * u, my + 14 * u);
+  ctx.lineTo(mx + 30 * u, my + 30 * u);
+  ctx.stroke();
+  const text = title.replace(/[*~]/g, "");
+  const shown = text.slice(0, Math.max(0, Math.floor((age - SEARCH_START) * SEARCH_CPS)));
+  const size = Math.min(54 * u * k, ((bw - 170 * u) / Math.max(8, text.length)) * 1.9);
+  ctx.font = `700 ${size}px ${SANS}`;
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#10131c";
+  ctx.fillText(shown, x + 110 * u, y + bh / 2 + size * 0.34);
+  const done = shown.length >= text.length;
+  if (!done || Math.floor(age * 2.4) % 2 === 0) {
+    const cx = x + 110 * u + ctx.measureText(shown).width + 4 * u;
+    ctx.fillStyle = accent;
+    ctx.fillRect(cx, y + bh / 2 - size * 0.6, 4 * u, size * 1.2);
+  }
+  ctx.restore();
+  const typedAt = searchTyped(text.length);
+  // The suggestions drop out under the bar as typing ends, one after the other.
+  const items = options.map((o) => o.trim()).filter(Boolean);
+  let by = y + bh + 30 * u;
+  items.forEach((it, i) => {
+    const t = age - (typedAt - 0.4 + i * 0.18);
+    if (t <= 0) return;
+    ctx.save();
+    ctx.globalAlpha *= clamp01(t / 0.15);
+    ctx.translate(0, -14 * u * (1 - easeOut(t / 0.2)));
+    ctx.fillStyle = "rgba(255,255,255,0.1)";
+    roundRect(ctx, x + 20 * u, by, bw - 40 * u, 84 * u, 22 * u);
+    ctx.fill();
+    ctx.font = `600 ${40 * u * k}px ${SANS}`;
+    ctx.fillStyle = SOFT;
+    ctx.textAlign = "left";
+    ctx.fillText(it.replace(/[*~]/g, ""), x + 56 * u, by + 56 * u, bw - 110 * u);
+    ctx.restore();
+    by += 98 * u;
+  });
+  // The answer card slams in under the suggestions.
+  if (sub) {
+    const t = age - (typedAt + 0.5 + items.length * 0.18);
+    if (t > 0) {
+      const b = block(ctx, sub, lane, by + 70 * u, 3, 96 * u * k, 900, 0.9);
+      const s = 1 + 0.4 * (1 - backOut(t / 0.26));
+      const cy = by + 90 * u;
+      ctx.save();
+      ctx.translate(b.cx, cy);
+      ctx.scale(s, s);
+      ctx.translate(-b.cx, -cy);
+      ctx.globalAlpha *= clamp01(t / 0.08);
+      ctx.shadowColor = `rgba(${rgb(GOOD)},0.5)`;
+      ctx.shadowBlur = 40 * u;
+      drawLines(ctx, b.lines, b.cx, cy + b.size * 0.8, b.size, 900, GOOD, accent);
+      ctx.restore();
+    }
+  }
+}
+
+function split(ctx: CanvasRenderingContext2D, title: string, label: string, options: string[], H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const rows = splitRows(options);
+  const [headL, headR] = label.split("|").map((x) => x.trim().toUpperCase());
+  let y = H * 0.22;
+  if (title) {
+    const b = block(ctx, title, lane, y, 2, 76 * u * k, 900, 0.86);
+    ctx.save();
+    ctx.globalAlpha *= clamp01(age / 0.12);
+    y = drawLines(ctx, b.lines, b.cx, y, b.size, 900, INK, accent) + 50 * u;
+    ctx.restore();
+  }
+  const l = lane(y, 120 * u, 0.94);
+  const w = l.max;
+  const colW = w / 2 - 14 * u;
+  const lx = l.cx - w / 2;
+  const rx = l.cx + 14 * u;
+  const head = (text: string | undefined, x: number, colour: string) => {
+    if (!text) return;
+    ctx.save();
+    ctx.globalAlpha *= clamp01(age / 0.2);
+    ctx.font = `900 ${36 * u * k}px ${SANS}`;
+    ctx.textAlign = "center";
+    ctx.fillStyle = colour;
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${5 * u}px`;
+    ctx.fillText(text, x + colW / 2, y, colW);
+    ctx.restore();
+  };
+  head(headL, lx, BAD);
+  head(headR, rx, GOOD);
+  y += 30 * u;
+  const rowH = 130 * u;
+  rows.forEach((r, i) => {
+    const t = age - SPLIT_AT(i);
+    if (t <= 0) return;
+    const slide = 1 - easeOut(t / 0.22);
+    for (const [side, x, text, colour] of [
+      ["l", lx, r.left, BAD],
+      ["r", rx, r.right, GOOD],
+    ] as const) {
+      if (!text) continue;
+      ctx.save();
+      ctx.globalAlpha *= clamp01(t / 0.12);
+      ctx.translate((side === "l" ? -1 : 1) * 70 * u * slide, 0);
+      ctx.fillStyle = `rgba(${rgb(colour)},0.14)`;
+      roundRect(ctx, x, y + i * (rowH + 16 * u), colW, rowH, 24 * u);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb(colour)},0.7)`;
+      ctx.lineWidth = 3 * u;
+      ctx.stroke();
+      const fit = fitText(ctx, tokens(text), colW - 40 * u, 2, 44 * u * k, (sz) => `800 ${sz}px ${SANS}`);
+      drawLines(ctx, fit.lines, x + colW / 2, y + i * (rowH + 16 * u) + rowH / 2 + fit.size * 0.34 - ((fit.lines.length - 1) * fit.size * 1.08) / 2, fit.size, 800, INK, accent);
+      ctx.restore();
+    }
+  });
+}
+
+function ticker(ctx: CanvasRenderingContext2D, title: string, options: string[], H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const words = tickerWords(options);
+  if (!words.length) return;
+  const colours = [accent, INK, GOOD, BAD];
+  const i = Math.max(0, Math.min(words.length - 1, Math.floor((age - TICKER_AT(0)) / (TICKER_AT(1) - TICKER_AT(0)))));
+  const t = age - TICKER_AT(i);
+  const y = H * 0.46;
+  const b = block(ctx, words[i], lane, y, 2, 230 * u * k, 900, 0.9);
+  // Each word is slammed in from too big and settles; a hard cut to the next one.
+  const s = 1 + 0.5 * (1 - backOut(t / 0.16));
+  ctx.save();
+  ctx.translate(b.cx, y);
+  ctx.scale(s, s);
+  ctx.translate(-b.cx, -y);
+  ctx.globalAlpha *= clamp01(t / 0.04);
+  ctx.shadowColor = `rgba(${rgb(colours[i % colours.length])},0.6)`;
+  ctx.shadowBlur = 60 * u;
+  drawLines(ctx, b.lines, b.cx, y, b.size, 900, colours[i % colours.length], accent);
+  ctx.restore();
+  if (title) {
+    const l = lane(H * 0.22, 40 * u, 0.8);
+    ctx.font = `800 ${34 * u}px ${SANS}`;
+    ctx.textAlign = "center";
+    ctx.fillStyle = SOFT;
+    ctx.fillText(title.replace(/[*~]/g, "").toUpperCase(), l.cx, H * 0.22, l.max);
+  }
+  // A row of dots under the word counts through the list.
+  const dotY = H * 0.74;
+  const gap = 36 * u;
+  words.forEach((_, d) => {
+    ctx.fillStyle = d <= i ? accent : "rgba(255,255,255,0.2)";
+    ctx.beginPath();
+    ctx.arc(lane(dotY, 0, 1).cx + (d - (words.length - 1) / 2) * gap, dotY, 8 * u, 0, Math.PI * 2);
+    ctx.fill();
+  });
 }

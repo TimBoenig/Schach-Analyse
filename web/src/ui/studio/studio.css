@@ -4605,6 +4605,36 @@
 .pm-series-list span {
   color: var(--text-3);
 }
+.pm-voice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.pm-said {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pm-said li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pm-said span {
+  width: 18px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pm-said input {
+  flex: 1;
+  min-width: 0;
+}
 .pm-side {
   display: flex;
   flex-direction: column;

@@ -3,6 +3,7 @@
 // browser APIs, so templates and validation are tested headless.
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { STYLE_IDS, type StyleId } from "./musicGen";
+import { SFX_KINDS, type SfxCue } from "./sfx";
 import type { BeatMap } from "./beatDetect";
 import { MOVE_FLIGHTS, type BeatEvery, type MoveFlight } from "./beatGrid";
 import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
@@ -22,14 +23,16 @@ export type CameraPreset = "white" | "black" | "top" | "corner" | "side" | "low"
 /**
  * Off-board cards (offboard.ts) take the whole picture and leave the chessboard for a moment: "stat" = one huge claim, "strike" = a
  * pain struck out and the answer slammed in, "chat" = a message thread (the options are the bubbles), "list" = a checklist ticking
- * off (the options), "graph" = an evaluation curve that collapses at a blunder (the label names the moment).
+ * off (the options), "graph" = an evaluation curve that collapses at a blunder (the label names the moment), "search" = a search bar
+ * typing the title with suggestions (the options) and the answer (the subtitle), "split" = two columns of "left | right" rows (the options;
+ * the label "Left|Right" names the columns), "ticker" = words flashing one after the other (the options).
  */
-export type Card = "none" | "intro" | "versus" | "question" | "poll" | "outro" | "stat" | "strike" | "chat" | "list" | "graph";
-export const CARD_IDS = ["none", "intro", "versus", "question", "poll", "outro", "stat", "strike", "chat", "list", "graph"] as const;
+export type Card = "none" | "intro" | "versus" | "question" | "poll" | "outro" | "stat" | "strike" | "chat" | "list" | "graph" | "search" | "split" | "ticker";
+export const CARD_IDS = ["none", "intro", "versus", "question", "poll", "outro", "stat", "strike", "chat", "list", "graph", "search", "split", "ticker"] as const;
 /** Cards the stage paints itself over every look (the versus card and the off-board cards). */
-export const isStageCard = (c: Card): boolean => c === "versus" || c === "stat" || c === "strike" || c === "chat" || c === "list" || c === "graph";
+export const isStageCard = (c: Card): boolean => c === "versus" || isOffBoard(c);
 /** Off-board cards: no chessboard in the picture. */
-export const isOffBoard = (c: Card): boolean => isStageCard(c) && c !== "versus";
+export const isOffBoard = (c: Card): boolean => c === "stat" || c === "strike" || c === "chat" || c === "list" || c === "graph" || c === "search" || c === "split" || c === "ticker";
 /** Where the board stands: code-built 3D surroundings. */
 export type Environment = "void" | "podium" | "table" | "neon" | "hall" | "library";
 export type Platform = "tiktok" | "reels" | "shorts" | "youtube";
@@ -446,6 +449,8 @@ export interface StudioProject {
   overlays?: Overlay[];
   /** Calls to like, comment, save or follow, animated over the video (engage.ts). */
   engage?: Engage[];
+  /** Sound effects the creator put on the timeline (sfx.ts), on top of the sounds the studio makes by itself. */
+  sfx?: SfxCue[];
   /** Language of the words drawn by the studio itself (call labels); unset = the site's language. */
   lang?: "de" | "en";
 }
@@ -513,7 +518,7 @@ export const CAMERA_LABEL: Record<CameraPreset, string> = {
   low: t("Tief & dramatisch"),
   close: t("Nah dran"),
 };
-export const CARD_LABEL: Record<Card, string> = { none: t("Keine"), intro: t("Titelkarte"), versus: t("Versus-Duell"), question: t("Frage + Countdown"), poll: t("Umfrage"), outro: t("Abspann"), stat: t("Große Aussage"), strike: t("Durchgestrichen"), chat: t("Chat"), list: t("Checkliste"), graph: t("Bewertungskurve") };
+export const CARD_LABEL: Record<Card, string> = { none: t("Keine"), intro: t("Titelkarte"), versus: t("Versus-Duell"), question: t("Frage + Countdown"), poll: t("Umfrage"), outro: t("Abspann"), stat: t("Große Aussage"), strike: t("Durchgestrichen"), chat: t("Chat"), list: t("Checkliste"), graph: t("Bewertungskurve"), search: t("Suchleiste"), split: t("Zwei Spalten"), ticker: t("Wortfolge") };
 export const ENV_LABEL: Record<Environment, string> = { void: t("Schwebend"), podium: t("Bühne"), table: t("Holztisch"), neon: t("Neon-Arena"), hall: t("Turniersaal"), library: t("Bibliothek") };
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: "TikTok", reels: "Instagram Reels", shorts: "YouTube Shorts", youtube: t("YouTube (quer)") };
 export const EFFECT_LABEL: Record<Effect, { label: string; hint: string }> = {
@@ -1046,8 +1051,17 @@ export function normalizeProject(raw: unknown): StudioProject {
 const INFO_KEYS = ["white", "black", "whiteElo", "blackElo", "whiteTitle", "blackTitle", "event", "site", "year", "date", "round", "result", "eco", "opening", "annotator"] as const;
 
 /** Players, subtitle track and pictures of a stored project; anything broken is dropped, never thrown. */
-function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pick<StudioProject, "players" | "captions" | "overlays" | "engage"> {
-  const out: Pick<StudioProject, "players" | "captions" | "overlays" | "engage"> = {};
+function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pick<StudioProject, "players" | "captions" | "overlays" | "engage" | "sfx"> {
+  const out: Pick<StudioProject, "players" | "captions" | "overlays" | "engage" | "sfx"> = {};
+  if (Array.isArray(r.sfx)) {
+    const list = r.sfx
+      .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
+      .filter((e) => typeof e.at === "number" && Number.isFinite(e.at) && (e.kind === "file" ? typeof e.file === "string" && e.file !== "" : (SFX_KINDS as string[]).includes(String(e.kind))))
+      .slice(0, 200)
+      .map((e) => ({ id: str(e.id, "", 60) || newId("x"), at: num(e.at, 0, 3600, 0), kind: e.kind as SfxCue["kind"], ...(e.kind === "file" ? { file: str(e.file, "", 80), name: str(e.name, "", 80) } : {}), volume: num(e.volume, 0, 1.5, 1) }))
+      .sort((a, b) => a.at - b.at);
+    if (list.length) out.sfx = list;
+  }
   if (Array.isArray(r.engage)) {
     const list = r.engage
       .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))

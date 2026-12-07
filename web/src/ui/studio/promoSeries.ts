@@ -2,8 +2,10 @@
 // times its hook variants times the chosen languages; the order spreads them so two videos in a row never share a template, and
 // each video gets its own colour theme and music style so a feed of them does not look copied. Pure: tested headless.
 import { FILE_PREFIX } from "../../brand";
+import { tr } from "../../i18n";
 import type { ThemeId } from "./model";
 import type { StyleId } from "./musicGen";
+import { promoScript } from "./promoVoice";
 import { promoHooks, promoPost, promoProject, PROMO_IDS, type PromoId, type PromoLook } from "./promo";
 import type { StudioProject } from "./model";
 
@@ -48,7 +50,7 @@ export function promoSeries(count: number, langs: Lang[], ids: PromoId[] = PROMO
   });
 }
 
-/** One text file with the post text of every video, headed by its file name. */
+/** One text file with the post text and the voice script of every video, headed by its file name. */
 export function seriesPosts(items: SeriesItem[]): string {
-  return items.map((it) => `${it.file}\n\n${promoPost(it.id, it.lang, it.hook)}`).join("\n\n==========\n\n");
+  return items.map((it) => `${it.file}\n\n${promoPost(it.id, it.lang, it.hook)}\n\n--- ${tr(it.lang, "Sprechtext für die Stimme")} ---\n${promoScript(it.project, it.lang)}`).join("\n\n==========\n\n");
 }

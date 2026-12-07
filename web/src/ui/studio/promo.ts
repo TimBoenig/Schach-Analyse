@@ -11,6 +11,9 @@
 //   - "coach":     a chat with a coach that has seen every game you played; the board shows what it found.
 //   - "import":    username in, report out: a three-step checklist and the proof on the board.
 //   - "fourmoves": the four-move mate as a hook (a claim off the board), played once, then "do you see these in your games?".
+//   - "search":    a search bar types the question every player has, the answer card follows, the board proves it.
+//   - "split":     two columns, "until now" against "here", row by row, then a mate as proof.
+//   - "ticker":    four words flashing full screen (free, no limit, no sign-up, in your browser), then the proof.
 //   - "nolimit":   four claims in four hard cuts (every game, free, in the browser), then one mate as proof.
 // Every template opens on a pattern-interrupt hook in the first second, and most open OFF the board (offboard.ts): a struck-out pain, a
 // collapsing evaluation curve, a message thread, a checklist, a versus card. The board comes second, as the proof.
@@ -26,8 +29,8 @@ import { compile } from "./timeline";
 
 type Lang = "de" | "en";
 
-export type PromoId = "locked" | "whylost" | "repeat" | "reasons" | "challenge" | "friends" | "nolimit" | "rating" | "blunders" | "coach" | "import" | "fourmoves";
-export const PROMO_IDS: PromoId[] = ["locked", "whylost", "repeat", "reasons", "challenge", "friends", "nolimit", "rating", "blunders", "coach", "import", "fourmoves"];
+export type PromoId = "locked" | "whylost" | "repeat" | "reasons" | "challenge" | "friends" | "nolimit" | "rating" | "blunders" | "coach" | "import" | "fourmoves" | "search" | "split" | "ticker";
+export const PROMO_IDS: PromoId[] = ["locked", "whylost", "repeat", "reasons", "challenge", "friends", "nolimit", "rating", "blunders", "coach", "import", "fourmoves", "search", "split", "ticker"];
 
 export interface PromoTemplate {
   id: PromoId;
@@ -48,6 +51,9 @@ export const PROMOS: PromoTemplate[] = [
   { id: "coach", label: () => t("Trainer im Chat"), idea: () => t("Ein Chat mit einem Trainer, der jede deiner Partien kennt; das Brett zeigt, was er gefunden hat.") },
   { id: "import", label: () => t("Name rein, Bericht raus"), idea: () => t("Drei Schritte als Checkliste: Name eingeben, Partien holen, Fehler sehen. Dazu der Beweis am Brett.") },
   { id: "fourmoves", label: () => t("Matt in vier Zügen"), idea: () => t("Das Schäfermatt als Hook, einmal gespielt, dann: siehst du solche Dinge in deinen Partien?") },
+  { id: "search", label: () => t("Suchleiste"), idea: () => t("Eine Suchleiste tippt die Frage, die jeder Spieler hat; die Antwort schlägt ein, das Brett beweist sie.") },
+  { id: "split", label: () => t("Bisher gegen Hier"), idea: () => t("Zwei Spalten, Zeile für Zeile: bisher gegen hier. Dann ein Matt als Beweis.") },
+  { id: "ticker", label: () => t("Wortfolge"), idea: () => t("Vier Wörter blitzen nacheinander vollflächig auf: gratis, ohne Limit, ohne Anmeldung, im Browser.") },
   { id: "nolimit", label: () => t("Kein Limit"), idea: () => t("Vier Aussagen in vier harten Schnitten ohne Brett: jede Partie, kostenlos, im Browser. Dann ein Matt als Beweis.") },
 ];
 
@@ -79,6 +85,12 @@ export function promoHooks(id: PromoId, l: Lang): string[] {
       return [tr(l, "Name rein. *Bericht* raus."), tr(l, "Deine Partien, *kostenlos* analysiert"), tr(l, "So holst du deine *Fehler*")];
     case "fourmoves":
       return [tr(l, "Matt in *4 Zügen*"), tr(l, "Fällst du *darauf* rein?"), tr(l, "Das schnellste *Matt*")];
+    case "search":
+      return [tr(l, "warum verliere ich immer"), tr(l, "meine fehler finden"), tr(l, "partie analysieren gratis")];
+    case "split":
+      return [tr(l, "Bisher *gegen* hier"), tr(l, "So *sollte* Analyse sein"), tr(l, "Der *Unterschied*")];
+    case "ticker":
+      return [tr(l, "Schachanalyse"), tr(l, "Dein Review"), tr(l, "Alle deine Partien")];
     case "nolimit":
       return [tr(l, "Schachanalyse ohne *Limit*"), tr(l, "Dein Review. *Gratis.*"), tr(l, "Analyse ohne *Anmeldung*")];
   }
@@ -249,6 +261,31 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
           scene({ moves: "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#", title: tr(l, "Das Schäfermatt"), duration: 4, squeeze: true, effects: ["mate", "shake"], transition: "whip" }),
           scene({ title: tr(l, "Siehst du das in deinen Partien?"), text: tr(l, "Die Seite *findet* es für dich."), duration: 2.4, transition: "flash" }),
           end(l, tr(l, "Finde die Fehler in deinen Partien")),
+        ],
+      };
+    case "search":
+      return {
+        startFen: "r3k2r/ppp2ppp/8/3N4/8/8/PPP2PPP/R3K2R w KQkq - 0 1",
+        scenes: [
+          scene({ card: "search", title: hook, options: [tr(l, "meine fehler finden"), tr(l, "partie analysieren gratis")], text: tr(l, "Die Antwort steckt in *deinen Partien*."), duration: 3.4, mood: "think" }),
+          scene({ moves: "1. Nxc7+", title: tr(l, "Gabel übersehen"), duration: 1.8, badge: "brilliant", effects: ["spotlight"], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }], transition: "whip" }),
+          end(l, tr(l, "Finde deine Fehler")),
+        ],
+      };
+    case "split":
+      return {
+        scenes: [
+          scene({ card: "split", title: hook, label: tr(l, "Bisher|Hier"), options: [tr(l, "Review-Limit | Kein Limit"), tr(l, "Bezahlt | Gratis"), tr(l, "Installieren | Im Browser")], duration: 3.2, mood: "think" }),
+          scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Dann siehst du jeden Fehler"), duration: 2.4, badge: "blunder", effects: ["mate", "shake"], transition: "flash" }),
+          end(l, tr(l, "Analysier deine Partien kostenlos")),
+        ],
+      };
+    case "ticker":
+      return {
+        scenes: [
+          scene({ card: "ticker", title: hook, options: [tr(l, "Gratis"), tr(l, "Ohne Limit"), tr(l, "Ohne Anmeldung"), tr(l, "Im Browser")], duration: 2.6, effects: ["flash"] }),
+          scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Dann siehst du jeden Fehler"), duration: 2.4, badge: "blunder", effects: ["mate", "shake"], transition: "flash" }),
+          end(l, tr(l, "Analysier deine Partien kostenlos")),
         ],
       };
     case "friends":
