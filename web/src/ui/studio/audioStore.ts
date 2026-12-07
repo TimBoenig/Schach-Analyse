@@ -195,3 +195,25 @@ export async function deleteSfxSound(id: string): Promise<void> {
     // nothing stored
   }
 }
+
+// Small settings that cannot live in localStorage because they are not text: the handle of the folder on the computer where the
+// sound libraries are kept (diskSync.ts), under "meta:<name>".
+export async function saveMeta(name: string, value: unknown): Promise<void> {
+  await run("readwrite", (s) => s.put(value, `meta:${name}`));
+}
+
+export async function loadMeta<T>(name: string): Promise<T | null> {
+  try {
+    return ((await run<T | undefined>("readonly", (s) => s.get(`meta:${name}`))) ?? null) as T | null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteMeta(name: string): Promise<void> {
+  try {
+    await run("readwrite", (s) => s.delete(`meta:${name}`));
+  } catch {
+    // nothing stored
+  }
+}

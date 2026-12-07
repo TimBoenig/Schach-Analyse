@@ -14,6 +14,9 @@ import {
   autoPlan,
   clearSfxLibrary,
   filterSfx,
+  moveSfx,
+  renameSfxFolder,
+  sfxAdapter,
   loadSfxLibrary,
   placeCues,
   removeSfx,
@@ -25,6 +28,8 @@ import {
   type LibrarySfx,
 } from "./sfxLibrary";
 import { Section } from "./studioUi";
+import { DiskBar, FolderBar, FolderSelect, useEmptyFolders } from "./LibFolders";
+import { allFolders } from "./libFolders";
 import type { Timeline } from "./timeline";
 
 const CATEGORY_LABEL: Record<string, () => string> = {
@@ -69,12 +74,15 @@ export function SfxLibraryPanel({ project, timeline, time, audio, onChange }: { 
   const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
   const [ai, setAi] = useState(aiMayUse());
   const [more, setMore] = useState(SHOWN);
+  const [cur, setCur] = useState<string | null>(null);
+  const [empties, setEmpties] = useEmptyFolders("sfx");
   const cancel = useRef(false);
   const folder = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const cues = project.sfx ?? [];
 
-  const shown = useMemo(() => filterSfx(list ?? [], { q, tag, fav }), [list, q, tag, fav]);
+  const shown = useMemo(() => filterSfx(list ?? [], { q, tag, fav, folder: cur }), [list, q, tag, fav, cur])
+  const folders = useMemo(() => allFolders(list ?? [], empties), [list, empties]);
   const tags = useMemo(() => tagCounts(list ?? []), [list]);
   const untagged = (list ?? []).filter((s) => !s.tags.length).length;
 
@@ -91,6 +99,7 @@ export function SfxLibraryPanel({ project, timeline, time, audio, onChange }: { 
       (d) => audio().decode(d),
       (done, total, name) => setProgress({ done, total, name }),
       () => cancel.current,
+      { into: cur ?? "" },
     );
     setProgress(null);
     const parts = [t("{n} Effekte hinzugefügt.", { n: res.added.length })];
@@ -145,7 +154,7 @@ export function SfxLibraryPanel({ project, timeline, time, audio, onChange }: { 
             class="btn ghost"
             disabled={!!progress}
             onClick={() => {
-              if (window.confirm(t("Alle {n} Effekte aus der Bibliothek löschen?", { n: total }))) void clearSfxLibrary();
+              if (window.confirm(t("Alle {n} Effekte aus der Bibliothek im Browser löschen? Kopien auf deinem Computer bleiben.", { n: total }))) void clearSfxLibrary();
             }}
           >
             {t("Bibliothek leeren")}
@@ -163,10 +172,12 @@ export function SfxLibraryPanel({ project, timeline, time, audio, onChange }: { 
           </button>
         </div>
       )}
+      <DiskBar adapter={sfxAdapter} />
       {note && <p class="studio-hint">{note}</p>}
 
       {total > 0 && (
         <>
+          <FolderBar kind="sfx" items={list ?? []} empties={empties} setEmpties={setEmpties} current={cur} onOpen={(f) => (setCur(f), setMore(SHOWN))} onRename={renameSfxFolder} />
           <div class="studio-modal-actions">
             <button class="btn primary" onClick={auto}>
               {t("Effekte automatisch setzen")}
@@ -210,6 +221,7 @@ export function SfxLibraryPanel({ project, timeline, time, audio, onChange }: { 
                   <button class="btn ghost small" onClick={() => void listen(s)} aria-label={t("Anhören")}>
                     ▶
                   </button>
+                  <FolderSelect folders={folders} value={s.folder} onMove={(f) => void moveSfx([s.id], f)} />
                   <button class="btn ghost small" onClick={() => put(s)} title={t("Auf die Abspielposition legen")}>
                     {t("Einfügen")}
                   </button>

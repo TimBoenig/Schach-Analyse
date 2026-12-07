@@ -5112,3 +5112,25 @@
     display: none;
   }
 }
+
+/* Folders and the "on my computer" bar of the sound libraries (LibFolders.tsx). */
+.libfolders {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+}
+.libdisk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+.libdisk .studio-hint {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.libfolder-select {
+  max-width: 160px;
+  font-size: 12px;
+}
