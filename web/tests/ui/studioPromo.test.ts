@@ -9,6 +9,7 @@ import { autoEngage, engageText, newEngage } from "../../src/ui/studio/engage";
 import { normalizeProject, scene, START_FEN, type StudioProject } from "../../src/ui/studio/model";
 import { chatLines, evalCurve } from "../../src/ui/studio/offboard";
 import { isOffBoard } from "../../src/ui/studio/model";
+import { promoSeries, seriesPool, seriesPosts, SERIES_THEMES } from "../../src/ui/studio/promoSeries";
 import { promoHooks, promoMovesLegal, promoProject, PROMO_IDS } from "../../src/ui/studio/promo";
 import { compile } from "../../src/ui/studio/timeline";
 import { LESSON_LIBRARY } from "../../src/ui/studio/lessonLibrary";
@@ -165,5 +166,34 @@ describe("off-board hooks", () => {
     const back = normalizeProject(JSON.parse(JSON.stringify(p)));
     expect(back?.scenes[0].card).toBe("chat");
     expect(back?.scenes[0].options).toHaveLength(3);
+  });
+});
+
+describe("promo series", () => {
+  it("makes every video different: no template twice in a row, every file name and hook once, looks rotating", () => {
+    const items = promoSeries(36, ["en"]);
+    expect(items).toHaveLength(36);
+    expect(new Set(items.map((i) => i.file)).size).toBe(36);
+    expect(new Set(items.map((i) => `${i.id}|${i.hook}`)).size).toBe(36);
+    for (let i = 1; i < items.length; i++) expect(items[i].id).not.toBe(items[i - 1].id);
+    expect(new Set(items.slice(0, 4).map((i) => i.look.theme)).size).toBe(SERIES_THEMES.length);
+    expect(items[0].project.style.theme).toBe(items[0].look.theme);
+    expect(items[0].project.video.musicStyle).toBe(items[0].look.musicStyle);
+    for (const it of items) {
+      const tl = compile(it.project);
+      expect(tl.scenes.every((c) => !c.error)).toBe(true);
+      expect(tl.total).toBeLessThan(24);
+      expect(it.project.scenes[0].title).toBe(it.hook);
+    }
+  });
+
+  it("never offers more videos than the pool holds, doubles it for two languages and writes one post per file", () => {
+    expect(promoSeries(500, ["en"])).toHaveLength(seriesPool(["en"]).length);
+    expect(seriesPool(["en", "de"])).toHaveLength(seriesPool(["en"]).length * 2);
+    const items = promoSeries(4, ["en", "de"]);
+    const sheet = seriesPosts(items);
+    for (const it of items) expect(sheet).toContain(it.file);
+    expect(sheet.split("==========")).toHaveLength(4);
+    expect(sheet).toContain(BRAND_DOMAIN);
   });
 });
