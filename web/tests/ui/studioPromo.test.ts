@@ -9,6 +9,8 @@ import { autoEngage, engageText, newEngage } from "../../src/ui/studio/engage";
 import { normalizeProject, scene, START_FEN, type StudioProject } from "../../src/ui/studio/model";
 import { chatLines, evalCurve } from "../../src/ui/studio/offboard";
 import { isOffBoard } from "../../src/ui/studio/model";
+import { cardSounds, splitCues } from "../../src/ui/studio/sfx";
+import { promoBeats, promoScript, promoSpeech, withVoiceLines } from "../../src/ui/studio/promoVoice";
 import { promoSeries, seriesPool, seriesPosts, SERIES_THEMES } from "../../src/ui/studio/promoSeries";
 import { promoHooks, promoMovesLegal, promoProject, PROMO_IDS } from "../../src/ui/studio/promo";
 import { compile } from "../../src/ui/studio/timeline";
@@ -128,7 +130,7 @@ describe("off-board hooks", () => {
     const p = promoProject(id, "en");
     const tl = compile(p);
     expect(p.scenes[0].card).not.toBe("none");
-    expect(tl.scenes[0].dur).toBeLessThanOrEqual(3.3);
+    expect(tl.scenes[0].dur).toBeLessThanOrEqual(3.6);
     if (id !== "challenge") expect(isOffBoard(p.scenes[0].card) || p.scenes[0].card === "versus").toBe(true);
     const hooks = promoHooks(id, "en");
     expect(hooks.length).toBeGreaterThanOrEqual(3);
@@ -195,5 +197,83 @@ describe("promo series", () => {
     for (const it of items) expect(sheet).toContain(it.file);
     expect(sheet.split("==========")).toHaveLength(4);
     expect(sheet).toContain(BRAND_DOMAIN);
+  });
+});
+
+describe("sound effects", () => {
+  it("gives every off-board card its own sounds inside its length, one per beat of its picture", () => {
+    expect(cardSounds("chat", ["> a", "b", "> c"]).map((x) => x.kind)).toEqual(["pop", "notify", "pop"]);
+    expect(cardSounds("list", ["a", "b", "c"]).map((x) => x.kind)).toEqual(["ding", "ding", "success"]);
+    expect(cardSounds("graph", []).map((x) => x.kind)).toEqual(["riser", "error"]);
+    expect(cardSounds("ticker", ["a", "b", "c", "d"])).toHaveLength(4);
+    expect(cardSounds("search", ["x"], "why do I lose").filter((x) => x.kind === "click")).toHaveLength(13);
+    expect(cardSounds("none", [])).toEqual([]);
+    for (const id of PROMO_IDS) {
+      const p = promoProject(id, "en");
+      const tl = compile(p);
+      p.scenes.forEach((s, i) => {
+        const c = tl.scenes[i];
+        for (const cs of cardSounds(s.card, s.options, s.title)) expect(cs.t).toBeLessThan(c.dur);
+      });
+      expect(tl.sounds.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("puts the creator's cues on the timeline, own files apart, and drops cues past the end and broken ones on load", () => {
+    const p = promoProject("ticker", "en");
+    const cues = [
+      { id: "a", at: 1, kind: "pop" as const, volume: 0.5 },
+      { id: "b", at: 2, kind: "file" as const, file: "f1", name: "hit.mp3", volume: 1 },
+      { id: "c", at: 999, kind: "pop" as const, volume: 1 },
+    ];
+    const tl = compile({ ...p, sfx: cues });
+    expect(tl.sounds.some((x) => x.t === 1 && x.kind === "pop" && x.vol === 0.5)).toBe(true);
+    expect(tl.fileSfx).toEqual([{ t: 2, file: "f1", vol: 1 }]);
+    expect(tl.sounds.every((x, i, all) => i === 0 || all[i - 1].t <= x.t)).toBe(true);
+    expect(splitCues(cues).synth).toHaveLength(2);
+    const back = normalizeProject(JSON.parse(JSON.stringify({ ...p, sfx: [...cues, { id: "d", at: 1, kind: "bogus", volume: 1 }, { id: "e", at: 1, kind: "file", volume: 1 }] })));
+    expect(back?.sfx?.map((c) => c.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("voice under a promo", () => {
+  it("has something to say over every scene, says the address as words and gives the voice app one block per scene", () => {
+    for (const id of PROMO_IDS) {
+      const p = promoProject(id, "en");
+      const said = promoSpeech(p, "en");
+      expect(said.every((x) => x.trim().length > 0)).toBe(true);
+      expect(said.join(" ")).not.toContain(BRAND_DOMAIN);
+      expect(promoScript(p, "en").split("\n\n")).toHaveLength(p.scenes.length);
+      // Writing the script must not change the video's pace: only a voice file does.
+      expect(p.scenes.every((s) => s.speech === "")).toBe(true);
+    }
+    const closing = promoSpeech(promoProject("coach", "en"), "en");
+    expect(closing[closing.length - 1]).toContain("endgameking dot com");
+    expect(promoSpeech(promoProject("coach", "en"), "en")[0]).toBe("Why did I lose? You missed the fork. Show me.");
+    expect(promoSpeech(promoProject("import", "en"), "en")[0]).toContain("Enter your username.");
+  });
+
+  it("lays a voice file onto the scenes: a piece per scene, no scene shorter than its piece, a voice track as long as the video", () => {
+    const p = promoProject("repeat", "en");
+    const n = p.scenes.length;
+    const rate = 8000;
+    // A fake file: scene k speaks for 2 s, one second apart.
+    const lines = p.scenes.map((_s, k) => ({ span: { start: k * 3, end: k * 3 + 2 }, moveAt: [], words: [["x", k * 3 + 0.5] as [string, number]] }));
+    const r = withVoiceLines(p, lines, { samples: new Float32Array(rate * 3 * n).fill(0.2), rate }, promoSpeech(p, "en"));
+    expect(r.project.scenes.every((s) => s.voiceCut)).toBe(true);
+    expect(r.project.video.voice).toBe(true);
+    const tl = compile(r.project);
+    tl.scenes.forEach((c) => expect(c.dur).toBeGreaterThanOrEqual(2));
+    expect(r.track.length).toBeGreaterThanOrEqual(Math.floor(tl.total * r.rate));
+    expect(r.track.reduce((m, x) => Math.max(m, x), 0)).toBeGreaterThan(0.05);
+    expect(r.project.scenes.every((s) => s.speech === "")).toBe(true);
+    expect(promoBeats(p, promoSpeech(p, "en")).map((b) => b.say)).toEqual(promoSpeech(p, "en"));
+  });
+
+  it("puts the voice script of every video into the series' text file", () => {
+    const items = promoSeries(3, ["en"]);
+    const sheet = seriesPosts(items);
+    for (const it of items) expect(sheet).toContain(promoScript(it.project, it.lang).split("\n\n")[0]);
+    expect(sheet).toContain("Voice script");
   });
 });

@@ -144,3 +144,18 @@ export async function deleteSound(id: string): Promise<void> {
     // nothing stored
   }
 }
+
+// The creator's own sound effects (any short audio file) live under "sfx:<id>", shared between projects like pictures.
+const sfxKey = (id: string) => `sfx:${id}`;
+
+export async function saveSfxClip(id: string, blob: Blob): Promise<void> {
+  await run("readwrite", (s) => s.put(blob, sfxKey(id)));
+}
+
+export async function loadSfxClip(id: string): Promise<Blob | null> {
+  try {
+    return ((await run<Blob | undefined>("readonly", (s) => s.get(sfxKey(id)))) ?? null) as Blob | null;
+  } catch {
+    return null;
+  }
+}

@@ -84,6 +84,9 @@ const CARDS: Record<string, Card> = {
   durchgestrichen: "strike", strike: "strike", streichen: "strike",
   chat: "chat", nachricht: "chat", nachrichten: "chat", dm: "chat",
   checkliste: "list", liste: "list", list: "list", checklist: "list",
+  suche: "search", suchleiste: "search", search: "search",
+  spalten: "split", vergleich: "split", split: "split",
+  wortfolge: "ticker", ticker: "ticker", woerter: "ticker",
   kurve: "graph", bewertungskurve: "graph", graph: "graph", verlauf: "graph", evalgraph: "graph",
 };
 const TONES: Record<string, Tone> = {
@@ -1063,7 +1066,7 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
         arrows: arrows.filter((a): a is StudioArrow => !!a).slice(0, 12),
         marks: marks.filter((m): m is StudioMark => !!m).slice(0, 16),
         card: card ?? "none",
-        options: card === "poll" || card === "chat" || card === "list" ? options : [],
+        options: card === "poll" || card === "chat" || card === "list" || card === "search" || card === "split" || card === "ticker" ? options : [],
         countdown: card === "question" || card === "poll" ? Math.min(10, Math.max(0, countdown ?? 3)) : 0,
         mood: MOODS[word(field(o, "stimmung", "mood"))] ?? (effects.includes("mate") ? "wow" : "happy"),
         effects: [...new Set(effects)],

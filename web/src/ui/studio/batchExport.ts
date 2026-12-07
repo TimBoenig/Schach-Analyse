@@ -8,6 +8,7 @@ import { generateMusic, planMusic } from "./musicGen";
 import { FORMAT_SIZE, type StudioProject } from "./model";
 import { verifyPlayable } from "./record";
 import { StudioStage } from "./stage";
+import { loadSfxFiles } from "./sfx";
 import { soundBuffer } from "./soundLibrary";
 import { compile } from "./timeline";
 
@@ -42,7 +43,7 @@ export async function exportProjectFile(project: StudioProject, onProgress?: (k:
       duration: timeline.total,
       paint: (tk) => stage.paint(timeline, project, tk),
       timeline,
-      mix: { music, musicVolume: v.musicVolume, musicFile: music === "file" ? (song ?? null) : null, musicStart: v.musicStart, musicGen, musicGenLoop: plan.loop, voice: voice ?? null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume },
+      mix: { music, musicVolume: v.musicVolume, musicFile: music === "file" ? (song ?? null) : null, musicStart: v.musicStart, musicGen, musicGenLoop: plan.loop, voice: voice ?? null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume, files: await loadSfxFiles(project, (d) => new OfflineAudioContext(1, 1, RATE).decodeAudioData(d)) },
       onProgress,
       isCancelled,
     });

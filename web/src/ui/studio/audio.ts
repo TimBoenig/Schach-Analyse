@@ -21,16 +21,18 @@ export interface AudioMix {
   effects: boolean;
   /** Overall level of everything, 1 = as mixed. */
   master: number;
+  /** The creator's own sound-effect files by id (Timeline.fileSfx plays them). */
+  files?: Map<string, AudioBuffer>;
 }
 
 /** Sound kinds that need no timeline hit: what a landing piece sounds like. */
-export type EffectKind = "boom" | "whoosh" | "sparkle" | "move" | "capture" | "check";
+export type EffectKind = "boom" | "whoosh" | "sparkle" | "move" | "capture" | "check" | "pop" | "notify" | "click" | "ding" | "success" | "error" | "stamp" | "riser";
 
 /** True when the mix has anything to play at all (used for the "sound on" indicator). */
 export function mixHasSound(mix: AudioMix, timeline: Timeline): boolean {
   if (mix.master <= 0) return false;
   const music = mix.music === "file" ? !!mix.musicFile : mix.music === "generated" ? !!mix.musicGen : mix.music !== "none";
-  return (music && mix.musicVolume > 0) || (!!mix.voice && mix.voiceVolume > 0) || (mix.effects && timeline.sounds.length > 0);
+  return (music && mix.musicVolume > 0) || (!!mix.voice && mix.voiceVolume > 0) || (mix.effects && (timeline.sounds.length > 0 || (timeline.fileSfx?.length ?? 0) > 0));
 }
 
 export class StudioAudio {
@@ -110,9 +112,94 @@ export class StudioAudio {
     this.live.push(src);
   }
 
-  /** Effect sounds: a deep hit for mate, a rising swoosh for zoom and flash, a glitter for confetti. */
-  private effect(at: number, kind: EffectKind): void {
+  /** A tone with a quick attack and an exponential decay: the building block of the UI-style sounds. */
+  private tone(at: number, type: OscillatorType, from: number, to: number, len: number, gain: number): void {
     const c = this.ctx;
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, at);
+    if (to !== from) o.frequency.exponentialRampToValueAtTime(to, at + len);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, at + len);
+    o.connect(g).connect(this.out);
+    o.start(at);
+    o.stop(at + len + 0.05);
+    this.live.push(o);
+  }
+
+  /** A burst of filtered noise. */
+  private burst(at: number, type: BiquadFilterType, from: number, to: number, len: number, gain: number, loop = false): void {
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = loop;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.Q.value = 1;
+    f.frequency.setValueAtTime(from, at);
+    if (to !== from) f.frequency.exponentialRampToValueAtTime(to, at + len);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + Math.min(0.01, len / 2));
+    g.gain.exponentialRampToValueAtTime(0.001, at + len);
+    src.connect(f).connect(g).connect(this.out);
+    src.start(at);
+    src.stop(at + len + 0.05);
+    this.live.push(src);
+  }
+
+  /** The UI-style sounds of the off-board cards and the effect list; false for the older kinds, which `effect` makes itself. */
+  private designed(at: number, kind: EffectKind, vol: number): boolean {
+    const v = (x: number) => x * vol;
+    switch (kind) {
+      case "pop":
+        this.tone(at, "sine", 520, 880, 0.1, v(0.4));
+        return true;
+      case "notify":
+        this.tone(at, "triangle", 880, 880, 0.12, v(0.28));
+        this.tone(at + 0.09, "triangle", 1320, 1320, 0.22, v(0.28));
+        return true;
+      case "click":
+        this.burst(at, "bandpass", 3400, 3400, 0.03, v(0.55));
+        this.tone(at, "square", 1900, 1500, 0.02, v(0.06));
+        return true;
+      case "ding":
+        this.tone(at, "sine", 1568, 1568, 0.55, v(0.32));
+        this.tone(at, "sine", 2349, 2349, 0.35, v(0.12));
+        return true;
+      case "success":
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(at + i * 0.07, "triangle", f, f, i === 3 ? 0.5 : 0.18, v(0.26)));
+        return true;
+      case "error":
+        this.tone(at, "sawtooth", 180, 110, 0.3, v(0.22));
+        this.tone(at + 0.16, "sawtooth", 150, 90, 0.34, v(0.22));
+        return true;
+      case "stamp":
+        // A heavy thud: a low sine drop with a short dull slap on top.
+        this.tone(at, "sine", 130, 42, 0.32, v(0.95));
+        this.burst(at, "lowpass", 1800, 200, 0.1, v(0.55));
+        return true;
+      case "riser":
+        this.burst(at, "bandpass", 300, 5200, 1.5, v(0.3), true);
+        this.tone(at, "sine", 200, 1400, 1.5, v(0.12));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Plays one effect right now, for the "listen" button of the sound list. */
+  preview(kind: EffectKind): void {
+    if (this.ctx instanceof AudioContext) void this.ctx.resume();
+    this.effect(this.ctx.currentTime + 0.02, kind);
+  }
+
+  /** Effect sounds: a deep hit for mate, a rising swoosh for zoom and flash, a glitter for confetti. */
+  private effect(at: number, kind: EffectKind, vol = 1): void {
+    const c = this.ctx;
+    if (this.designed(at, kind, vol)) return;
     if (kind === "move" || kind === "capture" || kind === "check") {
       // A wooden tock: a short low sine knock plus a click of filtered noise; captures hit harder, check adds a bell.
       const heavy = kind === "capture";
@@ -221,7 +308,19 @@ export class StudioAudio {
     if (!mix.effects) return;
     for (const s of timeline.sounds) {
       if (s.t < from) continue;
-      this.effect(now + (s.t - from), s.kind);
+      this.effect(now + (s.t - from), s.kind, s.vol ?? 1);
+    }
+    // The creator's own sound files, each laid on its second (one that has already started when playing from the middle is skipped).
+    for (const f of timeline.fileSfx ?? []) {
+      const buf = mix.files?.get(f.file);
+      if (!buf || f.t < from) continue;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      g.gain.value = f.vol;
+      src.connect(g).connect(this.out);
+      src.start(now + (f.t - from));
+      this.live.push(src);
     }
   }
 
