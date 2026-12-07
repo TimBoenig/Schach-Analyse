@@ -109,11 +109,12 @@ import { download, recordVideo, verifyPlayable, videoType } from "./record";
 import { autoScene, distributeScript, fitLength, movesLabel, variationScene, type Cursor, type GameTree } from "./wizard";
 import { Chess } from "chess.js";
 import { StudioStage } from "./stage";
+import { ClipTab } from "./fx/ClipTab";
 import { currentId, loadProjects, mergeProjects, PROJECTS_KEY, saveProjects, setCurrentId, storedProjects } from "./store";
 import { compile, REEL_BEAT, type Timeline } from "./timeline";
 import { t, dec, lang, changeStudioLang, LANG_NAMES, LANGS, siteLang, studioSetting, type StudioLang } from "../../i18n";
 
-type Tab = "szene" | "game" | "layers" | "stil" | "sound" | "video" | "edit" | "ki";
+type Tab = "szene" | "game" | "layers" | "clip" | "stil" | "sound" | "video" | "edit" | "ki";
 type Tool = "none" | "arrow" | "mark";
 
 /**
@@ -123,6 +124,7 @@ type Tool = "none" | "arrow" | "mark";
 const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[] }[] = [
   { id: "szene", icon: "scene", label: () => t("Szene"), tabs: ["szene"] },
   { id: "layers", icon: "layers", label: () => t("Ebenen"), tabs: ["layers"] },
+  { id: "clip", icon: "spark", label: () => t("Clip"), tabs: ["clip"] },
   { id: "look", icon: "look", label: () => t("Look"), tabs: ["stil", "video"] },
   { id: "sound", icon: "sound", label: () => t("Ton"), tabs: ["sound"] },
   { id: "tools", icon: "tools", label: () => t("Tools"), tabs: ["game", "edit", "ki"] },
@@ -130,6 +132,7 @@ const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[]
 const TAB_LABEL: Record<Tab, () => string> = {
   szene: () => t("Szene"),
   layers: () => t("Ebenen"),
+  clip: () => t("Clip"),
   stil: () => t("Brett & Stil"),
   video: () => t("Video & Format"),
   sound: () => t("Ton"),
@@ -655,7 +658,7 @@ export function StudioView() {
     const stage = stageRef.current;
     if (!stage || exp?.phase === "recording") return;
     stage.setSize(Math.round(W * previewScale * quality), Math.round(H * previewScale * quality));
-    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" ? ovSel : null });
+    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null });
   };
   /** Contact sheet for the AI review: each scene just after its start and at its middle, labelled with second and scene. */
   const renderSheet = async (): Promise<ContactSheet | null> => {
@@ -1583,6 +1586,7 @@ export function StudioView() {
             />
           )}
           {tab === "layers" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
+          {tab === "clip" && <ClipTab project={project} timeline={timeline} sel={sel} overlay={ovSel} time={time} onProject={update} onSeek={seekTo} />}
           {tab === "stil" && <StyleEditor style={project.style} onChange={setStyle} />}
           {tab === "ki" && (
             <AiPanel

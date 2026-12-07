@@ -183,3 +183,25 @@ describe("animation presets", () => {
     }
   });
 });
+
+describe("clip menu actions", () => {
+  it("inserts keyframes for the OpenShot ids and offers speed only on media clips", async () => {
+    const { effectActions, insertKeys, removeKeysAt } = await import("../../src/ui/studio/fx/effectActions");
+    let fx: ClipFx | undefined = { rotation: 10 };
+    const target = (media: boolean) => () => ({ title: "x", fx, onChange: (n: ClipFx | undefined) => (fx = n), kt: 2, span: { inPoint: 0, length: 4 }, media });
+    const ids = effectActions({ target: target(false) }).map((a) => a.id);
+    expect(ids).toEqual(expect.arrayContaining(["insertKeyframe", "insertKeyframePosition", "insertKeyframeScale", "insertKeyframeRotation", "insertKeyframeAlpha", "motion.fadeIn", "nextKeyframe"]));
+    expect(ids.some((i) => i.startsWith("speed."))).toBe(false);
+    expect(effectActions({ target: target(true) }).some((a) => a.id === "speed.2")).toBe(true);
+    effectActions({ target: target(false) }).find((a) => a.id === "insertKeyframeRotation")!.run();
+    expect(fx?.rotation).toEqual([{ t: 0, v: 10 }, { t: 2, v: 10 }]);
+    expect(removeKeysAt(insertKeys({}, ["alpha"], 2, 0), 2).alpha).toBe(1);
+  });
+
+  it("samples an animated volume for the mixer", async () => {
+    const { volumeEnvelope } = await import("../../src/ui/studio/fx/clipFx");
+    expect(volumeEnvelope({ volume: 0.5 }, 0, 3)).toEqual([[0, 0.5]]);
+    const env = volumeEnvelope({ volume: [{ t: 10, v: 0, ease: "linear" }, { t: 11, v: 1 }] }, 10, 2, 0.5);
+    expect(env.map((p) => p[1])).toEqual([0, 0.5, 1, 1, 1]);
+  });
+});

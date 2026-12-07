@@ -145,13 +145,12 @@ export function lumaAt(kind: WipeKind, u: number, v: number, aspect = 1): number
       return (a * 8) % 1;
     }
     case "spiral": {
+      // An Archimedean spiral: the edge winds outwards from the middle in three turns.
       let a = Math.atan2(dy, dx) / (Math.PI * 2);
       if (a < 0) a += 1;
-      const r = Math.hypot(dx, dy) / maxR;
-      // Three turns from the middle outwards.
       const turns = 3;
-      const ring = Math.min(turns - 1, Math.floor(r * turns - a + 1));
-      return Math.max(0, Math.min(1, (ring + a) / turns));
+      const r = Math.min(1, Math.hypot(dx, dy) / maxR);
+      return Math.max(0, Math.min(1, (r * turns + a) / (turns + 1)));
     }
     case "blinds":
       return (v * 10) % 1;

@@ -313,3 +313,19 @@ export function sanitizeFx(raw: unknown): ClipFx | undefined {
   if (effects.length) out.effects = effects;
   return Object.keys(out).length ? out : undefined;
 }
+
+/**
+ * The volume curve of a clip as points for a Web Audio gain (setValueAtTime / linearRampToValueAtTime): seconds since the clip came on
+ * the timeline and the factor there. A still volume is one point; an animated one is sampled every `step` seconds so bezier and hold
+ * segments come out right with plain linear ramps.
+ */
+export function volumeEnvelope(fx: ClipFx | null | undefined, inPoint: number, length: number, step = 0.05): [number, number][] {
+  if (!fx || !isAnimated(fx.volume)) return [[0, volumeAt(fx, inPoint)]];
+  const out: [number, number][] = [];
+  const n = Math.max(1, Math.ceil(length / step));
+  for (let i = 0; i <= n; i++) {
+    const s = Math.min(length, i * step);
+    out.push([s, volumeAt(fx, inPoint + s)]);
+  }
+  return out;
+}
