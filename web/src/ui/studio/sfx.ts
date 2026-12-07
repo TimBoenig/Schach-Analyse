@@ -18,6 +18,8 @@ export interface SfxCue {
   name?: string;
   /** 0..1.5, 1 = as made. */
   volume: number;
+  /** Placed by the studio or the AI (sfxLibrary.ts), not by hand: a new automatic run replaces these and keeps the hand-placed ones. */
+  auto?: boolean;
 }
 
 // i18n: ids, not text

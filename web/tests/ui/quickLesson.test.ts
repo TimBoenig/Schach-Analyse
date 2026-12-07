@@ -143,6 +143,14 @@ describe("timing", () => {
     expect(tm.moveAt[0]).toBeCloseTo(1.4 - 0.6 + VOICE_PRE, 5);
   });
 
+  it("reel looks use the edit board with the chosen camera; other looks keep the lesson board", () => {
+    const base = { lang: "en" as const, pace: "normal" as const, subtitles: false, music: false, engage: [], question: plan.question, name: plan.name, side: plan.side };
+    const neon = lessonProject(beats, { ...base, look: "neon", camera: "cuts" });
+    expect([neon.style.view, neon.style.reelLook, neon.video.reelCamera]).toEqual(["reel", "neon", "cuts"]);
+    const clean = lessonProject(beats, { ...base, look: "clean", camera: "cuts" });
+    expect([clean.style.view, clean.video.reelCamera]).toEqual(["2d", "look"]);
+  });
+
   it("builds a project whose scenes follow the recording exactly and whose moves take off at the tapped seconds", () => {
     const timing = beats.map((b) => recordedTiming(b, "normal", { start: 0.2, end: 0.2 + Math.max(2.5, b.say.split(" ").length / 2.6), taps: b.moves.map((_, k) => 0.9 + k * 1.2) }));
     const p = lessonProject(beats, { lang: "de", pace: "normal", look: "clean", subtitles: false, music: true, engage: ["like", "comment", "quiz", "follow"], timing, question: plan.question, name: plan.name, side: plan.side });

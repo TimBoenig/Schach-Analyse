@@ -2,6 +2,7 @@
 // answer (the JSON script) into a finished video project.
 import { useEffect, useMemo, useState } from "preact/hooks";
 
+import { aiMayUse, loadSfxLibrary, sfxPromptBlock, withAiSfx, type LibrarySfx } from "./sfxLibrary";
 import { buildAiPrompt, importAiScript, RECIPES, scenarioArt, SCENARIOS, toAiScript, type Ending, type Hook, type Level, type Pace, type Point, type PromptAnswers, type Recipe, type RecipeId, type Scenario } from "./aiScript";
 import { STYLE_IDS, STYLE_LABEL, type StyleId } from "./musicGen";
 import { PLATFORM_LABEL, type Platform, type Side, type StudioProject } from "./model";
@@ -102,7 +103,16 @@ export function AiImport({
     () => ({ game, level, pace, hook, ending, language, start, ...(recipe ? { recipe } : {}), ...(edit ? { point, music } : { voice, poll }) }),
     [game, level, pace, hook, ending, language, start, recipe, edit, point, music, voice, poll],
   );
-  const prompt = useMemo(() => buildAiPrompt({ topic, platform, length, notes, side, scenario, answers }), [topic, platform, length, notes, side, scenario, answers, dictReady]);
+  // With the creator's permission the AI gets the categories of the sound-effect library and may place effects (sfxLibrary.ts).
+  const [sfxLib, setSfxLib] = useState<LibrarySfx[]>([]);
+  useEffect(() => {
+    if (aiMayUse()) void loadSfxLibrary().then(setSfxLib, () => undefined);
+  }, []);
+  const prompt = useMemo(() => {
+    const base = buildAiPrompt({ topic, platform, length, notes, side, scenario, answers });
+    const block = sfxPromptBlock(sfxLib);
+    return block ? `${base}\n\n${block}` : base;
+  }, [topic, platform, length, notes, side, scenario, answers, dictReady, sfxLib]);
   const result = useMemo(() => (answer.trim() ? importAiScript(answer, { art: scenarioArt(scenario), platform, musicStyle: edit ? music : "auto", tighten: true, fromStart: start === "start", length, level }) : null), [answer, scenario, platform, edit, music, start, length, level]);
 
   const pick = (sc: Scenario) => {
@@ -302,11 +312,11 @@ export function AiImport({
               </div>
             )}
             <div class="studio-modal-actions">
-              <button class="btn primary" disabled={!result?.project} onClick={() => result?.project && onCreate(result.project)}>
+              <button class="btn primary" disabled={!result?.project} onClick={() => result?.project && void withAiSfx(result.project, answer).then(onCreate)}>
                 
                 {t("Video erstellen")}
               </button>
-              <button class="btn ghost" disabled={!result?.project} onClick={() => result?.project && onReplace(result.project)} title={t("Ersetzt die Szenen und Einstellungen des offenen Videos")}>
+              <button class="btn ghost" disabled={!result?.project} onClick={() => result?.project && void withAiSfx(result.project, answer).then(onReplace)} title={t("Ersetzt die Szenen und Einstellungen des offenen Videos")}>
                 
                 {t("Offenes Video ersetzen")}
               </button>
