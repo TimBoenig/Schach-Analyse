@@ -442,7 +442,7 @@ function scenarioBrief(sc: Scenario | undefined, long = false): string {
 const KEY_EN: Record<string, string> = {
   titel: "title", untertitel: "subtitle", sprechtext: "voiceover", kleineZeile: "label", dauer: "duration", kamera: "camera",
   drehung: "rotation", fokus: "focus", pfeile: "arrows", markierungen: "highlights", effekte: "effects", bewertung: "rating",
-  zugtempo: "moveSpeed", stimmung: "mood", antworten: "answers", variante: "variation", zurueck: "back", hauptvariante: "mainLine",
+  pause: "pause", abstand: "gap", zugzeiten: "moveTimes", zugtempo: "moveSpeed", stimmung: "mood", antworten: "answers", variante: "variation", zurueck: "back", hauptvariante: "mainLine",
   karte: "card", zug: "moves", szenen: "scenes", plattform: "platform", laenge: "length", perspektive: "perspective",
   geschwindigkeit: "speed", umgebung: "environment", ansicht: "view", figuren: "pieces", untertitelStil: "subtitleStyle",
   schrift: "font", akzent: "accent", textgroesse: "textSize", musik: "music", figurenRand: "pieceRim", startstellung: "startPosition",
@@ -506,6 +506,7 @@ const POST_BLOCK = () => t("\"posttext\" (kommt nicht ins Video, nur in den Beit
 
 const EXPLAIN_TASK = () => t("DEIN AUFTRAG\nDu schreibst die Geschichte für ein kurzes Schach-Erklärvideo ({platform}, Hochformat). Du entscheidest, was gezeigt und gesagt wird: Züge, Untertitel, Sprechtext, Pfeile und Markierungen. Mein Studio macht daraus das Video: Szenenlängen nach Lese- und Sprechzeit, Kamera, Effekte, Untertitel in gut lesbaren Häppchen, Design, Musik und die Länge. Antworte nur mit einem JSON-Codeblock.");
 const EXPLAIN_DECIDE = () => t("DEINE ENTSCHEIDUNGEN (darauf kommt es an)\n1. EINE Idee pro Video (eine Falle, ein Plan, ein Prinzip). Nur echte Partien und Stellungen mit korrekten Zügen, keine erfundenen Zahlen.\n2. Der Hook in der ersten Szene: ein Satz, der in 2 Sekunden neugierig macht (eine Frage, eine freche Behauptung oder das Ergebnis zuerst), sofort mit Brett, ohne Begrüßung.\n3. Eine Szene pro Gedanke: ein Zug (oder wenige) und EIN kurzer, gesprochener Satz als \"untertitel\". Nenn Figur und Feld beim Namen (\"Der Springer greift f7 an\"), viele Zuschauer lesen keine Notation. *Wort* hebt ein Schlüsselwort hervor. Lange Sätze teilt das Studio selbst in lesbare Häppchen und lässt sie stehen, bis man sie gelesen hat.\n4. Pfeile für Drohungen und Pläne, Markierungen für wichtige Felder, sparsam und nicht bei jedem Zug. Farben: gefahr (rot), gut (grün), idee (gelb), akzent.\n5. Spannung bis zum Schluss: die Auflösung erst am Ende, davor höchstens eine Frage zum Mitraten (\"karte\": \"frage\" oder \"umfrage\").\n6. Ein \"merksatz\" (höchstens 70 Zeichen) in der Szene mit der wichtigsten Erkenntnis, als Aufforderung formuliert.\n7. Die letzte Szene ist ein \"abspann\" mit einer kurzen Aufforderung (folgen, kommentieren, speichern).");
+const VOICE_TIMING = () => t("STIMME UND TAKT (ich spreche den Sprechtext später selbst über das Video, das Brett muss zu meinen Worten passen)\n- Das Studio rechnet mit 2,6 gesprochenen Wörtern pro Sekunde. Plan jede Szene so, dass der Zug fällt, wenn der Satz davon spricht.\n- \"dauer\" (Sekunden) ist hier DEINE Entscheidung: die Länge der Szene, also Sprechzeit plus Ruhe nach dem Zug. Ohne \"dauer\" rechnet das Studio nach Sprechtext.\n- \"pause\": Sekunden, die das Brett wartet, bevor der erste Zug der Szene kommt. Der Sprecher setzt an, dann kommt der Zug (Beispiel: \"Und jetzt kommt der Läufer ...\" mit \"pause\": 1.5).\n- \"abstand\": Sekunden Ruhe zwischen zwei Zügen derselben Szene (ohne Angabe etwa 0.3). Für eine Zugfolge, die der Sprecher Zug für Zug kommentiert, lieber jeden Zug in eine eigene Szene setzen.\n- Eine Szene ohne \"zug\" ist eine reine Sprechpause auf derselben Stellung: nutz sie zum Erklären, Nachdenken oder für Pfeile.\n- Zurücksetzen: \"fen\" setzt die Stellung neu, \"zugNr\" springt zu einer Stelle der Partie (\"zugNr\": 0 ist die Grundstellung), \"variante\" mit \"zurueck\" nimmt Züge zurück und \"hauptvariante\" kehrt zurück. Setz die Stellung immer dann zurück, wenn der Sprecher etwas noch einmal von vorn zeigt.\n- \"zugtempo\" 0.5 bis 1.5 macht einzelne Züge langsamer oder schneller.");
 const EXPLAIN_STUDIO = () => t("DAS MACHT DAS STUDIO SELBST, SCHREIB ES NICHT\nDauer, Kamera, Zoom, Effekte, Stempel, Tempo, Design, Look, Musik, Einstellungen und Länge. Ein Mattzug bekommt seine Animation, ein Schach ein Beben, ein Patzer und ein brillanter Zug ihren Effekt, die Felder aus dem Untertitel leuchten auf.");
 const EXPLAIN_SCHEMA = () => t("FORMAT\nOben: \"videoart\": \"erklaerung\", \"titel\", \"perspektive\" (weiss oder schwarz: die Seite, um die es geht), optional \"pgn\" (eine ganze Partie, dann in den Szenen \"zugNr\" statt \"zug\") oder \"startstellung\" (FEN), \"posttext\" und \"szenen\".\nSzene: \"zug\" oder \"zugNr\", \"untertitel\", \"sprechtext\" (was gesagt wird, natürlich gesprochen), \"pfeile\" (\"c4-f7 gefahr\"), \"markierungen\" (\"f7 gefahr\"), \"bewertung\" (brillant, bester, gut, buch, ungenau, fehler, patzer), \"merksatz\", \"karte\" (titel, frage, umfrage, abspann) mit \"titel\" (höchstens {title} Zeichen), bei \"umfrage\" \"antworten\" (bis zu 3 legale Züge, z. B. \"A) Sf6\").");
 const EXPLAIN_CHECK2 = () => t("PRÜF VOR DEM ANTWORTEN\n- Spiel alle Züge im Kopf nach: legal, richtige Reihenfolge, richtige Seite am Zug.\n- Jeder Untertitel ist ein kurzer, gesprochener Satz ohne Fachchinesisch.\n- Nur der JSON-Codeblock.");
@@ -593,6 +594,7 @@ export function buildAiPrompt(o: PromptOptions): string {
       lessonPlanText(o.length, len),
       LESSON_LEARN() + "\n" + sub(LONG_QUESTION(), { title: FIT.title }),
       LESSON_STUDIO(),
+      ...(o.answers?.voice ? [VOICE_TIMING()] : []),
       CHESS_HEAD() + "\n" + (free ? LONG_CHESS_REST() : CHESS_REST()),
       sub(LESSON_SCHEMA(), { title: FIT.title, pgnField: free ? "" : t(", optional \"pgn\""), plyField: free ? "" : t(" oder \"zugNr\"") }) + "\n" + POST_BLOCK(),
       sub(LESSON_CHECK2(), { moveCheck: free ? LONG_MOVECHECK_FREE() : "" }),
@@ -606,6 +608,7 @@ export function buildAiPrompt(o: PromptOptions): string {
     ...(brief ? [brief] : []),
     EXPLAIN_DECIDE(),
     EXPLAIN_STUDIO(),
+    ...(o.answers?.voice ? [VOICE_TIMING()] : []),
     CHESS_HEAD() + "\n" + CHESS_REST(),
     sub(EXPLAIN_SCHEMA(), { title: FIT.title }) + "\n" + POST_BLOCK(),
     EXPLAIN_CHECK2(),
@@ -1024,6 +1027,11 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
       .filter(Boolean)
       .slice(0, 3);
     const countdown = number(field(o, "countdown", "timer"));
+    // Voice-over timing: how long the board waits before the first move, and the rest between two moves (edits are cut by the studio alone).
+    const pauseSecs = edit ? 0 : Math.min(20, Math.max(0, number(field(o, "pause", "warten", "wartezeit", "delay")) ?? 0));
+    const gapSecs = edit ? 0 : Math.min(10, Math.max(0, number(field(o, "abstand", "zugabstand", "zugpause", "gap", "movegap")) ?? 0));
+    const timesRaw = edit ? [] : asList(field(o, "zugzeiten", "movetimes"));
+    const moveTimes = timesRaw.map((x) => Number(x)).filter((x) => Number.isFinite(x) && x >= 0 && x <= 60).slice(0, 16);
     scenes.push(
       scene({
         moves: label,
@@ -1056,6 +1064,9 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
         effects: [...new Set(effects)],
         badge,
         tempo: Math.min(3, Math.max(0.3, number(field(o, "zugtempo", "tempo", "movespeed")) ?? 1)),
+        ...(pauseSecs ? { pause: pauseSecs } : {}),
+        ...(gapSecs ? { gap: gapSecs } : {}),
+        ...(moveTimes.length ? { moveTimes } : {}),
       }),
     );
   });
@@ -1119,7 +1130,8 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
       format: format ?? (platform === "youtube" ? "16:9" : "9:16"),
       headline,
       ...(headline && headlineSecs !== null ? { headlineSecs } : {}),
-      ...(["aus", "off", "none", "no", "false", "keine"].includes(subsWord) ? { subtitles: "off" as const } : {}),
+      // Subtitles only on request: an explainer without "subtitles" has none. An edit keeps the few words it is told with (hook, key words) unless it says "off".
+      subtitles: ["aus", "off", "none", "no", "false", "keine"].includes(subsWord) ? ("off" as const) : ["an", "on", "ja", "yes", "true", "szenen", "scenes"].includes(subsWord) ? ("scenes" as const) : ["spur", "track"].includes(subsWord) ? ("track" as const) : edit ? ("scenes" as const) : ("off" as const),
       perspective,
       // Club players read notation; for everyone else the move is also written out in words.
       plainMoves: setting(defaults.level !== "club" && defaults.level !== "strong", "zuginworten", "plainmoves", "moveinwords"),
@@ -1214,6 +1226,7 @@ export function toAiScript(project: StudioProject): string {
     ...(project.startFen !== START_FEN ? { startstellung: project.startFen } : {}),
     ...(project.post ? { posttext: project.post } : {}),
     ...(project.video.headline ? { kopfzeile: project.video.headline } : {}),
+    subtitles: project.video.subtitles === "scenes" ? "on" : project.video.subtitles,
     ...(project.video.format !== (project.video.platform === "youtube" ? "16:9" : "9:16") ? { format: project.video.format } : {}),
     szenen: project.scenes.map((s) => ({
       ...(s.card !== "none" ? { karte: rev(CARDS, s.card) } : {}),
@@ -1237,6 +1250,9 @@ export function toAiScript(project: StudioProject): string {
       ...(s.takeaway ? { merksatz: s.takeaway } : {}),
       ...(s.badge ? { bewertung: rev(BADGES, s.badge) } : {}),
       ...(s.tempo !== 1 ? { zugtempo: s.tempo } : {}),
+      ...(s.pause ? { pause: s.pause } : {}),
+      ...(s.gap ? { abstand: s.gap } : {}),
+      ...(s.moveTimes?.length ? { zugzeiten: s.moveTimes } : {}),
       ...(s.options.length ? { antworten: s.options } : {}),
       ...(s.countdown ? { countdown: s.countdown } : {}),
       stimmung: rev(MOODS, s.mood),

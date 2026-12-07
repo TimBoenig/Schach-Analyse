@@ -87,8 +87,9 @@ import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
 import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
-import { QuickVideo } from "./QuickVideo";
 import { VideoPlan } from "./VideoPlan";
+import { QuickLesson } from "./QuickLesson";
+import { EngagePanel } from "./EngagePanel";
 import { EditTimeline } from "./EditTimeline";
 import { BeatPanel } from "./BeatPanel";
 import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
@@ -1131,7 +1132,7 @@ export function StudioView() {
           </button>
         </div>
         <div class="studio-top-actions">
-          <button class="btn primary studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lehrvideo über eine Eröffnung in wenigen Minuten: Varianten, Text zum Sprechen, Aufnahme Szene für Szene und Aufrufe zum Liken und Kommentieren")}>
+          <button class="btn primary studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lernvideo mit deiner Stimme in wenigen Minuten: Thema wählen, Text einsprechen, die Züge kommen genau auf dein Wort")}>
             {t("Schnellvideo")}
           </button>
           <button class="btn ghost studio-plan-btn" onClick={() => setDialog("plan")} title={t("Fertige Videos für die Woche: aus deinen Partien, Freundes-Partien und bekannten Fallen, mit Beitragstexten")}>
@@ -1482,11 +1483,23 @@ export function StudioView() {
               }}
             />
           )}
+          {tab === "video" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
         </div>
         {saved.state === "error" && <p class="studio-warn">{t("Speicher voll: Änderungen sind nicht gesichert. Sichere das Projekt als Datei.")}</p>}
       </aside>
 
-      {dialog === "quick" && <QuickVideo onClose={() => setDialog(null)} onCreate={openProject} />}
+      {dialog === "quick" && (
+        <QuickLesson
+          onClose={() => setDialog(null)}
+          onOpen={(p, voice) =>
+            void (async () => {
+              // The voice is stored under the new project's id first, so the editor finds it when the project opens.
+              if (voice) await saveClip(p.id, "voice", voice).catch(() => setAudioError(t("Die Stimme ließ sich nicht speichern.")));
+              openProject(p);
+            })()
+          }
+        />
+      )}
       {dialog === "new" && <Assistant onClose={() => setDialog(null)} onCreate={openProject} onTemplates={() => setDialog("templates")} onAi={() => setDialog("ai")} />}
       {dialog === "plan" && (
         <VideoPlan

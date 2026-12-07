@@ -425,9 +425,14 @@ export function compile(project: StudioProject): Timeline {
     let at = chapterStarts.has(index) ? Math.max(lead, CHAPTER_TITLE) : lead;
     // In the song's rhythm a reel scene's first piece takes off right on the cut (which is on a beat) and lands on the next one.
     if (grid?.moves && reel && index > 0 && !jumpOut.length && !jumpIn.size && at === lead) at = 0;
+    // A voice-over scene can ask the board to wait: the speaker starts the sentence, then the move comes.
+    at += s.pause ?? 0;
     const chess = new Chess(pos.before);
     pos.parsed.moves.forEach((m, mi) => {
       const fenBefore = chess.fen();
+      // A recorded voice-over says when each move comes: the piece takes off then (never before the one before it has landed).
+      const timed = s.moveTimes?.[mi];
+      if (timed !== undefined && !(grid && rhythm)) at = Math.max(mi === 0 ? 0 : (steps[steps.length - 1]?.t1 ?? 0) + 0.04, timed);
       chess.move(m.san);
       const movers: Mover[] = [];
       const piece = board.find((p) => p.square === m.from)!;
@@ -491,7 +496,7 @@ export function compile(project: StudioProject): Timeline {
       }
       if (promo) board = board.filter((p) => p.id !== promo.pawn).concat(promo.piece);
       // In the song's rhythm the next piece may take off the moment this one lands; its landing beat sets the pause.
-      at += rhythm && grid ? flight : dur + GAP / tempo;
+      at += rhythm && grid ? flight : dur + (s.gap ?? GAP / tempo);
     });
     let annotate = steps.length ? steps[steps.length - 1].t1 + 0.15 : lead;
     const lastStep = steps[steps.length - 1];

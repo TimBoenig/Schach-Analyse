@@ -41,7 +41,10 @@ describe("planCues", () => {
     expect(cues.at(-1)!.end).toBeLessThanOrEqual(7.2);
     // One run: only its start fades in, only its end fades out.
     expect(cues.map((c) => [c.joined, c.carried])).toEqual([[false, true], [true, true], [true, false]]);
-    expect(cueAlpha(cues[1], cues[1].start)).toBe(1);
+    // A line taking over eases up instead of popping in at full strength, and is whole after the handover.
+    expect(cueAlpha(cues[1], cues[1].start)).toBeGreaterThan(0.2);
+    expect(cueAlpha(cues[1], cues[1].start)).toBeLessThan(0.5);
+    expect(cueAlpha(cues[1], cues[1].start + 0.2)).toBe(1);
     expect(cueAlpha(cues[0], 0)).toBe(0);
     expect(cueAt(cues, 1.9)?.text).toBe(cues[0].text);
     expect(cueAt(cues, 7.5)).toBeNull();

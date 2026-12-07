@@ -1,5 +1,6 @@
 // Puts the pieces together for one frame: timeline -> 3D board -> 2D layer.
 // Used by the editor preview and, at full size, by the video export.
+import { lang } from "../../i18n";
 import { Orb } from "../coach/orb";
 import { compose, type Assets, type ComposeOptions } from "./compose";
 import { drawStandees, FlatBoard, pieceKey } from "./flat";
@@ -8,6 +9,7 @@ import type { BoardView, CaptionPos, StudioProject } from "./model";
 import { StudioRenderer } from "./renderer";
 import { layout, SAFE_GUIDE_LABEL, type Layout } from "./compose";
 import { paintSafeGuide } from "./safeZones";
+import { paintEngage } from "./engage";
 import { toScreen, type Mat4 } from "./math3d";
 import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
 import { paintViral, type ViralView } from "./viral";
@@ -163,6 +165,8 @@ export class StudioStage {
     // Pictures and the free subtitle track stay as they are, outside the colour grade and the seams.
     paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
     paintSubtitleTrack(this.ctx, frame, project, tk);
+    // Calls to like, comment, save and follow go over everything (engage.ts).
+    paintEngage(this.ctx, project, tk, project.lang ?? lang());
     // Editor only: where the apps put their own buttons, over everything (never in the export).
     if (opts.safeZones) paintSafeGuide(this.ctx, W(this.out), H(this.out), project.video.safeZone, SAFE_GUIDE_LABEL[project.video.safeZone]());
     return frame;

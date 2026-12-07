@@ -47,6 +47,9 @@ export const HOLD_LESSON = 6;
 /** Seconds of the fade at the start and the end of a run. */
 export const RUN_FADE_IN = 0.15;
 export const RUN_FADE_OUT = 0.22;
+/** A line that takes over from the one before does not snap in at full strength: it eases up from this level over HANDOVER_SECS, which reads as a soft swap instead of a pop. */
+export const HANDOVER_FROM = 0.3;
+export const HANDOVER_SECS = 0.14;
 
 const plain = (s: string) => s.replace(/[*~|]/g, "").replace(/\s+/g, " ").trim();
 
@@ -247,9 +250,10 @@ export function cueAt(cues: readonly Cue[], tk: number): Cue | null {
   return null;
 }
 
-/** How visible a cue is at second t: 1 inside a run, a short fade only where a run starts or ends. */
+/** How visible a cue is at second t: a full fade only where a run starts or ends, a soft handover between two lines of a run. */
 export function cueAlpha(c: Cue, tk: number): number {
-  const fadeIn = c.joined ? 1 : Math.min(1, Math.max(0, (tk - c.start) / RUN_FADE_IN));
+  const ramp = Math.min(1, Math.max(0, (tk - c.start) / (c.joined ? HANDOVER_SECS : RUN_FADE_IN)));
+  const fadeIn = c.joined ? HANDOVER_FROM + (1 - HANDOVER_FROM) * ramp : ramp;
   const fadeOut = c.carried ? 1 : Math.min(1, Math.max(0, (c.end - tk) / RUN_FADE_OUT));
   return Math.min(fadeIn, fadeOut);
 }
