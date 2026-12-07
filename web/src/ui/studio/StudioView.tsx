@@ -95,6 +95,7 @@ import { BeatPanel } from "./BeatPanel";
 import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
 import { assembleVoice } from "./voiceTrack";
 import { PromoMaker } from "./PromoMaker";
+import { SfxLibraryPanel } from "./SfxLibraryPanel";
 import { SfxPanel } from "./SfxPanel";
 import { loadSfxFiles } from "./sfx";
 import { fitToSong, keySceneOf, type SongFit } from "./beatFit";
@@ -1528,6 +1529,7 @@ export function StudioView() {
             />
           )}
           {tab === "video" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
+          {tab === "video" && <SfxLibraryPanel project={project} timeline={timeline} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} />}
           {tab === "video" && <SfxPanel project={project} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} onSeek={setTime} />}
         </div>
         {saved.state === "error" && <p class="studio-warn">{t("Speicher voll: Änderungen sind nicht gesichert. Sichere das Projekt als Datei.")}</p>}

@@ -159,3 +159,39 @@ export async function loadSfxClip(id: string): Promise<Blob | null> {
     return null;
   }
 }
+
+// The sound-effect library (sfxLibrary.ts): the file is the same "sfx:<id>" record the timeline cues read, its details
+// (name, folder, category tags, length) live under "sfxinfo:<id>" so the list loads without reading hundreds of clips.
+const sfxInfoKey = (id: string) => `sfxinfo:${id}`;
+
+/** Stores a library effect and its details together: either both are kept or neither. */
+export async function saveSfxSound(id: string, blob: Blob, info: unknown): Promise<void> {
+  await many((s) => {
+    s.put(blob, sfxKey(id));
+    s.put(info, sfxInfoKey(id));
+  });
+}
+
+export async function saveSfxInfo(id: string, info: unknown): Promise<void> {
+  await run("readwrite", (s) => s.put(info, sfxInfoKey(id)));
+}
+
+/** The details of every library effect (unchecked, see sfxLibrary.ts normalizeSfx). */
+export async function listSfxInfos(): Promise<unknown[]> {
+  try {
+    return await run<unknown[]>("readonly", (s) => s.getAll(IDBKeyRange.bound("sfxinfo:", "sfxinfo:￿")));
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteSfxSound(id: string): Promise<void> {
+  try {
+    await many((s) => {
+      s.delete(sfxKey(id));
+      s.delete(sfxInfoKey(id));
+    });
+  } catch {
+    // nothing stored
+  }
+}
