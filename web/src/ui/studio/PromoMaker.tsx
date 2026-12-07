@@ -21,7 +21,7 @@ type Lang = "de" | "en";
 const PREVIEW_W = 240;
 
 export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (p: StudioProject, voice: Blob | null) => void }) {
-  const [id, setId] = useState<PromoId>("locked");
+  const [id, setId] = useState<PromoId>("guess");
   const [l, setL] = useState<Lang>(lang());
   const [hook, setHook] = useState("");
   const [busy, setBusy] = useState<number | null>(null);

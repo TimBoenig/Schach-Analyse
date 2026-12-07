@@ -32,8 +32,8 @@ import { compile } from "./timeline";
 
 type Lang = "de" | "en";
 
-export type PromoId = "locked" | "whylost" | "repeat" | "reasons" | "challenge" | "friends" | "nolimit" | "rating" | "blunders" | "coach" | "import" | "fourmoves" | "search" | "split" | "ticker" | "report" | "league";
-export const PROMO_IDS: PromoId[] = ["locked", "whylost", "repeat", "reasons", "challenge", "friends", "nolimit", "rating", "blunders", "coach", "import", "fourmoves", "search", "split", "ticker", "report", "league"];
+export type PromoId = "guess" | "story" | "twin" | "funfact" | "locked" | "whylost" | "repeat" | "reasons" | "challenge" | "friends" | "nolimit" | "rating" | "blunders" | "coach" | "import" | "fourmoves" | "search" | "split" | "ticker" | "report" | "league";
+export const PROMO_IDS: PromoId[] = ["guess", "story", "twin", "funfact", "locked", "whylost", "repeat", "reasons", "challenge", "friends", "nolimit", "rating", "blunders", "coach", "import", "fourmoves", "search", "split", "ticker", "report", "league"];
 
 export interface PromoTemplate {
   id: PromoId;
@@ -43,6 +43,10 @@ export interface PromoTemplate {
 }
 
 export const PROMOS: PromoTemplate[] = [
+  { id: "guess", label: () => t("Welcher Zug gewinnt?"), idea: () => t("Ein Rätsel mit Countdown zum Mitraten, die Auflösung, ein Augenzwinkern und erst dann die Seite. Unterhaltung zuerst.") },
+  { id: "story", label: () => t("Streit unter Freunden"), idea: () => t("Ein kurzer Chat-Streit, wer besser spielt, wird mit echten Partien geklärt. Eine kleine Geschichte statt Werbetext.") },
+  { id: "twin", label: () => t("Welcher Profi bist du?"), idea: () => t("Wem ähnelt dein Stil? Eine Vergleichstabelle und eine berühmte Partie, dann der Hinweis auf deinen eigenen Bericht.") },
+  { id: "funfact", label: () => t("Wusstest du das?"), idea: () => t("Ein echter Schach-Fakt (das schnellste Matt), am Brett gezeigt, dann ein leiser Hinweis auf die Seite.") },
   { id: "locked", label: () => t("Analyse gesperrt?"), idea: () => t("Der Schmerz zuerst: die Analyse ist nach einer Partie zu. Dann die Lösung: jede Partie, jeder Zug, kostenlos.") },
   { id: "whylost", label: () => t("POV: warum du verloren hast"), idea: () => t("Eine echte Falle in drei Schnitten, der eine Zug, der alles verliert, dann: das bekommst du für jede deiner Partien.") },
   { id: "repeat", label: () => t("Immer derselbe Fehler"), idea: () => t("Du verlierst nicht wegen Eröffnungen, sondern wegen desselben Fehlers. Die Seite findet dein Muster.") },
@@ -68,8 +72,16 @@ export const PROMOS: PromoTemplate[] = [
  */
 export function promoHooks(id: PromoId, l: Lang): string[] {
   switch (id) {
+    case "guess":
+      return [tr(l, "Matt in *einem*. Welcher Zug?"), tr(l, "Schnell: welcher Zug *gewinnt*?"), tr(l, "Finde ihn vor dem *Countdown*")];
+    case "story":
+      return [tr(l, "Mein Freund sagt, er ist *besser*"), tr(l, "Wer ist hier *wirklich* besser?"), tr(l, "Der *Streit* ist endlich geklärt")];
+    case "twin":
+      return [tr(l, "Welcher Profi spielt wie *du*?"), tr(l, "Triff deinen *Stil-Zwilling*"), tr(l, "Du spielst wie eine *Legende*")];
+    case "funfact":
+      return [tr(l, "Spiele enden nach *2 Zügen*"), tr(l, "Das *schnellste* Schachmatt"), tr(l, "Kennst du dieses *Matt*?")];
     case "locked":
-      return [tr(l, "Analyse nach einer Partie *gesperrt*?"), tr(l, "Dein Partie-Review hat ein *Limit*?"), tr(l, "Hör auf, für deine *Fehler* zu zahlen")];
+      return [tr(l, "Dein Review nach *einer* Partie?"), tr(l, "Das Review, das *weiterläuft*"), tr(l, "Dein Partie-Review hat ein *Limit*?")];
     case "whylost":
       return [tr(l, "POV: du weißt endlich, *warum*"), tr(l, "Dieser Zug hat dich das *Spiel* gekostet"), tr(l, "Hier hast du *verloren*")];
     case "repeat":
@@ -169,15 +181,58 @@ const end = (l: Lang, title: string) =>
 
 function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startFen?: string } {
   switch (id) {
+    case "guess": {
+      // Poll arrows come from the legal moves among the answers. The wrong ones are quiet jokes, never a sales line.
+      const fen = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1";
+      return {
+        startFen: fen,
+        scenes: [
+          scene({ card: "stat", title: hook, text: tr(l, "Weiß zieht."), duration: 1.6, mood: "think" }),
+          scene({ card: "poll", title: tr(l, "Welcher Zug gewinnt?"), text: tr(l, "Tipp in den Kommentaren."), options: ["A) g3", "B) Rd8#", "C) Rd7"], countdown: 3, duration: 4.2, camera: "top", mood: "think", transition: "whip" }),
+          scene({ moves: "1. Rd8#", title: tr(l, "B. Natürlich."), text: tr(l, "Der König sitzt hinter *seinen eigenen Bauern*."), duration: 2.4, badge: "brilliant", effects: ["mate"], arrows: [{ from: "d1", to: "d8", tone: "good" }], transition: "flash" }),
+          scene({ title: tr(l, "Und in deinen eigenen Partien?"), text: tr(l, "Dort versteckt sich *mehr* davon. Die Seite zeigt sie dir."), duration: 2.4, transition: "zoom" }),
+          end(l, tr(l, "Neugierig auf deine Partien?")),
+        ],
+      };
+    }
+    case "story":
+      return {
+        scenes: [
+          // A tiny story told as a chat: a claim, a dare, the answer. The league card is the punchline.
+          scene({ card: "chat", title: hook, options: [tr(l, "> Ich spiele besser als du."), tr(l, "Beweis es."), tr(l, "> Gerne. Mit echten Partien.")], duration: 3.4, mood: "think" }),
+          scene({ card: "table", title: tr(l, "Das Ergebnis: *Liga*"), options: [tr(l, "Alex | 1640"), tr(l, "Sam | 1585"), tr(l, "> Du | 1560"), tr(l, "Kim | 1475")], duration: 3.4, transition: "slide", mood: "wow" }),
+          scene({ title: tr(l, "Ihr bekommt eure eigene Liga"), text: tr(l, "Aus euren echten Partien, *fair verglichen*."), duration: 2.2, transition: "zoom" }),
+          end(l, tr(l, "Wer gewinnt bei euch?")),
+        ],
+      };
+    case "twin":
+      return {
+        scenes: [
+          scene({ card: "stat", title: hook, text: tr(l, "Dein Stil verrät es."), duration: 1.8, effects: ["flash"], mood: "think" }),
+          scene({ card: "table", title: tr(l, "Dein *Stil-Zwilling*"), options: [tr(l, "Tal | 91%"), tr(l, "Petrosian | 84%"), tr(l, "Capablanca | 77%"), tr(l, "Karpov | 71%")], duration: 3.2, transition: "slide", mood: "wow" }),
+          scene({ moves: "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3", title: tr(l, "So spielt eine Legende"), text: tr(l, "Morphys *Opernpartie*."), duration: 3, squeeze: true, badge: "brilliant", transition: "whip" }),
+          scene({ title: tr(l, "Und wie spielst du?"), text: tr(l, "Dein Bericht zeigt, wem du *ähnelst*."), duration: 2.2, transition: "zoom" }),
+          end(l, tr(l, "Wer ist dein Zwilling?")),
+        ],
+      };
+    case "funfact":
+      return {
+        scenes: [
+          scene({ card: "stat", title: hook, text: tr(l, "Wirklich. Schau zu."), duration: 1.7, effects: ["flash"], mood: "think" }),
+          scene({ moves: "1. f3 e5 2. g4 Qh4#", title: tr(l, "Das Narrenmatt"), text: tr(l, "Der weiße König hat *nie* gezogen."), duration: 3.4, squeeze: true, effects: ["mate", "shake"], badge: "blunder", transition: "whip" }),
+          scene({ title: tr(l, "Deine Partien sind spannender"), text: tr(l, "Finde die *seltsamsten* Momente darin. Gratis."), duration: 2.4, transition: "zoom" }),
+          end(l, tr(l, "Was steckt in deinen Partien?")),
+        ],
+      };
     case "locked":
       return {
         scenes: [
           // Off the board first: the pain is struck out and the answer slams in. The blunder on the board comes second, as the proof.
-          scene({ card: "strike", title: hook, text: tr(l, "Kein Limit. *Gratis.*"), duration: 2.2, effects: ["flash"], mood: "sad" }),
+          scene({ card: "strike", title: hook, text: tr(l, "Jede Partie, *gratis*."), duration: 2.2, effects: ["flash"], mood: "sad" }),
           scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Jede Partie. Jeder Zug."), text: tr(l, "Analysiert in deinem Browser, *ohne Limit*."), duration: 2.4, badge: "blunder", effects: ["glitch"], transition: "whip", arrows: [{ from: "h5", to: "f7", tone: "bad" }], marks: [{ square: "f7", tone: "bad" }] }),
           scene({ fen: "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3", moves: "3... g6", title: tr(l, "Der rettende Zug"), text: tr(l, "Mit Pfeil und Erklärung, *für jeden Fehler*."), duration: 2.4, badge: "best", arrows: [{ from: "g6", to: "h5", tone: "good" }], transition: "flash" }),
           scene({ title: tr(l, "Holt deine Partien mit einem Klick"), text: tr(l, "Von chess.com und Lichess, kostenlos."), duration: 2.2, transition: "slide" }),
-          end(l, tr(l, "Analysier deine Partien kostenlos")),
+          end(l, tr(l, "Neugierig auf deine Partien?")),
         ],
       };
     case "whylost": {
@@ -261,7 +316,7 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
           scene({ card: "stat", title: tr(l, "*Gratis*"), text: tr(l, "Ohne Anmeldung starten."), duration: 1.3, transition: "flash" }),
           scene({ card: "stat", title: tr(l, "Im *Browser*"), text: tr(l, "Die Engine läuft auf deinem Gerät."), duration: 1.4, transition: "whip" }),
           scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Dann siehst du jeden Fehler"), duration: 2.4, effects: ["mate", "shake"], badge: "blunder", transition: "flash" }),
-          end(l, tr(l, "Analysier deine Partien kostenlos")),
+          end(l, tr(l, "Neugierig auf deine Partien?")),
         ],
       };
     case "rating":
@@ -282,7 +337,7 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
           scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Patzer eins"), duration: 1.8, badge: "blunder", effects: ["glitch"], transition: "whip", arrows: [{ from: "h5", to: "f7", tone: "bad" }] }),
           scene({ fen: "rnbqkb1r/pppp1ppp/5n2/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 0 3", moves: "3... Nxe4", title: tr(l, "Patzer zwei"), duration: 1.8, badge: "blunder", effects: ["hitstop"], transition: "glitch", arrows: [{ from: "f3", to: "f7", tone: "bad" }] }),
           scene({ title: tr(l, "Und deine?"), text: tr(l, "Jeder Patzer aus *deinen* Partien, erklärt."), duration: 2.4, transition: "flash" }),
-          end(l, tr(l, "Sieh jeden Patzer")),
+          end(l, tr(l, "Welche Patzer sind deine?")),
         ],
       };
     case "coach":
@@ -291,7 +346,7 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
           scene({ card: "chat", title: hook, options: [tr(l, "> Warum habe ich verloren?"), tr(l, "Du hast die Gabel übersehen."), tr(l, "> Zeig sie mir.")], duration: 3.2, mood: "think" }),
           scene({ fen: "r3k2r/ppp2ppp/8/3N4/8/8/PPP2PPP/R3K2R w KQkq - 0 1", moves: "1. Nxc7+", title: tr(l, "Die Gabel"), duration: 1.9, badge: "brilliant", effects: ["spotlight"], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }], transition: "whip" }),
           scene({ title: tr(l, "Für jede deiner Partien"), text: tr(l, "Dein Trainer *im Browser*."), duration: 2.2, transition: "zoom" }),
-          end(l, tr(l, "Frag deinen Trainer")),
+          end(l, tr(l, "Was würde er dir sagen?")),
         ],
       };
     case "import":
@@ -299,7 +354,7 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
         scenes: [
           scene({ card: "list", title: hook, options: [tr(l, "Deinen Namen eingeben"), tr(l, "Partien holen"), tr(l, "Fehler sehen")], duration: 3, mood: "wow" }),
           scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Von chess.com und Lichess"), text: tr(l, "Jeder Fehler *erklärt*."), duration: 2.4, badge: "blunder", effects: ["glitch"], transition: "whip", arrows: [{ from: "h5", to: "f7", tone: "bad" }] }),
-          end(l, tr(l, "Hol deine Partien")),
+          end(l, tr(l, "Wie sieht dein Bericht aus?")),
         ],
       };
     case "fourmoves":
@@ -308,7 +363,7 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
           scene({ card: "stat", title: hook, text: tr(l, "Siehst du, *wie*?"), duration: 1.6, effects: ["flash"], mood: "think" }),
           scene({ moves: "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#", title: tr(l, "Das Schäfermatt"), duration: 4, squeeze: true, effects: ["mate", "shake"], transition: "whip" }),
           scene({ title: tr(l, "Siehst du das in deinen Partien?"), text: tr(l, "Die Seite *findet* es für dich."), duration: 2.4, transition: "flash" }),
-          end(l, tr(l, "Finde die Fehler in deinen Partien")),
+          end(l, tr(l, "Was steckt in deinen Partien?")),
         ],
       };
     case "search":
@@ -325,7 +380,7 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
         scenes: [
           scene({ card: "split", title: hook, label: tr(l, "Bisher|Hier"), options: [tr(l, "Review-Limit | Kein Limit"), tr(l, "Bezahlt | Gratis"), tr(l, "Installieren | Im Browser")], duration: 3.2, mood: "think" }),
           scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Dann siehst du jeden Fehler"), duration: 2.4, badge: "blunder", effects: ["mate", "shake"], transition: "flash" }),
-          end(l, tr(l, "Analysier deine Partien kostenlos")),
+          end(l, tr(l, "Neugierig auf deine Partien?")),
         ],
       };
     case "ticker":
@@ -333,7 +388,7 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
         scenes: [
           scene({ card: "ticker", title: hook, options: [tr(l, "Gratis"), tr(l, "Ohne Limit"), tr(l, "Ohne Anmeldung"), tr(l, "Im Browser")], duration: 2.6, effects: ["flash"] }),
           scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Dann siehst du jeden Fehler"), duration: 2.4, badge: "blunder", effects: ["mate", "shake"], transition: "flash" }),
-          end(l, tr(l, "Analysier deine Partien kostenlos")),
+          end(l, tr(l, "Neugierig auf deine Partien?")),
         ],
       };
     case "friends":
