@@ -480,7 +480,7 @@ export function lessonProject(beats: Beat[], o: LessonVideoOptions): StudioProje
 
 /**
  * Where the engagement calls go in a lesson: the like call right after the hook's payoff lands, the quiz on the quiz beat, the
- * comment question over the last beat (where it is spoken), save before the takeaway and follow at the very end.
+ * comment question over the last beat (where it is spoken), the site call and save before the takeaway and follow at the very end.
  */
 export function lessonEngage(tl: Timeline, beats: Beat[], o: Pick<LessonVideoOptions, "engage" | "question" | "lang">): Engage[] {
   const want = new Set(o.engage);
@@ -515,6 +515,11 @@ export function lessonEngage(tl: Timeline, beats: Beat[], o: Pick<LessonVideoOpt
     const pay = key >= 0 ? key : beats.findIndex((b, i) => i > 1 && b.badge === "brilliant");
     const c = sceneAt(pay >= 0 ? pay : Math.min(beats.length - 1, 3));
     if (c) add("like", c.start + Math.min(c.dur * 0.6, (c.steps[c.steps.length - 1]?.t1 ?? 0.8) + 0.3), 2.6);
+  }
+  // The way to the site: where the lesson has been told and before the question, so the viewer leaves with a reason.
+  if (want.has("site")) {
+    const c = sceneAt(Math.max(0, lastIdx - 1));
+    if (c) add("site", c.start + Math.min(0.4, c.dur * 0.2), 3.2);
   }
   if (want.has("save")) {
     const c = sceneAt(Math.max(0, lastIdx - 1));

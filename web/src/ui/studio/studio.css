@@ -4323,3 +4323,278 @@
   opacity: 0.45;
   cursor: default;
 }
+
+/* Schnellvideo: the voice from one file (VoiceFile.tsx) */
+.vf {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.vf-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.vf-step h4 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.vf-step h4 span {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  background: var(--accent);
+  color: var(--on-accent, #0a0c11);
+}
+.vf-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.vf-script {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+  color: var(--text-2);
+  resize: vertical;
+}
+.vf-gen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.vf-speed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.vf-drop {
+  display: grid;
+  place-items: center;
+  min-height: 74px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 2px dashed var(--border);
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: center;
+}
+.vf-drop.on,
+.vf-drop:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.vf-ok {
+  margin: 0;
+  color: var(--win);
+  font-weight: 600;
+  font-size: 13px;
+}
+.vf-wave {
+  width: 100%;
+  height: 64px;
+  border-radius: 10px;
+  background: var(--surface-3);
+}
+.vf-band {
+  cursor: pointer;
+}
+.vf-band.a {
+  fill: var(--accent-soft);
+}
+.vf-band.b {
+  fill: rgba(127, 127, 127, 0.14);
+}
+.vf-band.on {
+  fill: var(--accent);
+  opacity: 0.35;
+}
+.vf-bar {
+  fill: var(--text-2);
+  pointer-events: none;
+}
+.vf-move {
+  stroke: var(--win);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.vf-label {
+  fill: var(--text-3);
+  font-size: 10px;
+  pointer-events: none;
+}
+.vf-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 300px;
+  overflow: auto;
+}
+.vf-lines li {
+  display: grid;
+  grid-template-columns: 30px 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.vf-lines li.on {
+  background: var(--accent-soft);
+}
+.vf-play {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+}
+.vf-n {
+  font-size: 11px;
+  color: var(--text-3);
+  text-align: center;
+}
+.vf-say {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.vf-time {
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  gap: 8px;
+}
+.vf-time em {
+  font-style: normal;
+  color: var(--win);
+}
+.vf-shift {
+  display: flex;
+  gap: 2px;
+}
+.vf-shift .btn {
+  padding: 2px 8px;
+  min-height: 0;
+}
+
+/* Promotion videos (PromoMaker.tsx) */
+.pm-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: start;
+}
+.pm-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+.pm-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+}
+.pm-card span {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.35;
+}
+.pm-card.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.pm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pm-field input,
+.pm-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pm-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pm-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+.pm-preview {
+  display: block;
+  border-radius: 16px;
+  background: #000;
+  box-shadow: var(--shadow-lg);
+}
+.pm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 240px;
+}
+.pm-actions video {
+  width: 240px;
+  border-radius: 12px;
+}
+@media (max-width: 760px) {
+  .pm-body {
+    grid-template-columns: 1fr;
+  }
+  .vf-lines li {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+  }
+  .vf-n,
+  .vf-time {
+    display: none;
+  }
+}

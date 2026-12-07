@@ -180,3 +180,16 @@ export interface AiImagePart {
 /** One request to the studio's AI editor on the server; the answer is the model's text. */
 export const adminAi = (prompt: string, images: AiImagePart[] = [], effort: "low" | "medium" | "high" = "medium"): Promise<StatsResult<{ text: string; model: string }>> =>
   load<{ text: string; model: string }>({ action: "ai", prompt, images, effort });
+
+/** Whether the server has an ElevenLabs key (ELEVENLABS_API_KEY) for generated voices and exact word times. */
+export const adminVoiceStatus = (): Promise<StatsResult<{ configured: boolean }>> => load<{ configured: boolean }>({ action: "voice-status" });
+
+/** The ElevenLabs account's voices and the one used when none is picked. */
+export const adminVoices = (): Promise<StatsResult<{ voices: { id: string; name: string }[]; default: string }>> => load({ action: "voices" });
+
+/** The script spoken by an ElevenLabs voice: MP3 (base64) and a start and end second per character of `text`. */
+export const adminTts = (text: string, voiceId = "", speed = 1): Promise<StatsResult<{ audio: string; characters: string[]; starts: number[]; ends: number[] }>> =>
+  load({ action: "tts", text, voiceId, speed });
+
+/** An uploaded voice file (base64) read against its script: each word with its seconds. */
+export const adminAlign = (audio: string, mime: string, text: string): Promise<StatsResult<{ words: { text: string; start: number; end: number }[] }>> => load({ action: "align", audio, mime, text });

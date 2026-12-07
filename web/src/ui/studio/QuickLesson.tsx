@@ -3,7 +3,8 @@
 //                own moves on the board, or a plan written by an AI chat.
 //   2. Drehbuch: the script as spoken lines (hook first, main line, quiz, variations, takeaway), each line editable,
 //                with pace, look, subtitles and the like/comment calls.
-//   3. Stimme:   a teleprompter. Space records a line, the board shows its position, a tap (or the M key) plays the next
+//   3. Stimme:   the voice file from ElevenLabs (VoiceFile.tsx: copy the script, upload the MP3, the lines and moves are laid
+//                onto it), or a teleprompter. Space records a line, the board shows its position, a tap (or the M key) plays the next
 //                move exactly when it is said, Space again stops and goes to the next line. Any line can be redone.
 //                Or no recording: the video is timed by the pace and the speaking sheet goes to another app.
 //   4. Fertig:   preview with the voice, MP4 export in the dialog, the post text, or open the video in the studio.
@@ -12,8 +13,8 @@
 import { Chess } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { FILE_PREFIX } from "../../brand";
-import { lang, t } from "../../i18n";
+import { BRAND_DOMAIN, FILE_PREFIX } from "../../brand";
+import { lang, t, tr } from "../../i18n";
 import { Board, type Arrow } from "../Board";
 import { MoveRecorder } from "./Assistant";
 import { StudioAudio } from "./audio";
@@ -51,7 +52,9 @@ import {
 import { download } from "./record";
 import { StudioStage } from "./stage";
 import { compile } from "./timeline";
-import { encodeWav, joinLines, monoOf, trimSpeech, type Trim } from "./voiceTrack";
+import { evenWords } from "./voiceAlign";
+import { linesFor, VoiceFile, type FileVoice } from "./VoiceFile";
+import { assembleVoice, buildSource, encodeWav, monoOf, trimSpeech, type Trim } from "./voiceTrack";
 import { emptyTree, type Cursor, type GameTree } from "./wizard";
 import { Seg, Toggle } from "./studioUi";
 
@@ -70,7 +73,11 @@ interface Take {
   samples: Float32Array;
   trim: Trim;
   taps: number[];
+  /** Words with their seconds in the recording (from a voice file); missing = spread over the line. */
+  words?: [string, number][];
 }
+
+type VoiceMode = "file" | "lines" | "none";
 
 const KIND_LABEL: Record<Beat["kind"], () => string> = {
   hook: () => t("Hook"),
@@ -110,7 +117,8 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).
 export function lessonPost(plan: LessonPlan, l: VideoLang): string {
   const hook = plan.hookTitle.replace(/[*~]/g, "").trim();
   const tag = `#${plan.name.replace(/[^A-Za-zÄÖÜäöüß0-9]+/g, "").slice(0, 30)}`;
-  return [hook, plan.question, `#chess #chesstok #${l === "de" ? "schach" : "chesstips"} #chessopenings ${tag}`].filter(Boolean).join("\n\n");
+  const site = tr(l, "Kostenlose Analysen ohne Limit: {site}", { site: BRAND_DOMAIN });
+  return [hook, plan.question, site, `#chess #chesstok #${l === "de" ? "schach" : "chesstips"} #chessopenings ${tag}`].filter(Boolean).join("\n\n");
 }
 
 export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: (p: StudioProject, voice: Blob | null) => void }) {
@@ -143,12 +151,13 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
   const [look, setLook] = useState<LessonLook>("clean");
   const [subtitles, setSubtitles] = useState(false);
   const [music, setMusic] = useState(true);
-  const [engage, setEngage] = useState<EngageKind[]>(["like", "comment", "quiz"]);
+  const [engage, setEngage] = useState<EngageKind[]>(["like", "comment", "quiz", "site"]);
   const [beats, setBeats] = useState<Beat[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   // Voice.
-  const [mode, setMode] = useState<"lines" | "none">("lines");
+  const [mode, setMode] = useState<VoiceMode>("file");
   const [takes, setTakes] = useState<(Take | null)[]>([]);
+  const [file, setFile] = useState<FileVoice | null>(null);
 
   const audio = useRef<StudioAudio | null>(null);
   const getAudio = () => (audio.current ??= new StudioAudio());
@@ -195,33 +204,59 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quiz, variations, length, pace]);
 
+  // The lines of the voice: one file laid onto the script, or the takes recorded line by line.
+  const fileTakes = useMemo<(Take | null)[]>(() => {
+    if (!file) return [];
+    return linesFor(file, beats).map((l) => ({ blob: file.blob, buffer: file.buffer, samples: file.samples, trim: l.span, taps: l.moveAt, words: l.words }));
+  }, [file, beats]);
+  const active: (Take | null)[] = mode === "file" ? fileTakes : mode === "lines" ? takes : [];
   const timings = useMemo<BeatTiming[]>(
-    () => beats.map((b, i) => (mode === "lines" && takes[i] ? recordedTiming(b, pace, { start: takes[i]!.trim.start, end: takes[i]!.trim.end, taps: takes[i]!.taps }) : estimateTiming(b, pace))),
-    [beats, takes, pace, mode],
+    () => beats.map((b, i) => (active[i] ? recordedTiming(b, pace, { start: active[i]!.trim.start, end: active[i]!.trim.end, taps: active[i]!.taps }) : estimateTiming(b, pace))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [beats, takes, fileTakes, pace, mode],
   );
   const seconds = useMemo(() => estimateSeconds(beats, pace), [beats, pace]);
 
-  const recorded = takes.filter(Boolean).length;
+  const recorded = active.filter(Boolean).length;
   const canDone = mode === "none" || recorded > 0;
 
   // ---------- the finished video ----------
   const built = useMemo(() => {
     if (!plan || !beats.length || step !== "done") return null;
-    const timing = mode === "lines" ? beats.map((_, i) => (takes[i] ? timings[i] : null)) : undefined;
+    const has = active.some(Boolean);
+    const timing = has ? beats.map((_, i) => (active[i] ? timings[i] : null)) : undefined;
     const project = lessonProject(beats, { lang: l, pace, look, subtitles, music, engage, timing, question: plan.question, name: plan.name, side: plan.side });
-    const withPost: StudioProject = { ...project, post: lessonPost(plan, l) };
-    const tl = compile(withPost);
+    let withPost: StudioProject = { ...project, post: lessonPost(plan, l) };
     let voice: AudioBuffer | null = null;
     let wav: Blob | null = null;
-    if (mode === "lines" && takes.some(Boolean)) {
-      const lines = takes.map((tk) => (tk ? { samples: tk.samples, rate: tk.buffer.sampleRate, trim: tk.trim } : null));
-      const samples = joinLines(lines, tl.scenes.map((c) => c.start + VOICE_PRE), tl.total + 0.2, RATE);
+    if (has) {
+      // The voice becomes one source file; each scene plays its own piece of it (Scene.voiceCut), so the voice stays with
+      // its scene through every later edit in the studio.
+      const src = buildSource(
+        active.map((tk) => (tk ? { samples: tk.samples, rate: tk.buffer.sampleRate, trim: tk.trim } : null)),
+        RATE,
+      );
+      const r3 = (x: number) => Math.round(x * 1000) / 1000;
+      withPost = {
+        ...withPost,
+        scenes: withPost.scenes.map((sc, i) => {
+          const piece = src.pieces[i];
+          const tk = active[i];
+          if (!piece || !tk) return sc;
+          const words = (tk.words ?? evenWords(beats[i].say, tk.trim)).map(([w, at]) => [w, r3(Math.max(0, at - tk.trim.start) + VOICE_PRE)] as [string, number]);
+          return { ...sc, voiceCut: { from: piece.from, to: piece.to, at: VOICE_PRE, words } };
+        }),
+      };
+      const tl0 = compile(withPost);
+      const samples = assembleVoice(src.samples, RATE, withPost.scenes.map((sc) => sc.voiceCut), tl0.scenes.map((c) => c.start), tl0.total + 0.2, RATE);
       voice = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate: RATE });
       voice.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
-      wav = new Blob([encodeWav(samples, RATE)], { type: "audio/wav" });
+      wav = new Blob([encodeWav(src.samples, RATE)], { type: "audio/wav" });
     }
-    return { project: { ...withPost, video: { ...withPost.video, voice: !!voice } }, timeline: tl, voice, wav };
-  }, [plan, beats, step, mode, takes, timings, pace, look, subtitles, music, engage, l]);
+    const out: StudioProject = { ...withPost, video: { ...withPost.video, voice: !!voice } };
+    return { project: out, timeline: compile(out), voice, wav };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, beats, step, mode, takes, fileTakes, timings, pace, look, subtitles, music, engage, l]);
 
   const stepIndex = STEPS.indexOf(step);
   const canGo = (s: Step) => s === "topic" || (s === "script" && beats.length > 0) || (s === "voice" && beats.length > 0) || (s === "done" && beats.length > 0 && canDone);
@@ -321,6 +356,8 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
               takes={takes}
               mode={mode}
               setMode={setMode}
+              file={file}
+              setFile={setFile}
               side={plan.side}
               audio={getAudio}
               onTake={(i, take) => setTakes((ts) => ts.map((x, k) => (k === i ? take : x)))}
@@ -340,7 +377,7 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
               }}
               onExported={() => source === "opening" && markUsed(openingKey)}
               sheet={speakingSheet(beats, timings)}
-              recorded={mode === "lines" && recorded > 0}
+              recorded={recorded > 0}
             />
           )}
         </div>
@@ -349,7 +386,8 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
           <span class="wz-summary">
             {step === "topic" && t("Wähle ein Thema. Die Züge, Varianten und Sätze schreibt das Studio.")}
             {step === "script" && t("{n} Zeilen · etwa {time} bei diesem Tempo", { n: beats.length, time: mmss(seconds) })}
-            {step === "voice" && (mode === "lines" ? t("{n} von {total} Zeilen aufgenommen", { n: recorded, total: beats.length }) : t("Ohne Aufnahme: das Video läuft im gewählten Tempo"))}
+            {step === "voice" &&
+              (mode === "lines" ? t("{n} von {total} Zeilen aufgenommen", { n: recorded, total: beats.length }) : mode === "file" ? (file ? t("Stimme liegt auf {n} Zeilen", { n: recorded }) : t("Lade die Datei von ElevenLabs hoch")) : t("Ohne Aufnahme: das Video läuft im gewählten Tempo"))}
             {step === "done" && built && t("Fertig: {time} Video", { time: mmss(built.timeline.total) })}
           </span>
           {stepIndex > 0 && (
@@ -364,7 +402,7 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
           )}
           {step === "script" && (
             <button class="btn primary" onClick={() => setStep("voice")} disabled={!beats.length}>
-              {t("Weiter zur Aufnahme")}
+              {t("Weiter zur Stimme")}
             </button>
           )}
           {step === "voice" && (
@@ -674,8 +712,10 @@ export function EngagePicker({ value, onChange }: { value: EngageKind[]; onChang
 function VoiceStep(p: {
   beats: Beat[];
   takes: (Take | null)[];
-  mode: "lines" | "none";
-  setMode: (m: "lines" | "none") => void;
+  mode: VoiceMode;
+  setMode: (m: VoiceMode) => void;
+  file: FileVoice | null;
+  setFile: (f: FileVoice | null) => void;
   side: Side;
   audio: () => StudioAudio;
   onTake: (i: number, take: Take | null) => void;
@@ -824,17 +864,18 @@ function VoiceStep(p: {
     return { fen: c.fen(), last, arrows };
   }, [beat, shown, rec, index, p.takes]);
 
+  if (p.mode === "file")
+    return (
+      <div class="ql-voice">
+        <ModeSeg value={p.mode} onChange={p.setMode} />
+        <VoiceFile beats={p.beats} file={p.file} setFile={p.setFile} audio={p.audio} />
+      </div>
+    );
+
   if (p.mode === "none")
     return (
       <div class="ql-voice">
-        <Seg
-          value={p.mode}
-          options={[
-            ["lines", t("Satz für Satz aufnehmen")],
-            ["none", t("Ohne Aufnahme")],
-          ]}
-          onChange={p.setMode}
-        />
+        <ModeSeg value={p.mode} onChange={p.setMode} />
         <p class="wz-lead">{t("Das Video läuft im gewählten Tempo. Du kannst später im Studio eine eigene Aufnahme hochladen und im Takt mittippen, oder den Sprechplan mit Zeiten in einer anderen App einsprechen.")}</p>
       </div>
     );
@@ -842,14 +883,7 @@ function VoiceStep(p: {
   const left = p.beats.length - p.takes.filter(Boolean).length;
   return (
     <div class="ql-voice">
-      <Seg
-        value={p.mode}
-        options={[
-          ["lines", t("Satz für Satz aufnehmen")],
-          ["none", t("Ohne Aufnahme")],
-        ]}
-        onChange={p.setMode}
-      />
+      <ModeSeg value={p.mode} onChange={p.setMode} />
       <div class="ql-studio">
         <div class="ql-prompter">
           <div class="ql-prompter-meta">
@@ -899,6 +933,20 @@ function VoiceStep(p: {
       </ol>
       {left === 0 && <p class="ql-allset">{t("Alle Zeilen sind aufgenommen. Weiter mit „Video bauen“.")}</p>}
     </div>
+  );
+}
+
+function ModeSeg({ value, onChange }: { value: VoiceMode; onChange: (m: VoiceMode) => void }) {
+  return (
+    <Seg
+      value={value}
+      options={[
+        ["file", t("Datei von ElevenLabs")],
+        ["lines", t("Selbst einsprechen")],
+        ["none", t("Ohne Stimme")],
+      ]}
+      onChange={onChange}
+    />
   );
 }
 

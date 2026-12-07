@@ -556,9 +556,11 @@ export function compile(project: StudioProject): Timeline {
       return bar - end <= 2 * g.period + 1e-6 ? bar : end;
     };
     const fit = (x: number) => (grid ? onSong(x) : reel ? beats(x) : x);
-    const dur = fit(wanted);
+    // The scene's own piece of the voice is never cut off: the scene lasts at least until it has been said (plus a breath).
+    const voiceNeed = s.voiceCut ? s.voiceCut.at + (s.voiceCut.to - s.voiceCut.from) + 0.12 : 0;
+    const dur = fit(Math.max(wanted, voiceNeed));
     const minDur = fit(visual);
-    const floorDur = fit(minimum);
+    const floorDur = fit(Math.max(minimum, voiceNeed));
     const focus = lastStep?.to ?? s.arrows[0]?.to ?? s.marks[0]?.square ?? null;
     let mate: CompiledScene["mate"] = null;
     if (s.effects.includes("mate")) {

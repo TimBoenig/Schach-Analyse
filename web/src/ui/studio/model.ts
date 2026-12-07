@@ -86,6 +86,13 @@ export interface Scene {
    */
   moveTimes?: number[];
   /**
+   * The scene's own piece of the voice file (a generated ElevenLabs voice or the creator's takes, kept whole as the project's
+   * "voicesrc" clip): seconds `from` to `to` of that file play `at` seconds after the scene starts. Because each scene carries
+   * its own piece, the voice moves with the scene when scenes are reordered, removed, lengthened or given pauses, and a scene
+   * is never shorter than its piece. `words`: each spoken word with its second since the scene start, for the AI editor.
+   */
+  voiceCut?: VoiceCut;
+  /**
    * Camera angles that cut through the scene on the beat (empty = the scene's own `camera` all the way).
    * With a hit-stop they start after it: build-up, freeze, then fast cuts.
    */
@@ -438,8 +445,18 @@ export interface StudioProject {
  * a comment field that types the question, a bookmark that drops in, an A/B quiz, a follow button that is pressed,
  * and an arrow that points at the app's own button column.
  */
-export type EngageKind = "like" | "comment" | "save" | "quiz" | "follow" | "point";
-export const ENGAGE_KINDS: EngageKind[] = ["like", "comment", "save", "quiz", "follow", "point"];
+export interface VoiceCut {
+  from: number;
+  to: number;
+  at: number;
+  words?: [string, number][];
+}
+
+/** Seconds a scene's voice piece starts after the scene by default (a breath, so a cut never clips the first sound). */
+export const VOICE_AT = 0.15;
+
+export type EngageKind = "like" | "comment" | "save" | "quiz" | "follow" | "point" | "site";
+export const ENGAGE_KINDS: EngageKind[] = ["like", "comment", "save", "quiz", "follow", "point", "site"];
 
 export interface Engage {
   id: string;
@@ -831,6 +848,24 @@ const colour = (v: unknown, fallback: string) => (typeof v === "string" && /^#[0
 const TONE_IDS = ["accent", "good", "bad", "idea", "white"] as const;
 
 /** Repairs a project read from storage or an imported file, so a broken field never breaks the studio. */
+/** A scene's voice piece from stored or AI-written data, or null when it makes no sense. */
+export function voiceCutOf(v: unknown): VoiceCut | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const from = typeof o.from === "number" && Number.isFinite(o.from) ? Math.max(0, o.from) : NaN;
+  const to = typeof o.to === "number" && Number.isFinite(o.to) ? o.to : NaN;
+  if (!(to > from + 0.02) || to - from > 120) return null;
+  const at = num(o.at, 0, 30, VOICE_AT);
+  const words = Array.isArray(o.words)
+    ? o.words
+        .filter((w): w is [string, number] => Array.isArray(w) && typeof w[0] === "string" && typeof w[1] === "number" && Number.isFinite(w[1]))
+        .slice(0, 80)
+        .map(([w, t]) => [w.slice(0, 30), Math.round(Math.max(0, t) * 1000) / 1000] as [string, number])
+    : [];
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  return { from: r3(from), to: r3(to), at: r3(at), ...(words.length ? { words } : {}) };
+}
+
 export function normalizeProject(raw: unknown): StudioProject {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const st = (r.style && typeof r.style === "object" ? r.style : {}) as Record<string, unknown>;
@@ -976,6 +1011,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       ...(typeof s.pause === "number" && s.pause > 0 ? { pause: num(s.pause, 0, 20, 0) } : {}),
       ...(typeof s.gap === "number" && s.gap > 0 ? { gap: num(s.gap, 0, 10, 0) } : {}),
       ...(Array.isArray(s.moveTimes) && s.moveTimes.length && s.moveTimes.every((x) => typeof x === "number" && Number.isFinite(x)) ? { moveTimes: (s.moveTimes as number[]).slice(0, 16).map((x) => Math.round(Math.min(60, Math.max(0, x)) * 1000) / 1000) } : {}),
+      ...(voiceCutOf(s.voiceCut) ? { voiceCut: voiceCutOf(s.voiceCut)! } : {}),
       ...(s.leadIn === true ? { leadIn: true } : {}),
       ...(typeof s.transition === "string" && s.transition !== "cut" && (TRANSITIONS as string[]).includes(s.transition) ? { transition: s.transition as Transition } : {}),
       ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),

@@ -135,9 +135,10 @@ export function treeFromPgn(text: string, startFen = START_FEN): { tree: GameTre
 // ---------- automatic explanations ----------
 
 const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
-const ACC: Record<PieceSymbol, string> = { p: t("den Bauern"), n: t("den Springer"), b: t("den Läufer"), r: t("den Turm"), q: t("die Dame"), k: t("den König") };
-const DAT: Record<PieceSymbol, string> = { p: t("dem Bauern"), n: t("dem Springer"), b: t("dem Läufer"), r: t("dem Turm"), q: t("der Dame"), k: t("dem König") };
-const SIDE = { w: t("Weiß"), b: t("Schwarz") } as const;
+// Read when a sentence is written, not when the module loads, so they follow the language set after loading.
+const ACC = (): Record<PieceSymbol, string> => ({ p: t("den Bauern"), n: t("den Springer"), b: t("den Läufer"), r: t("den Turm"), q: t("die Dame"), k: t("den König") });
+const DAT = (): Record<PieceSymbol, string> => ({ p: t("dem Bauern"), n: t("dem Springer"), b: t("dem Läufer"), r: t("dem Turm"), q: t("der Dame"), k: t("dem König") });
+const SIDE = () => ({ w: t("Weiß"), b: t("Schwarz") }) as const;
 const CENTRE = new Set(["d4", "e4", "d5", "e5"]);
 
 export interface Insight {
@@ -192,16 +193,16 @@ function mateThreat(after: Chess, m: Move): string | null {
 export function explainMove(fenBefore: string, san: string, ply: number): Insight {
   const chess = new Chess(fenBefore);
   const m = chess.move(san);
-  const side = SIDE[m.color];
+  const side = SIDE()[m.color];
   const arrows: StudioArrow[] = [];
   const marks: StudioMark[] = [];
   let text: string;
   if (m.flags.includes("k") || m.flags.includes("q")) text = t("{side} rochiert {1} und bringt den *König in Sicherheit*.", { side, 1: m.flags.includes("k") ? t("kurz") : t("lang") });
   else if (m.captured) {
-    text = t("{side} schlägt mit {1} auf *{to}*.", { side, 1: DAT[m.piece], to: m.to });
+    text = t("{side} schlägt mit {1} auf *{to}*.", { side, 1: DAT()[m.piece], to: m.to });
     marks.push({ square: m.to, tone: "bad" });
-  } else if (m.promotion) text = t("Der Bauer erreicht die letzte Reihe und wird zur *{0}*.", { 0: m.promotion === "q" ? t("Dame") : ACC[m.promotion].replace(/^(den|die|the) /, "") }); // i18n: regex
-  else text = t("{side} zieht {1} nach *{to}*.", { side, 1: ACC[m.piece], to: m.to });
+  } else if (m.promotion) text = t("Der Bauer erreicht die letzte Reihe und wird zur *{0}*.", { 0: m.promotion === "q" ? t("Dame") : ACC()[m.promotion].replace(/^(den|die|the) /, "") }); // i18n: regex
+  else text = t("{side} zieht {1} nach *{to}*.", { side, 1: ACC()[m.piece], to: m.to });
   // Extra clauses replace the sentence's full stop, so each language keeps its own word order.
   const base = text.replace(/\.$/, "");
   if (chess.isCheckmate()) text = t("{text}. *Schachmatt!*", { text: base });
@@ -213,7 +214,7 @@ export function explainMove(fenBefore: string, san: string, ply: number): Insigh
       text = t("{text} und *droht Matt* auf {square}.", { text: base, square: mate });
       arrows.push({ from: m.to, to: mate, tone: "bad" });
     } else if (hits.length) {
-      const list = hits.map((h) => t("{piece} auf {square}", { piece: ACC[h.piece], square: h.square }));
+      const list = hits.map((h) => t("{piece} auf {square}", { piece: ACC()[h.piece], square: h.square }));
       text = t("{text} und greift {targets} an.", { text: base, targets: list.length > 1 ? t("{list} und {last}", { list: list.slice(0, -1).join(", "), last: list[list.length - 1] }) : list[0] });
       for (const h of hits) arrows.push({ from: m.to, to: h.square, tone: "bad" });
     } else if (ply < 6 && m.piece === "p" && CENTRE.has(m.to)) text = t("{text} und besetzt das *Zentrum*.", { text: base });
@@ -397,7 +398,7 @@ export function buildProject(tree: GameTree, a: Answers): StudioProject {
       scenes.push(
         scene({
           card: "poll",
-          title: a.kind === "puzzle" ? t("Welcher Zug gewinnt?") : t("Was spielt {0} jetzt?", { 0: SIDE[board.turn()] }),
+          title: a.kind === "puzzle" ? t("Welcher Zug gewinnt?") : t("Was spielt {0} jetzt?", { 0: SIDE()[board.turn()] }),
           text: t("Stimm in den Kommentaren ab"),
           options: options.map((o, i) => `${letters[i]}) ${displaySan(o)}`),
           countdown: 3,
