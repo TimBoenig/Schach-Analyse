@@ -82,6 +82,8 @@ export interface Scene {
   countdown: number;
   /** The length was set below what the scene naturally needs: moves and effects are played faster to fit it. */
   squeeze: boolean;
+  /** Part of the closing clip (endClip.ts): swapped or removed as a whole, the video before it stays. */
+  endClip?: boolean;
   mood: Mood;
   effects: Effect[];
   badge: Badge;
@@ -1011,6 +1013,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       options: (Array.isArray(s.options) ? s.options : []).filter((o): o is string => typeof o === "string").slice(0, 5).map((o) => o.slice(0, 48)),
       countdown: num(s.countdown, 0, 10, 0),
       squeeze: s.squeeze === true,
+      ...(s.endClip === true ? { endClip: true } : {}),
       mood: pick(s.mood, ["happy", "think", "wow", "sad"] as const, "happy"),
       effects: [...new Set((Array.isArray(s.effects) ? s.effects : []).filter((e): e is Effect => typeof e === "string" && e in EFFECT_LABEL))],
       badge: BADGE_FROM_SYMBOL[String(s.badge)] ?? pick(s.badge, Object.keys(BADGE_LABEL) as Badge[], ""),
