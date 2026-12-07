@@ -48,9 +48,8 @@ export function DockArea(p: {
     const d = area === "left" ? e.clientX - s.x : area === "right" ? s.x - e.clientX : s.y - e.clientY;
     p.onResize(s.size + d);
   };
-  const style = area === "bottom" ? { height: `${p.size}px` } : { width: `${p.size}px` };
   return (
-    <section class={`nle-dock nle-dock-${area}`} style={style} aria-label={docks.map((d) => d.title()).join(", ")}>
+    <section class={`nle-dock nle-dock-${area}`} aria-label={docks.map((d) => d.title()).join(", ")}>
       <div class="nle-dock-tabs" role="tablist">
         {docks.map((d) => (
           <button key={d.id} role="tab" aria-selected={d.id === front} class={d.id === front ? "on" : ""} onClick={() => p.onFront(d.id)} title={d.desc?.()} {...p.bindMenu(() => tabMenu(d))}>

@@ -38,7 +38,8 @@ export function ShortcutsDialog(p: { actions: StudioAction[]; keymap: Keymap; ov
   };
 
   const needle = q.trim().toLowerCase();
-  const visible = p.actions.filter((a) => !needle || a.label.toLowerCase().includes(needle) || (p.keymap[a.id] ?? []).some((k) => comboLabel(k).toLowerCase().includes(needle)));
+  // Entries for one project, format or view (ids with ":") come and go; they get no keys.
+  const visible = p.actions.filter((a) => !a.id.includes(":")).filter((a) => !needle || a.label.toLowerCase().includes(needle) || (p.keymap[a.id] ?? []).some((k) => comboLabel(k).toLowerCase().includes(needle)));
   const groups: [string, StudioAction[]][] = [...MENUS.map((m) => [MENU_LABEL[m](), visible.filter((a) => a.menu === m)] as [string, StudioAction[]]), [t("Nur Tastatur"), visible.filter((a) => !a.menu)]];
 
   return (

@@ -26,6 +26,7 @@ export const DOCKS: DockDef[] = [
   { id: "media", title: () => t("Projektdateien"), icon: "layers", area: "left", desc: () => t("Eigene Videos, Bilder und Töne des Projekts") },
   { id: "effects", title: () => t("Effekte"), icon: "spark", area: "left", desc: () => t("Effekte zum Ziehen auf Szenen und Ebenen") },
   { id: "transitions", title: () => t("Übergänge"), icon: "bolt", area: "left", desc: () => t("Blenden zwischen den Szenen") },
+  { id: "sounds", title: () => t("Soundeffekte"), icon: "sound", area: "left", desc: () => t("Eigene Effekt-Töne auf die Zeitleiste legen") },
   { id: "history", title: () => t("Verlauf"), icon: "undo", area: "left", advanced: true, desc: () => t("Jeder Schritt zum Zurückspringen") },
   { id: "properties", title: () => t("Eigenschaften"), icon: "tools", area: "right", desc: () => t("Szene, Ebenen, Look, Ton und Werkzeuge") },
   { id: "timeline", title: () => t("Zeitleiste"), icon: "clock", area: "bottom", desc: () => t("Spuren, Schnitte und Abspielkopf") },

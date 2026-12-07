@@ -126,7 +126,7 @@ describe("history", () => {
 describe("docks", () => {
   it("opens the simple view like OpenShot and the advanced view with everything", () => {
     const s = simpleLayout();
-    expect(docksIn(s, "left").map((d) => d.id)).toEqual(["scenes", "media", "effects", "transitions"]);
+    expect(docksIn(s, "left").map((d) => d.id)).toEqual(["scenes", "media", "effects", "transitions", "sounds"]);
     expect(docksIn(s, "right").map((d) => d.id)).toEqual(["properties"]);
     expect(docksIn(s, "bottom").map((d) => d.id)).toEqual(["timeline"]);
     expect(docksIn(advancedLayout(), "right").map((d) => d.id)).toEqual(["properties", "history"]);
@@ -155,5 +155,50 @@ describe("docks", () => {
     expect(l.size.left).toBe(180);
     expect(l.size.right).toBe(372);
     expect(cleanLayout("garbage")).toEqual(simpleLayout());
+  });
+});
+
+describe("studio actions", () => {
+  it("keeps the AI import, quick video, promo and sounds in the menus and gives each a key from the plan", async () => {
+    const { studioActions } = await import("../../src/ui/studio/shell/studioActions");
+    const { compile } = await import("../../src/ui/studio/timeline");
+    const project = normalizeProject(reelTemplate()) as StudioProject;
+    const opened: string[] = [];
+    const noop = () => {};
+    const api = new Proxy(
+      {
+        project,
+        projects: [project],
+        timeline: compile(project),
+        time: 0,
+        sel: 0,
+        playing: false,
+        tool: "none",
+        safe: true,
+        hasLayer: false,
+        canUndo: false,
+        canRedo: false,
+        canPaste: false,
+        canExport: true,
+        fullscreen: false,
+        layout: simpleLayout(),
+        docks: simpleLayout().open.map((id) => ({ id, title: () => id, icon: "scene", area: "left" })),
+        views: [],
+        lang: "auto",
+        openDialog: (d: string) => opened.push(d),
+      } as Record<string, unknown>,
+      { get: (t, k: string) => (k in t ? t[k] : noop) },
+    );
+    const list = studioActions(api as never);
+    const byId = new Map(list.map((a) => [a.id, a]));
+    for (const id of ["aiImport", "quickVideo", "promo", "pgnImport", "soundLibrary"]) {
+      expect(byId.get(id)?.menu).toBe("file");
+      byId.get(id)?.run();
+    }
+    expect(opened).toEqual(["ai", "quick", "promo", "pgn", "sounds"]);
+    const km = withOverrides({});
+    for (const id of ["undo", "redo", "playToggle", "exportVideo", "saveFrame", "addTitle", "jumpStart", "prevEdit"]) expect(km[id]?.length).toBeGreaterThan(0);
+    // ids are unique, so the keymap reaches each action
+    expect(new Set(list.map((a) => a.id)).size).toBe(list.length);
   });
 });

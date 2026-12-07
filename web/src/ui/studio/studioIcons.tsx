@@ -41,6 +41,8 @@ const PATHS: Record<string, ComponentChildren> = {
   help: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   history: <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />,
+  forward: <path d="m9 6 6 6-6 6" />,
+  arrow: <path d="M5 19 19 5M10 5h9v9" />,
   dock: <path d="M3 4h18v16H3zM9 4v16M9 14h12" />,
 };
 
