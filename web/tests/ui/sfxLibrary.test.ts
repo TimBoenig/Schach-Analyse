@@ -42,7 +42,7 @@ describe("folder upload", () => {
     await clearSfxLibrary();
     const res = await addSfxFiles([file("hit_01.wav", "Pack/Impacts/hit_01.wav"), file("hit_01.wav", "Pack/Impacts/hit_01.wav"), file("readme.txt", "Pack/readme.txt"), file("tick.wav", "Pack/tick.wav")], decode);
     expect(res.added.map((s) => [s.name, s.folder, s.tags])).toEqual([
-      ["hit 01", "Impacts", ["impact"]],
+      ["hit 01", "Pack/Impacts", ["impact"]],
       ["tick", "Pack", ["click"]],
     ]);
     expect(res.skipped).toEqual(["hit_01.wav"]);
