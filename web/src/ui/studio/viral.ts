@@ -12,7 +12,8 @@ import type { Assets } from "./compose";
 import { BADGE_GLOW } from "./reel";
 import { pieceKey } from "./flat";
 import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
-import { headlineFade, headlineShown, KEY_COLOR_HEX, type StudioProject } from "./model";
+import { drawOffBoard } from "./offboard";
+import { headlineFade, headlineShown, isOffBoard, KEY_COLOR_HEX, type StudioProject } from "./model";
 import type { SafeArea } from "./safeZones";
 import { PORTRAIT_AT, PORTRAIT_T, xzSquare, type Frame, type FramePiece } from "./timeline";
 
@@ -161,6 +162,8 @@ export function paintViral(ctx: CanvasRenderingContext2D, frame: Frame, project:
   }
   if (frame.react && quiet > 0.01) drawReact(ctx, frame.react, frame, view, W, H, u, quiet);
   if (card.kind === "versus" && card.alpha > 0.01) drawVersus(ctx, frame, assets, W, H, u, project.style.textScale, view.safe);
+  // Off-board cards take the whole picture, the board included.
+  if (isOffBoard(card.kind) && card.alpha > 0.01) drawOffBoard(ctx, frame, project, (y, h, share) => laneAt(view.safe, W, y, h, u, share));
 }
 
 /** The hook line pinned to the top: heavy white letters with a black edge, *starred* words red. It drops in at the very start and steps aside for cards. */

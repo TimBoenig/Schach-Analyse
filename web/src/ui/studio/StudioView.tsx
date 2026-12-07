@@ -1897,6 +1897,24 @@ function SceneEditor({
             {t("+ Zu einer anderen Stellung springen")}
           </button>
         )}
+        {(scene.card === "chat" || scene.card === "list") && (
+          <Field
+            label={scene.card === "chat" ? t("Nachrichten des Chats") : t("Zeilen der Checkliste")}
+            hint={scene.card === "chat" ? t("Mit „> “ am Anfang schreibst du, ohne schreibt die andere Seite.") : t("Jede Zeile wird nacheinander abgehakt.")}
+          >
+            {[0, 1, 2, 3].map((i) => (
+              <input
+                key={i}
+                value={scene.options[i] ?? ""}
+                placeholder="…"
+                onInput={(e) => {
+                  const options = [0, 1, 2, 3].map((k) => (k === i ? e.currentTarget.value : scene.options[k] ?? "")).filter((o, k) => o.trim() || k < i);
+                  onChange({ options });
+                }}
+              />
+            ))}
+          </Field>
+        )}
         {scene.card === "poll" && (
           <Field label={t("Antworten der Umfrage")} hint={t("z. B. „A) Lb5“. Die Zuschauer stimmen in den Kommentaren ab.")}>
             {[0, 1, 2].map((i) => (

@@ -6,7 +6,7 @@ import { BRAND_DOMAIN, FILE_PREFIX } from "../../brand";
 import { lang, t } from "../../i18n";
 import { exportProjectFile } from "./batchExport";
 import { FORMAT_SIZE, type StudioProject } from "./model";
-import { promoHook, promoProject, PROMOS, type PromoId } from "./promo";
+import { promoHook, promoHooks, promoProject, PROMOS, type PromoId } from "./promo";
 import { download } from "./record";
 import { StudioStage } from "./stage";
 import { Seg } from "./studioUi";
@@ -81,6 +81,13 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
               <span>{t("Hook (erste Zeile im Bild, *Wort* = Akzentfarbe)")}</span>
               <input value={hook} placeholder={promoHook(id, l)} onInput={(e) => setHook((e.target as HTMLInputElement).value)} maxLength={80} />
             </label>
+            <div class="pm-row pm-hooks" role="group" aria-label={t("Hook-Vorschläge")}>
+              {promoHooks(id, l).map((h) => (
+                <button key={h} class={`btn ghost ${(hook || promoHook(id, l)) === h ? "on" : ""}`} onClick={() => setHook(h)}>
+                  {h.replace(/[*~]/g, "")}
+                </button>
+              ))}
+            </div>
             <div class="pm-row">
               <span>{t("Sprache im Video")}</span>
               <Seg
