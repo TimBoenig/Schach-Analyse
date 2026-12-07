@@ -10,9 +10,14 @@
 //   - "search": a search bar types the title letter by letter, the options are the suggestions, the subtitle is the answer card.
 //   - "split":  two columns, one "left | right" row per option (the label "Left|Right" names the columns): the pain against the answer.
 //   - "ticker": the options flash one after the other, full screen, one word per hard cut: the pace of a trailer.
+//   - "bars":   statistics as horizontal bars, one "Label | 62%" row per option that fill up in turn ("!" starts a row that is shown red).
+//   - "ring":   one big figure counting up inside a ring (the label, e.g. "74%"), the title above and the subtitle below say what it is, the first option is a chip.
+//   - "table":  a league table, one "Name | 1530" row per option; a row that starts with ">" is yours and climbs to its place.
+//               All three show a small "example data" tag: they illustrate how the app presents a number, they are not real players.
 //   - "graph":  an evaluation curve that drifts along level and collapses at a blunder; the label names the moment. The curve is
 //               drawn from a fixed shape, it stands for "a game", it is not any real game's data.
-import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
+import { backOut, clamp01, easeOut, fitLine, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
+import { lang, tr } from "../../i18n";
 import type { StudioProject } from "./model";
 import type { Frame } from "./timeline";
 
@@ -32,6 +37,13 @@ export const CHAT_AT = (i: number): number => 0.15 + i * 0.8;
 export const LIST_AT = (i: number): number => 0.3 + i * 0.5;
 export const TICKER_AT = (i: number): number => 0.1 + i * 0.5;
 export const SPLIT_AT = (i: number): number => 0.35 + i * 0.55;
+export const BARS_AT = (i: number): number => 0.25 + i * 0.4;
+export const BARS_FILL = 0.7;
+export const RING_FROM = 0.2;
+export const RING_RUN = 1.2;
+export const TABLE_AT = (i: number): number => 0.2 + i * 0.14;
+export const TABLE_CLIMB_AT = 1.0;
+export const TABLE_CLIMB = 0.7;
 export const SEARCH_START = 0.3;
 export const SEARCH_CPS = 16;
 export const STRIKE_LINE_AT = 0.4;
@@ -92,7 +104,7 @@ export function drawOffBoard(ctx: CanvasRenderingContext2D, frame: Frame, projec
   const label = frame.label.trim();
   const title = frame.title.text.trim();
   const sub = frame.text.text.replace(/\|/g, " ").trim();
-  if (label && kind !== "graph" && kind !== "split") kicker(ctx, label, lane, H * 0.24, accent, u, age);
+  if (label && kind !== "graph" && kind !== "split" && kind !== "ring") kicker(ctx, label, lane, H * 0.24, accent, u, age);
   if (kind === "stat") stat(ctx, title, sub, W, H, u, k, accent, age, lane);
   else if (kind === "strike") strike(ctx, title, sub, W, H, u, k, accent, age, lane);
   else if (kind === "chat") chat(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
@@ -101,6 +113,10 @@ export function drawOffBoard(ctx: CanvasRenderingContext2D, frame: Frame, projec
   else if (kind === "split") split(ctx, title, label, frame.scene.options, H, u, k, accent, age, lane);
   else if (kind === "ticker") ticker(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
   else if (kind === "graph") graph(ctx, title, label, sub, H, u, k, accent, age, lane);
+  else if (kind === "bars") bars(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+  else if (kind === "ring") ring(ctx, title, label, sub, frame.scene.options, H, u, k, accent, age, lane);
+  else if (kind === "table") table(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+  if (kind === "bars" || kind === "ring" || kind === "table") exampleTag(ctx, (project.lang ?? lang()) as "de" | "en", H, u, age, lane);
   ctx.restore();
 }
 
@@ -454,6 +470,57 @@ export function tickerWords(options: string[]): string[] {
   return options.map((o) => o.trim()).filter(Boolean);
 }
 
+export interface StatRow {
+  label: string;
+  /** What is printed at the end of the row ("62%", "1530"). */
+  text: string;
+  /** 0..1 against the largest value of the card. */
+  share: number;
+  value: number;
+  /** "!" in front (bars: shown red). */
+  bad: boolean;
+  /** ">" in front (table: your row). */
+  you: boolean;
+}
+
+/** The rows of a bars or table card: "Label | value"; the number in the value sets the length, the text is printed as written. */
+export function statRows(options: string[]): StatRow[] {
+  const rows = options
+    .map((o) => o.trim())
+    .filter(Boolean)
+    .map((o) => {
+      const you = o.startsWith(">");
+      const bad = o.startsWith("!");
+      const body = you || bad ? o.slice(1).trim() : o;
+      const [label, ...rest] = body.split("|");
+      const text = rest.join("|").trim();
+      const num = /-?\d+(?:[.,]\d+)?/.exec(text);
+      return { label: label.trim(), text, value: num ? parseFloat(num[0].replace(",", ".")) : 0, bad, you, share: 0 };
+    });
+  const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
+  return rows.map((r) => ({ ...r, share: clamp01(Math.abs(r.value) / max) }));
+}
+
+/** The figure of a ring card: "74%" counts up from 0 to 74 and keeps its "%"; a title without a number stays as it is. */
+export function ringFigure(title: string): { value: number; prefix: string; suffix: string } | null {
+  const m = /^(\D*?)(\d+(?:[.,]\d+)?)(.*)$/.exec(title.replace(/[*~]/g, "").trim());
+  if (!m) return null;
+  return { prefix: m[1], value: parseFloat(m[2].replace(",", ".")), suffix: m[3] };
+}
+
+/** The slot (fractional while moving) each row of a table card is drawn at: your row starts in last place and climbs to its own. */
+export function tableSlots(rows: StatRow[], age: number): number[] {
+  const youAt = rows.findIndex((r) => r.you);
+  const climb = easeOut((age - TABLE_CLIMB_AT) / TABLE_CLIMB);
+  return rows.map((_, i) => {
+    if (youAt < 0 || youAt === rows.length - 1) return i;
+    // You start in last place; everyone you pass moves down one slot.
+    if (i === youAt) return youAt + (rows.length - 1 - youAt) * (1 - climb);
+    if (i > youAt) return i - (1 - climb);
+    return i;
+  });
+}
+
 /** How long a card needs to show all it has (the editor and the promo templates use it to size a scene). */
 export function cardSeconds(kind: string, options: string[], title = ""): number {
   const n = options.filter((o) => o.trim()).length;
@@ -463,6 +530,9 @@ export function cardSeconds(kind: string, options: string[], title = ""): number
   if (kind === "split") return SPLIT_AT(Math.max(0, n - 1)) + 1;
   if (kind === "search") return searchTyped(title.length) + 1.4;
   if (kind === "graph") return GRAPH_DROP_AT + 1.2;
+  if (kind === "bars") return BARS_AT(Math.max(0, n - 1)) + BARS_FILL + 0.9;
+  if (kind === "ring") return RING_FROM + RING_RUN + 1;
+  if (kind === "table") return TABLE_CLIMB_AT + TABLE_CLIMB + 0.9;
   if (kind === "strike") return STRIKE_ANSWER_AT + 1;
   return 1.6;
 }
@@ -641,4 +711,167 @@ function ticker(ctx: CanvasRenderingContext2D, title: string, options: string[],
     ctx.arc(lane(dotY, 0, 1).cx + (d - (words.length - 1) / 2) * gap, dotY, 8 * u, 0, Math.PI * 2);
     ctx.fill();
   });
+}
+
+/** A small tag on the statistic cards: the numbers on them show how the app presents a figure, they are not anyone's real result. */
+function exampleTag(ctx: CanvasRenderingContext2D, l: "de" | "en", H: number, u: number, age: number, lane: Lane): void {
+  const y = H * 0.9;
+  const at = lane(y, 40 * u, 0.7);
+  ctx.save();
+  ctx.globalAlpha *= clamp01((age - 0.4) / 0.3) * 0.7;
+  ctx.font = `700 ${28 * u}px ${SANS}`;
+  ctx.textAlign = "center";
+  ctx.fillStyle = SOFT;
+  ctx.fillText(tr(l, "Beispieldaten").toUpperCase(), at.cx, y, at.max);
+  ctx.restore();
+}
+
+function heading(ctx: CanvasRenderingContext2D, title: string, y: number, u: number, k: number, accent: string, age: number, lane: Lane): number {
+  if (!title) return y;
+  const b = block(ctx, title, lane, y, 2, 80 * u * k, 900, 0.86);
+  ctx.save();
+  ctx.globalAlpha *= clamp01(age / 0.12);
+  const bottom = drawLines(ctx, b.lines, b.cx, y, b.size, 900, INK, accent);
+  ctx.restore();
+  return bottom;
+}
+
+function bars(ctx: CanvasRenderingContext2D, title: string, options: string[], H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const rows = statRows(options);
+  let y = heading(ctx, title, H * 0.2, u, k, accent, age, lane) + 70 * u;
+  const size = 46 * u * k;
+  const step = Math.min(190 * u, (H * 0.84 - y) / Math.max(1, rows.length));
+  rows.forEach((r, i) => {
+    const t = age - BARS_AT(i);
+    const l = lane(y, size * 2, 0.9);
+    const w = l.max * 0.92;
+    const x = l.cx - w / 2;
+    if (t > 0) {
+      const colour = r.bad ? BAD : accent;
+      ctx.save();
+      ctx.globalAlpha *= clamp01(t / 0.15);
+      ctx.textAlign = "left";
+      ctx.font = `800 ${size}px ${SANS}`;
+      ctx.fillStyle = INK;
+      ctx.fillText(r.label, x, y + size, w * 0.7);
+      const fill = easeOut(t / BARS_FILL);
+      ctx.textAlign = "right";
+      ctx.fillStyle = colour;
+      ctx.fillText(r.text.replace(/[\d.,]+/, (n) => String(Math.round(parseFloat(n.replace(",", ".")) * fill * 10) / 10)), x + w, y + size, w * 0.3);
+      const by = y + size + 22 * u;
+      const bh = 34 * u;
+      ctx.fillStyle = "rgba(255,255,255,0.1)";
+      roundRect(ctx, x, by, w, bh, bh / 2);
+      ctx.fill();
+      ctx.fillStyle = colour;
+      ctx.shadowColor = `rgba(${rgb(colour)},0.6)`;
+      ctx.shadowBlur = 24 * u;
+      roundRect(ctx, x, by, Math.max(bh, w * r.share * fill), bh, bh / 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    y += step;
+  });
+}
+
+function ring(ctx: CanvasRenderingContext2D, title: string, figure: string, sub: string, options: string[], H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  heading(ctx, title, H * 0.17, u, k, accent, age, lane);
+  const l = lane(H * 0.46, 0, 0.9);
+  const R = Math.min(l.max * 0.34, H * 0.15);
+  const cy = H * 0.44;
+  const fig = ringFigure(figure);
+  const run = easeOut((age - RING_FROM) / RING_RUN);
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineWidth = 46 * u;
+  ctx.strokeStyle = "rgba(255,255,255,0.1)";
+  ctx.beginPath();
+  ctx.arc(l.cx, cy, R, 0, Math.PI * 2);
+  ctx.stroke();
+  const share = fig ? clamp01(fig.value / 100) : 1;
+  ctx.strokeStyle = accent;
+  ctx.shadowColor = `rgba(${rgb(accent)},0.7)`;
+  ctx.shadowBlur = 30 * u;
+  ctx.beginPath();
+  ctx.arc(l.cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share * run);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // The figure inside counts up with the ring.
+  const shown = fig ? `${fig.prefix}${Math.round(fig.value * run * 10) / 10}${fig.suffix}` : figure.replace(/[*~]/g, "");
+  ctx.fillStyle = INK;
+  ctx.textAlign = "center";
+  const size = fitLine(ctx, shown, R * 1.5, 150 * u * k, (sz) => `900 ${sz}px ${SANS}`);
+  ctx.font = `900 ${size}px ${SANS}`;
+  ctx.fillText(shown, l.cx, cy + size * 0.35);
+  ctx.restore();
+  const chip = options.map((o) => o.trim()).find(Boolean);
+  let y = cy + R + 150 * u;
+  if (sub) {
+    const b = block(ctx, sub, lane, y, 2, 66 * u * k, 800, 0.84);
+    ctx.save();
+    ctx.globalAlpha *= clamp01((age - 0.5) / 0.25);
+    y = drawLines(ctx, b.lines, b.cx, y, b.size, 800, INK, accent) + 50 * u;
+    ctx.restore();
+  }
+  if (chip) {
+    const t = age - (RING_FROM + RING_RUN);
+    if (t > 0) {
+      const s = backOut(t / 0.3);
+      ctx.save();
+      ctx.font = `800 ${46 * u}px ${SANS}`;
+      const w = ctx.measureText(chip).width + 70 * u;
+      ctx.translate(l.cx, y + 30 * u);
+      ctx.scale(s, s);
+      ctx.fillStyle = GOOD;
+      roundRect(ctx, -w / 2, -45 * u, w, 90 * u, 45 * u);
+      ctx.fill();
+      ctx.fillStyle = "#04120d";
+      ctx.textAlign = "center";
+      ctx.fillText(chip, 0, 16 * u, w);
+      ctx.restore();
+    }
+  }
+}
+
+function table(ctx: CanvasRenderingContext2D, title: string, options: string[], H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const rows = statRows(options).slice(0, 7);
+  const top = heading(ctx, title, H * 0.2, u, k, accent, age, lane) + 60 * u;
+  const rowH = Math.min(124 * u, (H * 0.86 - top) / Math.max(1, rows.length));
+  const slots = tableSlots(rows, age);
+  const size = Math.min(46 * u * k, rowH * 0.42);
+  // Draw the others first so that your row passes over them.
+  const order = rows.map((_, i) => i).sort((a, b) => Number(rows[a].you) - Number(rows[b].you));
+  for (const i of order) {
+    const r = rows[i];
+    const t = age - TABLE_AT(i);
+    if (t <= 0) continue;
+    const y = top + slots[i] * rowH;
+    const l = lane(y, rowH, 0.92);
+    const w = l.max * 0.94;
+    const x = l.cx - w / 2;
+    ctx.save();
+    ctx.globalAlpha *= clamp01(t / 0.15);
+    ctx.translate((1 - easeOut(t / 0.3)) * 120 * u, 0);
+    ctx.fillStyle = r.you ? accent : "rgba(255,255,255,0.07)";
+    if (r.you) {
+      ctx.shadowColor = `rgba(${rgb(accent)},0.55)`;
+      ctx.shadowBlur = 26 * u;
+    }
+    roundRect(ctx, x, y, w, rowH - 14 * u, 26 * u);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    const ink = r.you ? "#06080d" : INK;
+    ctx.font = `900 ${size}px ${SANS}`;
+    ctx.textAlign = "left";
+    ctx.fillStyle = r.you ? ink : SOFT;
+    // The rank follows the slot the row sits in at this moment.
+    ctx.fillText(String(Math.round(slots[i]) + 1), x + 34 * u, y + (rowH - 14 * u) / 2 + size * 0.35);
+    ctx.fillStyle = ink;
+    ctx.font = `800 ${size}px ${SANS}`;
+    ctx.fillText(r.label, x + 34 * u + size * 1.6, y + (rowH - 14 * u) / 2 + size * 0.35, w * 0.5);
+    ctx.textAlign = "right";
+    ctx.font = `900 ${size}px ${SANS}`;
+    ctx.fillText(r.text, x + w - 34 * u, y + (rowH - 14 * u) / 2 + size * 0.35, w * 0.3);
+    ctx.restore();
+  }
 }

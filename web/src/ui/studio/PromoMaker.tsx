@@ -6,12 +6,12 @@ import { BRAND_DOMAIN, FILE_PREFIX } from "../../brand";
 import { lang, t } from "../../i18n";
 import { StudioAudio } from "./audio";
 import { exportProjectFile } from "./batchExport";
-import { FORMAT_SIZE, type StudioProject } from "./model";
+import { FORMAT_SIZE, TRANSITION_LABEL, TRANSITIONS, type StudioProject, type Transition } from "./model";
 import { PromoSeries } from "./PromoSeries";
 import { promoBeats, promoSpeech, withVoiceLines } from "./promoVoice";
 import { encodeWav } from "./voiceTrack";
 import { linesFor, VoiceFile, type FileVoice } from "./VoiceFile";
-import { promoHook, promoHooks, promoProject, PROMOS, type PromoId } from "./promo";
+import { promoHook, promoHooks, promoProject, PROMO_FEELS, PROMOS, type PromoFeel, type PromoId } from "./promo";
 import { download } from "./record";
 import { StudioStage } from "./stage";
 import { Seg } from "./studioUi";
@@ -28,6 +28,9 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
   const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [series, setSeries] = useState(false);
+  // How the scenes are joined, and seams picked by hand (by scene number).
+  const [feel, setFeel] = useState<PromoFeel>("smooth");
+  const [seams, setSeams] = useState<Record<number, Transition>>({});
   const cancel = useRef(false);
   // What is said over each scene can be rewritten (by scene number); a voice file laid onto the scenes makes the picture follow it.
   const [said, setSaid] = useState<Record<number, string>>({});
@@ -35,7 +38,7 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
   const audioRef = useRef<StudioAudio | null>(null);
   const audio = () => (audioRef.current ??= new StudioAudio());
   useEffect(() => () => audioRef.current?.close(), []);
-  const base = useMemo(() => promoProject(id, l, hook), [id, l, hook]);
+  const base = useMemo(() => promoProject(id, l, hook, { feel, transitions: seams }), [id, l, hook, feel, seams]);
   const spoken = useMemo(() => promoSpeech(base, l).map((x, i) => said[i] ?? x), [base, l, said]);
   const beats = useMemo(() => promoBeats(base, spoken), [base, spoken]);
   const voiced = useMemo(() => {
@@ -107,6 +110,7 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
                       setId(p.id);
                       setHook("");
                       setSaid({});
+                      setSeams({});
                     }}
                   >
                     <strong>{p.label()}</strong>
@@ -136,6 +140,32 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
                 ]}
                 onChange={setL}
               />
+            </div>
+            <div class="pm-voice">
+              <strong>{t("Übergänge")}</strong>
+              <p class="pm-meta">{t("Weich: saubere Schiebe-, Zoom- und Wisch-Übergänge. Hart: nur Schnitte. Wild: Zerreißen bei Patzern. Darunter kannst du jeden Übergang einzeln wählen.")}</p>
+              <Seg
+                value={feel}
+                options={PROMO_FEELS.map((f) => [f, f === "smooth" ? t("Weich") : f === "hard" ? t("Hart") : t("Wild")] as [PromoFeel, string])}
+                onChange={(f) => {
+                  setFeel(f);
+                  setSeams({});
+                }}
+              />
+              <ol class="pm-said">
+                {project.scenes.slice(1).map((s, j) => (
+                  <li key={s.id}>
+                    <span>{j + 2}</span>
+                    <select value={s.transition ?? "cut"} aria-label={t("Übergang in Szene {n}", { n: j + 2 })} onChange={(e) => setSeams({ ...seams, [j + 1]: e.currentTarget.value as Transition })}>
+                      {TRANSITIONS.map((k) => (
+                        <option key={k} value={k}>
+                          {TRANSITION_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+              </ol>
             </div>
             <div class="pm-voice">
               <strong>{t("Stimme")}</strong>

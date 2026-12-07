@@ -2040,18 +2040,18 @@ function SceneEditor({
             {t("+ Zu einer anderen Stellung springen")}
           </button>
         )}
-        {(scene.card === "chat" || scene.card === "list" || scene.card === "search" || scene.card === "split" || scene.card === "ticker") && (
+        {(scene.card === "chat" || scene.card === "list" || scene.card === "search" || scene.card === "split" || scene.card === "ticker" || scene.card === "bars" || scene.card === "ring" || scene.card === "table") && (
           <Field
-            label={scene.card === "chat" ? t("Nachrichten des Chats") : scene.card === "ticker" ? t("Wörter der Folge") : scene.card === "split" ? t("Zeilen der Spalten") : scene.card === "search" ? t("Vorschläge der Suche") : t("Zeilen der Checkliste")}
-            hint={scene.card === "chat" ? t("Mit „> “ am Anfang schreibst du, ohne schreibt die andere Seite.") : scene.card === "split" ? t("Pro Zeile „links | rechts“. Die Spaltennamen stehen in der kleinen Zeile über der Überschrift als „Links|Rechts“.") : t("Jede Zeile wird nacheinander gezeigt.")}
+            label={scene.card === "chat" ? t("Nachrichten des Chats") : scene.card === "ticker" ? t("Wörter der Folge") : scene.card === "split" ? t("Zeilen der Spalten") : scene.card === "bars" || scene.card === "table" ? t("Zeilen der Statistik") : scene.card === "ring" ? t("Chip unter dem Ring") : scene.card === "search" ? t("Vorschläge der Suche") : t("Zeilen der Checkliste")}
+            hint={scene.card === "bars" ? t("Pro Zeile „Name | 62%“. Mit „!“ am Anfang wird die Zeile rot.") : scene.card === "table" ? t("Pro Zeile „Name | 1530“. Mit „>“ am Anfang ist es deine Zeile, sie klettert nach oben.") : scene.card === "ring" ? t("Die Zahl (z. B. 74%) steht in der kleinen Zeile über der Überschrift, die erste Zeile hier ist ein kleiner grüner Chip.") : scene.card === "chat" ? t("Mit „> “ am Anfang schreibst du, ohne schreibt die andere Seite.") : scene.card === "split" ? t("Pro Zeile „links | rechts“. Die Spaltennamen stehen in der kleinen Zeile über der Überschrift als „Links|Rechts“.") : t("Jede Zeile wird nacheinander gezeigt.")}
           >
-            {[0, 1, 2, 3].map((i) => (
+            {(scene.card === "bars" || scene.card === "table" ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).map((i) => (
               <input
                 key={i}
                 value={scene.options[i] ?? ""}
                 placeholder="…"
                 onInput={(e) => {
-                  const options = [0, 1, 2, 3].map((k) => (k === i ? e.currentTarget.value : scene.options[k] ?? "")).filter((o, k) => o.trim() || k < i);
+                  const options = [0, 1, 2, 3, 4, 5].map((k) => (k === i ? e.currentTarget.value : scene.options[k] ?? "")).filter((o, k) => o.trim() || k < i);
                   onChange({ options });
                 }}
               />
