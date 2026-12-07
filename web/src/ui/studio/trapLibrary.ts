@@ -1,6 +1,6 @@
 // Ready-made video material: well-known opening traps and two famous games,
 // each with the moments an edit is cut around. Every line is checked move by
-// move in tests/ui/videoPlan.test.ts (legal, and a mate where `mate` says so).
+// move in tests/ui/videoIdeas.test.ts (legal, and a mate where `mate` says so).
 //
 // Plies are 1-based half-moves of `pgn`: ply 1 is White's first move.
 // - hook: the first move shown (the video starts in the position before it)

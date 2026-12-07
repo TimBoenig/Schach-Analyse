@@ -23,7 +23,7 @@ import { ENGAGE_HINT, ENGAGE_LABEL } from "./engage";
 import { LESSON_LIBRARY } from "./lessonLibrary";
 import { OPENING_LIBRARY } from "../../domain/training/library";
 import { defaultLines, loadUsed, markUsed, planFromOpening, quickOpening, teaserOpening, todaysOpening } from "./quickVideo";
-import { ENGAGE_KINDS, FORMAT_SIZE, type EngageKind, type Side, type StudioProject, type Tone } from "./model";
+import { ENGAGE_KINDS, FORMAT_SIZE, type EngageKind, type ReelCameraMode, type Side, type StudioProject, type Tone } from "./model";
 import {
   buildScript,
   estimateSeconds,
@@ -46,6 +46,9 @@ import {
   type BeatTiming,
   type LessonLength,
   type LessonLook,
+  isReelLook,
+  LESSON_CAMERAS,
+  LESSON_CAMERA_LABEL,
   type LessonPlan,
   type Pace,
 } from "./quickLesson";
@@ -149,6 +152,7 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
   const [pace, setPace] = useState<Pace>("normal");
   const [length, setLength] = useState<LessonLength>(60);
   const [look, setLook] = useState<LessonLook>("clean");
+  const [camera, setCamera] = useState<ReelCameraMode>("cuts");
   const [subtitles, setSubtitles] = useState(false);
   const [music, setMusic] = useState(true);
   const [engage, setEngage] = useState<EngageKind[]>(["like", "comment", "quiz", "site"]);
@@ -225,7 +229,7 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
     if (!plan || !beats.length || step !== "done") return null;
     const has = active.some(Boolean);
     const timing = has ? beats.map((_, i) => (active[i] ? timings[i] : null)) : undefined;
-    const project = lessonProject(beats, { lang: l, pace, look, subtitles, music, engage, timing, question: plan.question, name: plan.name, side: plan.side });
+    const project = lessonProject(beats, { lang: l, pace, look, camera, subtitles, music, engage, timing, question: plan.question, name: plan.name, side: plan.side });
     let withPost: StudioProject = { ...project, post: lessonPost(plan, l) };
     let voice: AudioBuffer | null = null;
     let wav: Blob | null = null;
@@ -256,7 +260,7 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
     const out: StudioProject = { ...withPost, video: { ...withPost.video, voice: !!voice } };
     return { project: out, timeline: compile(out), voice, wav };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, beats, step, mode, takes, fileTakes, timings, pace, look, subtitles, music, engage, l]);
+  }, [plan, beats, step, mode, takes, fileTakes, timings, pace, look, camera, subtitles, music, engage, l]);
 
   const stepIndex = STEPS.indexOf(step);
   const canGo = (s: Step) => s === "topic" || (s === "script" && beats.length > 0) || (s === "voice" && beats.length > 0) || (s === "done" && beats.length > 0 && canDone);
@@ -342,6 +346,8 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
               setLength={setLength}
               look={look}
               setLook={setLook}
+              camera={camera}
+              setCamera={setCamera}
               subtitles={subtitles}
               setSubtitles={setSubtitles}
               music={music}
@@ -611,6 +617,8 @@ function ScriptStep(p: {
   setLength: (v: LessonLength) => void;
   look: LessonLook;
   setLook: (v: LessonLook) => void;
+  camera: ReelCameraMode;
+  setCamera: (v: ReelCameraMode) => void;
   subtitles: boolean;
   setSubtitles: (v: boolean) => void;
   music: boolean;
@@ -670,6 +678,13 @@ function ScriptStep(p: {
           <span class="studio-label">{t("Look")}</span>
           <Seg value={p.look} options={LESSON_LOOKS.map((x) => [x, LESSON_LOOK_LABEL[x]()] as [LessonLook, string])} onChange={p.setLook} />
         </label>
+        {isReelLook(p.look) && (
+          <label class="studio-field">
+            <span class="studio-label">{t("Kamera")}</span>
+            <Seg value={p.camera} options={LESSON_CAMERAS.map((x) => [x, LESSON_CAMERA_LABEL[x]()] as [ReelCameraMode, string])} onChange={p.setCamera} />
+            <span class="studio-hint">{t("Zugschnitte: bei jedem Zug hart nah auf die Figur, danach hart zurück. Nachher im Editor weiter anpassbar.")}</span>
+          </label>
+        )}
         {p.hasQuiz && <Toggle label={t("Quiz vor der Entscheidung (A oder B?)")} checked={p.quiz} onChange={p.setQuiz} />}
         {p.hasVariations && <Toggle label={t("Varianten und Falle zeigen")} checked={p.variations} onChange={p.setVariations} />}
         <Toggle label={t("Untertitel einblenden")} checked={p.subtitles} onChange={p.setSubtitles} />
