@@ -1,13 +1,12 @@
-// The video plan (Nov 2026): ideas from the user's and friends' games and the trap library,
-// turned into finished edits that follow Tim's video rules, and a weekly plan around them.
+// Video ideas (Nov 2026): ideas from the user's and friends' games and the trap library,
+// turned into finished edits that follow Tim's video rules.
 import { Chess } from "chess.js";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { compile } from "../../src/ui/studio/timeline";
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
 import { clipProject } from "../../src/ui/studio/ClipMaker";
-import { clipIdeas, gameIdeas, IDEA_LOOKS, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS, type VideoIdea } from "../../src/ui/studio/videoIdeas";
-import { dayKey, emptyPlan, loadPlan, planDay, planDays, planProgress, planWeek, replan, restyle, savePlan, slotFromStart, swapIdea, updateSlot } from "../../src/ui/studio/videoPlan";
+import { clipIdeas, gameIdeas, IDEA_LOOKS, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS } from "../../src/ui/studio/videoIdeas";
 import { emptyMove, type Classification, type StoredGame } from "../../src/domain/types";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
@@ -184,72 +183,8 @@ describe("ideas from games", () => {
   });
 });
 
-describe("weekly plan", () => {
-  const monday = new Date(2026, 10, 30, 9);
-  const own = (n: number, source: VideoIdea["source"] = "mine"): VideoIdea => ({ ...libraryIdeas()[0], id: `game:${source}${n}`, source, kind: "brilliant", score: 200 - n });
-  const ideas = () => [own(1), own(2), own(3, "friend"), ...libraryIdeas()];
-
-  it("spreads the posting days over seven days that start today", () => {
-    expect(planDays(3)).toEqual([0, 2, 5]);
-    expect(planDays(5)).toEqual([0, 1, 3, 4, 6]);
-    expect(planDays(7)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    // Made on a Sunday, the plan starts that Sunday instead of with a week that is almost over.
-    const sunday = new Date(2026, 10, 29, 18);
-    const plan = planWeek(emptyPlan(sunday, 3), ideas(), sunday);
-    expect(plan.week).toBe("2026-11-29");
-    expect(planDay(plan, new Date(2026, 11, 1, 8))).toBe(2);
-    expect(dayKey(new Date(2026, 0, 5))).toBe("2026-01-05");
-  });
-
-  it("mixes own games, traps, a puzzle, friends and classics without repeats", () => {
-    const plan = planWeek(emptyPlan(monday, 7), ideas(), monday);
-    expect(plan.slots).toHaveLength(7);
-    const all = new Map(ideas().map((i) => [i.id, i]));
-    const kinds = plan.slots.map((s) => `${all.get(s.ideaId)!.source}/${s.format}`);
-    expect(kinds).toEqual(["mine/edit", "library/edit", "mine/puzzle", "library/edit", "friend/edit", "library/edit", "library/edit"]);
-    expect(all.get(plan.slots[5].ideaId)!.kind).toBe("classic");
-    expect(new Set(plan.slots.map((s) => s.ideaId)).size).toBe(7);
-    // Two videos in a row never share a look, and the opening alternates.
-    for (let i = 1; i < plan.slots.length; i++) {
-      expect(plan.slots[i].look).not.toBe(plan.slots[i - 1].look);
-      expect(plan.slots[i].hook).not.toBe(plan.slots[i - 1].hook);
-    }
-    const restyled = restyle(plan, plan.slots[0].day).slots[0];
-    expect(restyled.look).not.toBe(plan.slots[0].look);
-    expect(restyled.ideaId).toBe(plan.slots[0].ideaId);
-    // A built video keeps its style.
-    const built = updateSlot(plan, plan.slots[0].day, { projectId: "p" });
-    expect(restyle(built, plan.slots[0].day).slots[0].look).toBe(plan.slots[0].look);
-  });
-
-  it("keeps built videos, swaps ideas, and never offers a used idea in the next week", () => {
-    let plan = planWeek(emptyPlan(monday, 3), ideas(), monday);
-    const first = plan.slots[0].ideaId;
-    plan = updateSlot(plan, 0, { projectId: "p1" });
-    const before = plan.slots[1].ideaId;
-    const third = plan.slots[2].ideaId;
-    plan = swapIdea(plan, ideas(), 5);
-    plan = swapIdea(plan, ideas(), 5);
-    expect(plan.slots[1].ideaId).toBe(before);
-    expect([third, before, first]).not.toContain(plan.slots[2].ideaId);
-    expect(plan.skipped).toHaveLength(2);
-    // Same week again: nothing changes for the built one.
-    expect(planWeek(plan, ideas(), monday).slots[0]).toMatchObject({ ideaId: first, projectId: "p1" });
-    // Next week: the built idea is used and gone from the plan.
-    // Day 6 still belongs to the plan, day 7 starts the next one.
-    expect(planWeek(plan, ideas(), new Date(2026, 11, 6)).week).toBe("2026-11-30");
-    const next = planWeek(plan, ideas(), new Date(2026, 11, 7));
-    expect(next.week).toBe("2026-12-07");
-    expect(next.used).toContain(first);
-    expect(next.slots.map((s) => s.ideaId)).not.toContain(first);
-    expect(next.slots.every((s) => !s.projectId)).toBe(true);
-  });
-});
-
-describe("start from the starting position in the plan", () => {
-  afterEach(() => vi.unstubAllGlobals());
+describe("start from the starting position", () => {
   const ideas = libraryIdeas();
-  const now = new Date(2026, 11, 1, 12);
 
   it("puts the game up to the hook in front of a clip and keeps the clip itself", () => {
     const idea = ideas.find((i) => i.kind === "trap")!;
@@ -264,34 +199,4 @@ describe("start from the starting position in the plan", () => {
     expect(first.moves.startsWith("1.")).toBe(true);
     expect(compile(lead).total - compile(plain).total).toBeLessThan(6.5);
   });
-
-  it("follows the plan's setting unless a slot decides, and survives saving", () => {
-    const disk = new Map<string, string>();
-    vi.stubGlobal("localStorage", { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v) });
-    let plan = planWeek({ ...emptyPlan(now), fromStart: true }, ideas, now);
-    const [a, b] = plan.slots;
-    plan = updateSlot(plan, b.day, { fromStart: false });
-    expect([slotFromStart(plan, a), slotFromStart(plan, plan.slots[1])]).toEqual([true, false]);
-    savePlan(plan);
-    const back = loadPlan(now);
-    expect([back.fromStart, back.slots[0].fromStart, back.slots[1].fromStart, back.aspect]).toEqual([true, undefined, false, "9:16"]);
-    // An old saved plan without the setting still loads.
-    localStorage.setItem("schach.studio.plan", JSON.stringify({ perWeek: 5, week: "2026-11-30", slots: [], used: [], skipped: [] }));
-    expect(loadPlan(now)).toMatchObject({ perWeek: 5, fromStart: false, aspect: "9:16" });
-  });
-
-  it("counts progress and plans again from today while keeping built videos", () => {
-    let plan = planWeek(emptyPlan(now, 5), ideas, now);
-    const built = plan.slots[0];
-    plan = updateSlot(updateSlot(plan, built.day, { projectId: "p1", exported: true }), plan.slots[1].day, { posted: true });
-    expect(planProgress(plan)).toEqual({ total: 5, built: 1, exported: 1, posted: 1 });
-    const later = new Date(2026, 11, 3, 9);
-    const again = replan(plan, ideas, later);
-    expect(again.week).toBe(dayKey(later));
-    expect(again.used).toContain(built.ideaId);
-    expect(again.slots.map((s) => s.ideaId)).not.toContain(built.ideaId);
-    expect(again.slots.every((s) => !s.projectId)).toBe(true);
-    expect(again.slots.length).toBe(5);
-  });
 });
-

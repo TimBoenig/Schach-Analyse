@@ -89,7 +89,6 @@ import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
 import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
-import { VideoPlan } from "./VideoPlan";
 import { QuickLesson } from "./QuickLesson";
 import { EngagePanel } from "./EngagePanel";
 import { EditTimeline } from "./EditTimeline";
@@ -97,6 +96,7 @@ import { BeatPanel } from "./BeatPanel";
 import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
 import { assembleVoice } from "./voiceTrack";
 import { PromoMaker } from "./PromoMaker";
+import { SfxLibraryPanel } from "./SfxLibraryPanel";
 import { SfxPanel } from "./SfxPanel";
 import { loadSfxFiles } from "./sfx";
 import { fitToSong, keySceneOf, type SongFit } from "./beatFit";
@@ -236,7 +236,7 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | "sounds" | "quick" | "promo" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
   const [imagesTick, setImagesTick] = useState(0);
@@ -1318,7 +1318,6 @@ export function StudioView() {
                   { label: t("Neues Video"), desc: t("Leere Vorlage oder Assistent"), onClick: () => setDialog("new") },
                   { label: t("Mit KI"), desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), onClick: () => setDialog("ai") },
                   { label: t("Werbung"), desc: t("Werbeclips für endgameking.com: fertige Formen, Hook anpassen"), onClick: () => setDialog("promo") },
-                  { label: t("Videoplan"), desc: t("Fertige Videos für die Woche aus deinen Partien, Freundes-Partien und Fallen"), onClick: () => setDialog("plan") },
                   { label: t("PGN"), desc: t("Partie aus einer PGN-Datei Zug für Zug besprechen"), onClick: () => (setPgnText(""), setDialog("pgn")) },
                   { label: t("Skript einfügen"), desc: t("Text auf die Szenen verteilen"), onClick: () => setDialog("script") },
                 ]}
@@ -1651,6 +1650,7 @@ export function StudioView() {
               onRemoveVoice={removeVoice}
             />
           )}
+          {tab === "sound" && <SfxLibraryPanel project={project} timeline={timeline} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} />}
           {tab === "sound" && <SfxPanel project={project} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} onSeek={setTime} />}
           {tab === "video" && (
             <VideoEditor
@@ -1697,21 +1697,6 @@ export function StudioView() {
         />
       )}
       {dialog === "new" && <Assistant onClose={() => setDialog(null)} onCreate={openProject} onTemplates={() => setDialog("templates")} onAi={() => setDialog("ai")} />}
-      {dialog === "plan" && (
-        <VideoPlan
-          projects={projects}
-          onClose={() => setDialog(null)}
-          onOpen={(p, isNew) => {
-            if (isNew) return openProject(p);
-            setProjectId(p.id);
-            setSel(0);
-            setTime(0);
-            setDialog(null);
-          }}
-          onAdd={(list) => setProjects((old) => [...list, ...old])}
-          onAiAnswer={() => setDialog("aiAnswer")}
-        />
-      )}
       {(dialog === "ai" || dialog === "aiAnswer") && (
         <AiImport
           current={project}

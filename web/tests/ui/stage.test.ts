@@ -111,9 +111,15 @@ describe("one show by herself per visit", () => {
 describe("first start", () => {
   it("fetches games only when there is an account to fetch from", () => {
     const tour = TOUR_STOPS.map((s) => `tour:${s.id}`);
-    expect(onboardPath("chesscom")).toEqual(["hello", "site", "name", "import", "analysis", ...tour, "ready"]);
+    const asks = ["ask:call", "ask:goal", "ask:time"];
+    expect(onboardPath("chesscom")).toEqual(["hello", "site", "name", "import", ...asks, "analysis", ...tour, "ready"]);
     expect(onboardPath("lichess")).toEqual(onboardPath("chesscom"));
-    expect(onboardPath("none")).toEqual(["hello", "site", "nosite", ...tour, "ready"]);
+    expect(onboardPath("none")).toEqual(["hello", "site", "nosite", ...asks, ...tour, "ready"]);
+    // The tour starts with the stops that belong to the chosen goals; the path before it does not move.
+    const mine = onboardPath("chesscom", ["friends"]);
+    expect(mine.slice(0, mine.indexOf("ask:call"))).toEqual(onboardPath("chesscom").slice(0, mine.indexOf("ask:call")));
+    expect(mine[mine.indexOf("analysis") + 1]).toBe("tour:players");
+    expect([...mine].sort()).toEqual([...onboardPath("chesscom")].sort());
     // Before the choice the progress line already shows the common case.
     expect(onboardPath(null)).toEqual(onboardPath("chesscom"));
   });

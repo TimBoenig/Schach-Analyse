@@ -64,9 +64,9 @@ describe("progress line of the first start", () => {
   const path = onboardPath("chesscom");
   const st = { phase: "idle" as const, found: 0, pass: null, passDone: false };
 
-  it("names four parts with an account and two without", () => {
-    expect(onboardPhases(path, 0, st).list.map((p) => p.label)).toEqual(["Konto", "Partien", "Analyse", "Rundgang"]);
-    expect(onboardPhases(onboardPath("none"), 0, st).list.map((p) => p.label)).toEqual(["Konto", "Rundgang"]);
+  it("names five parts with an account and three without", () => {
+    expect(onboardPhases(path, 0, st).list.map((p) => p.label)).toEqual(["Konto", "Partien", "Fragen", "Analyse", "Rundgang"]);
+    expect(onboardPhases(onboardPath("none"), 0, st).list.map((p) => p.label)).toEqual(["Konto", "Fragen", "Rundgang"]);
   });
 
   it("fills the games and analysis parts with real progress, also while the tour runs", () => {
@@ -75,7 +75,7 @@ describe("progress line of the first start", () => {
     expect(busy.list[0].fill).toBe(1);
     expect(busy.list[1]).toEqual({ label: "Partien", fill: 0, busy: true, detail: "42" });
     const tour = onboardPhases(path, path.indexOf("analysis") + 1, { phase: "done", found: 80, pass: { fraction: 0.25, games: 80 }, passDone: false });
-    expect(tour.at).toBe(3);
-    expect(tour.list[2]).toEqual({ label: "Analyse", fill: 0.25, detail: "25 %" });
+    expect(tour.at).toBe(4);
+    expect(tour.list[3]).toEqual({ label: "Analyse", fill: 0.25, detail: "25 %" });
   });
 });

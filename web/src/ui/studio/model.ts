@@ -1061,7 +1061,7 @@ function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pic
       .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
       .filter((e) => typeof e.at === "number" && Number.isFinite(e.at) && (e.kind === "file" ? typeof e.file === "string" && e.file !== "" : (SFX_KINDS as string[]).includes(String(e.kind))))
       .slice(0, 200)
-      .map((e) => ({ id: str(e.id, "", 60) || newId("x"), at: num(e.at, 0, 3600, 0), kind: e.kind as SfxCue["kind"], ...(e.kind === "file" ? { file: str(e.file, "", 80), name: str(e.name, "", 80) } : {}), volume: num(e.volume, 0, 1.5, 1) }))
+      .map((e) => ({ id: str(e.id, "", 60) || newId("x"), at: num(e.at, 0, 3600, 0), kind: e.kind as SfxCue["kind"], ...(e.kind === "file" ? { file: str(e.file, "", 80), name: str(e.name, "", 80) } : {}), volume: num(e.volume, 0, 1.5, 1), ...(e.auto === true ? { auto: true } : {}) }))
       .sort((a, b) => a.at - b.at);
     if (list.length) out.sfx = list;
   }

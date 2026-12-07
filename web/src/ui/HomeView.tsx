@@ -19,6 +19,8 @@ import { MoreMenu } from "./MoreMenu";
 import { IconBoard, IconFreeBoard, IconPlay, IconSpark, IconUpload } from "./icons";
 import { openStage } from "./stage/store";
 import { Journey } from "./home/Journey";
+import { MyGoals } from "./home/MyGoals";
+import { useCoachProfile } from "./stage/coachStore";
 import { PatternNote } from "./moves/Patterns";
 import { LeagueTeaser } from "./home/LeagueTeaser";
 import { RecentGames } from "./home/Recent";
@@ -93,6 +95,8 @@ export function HomeView() {
   const { profile, comparison, games, usernames, loading, error, filters, setFilters } = useProfile({ page: "home", compare: true });
   const narrow = useNarrow();
   const streak = useStreak();
+  // What the player asked to be called wins over the account name on the site.
+  const coach = useCoachProfile();
   const [trainingToday, setToday] = useState<TodayTraining | null>(null);
   // The start page shows one streak: the activity streak (training, games, reports), not the training-only one.
   const today = trainingToday && streak ? { ...trainingToday, streak: streak.current } : trainingToday;
@@ -108,6 +112,7 @@ export function HomeView() {
   }, []);
 
   const names = usernames ?? [];
+  const callName = coach.name || names[0] || "";
   useEffect(() => {
     if (!profile) return;
     if (filters.date === "All Time" && filters.color === "All Colors" && filters.format === "All Formats") setFull(profile);
@@ -138,7 +143,7 @@ export function HomeView() {
       tabs={false}
       title={
         <span class="home-greeting">
-          <span>{names[0] ? greeting(names[0]) : t("Start")}</span>
+          <span>{callName ? greeting(callName) : t("Start")}</span>
           <span class="home-date">{TODAY_LABEL()}</span>
         </span>
       }
@@ -203,7 +208,7 @@ export function HomeView() {
   const heroMood: Mood = accTrend === "up" ? "wow" : accTrend === "down" ? "think" : "happy";
   const heroTitle =
     notes[0] ??
-    (today?.streak ? (today.streak === 1 ? t("Deine Serie läuft, bleib dran!") : t("Stark, {streak} Tage in Folge am Ball! Weiter so.", { streak: today.streak })) : t("Schön, dass du da bist{0}!", { 0: names[0] ? `, ${names[0]}` : "" }));
+    (today?.streak ? (today.streak === 1 ? t("Deine Serie läuft, bleib dran!") : t("Stark, {streak} Tage in Folge am Ball! Weiter so.", { streak: today.streak })) : t("Schön, dass du da bist{0}!", { 0: callName ? `, ${callName}` : "" }));
   const heroSub =
     notes.length > 1
       ? notes.slice(1, 3).join(" ")
@@ -291,6 +296,9 @@ export function HomeView() {
               </div>
             </Fold>
           )}
+          <Fold title={t("Deine Ziele")} sub={coach.goals.length ? String(coach.goals.length) : t("Festlegen")}>
+            <MyGoals profile={coach} kpis={cmp.kpis} class="" />
+          </Fold>
           <Fold title={t("Stellung des Tages")} sub={t("Aus deinen Partien")}>
             <DailyPuzzle ex={puzzle} onResult={(ex, ok) => void recordTrainingResult(ex, ok).then(refreshToday)} />
           </Fold>
@@ -329,6 +337,7 @@ export function HomeView() {
         />
         <RatingCard profile={profile} full={full} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} accuracy={acc} period={comparison.label} lever={lever} />
         <StreakCard s={streak} class="span-12" />
+        <MyGoals profile={coach} kpis={cmp.kpis} />
         <FormCard profile={profile} kpis={cmp.kpis} label={comparison.label} />
         <PatternNote patterns={profile.error_patterns} teaser class="span-12 hm-lucena" />
         <LeagueTeaser games={games} me={names} />
