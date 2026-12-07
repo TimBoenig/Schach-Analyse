@@ -5286,7 +5286,7 @@
   border-radius: 12px;
   background: var(--surface-2);
 }
-.mx-actions .danger {
+.mx-actions .mx-del {
   color: var(--bad, #ff6b6b);
 }
 .mx-sel-name {

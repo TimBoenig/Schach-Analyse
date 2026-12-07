@@ -270,7 +270,7 @@ export function MediaLibraryPanel(p: { project: StudioProject; time: number; onC
             <button class="btn ghost small" onClick={() => void updateMedia({ ...item, fav: !item.fav })}>
               {item.fav ? t("Kein Favorit") : t("Favorit")}
             </button>
-            <button class="btn ghost small danger" onClick={() => remove(item)}>
+            <button class="btn ghost small mx-del" onClick={() => remove(item)}>
               {t("Löschen")}
             </button>
           </div>

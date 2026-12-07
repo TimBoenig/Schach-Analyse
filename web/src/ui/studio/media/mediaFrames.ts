@@ -140,10 +140,9 @@ export class MediaFrames {
         const img = new Image();
         img.src = this.urls.get(id)!;
         this.pictures.set(id, img);
-        void img
-          .decode()
-          .then(() => this.onReady?.())
-          .catch(() => undefined);
+        // Waited for, so the first exported frame already shows the picture.
+        await img.decode().catch(() => undefined);
+        this.onReady?.();
       }
     }
     for (const c of clips) {
