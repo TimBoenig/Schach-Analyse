@@ -13,6 +13,8 @@
 | Chess Analyzer Pro (imutkarsht) | Origin of this repository; accuracy and classification logic were ported from it | MIT |
 | [@anthropic-ai/sdk](https://github.com/anthropics/anthropic-sdk-typescript) | Studio AI editor, server only (`api/_studioAi.ts`), never shipped to the browser | MIT |
 | [HyperFrames](https://github.com/heygen-com/hyperframes) (HeyGen) | Ideas only for the video studio: transition kinds, colour looks, the craft rules of the video check and the contact-sheet review. No code was copied; everything was written for the studio's own Canvas2D renderer | Apache-2.0 |
+| [OpenShot Video Editor](https://github.com/OpenShot/openshot-qt) | Ideas only for the studio's clip properties, keyframes, effect list, wipe transitions, motion menu and speed menu (behaviour and feature set). No code, images or mask files were copied (OpenShot is GPL-3.0); everything in `src/ui/studio/fx/` was written from scratch, wipe masks are formulas | GPL-3.0 (not used) |
+| [Animate.css](https://animate.style/) (Daniel Eden) | Keyframe shapes of the entrance, exit and emphasis animations in `src/ui/studio/fx/motionPresets.ts`, translated into the studio's units | MIT |
 
 ## What this means
 

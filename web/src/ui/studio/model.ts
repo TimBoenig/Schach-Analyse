@@ -2,6 +2,8 @@
 // camera) plus one look and one set of video options. Pure data and rules, no
 // browser APIs, so templates and validation are tested headless.
 import { MUSIC_LABEL, type MusicId } from "./music";
+import { sanitizeFx, type ClipFx } from "./fx/clipFx";
+import { isWipe, type WipeKind } from "./fx/clipTransitions";
 import { STYLE_IDS, type StyleId } from "./musicGen";
 import { SFX_KINDS, type SfxCue } from "./sfx";
 import { normalizeTracks, type LaneState, type Marker, type Track, type TrackClip, type TrackTransition } from "./tracks";
@@ -129,6 +131,14 @@ export interface Scene {
   transition?: Transition;
   /** The edit camera for this scene alone (reel view); missing = the video's own "Kameraführung". */
   reelCamera?: ReelCameraMode;
+  /** Shape of a "wipe" transition (fx/clipTransitions.ts); missing = wipe from the left. */
+  transitionWipe?: WipeKind;
+  /** Seconds the transition takes, set by hand (missing = the kind's own short length). */
+  transitionDur?: number;
+  /** Soft edge of a "wipe" transition, 0..0.5 (missing = 0.08). */
+  transitionSoft?: number;
+  /** The scene's picture as a clip: size, position, rotation, opacity, keyframes and effects (fx/clipFx.ts); key time = seconds since the scene starts. */
+  fx?: ClipFx;
 }
 
 /**
@@ -138,9 +148,9 @@ export interface Scene {
  * slices (a blunder), "slide" pushes the new scene in (a new chapter), "blur" swaps through a soft focus, "flood" washes the accent
  * colour over the picture.
  */
-export type Transition = "cut" | "dip" | "flash" | "whip" | "zoom" | "iris" | "glitch" | "slide" | "blur" | "flood";
+export type Transition = "cut" | "dip" | "flash" | "whip" | "zoom" | "iris" | "glitch" | "slide" | "blur" | "flood" | "fade" | "wipe";
 // i18n: ids, not text
-export const TRANSITIONS: Transition[] = ["cut", "dip", "flash", "whip", "zoom", "iris", "glitch", "slide", "blur", "flood"];
+export const TRANSITIONS: Transition[] = ["cut", "dip", "flash", "whip", "zoom", "iris", "glitch", "slide", "blur", "flood", "fade", "wipe"];
 export const TRANSITION_LABEL: Record<Transition, string> = {
   cut: t("Harter Schnitt"),
   dip: t("Abdunkeln und Schnitt"),
@@ -152,6 +162,8 @@ export const TRANSITION_LABEL: Record<Transition, string> = {
   slide: t("Hereinschieben"),
   blur: t("Unschärfe"),
   flood: t("Farbflut"),
+  fade: t("Überblenden"),
+  wipe: t("Wischblende (Form)"),
 };
 
 /** Colour looks over the finished picture (looks.ts). */
@@ -423,6 +435,8 @@ export interface Overlay {
   opacity: number;
   /** Small line under the picture ("Magnus Carlsen, 2013"); empty = none. */
   caption: string;
+  /** Size, position, rotation, opacity keyframes and effects on top of the layer's own look (fx/clipFx.ts); key time = seconds since it came in. */
+  fx?: ClipFx;
 }
 
 /** How the edit's camera is led; the behaviour of each mode is in reelRig.ts (grammarFor). */
@@ -1046,6 +1060,10 @@ export function normalizeProject(raw: unknown): StudioProject {
       ...(s.leadIn === true ? { leadIn: true } : {}),
       ...(typeof s.reelCamera === "string" && (REEL_CAMERA_MODES as string[]).includes(s.reelCamera) ? { reelCamera: s.reelCamera as ReelCameraMode } : {}),
       ...(typeof s.transition === "string" && s.transition !== "cut" && (TRANSITIONS as string[]).includes(s.transition) ? { transition: s.transition as Transition } : {}),
+      ...(isWipe(s.transitionWipe) ? { transitionWipe: s.transitionWipe } : {}),
+      ...(typeof s.transitionDur === "number" && s.transitionDur > 0 ? { transitionDur: num(s.transitionDur, 0.05, 4, 0.5) } : {}),
+      ...(typeof s.transitionSoft === "number" ? { transitionSoft: num(s.transitionSoft, 0, 0.5, 0.08) } : {}),
+      ...(sanitizeFx(s.fx) ? { fx: sanitizeFx(s.fx)! } : {}),
       ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),
     });
   });
@@ -1132,6 +1150,7 @@ function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pic
         shadow: o.shadow !== false,
         opacity: num(o.opacity, 0.1, 1, 1),
         caption: str(o.caption, "", 120),
+        ...(sanitizeFx(o.fx) ? { fx: sanitizeFx(o.fx)! } : {}),
       }));
   }
   return out;

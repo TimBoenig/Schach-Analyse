@@ -20,6 +20,8 @@ import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrom
 import { paintOverlays } from "./overlays";
 import { paintTransition, transitionAt, TWO_FRAME } from "./transitions";
 import { paintLook } from "./looks";
+import { isNeutral } from "./fx/clipFx";
+import { drawClip } from "./fx/clipRender";
 
 /** Centre line of the word captions for a chosen place; undefined = the look's own place. */
 export function captionY(pos: CaptionPos, L: Layout, H: number): number | undefined {
@@ -238,8 +240,39 @@ export class StudioStage {
     // Beat sync: the picture kicks on every beat of the own song. Over the impact effects: under an inverted flash its light would turn black.
     if (timeline.grid) paintBeatPulse(this.ctx, timeline.grid, tk);
     grade(this.ctx, project.video.saturation, project.video.contrast);
+    this.sceneFx(timeline, tk);
     this.boardMap = view;
     return frame;
+  }
+
+  private fxBuffer: HTMLCanvasElement | null = null;
+  /**
+   * The scene's own clip properties (fx/clipFx.ts): its finished picture is taken as a clip and drawn back moved, scaled, rotated,
+   * faded and through its effects, over black. Most scenes have none and cost nothing here.
+   */
+  private sceneFx(timeline: Timeline, tk: number): void {
+    const list = timeline.scenes;
+    let c = list[0];
+    for (const s of list) {
+      if (s.start > tk) break;
+      c = s;
+    }
+    const fx = c?.scene.fx;
+    if (!fx || isNeutral(fx)) return;
+    const buf = (this.fxBuffer ??= document.createElement("canvas"));
+    if (buf.width !== this.out.width || buf.height !== this.out.height) {
+      buf.width = this.out.width;
+      buf.height = this.out.height;
+    }
+    const bc = buf.getContext("2d")!;
+    bc.globalCompositeOperation = "copy";
+    bc.drawImage(this.out, 0, 0);
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, this.out.width, this.out.height);
+    ctx.restore();
+    drawClip(ctx, buf, fx, Math.max(0, tk - c.start));
   }
 
   destroy(): void {
