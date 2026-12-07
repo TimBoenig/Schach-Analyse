@@ -81,7 +81,7 @@ export function MenuBar({ actions, keymap, menus }: { actions: StudioAction[]; k
 function MenuList({ rows, keymap, onRun, side }: { rows: MenuRow[]; keymap: Keymap; onRun: (a: StudioAction) => void; side?: boolean }) {
   const [sub, setSub] = useState<number | null>(null);
   return (
-    <div class={`nle-menu-list ${side ? "side" : ""}`} role="menu">
+    <div class={`nle-menu-list ${side ? "nle-side" : ""}`} role="menu">
       {rows.map((r, i) => {
         if (r.kind === "sep") return <hr key={`s${i}`} />;
         if (r.kind === "sub")
