@@ -5,6 +5,8 @@ import { useEffect, useState } from "preact/hooks";
 import { IconChevron } from "../icons";
 import { navigate } from "../router";
 import { Illus } from "./Illus";
+import { orderStops, stopLine } from "../../domain/coachProfile";
+import { useCoachProfile } from "./coachStore";
 import { TOUR_STOPS } from "./script";
 import { Stage, StagePoint } from "./Stage";
 import { markSeen } from "./store";
@@ -12,7 +14,11 @@ import { t } from "../../i18n";
 
 export function Tour({ onClose, start = 0 }: { onClose: () => void; start?: number }) {
   const [index, setIndex] = useState(Math.min(Math.max(start, 0), TOUR_STOPS.length - 1));
-  const stop = TOUR_STOPS[index];
+  // The stops that belong to the player's goals come first.
+  const coach = useCoachProfile();
+  const stops = orderStops(TOUR_STOPS.map((s) => s.id), coach.goals).map((id) => TOUR_STOPS.find((s) => s.id === id)!);
+  const stop = stops[index];
+  const mine = stopLine(stop.id, coach);
   const last = index === TOUR_STOPS.length - 1;
   const next = () => (last ? onClose() : setIndex(index + 1));
   // The stop introduced its page, so that page's guide does not open by itself later.
@@ -49,6 +55,7 @@ export function Tour({ onClose, start = 0 }: { onClose: () => void; start?: numb
     >
       <Illus kind={stop.illus} />
       <div class="stage-points">
+        {mine && <StagePoint title={mine.title}>{mine.text}</StagePoint>}
         {stop.points.map((p) => (
           <StagePoint key={p.title} title={p.title}>
             {p.text}

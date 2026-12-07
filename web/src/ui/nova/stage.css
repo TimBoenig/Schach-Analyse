@@ -1304,3 +1304,92 @@ html.stage-open {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Lucena's questions: a suggested answer to tap, and the order of the goals. */
+.stage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.stage-chip {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ai-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-a) 50%, transparent);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.stage-choice-rank {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ai-a);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+}
+.stage-choice:disabled {
+  opacity: 0.45;
+  transform: none;
+}
+
+/* The player's goals as a plan (end of the first start, start page). */
+.goal-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.goal-plan li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.goal-plan-no {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ai-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.goal-plan-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.goal-plan-text span {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.goal-plan li.goal-plan-time {
+  justify-content: center;
+  background: none;
+  color: var(--text-2);
+  font-size: 14px;
+}
+@media (max-width: 640px) {
+  .goal-plan li {
+    flex-wrap: wrap;
+  }
+  .goal-plan-text {
+    flex-basis: calc(100% - 48px);
+  }
+}

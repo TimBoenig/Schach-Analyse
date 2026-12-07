@@ -8,6 +8,7 @@ import type { WrappedPeriodKey } from "../../domain/profile/wrapped";
 import { ErrorBoundary } from "../ErrorBoundary";
 import type { GuideId } from "./guides";
 import { PAGE_GUIDES } from "./guides";
+import { GoalsShow } from "./Goals";
 import { Onboarding } from "./Onboarding";
 import { PageGuide } from "./PageGuide";
 import { ReportStory } from "./ReportStory";
@@ -42,6 +43,7 @@ export function StageHost() {
   return (
     <ErrorBoundary area="Lucena" key={key}>
       {show.kind === "onboarding" && <Onboarding onClose={closeStage} prefill={show.prefill} />}
+      {show.kind === "goals" && <GoalsShow onClose={closeStage} />}
       {show.kind === "tour" && <Tour onClose={closeStage} start={show.step} />}
       {show.kind === "page" && show.subject && show.subject in PAGE_GUIDES && <PageGuide id={show.subject as GuideId} onClose={closeStage} />}
       {show.kind === "report" && show.subject && <ReportStory gameId={show.subject} onClose={closeStage} />}

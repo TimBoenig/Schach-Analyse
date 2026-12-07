@@ -2,7 +2,7 @@
 // app (first start, the sidebar, a page header, a finished game) and drawn by
 // StageHost at the top of the shell. No DOM here, so the rules are testable.
 
-export type ShowKind = "onboarding" | "tour" | "page" | "report" | "session" | "wrapped";
+export type ShowKind = "onboarding" | "tour" | "page" | "report" | "session" | "wrapped" | "goals";
 
 export interface Show {
   kind: ShowKind;
