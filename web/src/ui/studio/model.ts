@@ -4,6 +4,7 @@
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { STYLE_IDS, type StyleId } from "./musicGen";
 import { SFX_KINDS, type SfxCue } from "./sfx";
+import { normalizeTracks, type LaneState, type Marker, type Track, type TrackClip, type TrackTransition } from "./tracks";
 import type { BeatMap } from "./beatDetect";
 import { MOVE_FLIGHTS, type BeatEvery, type MoveFlight } from "./beatGrid";
 import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
@@ -457,6 +458,16 @@ export interface StudioProject {
   sfx?: SfxCue[];
   /** Language of the words drawn by the studio itself (call labels); unset = the site's language. */
   lang?: "de" | "en";
+  /** Free tracks of the timeline (tracks.ts), top = in front; the scenes stay the base picture under them. */
+  tracks?: Track[];
+  /** Media clips on the free tracks. */
+  clips?: TrackClip[];
+  /** Transitions lying on the free tracks. */
+  transitions?: TrackTransition[];
+  /** Markers on the timeline ruler. */
+  markers?: Marker[];
+  /** Lock, mute and hide of the built-in lanes (scenes, subtitles, layers, sound effects, voice, music). */
+  lanes?: LaneState;
 }
 
 /**
@@ -1050,6 +1061,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     ...(typeof r.game === "string" && r.game.trim() ? { game: r.game.slice(0, 12000) } : {}),
     ...(typeof r.post === "string" && r.post.trim() ? { post: r.post.slice(0, 2200) } : {}),
     ...normalizeExtras(r, sceneIds),
+    ...normalizeTracks(r),
     ...(r.lang === "de" || r.lang === "en" ? { lang: r.lang } : {}),
   };
 }
