@@ -54,6 +54,7 @@ const sound = (over: Partial<LibrarySound> & { map?: BeatMap } = {}): LibrarySou
   id: `s${++n}`,
   name: `Song ${n}`,
   file: `song${n}.mp3`,
+  folder: "",
   size: 1000 + n,
   tags: [],
   fav: false,

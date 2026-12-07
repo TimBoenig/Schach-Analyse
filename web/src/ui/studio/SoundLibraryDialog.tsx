@@ -17,7 +17,10 @@ import {
   parseTags,
   previewStart,
   rankSounds,
+  moveSounds,
   removeSound,
+  renameSoundFolder,
+  soundAdapter,
   sortSounds,
   updateSound,
   vibeOf,
@@ -28,6 +31,8 @@ import {
   relistenOld,
 } from "./soundLibrary";
 import { loadSound } from "./audioStore";
+import { DiskBar, FolderBar, FolderSelect, useEmptyFolders } from "./LibFolders";
+import { allFolders } from "./libFolders";
 import { t } from "../../i18n";
 
 const SORT_LABEL: Record<SoundSort, () => string> = {
@@ -121,14 +126,17 @@ export function SoundLibrary(p: {
   const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
   const [note, setNote] = useState("");
   const [over, setOver] = useState(false);
+  const [folder, setFolder] = useState<string | null>(null);
+  const [empties, setEmpties] = useEmptyFolders("music");
   const cancel = useRef(false);
 
+  const folders = useMemo(() => allFolders(list ?? [], empties), [list, empties]);
   const tags = useMemo(() => allTags(list ?? []), [list]);
   const best = useMemo(() => (p.need && list?.length ? new Set(rankSounds(list, p.need).slice(0, 3).map((s) => s.id)) : new Set<string>()), [list, p.need]);
   const shown = useMemo(() => {
-    const f = filterSounds(list ?? [], { q, tag, fav, vibe });
+    const f = filterSounds(list ?? [], { q, tag, fav, vibe, folder });
     return byFit && p.need ? rankSounds(f, p.need) : sortSounds(f, sort);
-  }, [list, q, tag, fav, vibe, sort, byFit, p.need]);
+  }, [list, q, tag, fav, vibe, folder, sort, byFit, p.need]);
 
   const add = async (files: File[]) => {
     const audio = files.filter((f) => f.type.startsWith("audio/") || /\.(mp3|m4a|aac|wav|ogg|opus|flac|webm)$/i.test(f.name));
@@ -140,7 +148,7 @@ export function SoundLibrary(p: {
     setNote("");
     setProgress({ done: 0, total: audio.length, name: "" });
     try {
-      const r = await addSoundFiles(audio, undefined, (done, total, name) => setProgress({ done, total, name }), () => cancel.current);
+      const r = await addSoundFiles(audio, undefined, (done, total, name) => setProgress({ done, total, name }), () => cancel.current, { into: folder ?? "" });
       setNote(
         [
           r.added.length ? t("{n} Sounds hinzugefügt und angehört.", { n: r.added.length }) : "",
@@ -206,6 +214,22 @@ export function SoundLibrary(p: {
               }}
             />
           </label>
+          <label class={`btn ${progress ? "disabled" : ""}`}>
+            {t("Ordner hinzufügen …")}
+            {/* webkitdirectory is not in the typings; every desktop browser reads it. */}
+            <input
+              type="file"
+              multiple
+              hidden
+              disabled={!!progress}
+              {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+              onChange={(e) => {
+                const files = [...(e.currentTarget.files ?? [])];
+                e.currentTarget.value = "";
+                if (files.length) void add(files);
+              }}
+            />
+          </label>
           <span class="faint small">{t("oder Dateien hierher ziehen")}</span>
           {p.onUse && p.need && !!list?.length && (
             <span class="sndlib-auto">
@@ -231,7 +255,10 @@ export function SoundLibrary(p: {
             </button>
           </div>
         )}
+        <DiskBar adapter={soundAdapter} />
         {note && <p class="studio-hint">{note}</p>}
+
+        {!!list?.length && <FolderBar kind="music" items={list} empties={empties} setEmpties={setEmpties} current={folder} onOpen={setFolder} onRename={renameSoundFolder} />}
 
         {!!list?.length && (
           <div class="sndlib-filters">
@@ -285,6 +312,8 @@ export function SoundLibrary(p: {
               <SoundRow
                 key={s.id}
                 s={s}
+                folders={folders}
+                onMove={(f) => void moveSounds([s.id], f)}
                 current={p.current === s.id}
                 best={best.has(s.id)}
                 playing={preview.playing === s.id}
@@ -320,6 +349,8 @@ export function SoundLibrary(p: {
 
 function SoundRow(p: {
   s: LibrarySound;
+  folders: string[];
+  onMove: (folder: string) => void;
   current: boolean;
   best: boolean;
   playing: boolean;
@@ -371,6 +402,7 @@ function SoundRow(p: {
         <SongStrip map={m} start={previewStart(m)} total={PREVIEW_SECONDS} />
       </div>
       <div class="sndlib-tools">
+        <FolderSelect folders={p.folders} value={s.folder} onMove={p.onMove} />
         <button class="btn ghost small" onClick={p.onEdit}>
           {p.editing ? t("Abbrechen") : t("Umbenennen / Tags")}
         </button>

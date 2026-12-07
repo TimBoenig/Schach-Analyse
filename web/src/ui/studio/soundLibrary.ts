@@ -8,6 +8,8 @@
 import { deleteSound, listSoundInfos, loadSound, saveSound, saveSoundInfo } from "./audioStore";
 import { analyzeBeats, BEAT_VERSION, beatTime, monoOf, type BeatMap } from "./beatDetect";
 import { normalizeBeatMap, type StudioProject } from "./model";
+import { mirrorMove, mirrorPut, mirrorRemove, refreshSide, type SyncAdapter } from "./diskSync";
+import { cleanPath, folderOfRelative, inFolder, renamedFolder } from "./libFolders";
 import type { Timeline } from "./timeline";
 
 export interface LibrarySound {
@@ -17,6 +19,10 @@ export interface LibrarySound {
   /** The original file name, to spot the same file uploaded twice. */
   file: string;
   size: number;
+  /** Folder path inside the library ("Phonk/Drops"), "" for none (libFolders.ts). */
+  folder: string;
+  /** Name of its file inside that folder on the computer (diskSync.ts), when it differs from `file`. */
+  disk?: string;
   tags: string[];
   fav: boolean;
   /** Milliseconds since 1970: when it was added, when a video last used it. */
@@ -53,6 +59,8 @@ export function normalizeSound(x: unknown): LibrarySound | null {
     name: str(r.name, 120) || "Sound",
     file: str(r.file, 200),
     size: n0(r.size),
+    folder: cleanPath(str(r.folder, 400)),
+    ...(str(r.disk, 200) ? { disk: str(r.disk, 200) } : {}),
     tags: parseTags(Array.isArray(r.tags) ? r.tags : []),
     fav: r.fav === true,
     added: n0(r.added),
@@ -75,7 +83,7 @@ export function soundName(file: string): string {
 }
 
 /** The same file uploaded again: same file name and size. */
-export const sameFile = (s: Pick<LibrarySound, "file" | "size">, f: { name: string; size: number }) => s.file === f.name && s.size === f.size;
+export const sameFile = (s: Pick<LibrarySound, "file" | "size" | "folder">, f: { name: string; size: number; folder?: string }) => s.file === f.name && s.size === f.size && s.folder === (f.folder ?? s.folder);
 
 // ---------- what a song is like ----------
 
@@ -229,10 +237,11 @@ export function assignSounds(needs: SoundNeed[], list: LibrarySound[], now = Dat
 export const SOUND_SORTS = ["new", "name", "tempo", "energy", "used"] as const;
 export type SoundSort = (typeof SOUND_SORTS)[number];
 
-export function filterSounds(list: LibrarySound[], f: { q?: string; tag?: string | null; fav?: boolean; vibe?: SoundVibe | null }): LibrarySound[] {
+export function filterSounds(list: LibrarySound[], f: { q?: string; tag?: string | null; fav?: boolean; vibe?: SoundVibe | null; folder?: string | null }): LibrarySound[] {
   const q = (f.q ?? "").trim().toLowerCase();
   return list.filter(
     (s) =>
+      inFolder(s.folder, f.folder ?? null) &&
       (!f.fav || s.fav) &&
       (!f.tag || s.tags.includes(f.tag)) &&
       (!f.vibe || vibeOf(s.map) === f.vibe) &&
@@ -311,14 +320,23 @@ async function keepStored(): Promise<void> {
  * Adds many files at once, one after the other (each is decoded, listened to and stored before the next, so thirty
  * songs never sit decoded in memory together). `onProgress(done, total, name)` paints the progress.
  */
-export async function addSoundFiles(files: File[], decode: Decode = offlineDecode, onProgress?: (done: number, total: number, name: string) => void, isCancelled?: () => boolean): Promise<AddResult> {
+export async function addSoundFiles(
+  files: File[],
+  decode: Decode = offlineDecode,
+  onProgress?: (done: number, total: number, name: string) => void,
+  isCancelled?: () => boolean,
+  /** `into`: the folder the songs go into (a picked folder keeps its own structure below it); `fromDisk`: they come from the computer's folder, so no copy goes back. */
+  opts: { into?: string; fromDisk?: boolean } = {},
+): Promise<AddResult> {
   const have = await loadLibrary();
   const res: AddResult = { added: [], skipped: [], failed: [] };
   void keepStored();
   for (const [i, f] of files.entries()) {
     if (isCancelled?.()) break;
     onProgress?.(i, files.length, f.name);
-    if (have.some((s) => sameFile(s, f)) || res.added.some((s) => sameFile(s, f))) {
+    const folder = cleanPath(`${opts.into ?? ""}/${folderOfRelative((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "")}`);
+    const key = { name: f.name, size: f.size, folder };
+    if (have.some((s) => sameFile(s, key)) || res.added.some((s) => sameFile(s, key))) {
       res.skipped.push(f.name);
       continue;
     }
@@ -328,7 +346,10 @@ export async function addSoundFiles(files: File[], decode: Decode = offlineDecod
       const buf = await decode(await f.arrayBuffer());
       const map = listenTo(buf);
       const now = Date.now();
-      const s: LibrarySound = { id: newSoundId(), name: soundName(f.name), file: f.name, size: f.size, tags: [], fav: false, added: now + i, lastUsed: 0, uses: 0, map };
+      const id = newSoundId();
+      // A copy goes to the computer's folder at once (when one is connected); a file that came from there is already in place.
+      const disk = opts.fromDisk ? undefined : await mirrorPut("music", { id, folder, file: f.name }, f);
+      const s: LibrarySound = { id, name: soundName(f.name), file: f.name, size: f.size, folder, ...(disk && disk !== f.name ? { disk } : {}), tags: [], fav: false, added: now + i, lastUsed: 0, uses: 0, map };
       await saveSound(s.id, f, s);
       res.added.push(s);
     } catch {
@@ -343,11 +364,34 @@ export async function addSoundFiles(files: File[], decode: Decode = offlineDecod
 export async function updateSound(s: LibrarySound): Promise<void> {
   await saveSoundInfo(s.id, s);
   changed();
+  void loadLibrary().then((l) => refreshSide("music", l));
 }
 
+/** Moves songs to a folder (also on the computer); "" = no folder. */
+export async function moveSounds(ids: string[], folder: string): Promise<void> {
+  const target = cleanPath(folder);
+  const want = new Set(ids);
+  for (const s of (await loadLibrary()).filter((x) => want.has(x.id) && x.folder !== target)) {
+    const disk = await mirrorMove("music", s, target);
+    await saveSoundInfo(s.id, { ...s, folder: target, ...(disk ? { disk } : {}) });
+  }
+  changed();
+  void loadLibrary().then((l) => refreshSide("music", l));
+}
+
+/** Renames or moves a whole folder: every song inside follows. */
+export async function renameSoundFolder(from: string, to: string): Promise<void> {
+  const target = cleanPath(to);
+  if (target === from || target.startsWith(`${from}/`)) return;
+  for (const s of (await loadLibrary()).filter((x) => inFolder(x.folder, from))) await moveSounds([s.id], renamedFolder(s.folder, from, target));
+}
+
+/** Deletes a song, its copy on the computer too. */
 export async function removeSound(id: string): Promise<void> {
   buffers.delete(id);
+  const s = (await loadLibrary()).find((x) => x.id === id);
   await deleteSound(id);
+  if (s) await mirrorRemove("music", s);
   changed();
 }
 
@@ -424,3 +468,15 @@ export function relistenOld(decode: Decode = offlineDecode): Promise<number> {
 export function withSound(project: StudioProject, s: LibrarySound): StudioProject {
   return { ...project, video: { ...project.video, music: "file", soundId: s.id, musicName: s.name, beatMap: s.map } };
 }
+
+/** What the sync with the computer's folder needs from this library (diskSync.ts). */
+export const soundAdapter: SyncAdapter<LibrarySound> = {
+  kind: "music",
+  load: loadLibrary,
+  blob: loadSound,
+  addFromDisk: async (files) => {
+    const r = await addSoundFiles(files, undefined, undefined, undefined, { fromDisk: true });
+    return { added: r.added, failed: r.failed };
+  },
+  update: updateSound,
+};

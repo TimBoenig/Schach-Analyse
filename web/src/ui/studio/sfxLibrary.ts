@@ -3,9 +3,11 @@
 // impact), so the creator finds one by category, and the studio (or the AI, if the creator allows it) can place a fitting
 // effect at the right second of a video: a whoosh into each new scene, a hit where an effect lands, a rise before a mate.
 // The pure part (categories, filters, placement) is tested in tests/ui/sfxLibrary.test.ts; the store part keeps the files.
-import { deleteSfxSound, listSfxInfos, saveSfxInfo, saveSfxSound } from "./audioStore";
+import { deleteSfxSound, listSfxInfos, loadSfxClip, saveSfxInfo, saveSfxSound } from "./audioStore";
 import type { EffectKind } from "./audio";
 import { newId, type StudioProject } from "./model";
+import { mirrorMove, mirrorPut, mirrorRemove, refreshSide, type SyncAdapter } from "./diskSync";
+import { cleanPath, folderOfRelative, inFolder, renamedFolder } from "./libFolders";
 import type { SfxCue } from "./sfx";
 import { compile, type Timeline } from "./timeline";
 import { extractJson } from "./aiScript";
@@ -18,8 +20,10 @@ export interface LibrarySfx {
   /** The original file name and size, to spot the same file uploaded twice. */
   file: string;
   size: number;
-  /** The folder the file came from (its last folder name), "" for single files. */
+  /** Folder path inside the library ("Pack/Impacts"), "" for none (libFolders.ts). */
   folder: string;
+  /** Name of its file inside that folder on the computer (diskSync.ts), when it differs from `file`. */
+  disk?: string;
   /** Seconds. */
   dur: number;
   /** Category ids (CATEGORIES) found from name and folder; the creator may add more. */
@@ -91,7 +95,8 @@ export function normalizeSfx(x: unknown): LibrarySfx | null {
     name: str(r.name, 100) || "Sound",
     file: str(r.file, 200),
     size: n0(r.size),
-    folder: str(r.folder, 80),
+    folder: cleanPath(str(r.folder, 400)),
+    ...(str(r.disk, 200) ? { disk: str(r.disk, 200) } : {}),
     dur: n0(r.dur),
     tags: parseSfxTags(Array.isArray(r.tags) ? r.tags : []),
     fav: r.fav === true,
@@ -111,17 +116,11 @@ export function sfxName(file: string): string {
   );
 }
 
-/** The last folder of a picked file's relative path ("Pack/Impacts/hit.wav" -> "Impacts"). */
-export const folderOf = (relative: string): string => {
-  const parts = relative.split("/").filter(Boolean);
-  return parts.length > 1 ? parts[parts.length - 2].slice(0, 80) : "";
-};
-
 export const sameSfx = (s: Pick<LibrarySfx, "file" | "size" | "folder">, f: { file: string; size: number; folder: string }) => s.file === f.file && s.size === f.size && s.folder === f.folder;
 
-export function filterSfx(list: LibrarySfx[], f: { q?: string; tag?: string | null; fav?: boolean }): LibrarySfx[] {
+export function filterSfx(list: LibrarySfx[], f: { q?: string; tag?: string | null; fav?: boolean; folder?: string | null }): LibrarySfx[] {
   const q = (f.q ?? "").trim().toLowerCase();
-  return list.filter((s) => (!f.fav || s.fav) && (!f.tag || s.tags.includes(f.tag)) && (!q || `${s.name} ${s.folder} ${s.tags.join(" ")}`.toLowerCase().includes(q)));
+  return list.filter((s) => inFolder(s.folder, f.folder ?? null) && (!f.fav || s.fav) && (!f.tag || s.tags.includes(f.tag)) && (!q || `${s.name} ${s.folder} ${s.tags.join(" ")}`.toLowerCase().includes(q)));
 }
 
 /** Every category in use with its count, most common first (for the filter chips and the AI's list). */
@@ -329,14 +328,21 @@ const newSfxId = () => `fx${Date.now().toString(36)}${(counter++).toString(36)}$
 const AUDIO = /\.(mp3|wav|m4a|ogg|oga|flac|aac|webm|opus)$/i;
 
 /** Adds many files at once (a picked folder: the path is read from `webkitRelativePath`). Non-audio files in the folder are ignored silently. */
-export async function addSfxFiles(files: File[], decode: SfxDecode = sfxOfflineDecode, onProgress?: (done: number, total: number, name: string) => void, isCancelled?: () => boolean): Promise<SfxAddResult> {
+export async function addSfxFiles(
+  files: File[],
+  decode: SfxDecode = sfxOfflineDecode,
+  onProgress?: (done: number, total: number, name: string) => void,
+  isCancelled?: () => boolean,
+  /** `into`: the folder the files go into (a picked folder keeps its own structure below it); `fromDisk`: they come from the computer's folder, so no copy goes back. */
+  opts: { into?: string; fromDisk?: boolean } = {},
+): Promise<SfxAddResult> {
   const have = await loadSfxLibrary();
   const res: SfxAddResult = { added: [], skipped: [], tooLong: [], failed: [] };
   const audio = files.filter((f) => AUDIO.test(f.name) || f.type.startsWith("audio/"));
   for (const [i, f] of audio.entries()) {
     if (isCancelled?.()) break;
     onProgress?.(i, audio.length, f.name);
-    const folder = folderOf((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "");
+    const folder = cleanPath(`${opts.into ?? ""}/${folderOfRelative((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "")}`);
     const key = { file: f.name, size: f.size, folder };
     if (have.length + res.added.length >= SFX_MAX_COUNT) {
       res.failed.push(f.name);
@@ -358,7 +364,10 @@ export async function addSfxFiles(files: File[], decode: SfxDecode = sfxOfflineD
         res.tooLong.push(f.name);
         continue;
       }
-      const s: LibrarySfx = { id: newSfxId(), name: sfxName(f.name), ...key, dur: Math.round(buf.duration * 100) / 100, tags: categorize(f.name, folder), fav: false, added: Date.now() + i };
+      const id = newSfxId();
+      // A copy goes to the computer's folder at once (when one is connected); a file that came from there is already in place.
+      const disk = opts.fromDisk ? undefined : await mirrorPut("sfx", { id, folder, file: f.name }, f);
+      const s: LibrarySfx = { id, name: sfxName(f.name), ...key, ...(disk && disk !== f.name ? { disk } : {}), dur: Math.round(buf.duration * 100) / 100, tags: categorize(f.name, folder), fav: false, added: Date.now() + i };
       await saveSfxSound(s.id, f, s);
       res.added.push(s);
     } catch {
@@ -373,15 +382,50 @@ export async function addSfxFiles(files: File[], decode: SfxDecode = sfxOfflineD
 export async function updateSfx(s: LibrarySfx): Promise<void> {
   await saveSfxInfo(s.id, s);
   changed();
+  void loadSfxLibrary().then((l) => refreshSide("sfx", l));
 }
 
+/** Deletes an effect, its copy on the computer too. */
 export async function removeSfx(id: string): Promise<void> {
+  const s = (await loadSfxLibrary()).find((x) => x.id === id);
   await deleteSfxSound(id);
+  if (s) await mirrorRemove("sfx", s);
   changed();
 }
 
-/** Removes every effect of the library. Cues of projects that used them stay in the list, silent, until removed. */
+/** Moves effects to a folder (also on the computer); "" = no folder. */
+export async function moveSfx(ids: string[], folder: string): Promise<void> {
+  const target = cleanPath(folder);
+  const want = new Set(ids);
+  for (const s of (await loadSfxLibrary()).filter((x) => want.has(x.id) && x.folder !== target)) {
+    const disk = await mirrorMove("sfx", s, target);
+    await saveSfxInfo(s.id, { ...s, folder: target, ...(disk ? { disk } : {}) });
+  }
+  changed();
+  void loadSfxLibrary().then((l) => refreshSide("sfx", l));
+}
+
+/** Renames or moves a whole folder: every effect inside follows. */
+export async function renameSfxFolder(from: string, to: string): Promise<void> {
+  const target = cleanPath(to);
+  if (target === from || target.startsWith(`${from}/`)) return;
+  for (const s of (await loadSfxLibrary()).filter((x) => inFolder(x.folder, from))) await moveSfx([s.id], renamedFolder(s.folder, from, target));
+}
+
+/** Removes every effect from the browser's library; copies on the computer stay. Cues of projects that used them stay in the list, silent, until removed. */
 export async function clearSfxLibrary(): Promise<void> {
   for (const s of await loadSfxLibrary()) await deleteSfxSound(s.id);
   changed();
 }
+
+/** What the sync with the computer's folder needs from this library (diskSync.ts). */
+export const sfxAdapter: SyncAdapter<LibrarySfx> = {
+  kind: "sfx",
+  load: loadSfxLibrary,
+  blob: loadSfxClip,
+  addFromDisk: async (files) => {
+    const r = await addSfxFiles(files, sfxOfflineDecode, undefined, undefined, { fromDisk: true });
+    return { added: r.added, failed: [...r.failed, ...r.tooLong] };
+  },
+  update: updateSfx,
+};
