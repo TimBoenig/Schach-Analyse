@@ -6,6 +6,11 @@
 //   - "reasons":   three reasons in three cuts, each on its own board moment.
 //   - "challenge": a puzzle with a countdown (comments), the answer, then "your own games hide more of these".
 //   - "friends":   the friends league: who is the best in your group, settled with real games.
+//   - "rating":    stuck at the same rating? it is your repeating mistakes: claim, checklist of the way out, one fork as proof.
+//   - "blunders":  a collapsing curve, then three blunders in three hard cuts, then "see every one of yours".
+//   - "coach":     a chat with a coach that has seen every game you played; the board shows what it found.
+//   - "import":    username in, report out: a three-step checklist and the proof on the board.
+//   - "fourmoves": the four-move mate as a hook (a claim off the board), played once, then "do you see these in your games?".
 //   - "nolimit":   four claims in four hard cuts (every game, free, in the browser), then one mate as proof.
 // Every template opens on a pattern-interrupt hook in the first second, and most open OFF the board (offboard.ts): a struck-out pain, a
 // collapsing evaluation curve, a message thread, a checklist, a versus card. The board comes second, as the proof.
@@ -15,13 +20,14 @@
 import { BRAND_DOMAIN } from "../../brand";
 import { t, tr } from "../../i18n";
 import { newEngage } from "./engage";
-import { DEFAULT_VIDEO, newId, parseMoves, scene, START_FEN, styleFromTheme, type Engage, type Scene, type StudioProject } from "./model";
+import { DEFAULT_VIDEO, newId, parseMoves, scene, START_FEN, styleFromTheme, type Engage, type Scene, type StudioProject, type ThemeId } from "./model";
+import type { StyleId } from "./musicGen";
 import { compile } from "./timeline";
 
 type Lang = "de" | "en";
 
-export type PromoId = "locked" | "whylost" | "repeat" | "reasons" | "challenge" | "friends" | "nolimit";
-export const PROMO_IDS: PromoId[] = ["locked", "whylost", "repeat", "reasons", "challenge", "friends", "nolimit"];
+export type PromoId = "locked" | "whylost" | "repeat" | "reasons" | "challenge" | "friends" | "nolimit" | "rating" | "blunders" | "coach" | "import" | "fourmoves";
+export const PROMO_IDS: PromoId[] = ["locked", "whylost", "repeat", "reasons", "challenge", "friends", "nolimit", "rating", "blunders", "coach", "import", "fourmoves"];
 
 export interface PromoTemplate {
   id: PromoId;
@@ -37,6 +43,11 @@ export const PROMOS: PromoTemplate[] = [
   { id: "reasons", label: () => t("3 Gründe"), idea: () => t("Drei harte Schnitte: ohne Limit, läuft im Browser, Training aus deinen eigenen Fehlern.") },
   { id: "challenge", label: () => t("Findest du den Fehler?"), idea: () => t("Rätsel mit Countdown für die Kommentare, Auflösung, dann: in deinen Partien stecken mehr davon.") },
   { id: "friends", label: () => t("Wer ist der Beste?"), idea: () => t("Die Freundes-Liga: wer in deiner Gruppe wirklich am besten spielt, aus echten Partien.") },
+  { id: "rating", label: () => t("Wertung hängt fest"), idea: () => t("Deine Wertung hängt nicht fest, deine Fehler wiederholen sich. Checkliste zum Ausweg, eine Gabel als Beweis.") },
+  { id: "blunders", label: () => t("Jeder Patzer erklärt"), idea: () => t("Kurve stürzt ab, drei Patzer in drei harten Schnitten, dann: sieh jeden aus deinen Partien.") },
+  { id: "coach", label: () => t("Trainer im Chat"), idea: () => t("Ein Chat mit einem Trainer, der jede deiner Partien kennt; das Brett zeigt, was er gefunden hat.") },
+  { id: "import", label: () => t("Name rein, Bericht raus"), idea: () => t("Drei Schritte als Checkliste: Name eingeben, Partien holen, Fehler sehen. Dazu der Beweis am Brett.") },
+  { id: "fourmoves", label: () => t("Matt in vier Zügen"), idea: () => t("Das Schäfermatt als Hook, einmal gespielt, dann: siehst du solche Dinge in deinen Partien?") },
   { id: "nolimit", label: () => t("Kein Limit"), idea: () => t("Vier Aussagen in vier harten Schnitten ohne Brett: jede Partie, kostenlos, im Browser. Dann ein Matt als Beweis.") },
 ];
 
@@ -58,6 +69,16 @@ export function promoHooks(id: PromoId, l: Lang): string[] {
       return [tr(l, "Finde den Zug in *3 Sekunden*"), tr(l, "Matt in *einem*. Siehst du es?"), tr(l, "Kannst du ihn *finden*?")];
     case "friends":
       return [tr(l, "Wer ist der *Beste* in deiner Gruppe?"), tr(l, "Du *vs* deine Freunde"), tr(l, "Klärt es mit *echten Partien*")];
+    case "rating":
+      return [tr(l, "Deine Wertung hängt nicht *fest*"), tr(l, "Warum du *nicht* besser wirst"), tr(l, "Dein Limit sind deine *Fehler*")];
+    case "blunders":
+      return [tr(l, "Jeder *Patzer*, erklärt"), tr(l, "Drei Patzer. *Kennst* du sie?"), tr(l, "So sieht ein *Patzer* aus")];
+    case "coach":
+      return [tr(l, "Ein Trainer, der *alles* gesehen hat"), tr(l, "Frag, *warum* du verloren hast"), tr(l, "Dein Trainer. *Jede* Partie.")];
+    case "import":
+      return [tr(l, "Name rein. *Bericht* raus."), tr(l, "Deine Partien, *kostenlos* analysiert"), tr(l, "So holst du deine *Fehler*")];
+    case "fourmoves":
+      return [tr(l, "Matt in *4 Zügen*"), tr(l, "Fällst du *darauf* rein?"), tr(l, "Das schnellste *Matt*")];
     case "nolimit":
       return [tr(l, "Schachanalyse ohne *Limit*"), tr(l, "Dein Review. *Gratis.*"), tr(l, "Analyse ohne *Anmeldung*")];
   }
@@ -68,13 +89,19 @@ export const promoHook = (id: PromoId, l: Lang): string => promoHooks(id, l)[0];
 
 const LEGAL = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4";
 
-function base(name: string, scenes: Scene[], l: Lang, startFen = START_FEN): StudioProject {
+/** Looks a series rotates through so the videos do not all look the same. */
+export interface PromoLook {
+  theme?: ThemeId;
+  musicStyle?: StyleId | "auto";
+}
+
+function base(name: string, scenes: Scene[], l: Lang, startFen = START_FEN, look: PromoLook = {}): StudioProject {
   return {
     id: newId("p"),
     name,
     startFen,
     scenes,
-    style: styleFromTheme("nova", { view: "3d", captionStyle: "punch", titleFont: "sans" }),
+    style: styleFromTheme(look.theme ?? "nova", { view: "3d", captionStyle: "punch", titleFont: "sans" }),
     video: {
       ...DEFAULT_VIDEO,
       format: "9:16",
@@ -85,7 +112,7 @@ function base(name: string, scenes: Scene[], l: Lang, startFen = START_FEN): Stu
       introFly: false,
       subtitles: "scenes",
       music: "generated",
-      musicStyle: "auto",
+      musicStyle: look.musicStyle ?? "auto",
       musicIntensity: 0.75,
       musicVolume: 0.45,
       progress: false,
@@ -178,6 +205,52 @@ function scenesOf(id: PromoId, l: Lang, hook: string): { scenes: Scene[]; startF
           end(l, tr(l, "Analysier deine Partien kostenlos")),
         ],
       };
+    case "rating":
+      return {
+        startFen: "r3k2r/ppp2ppp/8/3N4/8/8/PPP2PPP/R3K2R w KQkq - 0 1",
+        scenes: [
+          scene({ card: "stat", title: hook, text: tr(l, "Es sind die *gleichen Fehler*."), duration: 2, effects: ["flash"], mood: "think" }),
+          scene({ card: "list", title: tr(l, "Der Ausweg"), options: [tr(l, "Fehler finden"), tr(l, "Muster erkennen"), tr(l, "Genau das üben")], duration: 2.8, transition: "whip" }),
+          scene({ moves: "1. Nxc7+", title: tr(l, "Gabel übersehen"), duration: 1.8, badge: "brilliant", effects: ["spotlight"], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }], transition: "zoom" }),
+          end(l, tr(l, "Finde deine Muster")),
+        ],
+      };
+    case "blunders":
+      return {
+        scenes: [
+          scene({ card: "graph", title: hook, label: tr(l, "Der Patzer"), duration: 2.4, effects: ["glitch"], mood: "sad" }),
+          scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Patzer eins"), duration: 1.8, badge: "blunder", effects: ["glitch"], transition: "whip", arrows: [{ from: "h5", to: "f7", tone: "bad" }] }),
+          scene({ fen: "rnbqkb1r/pppp1ppp/5n2/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 0 3", moves: "3... Nxe4", title: tr(l, "Patzer zwei"), duration: 1.8, badge: "blunder", effects: ["hitstop"], transition: "glitch", arrows: [{ from: "f3", to: "f7", tone: "bad" }] }),
+          scene({ title: tr(l, "Und deine?"), text: tr(l, "Jeder Patzer aus *deinen* Partien, erklärt."), duration: 2.4, transition: "flash" }),
+          end(l, tr(l, "Sieh jeden Patzer")),
+        ],
+      };
+    case "coach":
+      return {
+        scenes: [
+          scene({ card: "chat", title: hook, options: [tr(l, "> Warum habe ich verloren?"), tr(l, "Du hast die Gabel übersehen."), tr(l, "> Zeig sie mir.")], duration: 3.2, mood: "think" }),
+          scene({ fen: "r3k2r/ppp2ppp/8/3N4/8/8/PPP2PPP/R3K2R w KQkq - 0 1", moves: "1. Nxc7+", title: tr(l, "Die Gabel"), duration: 1.9, badge: "brilliant", effects: ["spotlight"], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }], transition: "whip" }),
+          scene({ title: tr(l, "Für jede deiner Partien"), text: tr(l, "Dein Trainer *im Browser*."), duration: 2.2, transition: "zoom" }),
+          end(l, tr(l, "Frag deinen Trainer")),
+        ],
+      };
+    case "import":
+      return {
+        scenes: [
+          scene({ card: "list", title: hook, options: [tr(l, "Deinen Namen eingeben"), tr(l, "Partien holen"), tr(l, "Fehler sehen")], duration: 3, mood: "wow" }),
+          scene({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Von chess.com und Lichess"), text: tr(l, "Jeder Fehler *erklärt*."), duration: 2.4, badge: "blunder", effects: ["glitch"], transition: "whip", arrows: [{ from: "h5", to: "f7", tone: "bad" }] }),
+          end(l, tr(l, "Hol deine Partien")),
+        ],
+      };
+    case "fourmoves":
+      return {
+        scenes: [
+          scene({ card: "stat", title: hook, text: tr(l, "Siehst du, *wie*?"), duration: 1.6, effects: ["flash"], mood: "think" }),
+          scene({ moves: "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#", title: tr(l, "Das Schäfermatt"), duration: 4, squeeze: true, effects: ["mate", "shake"], transition: "whip" }),
+          scene({ title: tr(l, "Siehst du das in deinen Partien?"), text: tr(l, "Die Seite *findet* es für dich."), duration: 2.4, transition: "flash" }),
+          end(l, tr(l, "Finde die Fehler in deinen Partien")),
+        ],
+      };
     case "friends":
       return {
         scenes: [
@@ -201,7 +274,7 @@ export function promoPost(id: PromoId, l: Lang, hook = promoHook(id, l)): string
  * A promotion video from a template, in the video language. The site call has its own beat before the end card; the end
  * card shows the address once more.
  */
-export function promoProject(id: PromoId, l: Lang, hookLine = ""): StudioProject {
+export function promoProject(id: PromoId, l: Lang, hookLine = "", look: PromoLook = {}): StudioProject {
   const hook = hookLine.trim() || promoHook(id, l);
   const { scenes, startFen } = scenesOf(id, l, hook);
   // The address gets its own beat before the end card: the board holds, and the browser bar types the address high in the
@@ -209,7 +282,7 @@ export function promoProject(id: PromoId, l: Lang, hookLine = ""): StudioProject
   const siteBeat = scene({ duration: 2.9, camera: "corner", transition: "zoom" });
   const all = [...scenes.slice(0, -1), siteBeat, scenes[scenes.length - 1]];
   const label = PROMOS.find((p) => p.id === id)?.label() ?? id;
-  const project = base(`${t("Werbung")}: ${label}`, all, l, startFen ?? START_FEN);
+  const project = base(`${t("Werbung")}: ${label}`, all, l, startFen ?? START_FEN, look);
   const tl = compile(project);
   const at = tl.scenes[all.length - 2];
   const engage: Engage[] = at ? [newEngage("site", at.start + 0.1, { dur: Math.max(2, at.dur - 0.25), text: tr(l, "Kostenlos, ohne Anmeldung"), options: ["high"] })] : [];

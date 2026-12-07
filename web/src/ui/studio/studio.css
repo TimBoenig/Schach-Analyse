@@ -4564,6 +4564,47 @@
   font-size: 13px;
   color: var(--text-2);
 }
+.pm-mode {
+  padding: 0 20px 4px;
+}
+.pm-hooks .btn.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.pm-series {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pm-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pm-series-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pm-series-list li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.pm-series-list li.on {
+  background: var(--accent-soft);
+}
+.pm-series-list span {
+  color: var(--text-3);
+}
 .pm-side {
   display: flex;
   flex-direction: column;

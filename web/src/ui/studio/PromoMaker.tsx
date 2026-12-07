@@ -6,6 +6,7 @@ import { BRAND_DOMAIN, FILE_PREFIX } from "../../brand";
 import { lang, t } from "../../i18n";
 import { exportProjectFile } from "./batchExport";
 import { FORMAT_SIZE, type StudioProject } from "./model";
+import { PromoSeries } from "./PromoSeries";
 import { promoHook, promoHooks, promoProject, PROMOS, type PromoId } from "./promo";
 import { download } from "./record";
 import { StudioStage } from "./stage";
@@ -22,6 +23,7 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
   const [busy, setBusy] = useState<number | null>(null);
   const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [series, setSeries] = useState(false);
   const cancel = useRef(false);
   const project = useMemo(() => promoProject(id, l, hook), [id, l, hook]);
   const timeline = useMemo(() => compile(project), [project]);
@@ -58,6 +60,19 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
             ✕
           </button>
         </header>
+        <div class="pm-mode">
+          <Seg
+            value={series ? "series" : "one"}
+            options={[
+              ["one", t("Einzeln")],
+              ["series", t("Serie")],
+            ]}
+            onChange={(m) => setSeries(m === "series")}
+          />
+        </div>
+        {series ? (
+          <PromoSeries />
+        ) : (
         <div class="wz-body pm-body">
           <div class="pm-pick">
             <p class="wz-lead">{t("Kurze Clips mit einem Grund, die Seite zu testen, und der Adresse am Ende. Wähle eine Form, schreib den Hook um, wenn du willst, und lade das MP4 hoch.")}</p>
@@ -139,6 +154,7 @@ export function PromoMaker({ onClose, onOpen }: { onClose: () => void; onOpen: (
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );
