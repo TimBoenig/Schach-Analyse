@@ -6,6 +6,7 @@ import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
 
 import {
   HITSTOP,
+  isOffBoard,
   powerOf,
   displaySan,
   spellNotation,
@@ -1063,8 +1064,11 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
 
   // The very first card is there from the first frame: fading it in would show the plain headline and
   // subtitle underneath for a moment, the same text twice at the start of the video.
-  const cardIn = !prev || (prev.scene.card === s.card && s.card !== "none") ? 1 : clamp01(local / (CARD_FADE * quick));
-  const cardOut = nextScene?.scene.card === s.card ? 1 : clamp01(tail / (CARD_FADE * quick));
+  // An off-board card never fades through the board behind it: it is a full-screen picture, and the seam to its neighbours is
+  // the scene's own transition (a hard cut, a push, a wipe). The fade let the chessboard show through at every seam.
+  const solid = isOffBoard(s.card);
+  const cardIn = !prev || solid || (prev.scene.card === s.card && s.card !== "none") ? 1 : clamp01(local / (CARD_FADE * quick));
+  const cardOut = (nextScene && solid) || nextScene?.scene.card === s.card ? 1 : clamp01(tail / (CARD_FADE * quick));
   const countdown = (s.card === "question" || s.card === "poll") && s.countdown > 0 ? Math.max(0, s.countdown - Math.max(0, local - 0.6)) : null;
 
   return {

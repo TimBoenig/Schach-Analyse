@@ -3,7 +3,7 @@
 // effect, a clip from any website: kept in the browser, laid on the timeline like the built-in ones).
 import { loadSfxClip } from "./audioStore";
 import type { EffectKind } from "./audio";
-import { CHAT_AT, chatLines, GRAPH_DROP_AT, LIST_AT, SEARCH_CPS, SEARCH_START, SPLIT_AT, splitRows, STRIKE_ANSWER_AT, STRIKE_LINE_AT, TICKER_AT, tickerWords, searchTyped } from "./offboard";
+import { CHAT_AT, chatLines, GRAPH_DROP_AT, LIST_AT, SEARCH_CPS, SEARCH_START, SPLIT_AT, splitRows, STRIKE_ANSWER_AT, STRIKE_LINE_AT, BARS_AT, RING_FROM, RING_RUN, TABLE_AT, TABLE_CLIMB_AT, statRows, TICKER_AT, tickerWords, searchTyped } from "./offboard";
 import type { Card, StudioProject } from "./model";
 import { t } from "../../i18n";
 
@@ -64,6 +64,15 @@ export function cardSounds(card: Card, options: string[], title = ""): { t: numb
       return splitRows(options).map((_, i) => ({ t: SPLIT_AT(i), kind: "pop" as EffectKind }));
     case "ticker":
       return tickerWords(options).map((_, i) => ({ t: TICKER_AT(i), kind: "stamp" as EffectKind }));
+    case "bars":
+      return statRows(options).map((_, i) => ({ t: BARS_AT(i), kind: "pop" as EffectKind }));
+    case "ring":
+      return [
+        { t: RING_FROM, kind: "riser" },
+        { t: RING_FROM + RING_RUN, kind: "success" },
+      ];
+    case "table":
+      return [...statRows(options).map((_, i) => ({ t: TABLE_AT(i), kind: "click" as EffectKind })), { t: TABLE_CLIMB_AT, kind: "riser" as EffectKind }, { t: TABLE_CLIMB_AT + 0.6, kind: "success" as EffectKind }];
     case "graph":
       return [
         { t: 0.15, kind: "riser" },
