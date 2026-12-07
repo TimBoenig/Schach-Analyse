@@ -11,6 +11,7 @@ import { TEXT_STYLE_LABEL } from "./GameTools";
 import type { Timeline } from "./timeline";
 import type { BeatGrid } from "./beatGrid";
 import { dragCaption, dragOverlay, layerSpans, MAX_SCENE_SECONDS, peaks, rulerStep, snapLength, stackRows, timecode, type DragPart } from "./trackMath";
+import type { MenuItem, useContextMenu } from "./ContextMenu";
 import { dec, t } from "../../i18n";
 
 const MIN_PPS = 2;
@@ -39,6 +40,9 @@ export interface EditTimelineProps {
   onProject: (fn: (p: StudioProject) => StudioProject) => void;
   /** Extra controls at the right end of the transport bar. */
   children?: ComponentChildren;
+  /** Right-click menus (ContextMenu.tsx): `bindMenu` makes the handlers, `menuFor` the entries for what was clicked. */
+  bindMenu?: ReturnType<typeof useContextMenu>["bind"];
+  menuFor?: (target: { kind: "scene"; i: number } | { kind: "layer"; id: string } | { kind: "lane"; at: number }) => MenuItem[];
 }
 
 type Drag =
@@ -297,7 +301,10 @@ export function EditTimeline(p: EditTimelineProps) {
               />
             </div>
 
-            <div class="etl-lane scenes" onPointerDown={(e) => e.target === e.currentTarget && (begin(e, { kind: "scrub" }), p.onSeek(timeAt(e.clientX)))} {...handlers}>
+            <div class="etl-lane scenes" onContextMenu={(e) => {
+              if (e.target !== e.currentTarget || !p.bindMenu || !p.menuFor) return;
+              p.bindMenu(() => p.menuFor!({ kind: "lane", at: timeAt(e.clientX) })).onContextMenu(e);
+            }} onPointerDown={(e) => e.target === e.currentTarget && (begin(e, { kind: "scrub" }), p.onSeek(timeAt(e.clientX)))} {...handlers}>
               {timeline.scenes.map((c, i) => {
                 const label = c.scene.moves.trim() || c.scene.title.trim() || (c.scene.card !== "none" ? CARD_LABEL[c.scene.card] : "");
                 const side = /^(variante|variation|untervariante)/i.test(c.scene.label.trim());
@@ -307,6 +314,7 @@ export function EditTimeline(p: EditTimelineProps) {
                     key={c.scene.id}
                     class={`etl-clip ${i === sel ? "on" : ""} ${c.scene.card !== "none" ? "is-card" : ""} ${side ? "is-side" : ""} ${c.mate ? "mate" : ""} ${w < 34 ? "tiny" : ""} ${w < 18 ? "dot" : ""}`}
                     style={{ left: `${c.start * pps}px`, width: `${w}px` }}
+                    {...(p.bindMenu && p.menuFor ? p.bindMenu(() => p.menuFor!({ kind: "scene", i })) : {})}
                   >
                     <button class="etl-clip-main" onClick={() => p.onSelect(i)} title={`${t("Szene {0}", { 0: i + 1 })} · ${fmtLen(c.dur)}${label ? ` · ${label}` : ""}`}>
                       <span class="etl-clip-no">{i + 1}</span>
@@ -359,7 +367,10 @@ export function EditTimeline(p: EditTimelineProps) {
               </div>
             )}
 
-            <div class="etl-lane layers" style={{ height: `${layerRows * 24 + 8}px` }} onPointerDown={(e) => e.target === e.currentTarget && (begin(e, { kind: "scrub" }), p.onSeek(timeAt(e.clientX)))} {...handlers}>
+            <div class="etl-lane layers" style={{ height: `${layerRows * 24 + 8}px` }} onContextMenu={(e) => {
+              if (e.target !== e.currentTarget || !p.bindMenu || !p.menuFor) return;
+              p.bindMenu(() => p.menuFor!({ kind: "lane", at: timeAt(e.clientX) })).onContextMenu(e);
+            }} onPointerDown={(e) => e.target === e.currentTarget && (begin(e, { kind: "scrub" }), p.onSeek(timeAt(e.clientX)))} {...handlers}>
               {!layers.length && <span class="etl-empty">{t("Bilder und Texte fügst du im Tab „Ebenen“ hinzu.")}</span>}
               {layers.map((o, i) => {
                 const s = spans[i];
@@ -372,6 +383,7 @@ export function EditTimeline(p: EditTimelineProps) {
                     key={o.id}
                     class={`etl-layer ${text ? "is-text" : "is-image"} ${p.overlay === o.id ? "on" : ""}`}
                     style={{ left: `${s.start * pps}px`, width: `${Math.max(6, (s.end - s.start) * pps)}px`, top: `${4 + rows[i] * 24}px` }}
+                    onContextMenu={p.bindMenu && p.menuFor ? p.bindMenu(() => p.menuFor!({ kind: "layer", id: o.id })).onContextMenu : undefined}
                     onPointerDown={(e) => begin(e, { kind: "layer", id: o.id, part: "body", x0: e.clientX, t0: timeAt(e.clientX), orig: o, pps, moved: false })}
                     {...handlers}
                   >

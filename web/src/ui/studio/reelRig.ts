@@ -298,8 +298,10 @@ export interface Track {
 }
 
 /** The path the camera takes through a whole video. */
-export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number, H0: number, look: ReelLook, mode: ReelCameraMode = "look"): Track {
-  const g = grammarFor(look, mode);
+export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number, H0: number, look: ReelLook, videoMode: ReelCameraMode = "look"): Track {
+  // A scene may lead its own camera (Scene.reelCamera): grammar and mode are switched at the start of every scene.
+  let mode: ReelCameraMode = videoMode;
+  let g = grammarFor(look, mode);
   // The cinema bars cover part of the frame: only the window between them counts.
   const H = visibleHeight(W, H0, look);
   const m = Math.min(W, H);
@@ -380,6 +382,8 @@ export function planTrack(scenes: CompiledScene[], shots: ReelShot[], W: number,
     const T0 = off;
     off += D;
     const s = c.scene;
+    mode = s.reelCamera ?? videoMode;
+    g = grammarFor(look, mode);
     // Arrows and marks come after the moves: the framing first holds the moves and opens for the rest when they appear.
     const all = needed(c, shot);
     const need = shot.moves.length ? [...new Set(shot.moves.flatMap((mv) => mv.squares))] : all;
@@ -603,6 +607,9 @@ export function sampleTrack(track: Track, t: number): Pose {
 
 const cache = new WeakMap<object, Map<string, Track>>();
 /** The track of a video, planned once per compiled timeline, picture size and look. */
+/** The camera mode a scene runs under: its own, else the video's. */
+export const modeOf = (s: { reelCamera?: ReelCameraMode }, video: ReelCameraMode): ReelCameraMode => s.reelCamera ?? video;
+
 export function trackOf(owner: object, scenes: CompiledScene[], shots: ReelShot[], W: number, H: number, look: ReelLook, mode: ReelCameraMode = "look"): Track {
   let byKey = cache.get(owner);
   if (!byKey) cache.set(owner, (byKey = new Map()));

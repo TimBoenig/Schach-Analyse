@@ -19,7 +19,7 @@ import { roundRect } from "./draw2d";
 import { pieceKey } from "./flat";
 import { CLOSE_BADGE, CLOSE_BOARD, CLOSE_RED, CLOSE_SAND, drawDust, drawGlass, drawHand, greyPiece, rgb as rgbOf, wireFlash } from "./closeLook";
 import { isStageCard, powerOf, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
-import { grammarFor, moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
+import { grammarFor, modeOf, moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
 import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, sideGlow, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
 import { animDur, squareXZ, xzSquare, type Frame, type FramePiece, type ReelShot } from "./timeline";
 
@@ -168,7 +168,7 @@ export function reelCamera(frame: Frame, W: number, H: number, look: ReelLook = 
   const sc = frame.scene;
   const plan = frame.reel;
   const track = trackOf(plan, plan.scenes, plan.shots, W, H, look, mode);
-  const cutsOf = (shot: Frame["shot"]) => (grammarFor(look, mode).moveCuts ? moveCuts(shot) : []);
+  const cutsOf = (shot: Frame["shot"]) => (grammarFor(look, modeOf(plan.scenes[shot.index]?.scene ?? {}, mode)).moveCuts ? moveCuts(shot) : []);
   // The camera clock runs on through the scenes and stands still in a hit-stop, so the picture freezes with the pieces.
   const T = (plan.offsets[frame.index] ?? 0) + age;
   const pose = sampleTrack(track, T);
