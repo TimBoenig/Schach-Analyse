@@ -25,6 +25,8 @@ import {
   styleFromTheme,
   type Badge,
   type Effect,
+  type ReelCameraMode,
+  type ReelLook,
   type Engage,
   type EngageKind,
   type Scene,
@@ -380,23 +382,41 @@ function fenAfter(b: Beat): string {
 
 // ---------- the video ----------
 
-export type LessonLook = "clean" | "modern" | "show";
-export const LESSON_LOOKS: LessonLook[] = ["clean", "modern", "show"];
+export type LessonLook = "clean" | "modern" | "show" | "neon" | "aura" | "close";
+export const LESSON_LOOKS: LessonLook[] = ["clean", "modern", "show", "neon", "aura", "close"];
 export const LESSON_LOOK_LABEL: Record<LessonLook, () => string> = {
   clean: () => t("Klar (grünes Brett)"),
   modern: () => t("Modern (Nova)"),
   show: () => t("3D-Show"),
+  neon: () => t("Neon (Reel)"),
+  aura: () => t("Aura (Reel)"),
+  close: () => t("Nah dran (Reel)"),
 };
-const LOOK_STYLE: Record<LessonLook, { theme: ThemeId; view: "2d" | "3d" }> = {
+/** The reel looks use the edit board (dark, glowing) and honour the camera choice. */
+export const isReelLook = (l: LessonLook) => l === "neon" || l === "aura" || l === "close";
+export const LESSON_CAMERAS: ReelCameraMode[] = ["look", "cuts", "close", "wide"];
+export const LESSON_CAMERA_LABEL: Record<ReelCameraMode, () => string> = {
+  look: () => t("Passend zum Look"),
+  cuts: () => t("Zugschnitte (hart rein, hart raus)"),
+  glide: () => t("Fahrt"),
+  close: () => t("Immer nah"),
+  wide: () => t("Ganzes Brett"),
+};
+const LOOK_STYLE: Record<LessonLook, { theme: ThemeId; view: "2d" | "3d" | "reel"; reelLook?: ReelLook }> = {
   clean: { theme: "turnier", view: "2d" }, // i18n: theme id
   modern: { theme: "nova", view: "2d" },
   show: { theme: "nova", view: "3d" },
+  neon: { theme: "mono", view: "reel", reelLook: "neon" },
+  aura: { theme: "mono", view: "reel", reelLook: "aura" },
+  close: { theme: "mono", view: "reel", reelLook: "close" },
 };
 
 export interface LessonVideoOptions {
   lang: Lang;
   pace: Pace;
   look: LessonLook;
+  /** Camera of the reel looks (default: what the look does); other looks ignore it. */
+  camera?: ReelCameraMode;
   /** Subtitles of the spoken lines in the picture (off by default: the voice carries the lesson). */
   subtitles: boolean;
   /** Quiet music under the voice. */
@@ -449,7 +469,7 @@ export function lessonProject(beats: Beat[], o: LessonVideoOptions): StudioProje
     name: o.name.slice(0, 80) || t("Lernvideo"),
     startFen: START_FEN,
     scenes: beats.map((b, i) => sceneOf(b, timings[i] ?? estimateTiming(b, o.pace), !!timings[i])),
-    style: styleFromTheme(look.theme, { view: look.view, environment: "podium", titleFont: "sans", captionStyle: "box" }),
+    style: styleFromTheme(look.theme, look.reelLook ? { view: look.view, reelLook: look.reelLook, environment: "void", coords: false, titleFont: "sans", captionStyle: "box" } : { view: look.view, environment: "podium", titleFont: "sans", captionStyle: "box" }),
     video: {
       ...DEFAULT_VIDEO,
       format: "9:16",
@@ -466,6 +486,7 @@ export function lessonProject(beats: Beat[], o: LessonVideoOptions): StudioProje
       musicVolume: 0.14,
       musicIntensity: 0.35,
       progress: true,
+      ...(look.reelLook && o.camera ? { reelCamera: o.camera } : {}),
     },
     updatedAt: Date.now(),
   };

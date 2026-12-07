@@ -87,7 +87,6 @@ import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
 import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
-import { VideoPlan } from "./VideoPlan";
 import { QuickLesson } from "./QuickLesson";
 import { EngagePanel } from "./EngagePanel";
 import { EditTimeline } from "./EditTimeline";
@@ -213,7 +212,7 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | "sounds" | "quick" | "promo" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
   const [imagesTick, setImagesTick] = useState(0);
@@ -1180,9 +1179,6 @@ export function StudioView() {
           <button class="btn ghost studio-promo-btn" onClick={() => setDialog("promo")} title={t("Werbeclips für endgameking.com: sechs fertige Formen, Hook anpassen, MP4 hochladen")}>
             {t("Werbung")}
           </button>
-          <button class="btn ghost studio-plan-btn" onClick={() => setDialog("plan")} title={t("Fertige Videos für die Woche: aus deinen Partien, Freundes-Partien und bekannten Fallen, mit Beitragstexten")}>
-            {t("Videoplan")}
-          </button>
           <button class="btn ghost studio-pgn-btn" onClick={() => (setPgnText(""), setDialog("pgn"))} title={t("Partie aus einer PGN-Datei laden: Profi-Partien Zug für Zug zeigen und besprechen")}>
             {t("PGN")}
           </button>
@@ -1562,21 +1558,6 @@ export function StudioView() {
         />
       )}
       {dialog === "new" && <Assistant onClose={() => setDialog(null)} onCreate={openProject} onTemplates={() => setDialog("templates")} onAi={() => setDialog("ai")} />}
-      {dialog === "plan" && (
-        <VideoPlan
-          projects={projects}
-          onClose={() => setDialog(null)}
-          onOpen={(p, isNew) => {
-            if (isNew) return openProject(p);
-            setProjectId(p.id);
-            setSel(0);
-            setTime(0);
-            setDialog(null);
-          }}
-          onAdd={(list) => setProjects((old) => [...list, ...old])}
-          onAiAnswer={() => setDialog("aiAnswer")}
-        />
-      )}
       {(dialog === "ai" || dialog === "aiAnswer") && (
         <AiImport
           current={project}
