@@ -1,6 +1,7 @@
 // What Lucena says on her stage and in which order. Only facts about how the
 // app works stand here: every number about a player comes from that player's
 // own games, on the screen that shows it. Pure data and rules, no DOM.
+import { type GoalKey, orderStops } from "../../domain/coachProfile";
 import type { Route } from "../router";
 import type { GuideId } from "./guides";
 import type { IllusKind } from "./Illus";
@@ -80,17 +81,23 @@ export const TOUR_STOPS: TourStop[] = [
 /** Where the new user plays; "none" has no account to fetch games from. */
 export type SitePick = "chesscom" | "lichess" | "none";
 
-export type OnboardStep = "hello" | "site" | "name" | "import" | "analysis" | "nosite" | `tour:${string}` | "ready";
+export type AskStep = "ask:call" | "ask:goal" | "ask:time";
+export type OnboardStep = "hello" | "site" | "name" | "import" | "analysis" | "nosite" | AskStep | `tour:${string}` | "ready";
 
-const TOUR_STEPS: OnboardStep[] = TOUR_STOPS.map((s) => `tour:${s.id}` as const);
+/** Lucena's three questions, asked while the engine already works on the first games. */
+export const ASK_STEPS: AskStep[] = ["ask:call", "ask:goal", "ask:time"];
+export const isAsk = (s: OnboardStep): s is AskStep => s.startsWith("ask:");
+
+/** The tour steps, the stops that belong to the player's goals first. */
+const tourSteps = (goals: GoalKey[]): OnboardStep[] => orderStops(TOUR_STOPS.map((s) => s.id), goals).map((id) => `tour:${id}` as const);
 
 /**
  * The steps of the first start in order. Without an account the name, import
  * and analysis steps make no sense and are replaced by one honest screen.
  */
-export function onboardPath(pick: SitePick | null): OnboardStep[] {
-  const middle: OnboardStep[] = pick === "none" ? ["nosite"] : ["name", "import", "analysis"];
-  return ["hello", "site", ...middle, ...TOUR_STEPS, "ready"];
+export function onboardPath(pick: SitePick | null, goals: GoalKey[] = []): OnboardStep[] {
+  const middle: OnboardStep[] = pick === "none" ? ["nosite", ...ASK_STEPS] : ["name", "import", ...ASK_STEPS, "analysis"];
+  return ["hello", "site", ...middle, ...tourSteps(goals), "ready"];
 }
 
 export type ImportPhase = "idle" | "busy" | "done" | "empty" | "error";
@@ -136,6 +143,7 @@ export interface PhaseView {
 const PHASE_OF: { label: string; has: (s: OnboardStep) => boolean }[] = [
   { label: "Konto", has: (s) => s === "hello" || s === "site" || s === "name" || s === "nosite" }, // i18n: id
   { label: "Partien", has: (s) => s === "import" }, // i18n: id
+  { label: "Fragen", has: isAsk }, // i18n: id
   { label: "Analyse", has: (s) => s === "analysis" }, // i18n: id
   { label: "Rundgang", has: (s) => s.startsWith("tour:") || s === "ready" }, // i18n: id
 ];

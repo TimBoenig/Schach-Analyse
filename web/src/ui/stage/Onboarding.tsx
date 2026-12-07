@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { autoAnalyze, subscribeQueue, type QueueState } from "../../app/analysisService";
 import { importAccount, type Site } from "../../app/accountImport";
 import { BRAND } from "../../brand";
+import { type CoachProfile, cleanName, EMPTY_COACH_PROFILE, stopLine } from "../../domain/coachProfile";
 import { type FirstFinding, firstFinding, firstThoughts } from "../../domain/firstInsights";
 import { type FirstLook, firstLook } from "../../domain/firstLook";
 import { type BatchProgress, batchProgress } from "../../domain/firstPass";
@@ -17,8 +18,11 @@ import type { Mood } from "../Coach";
 import { IconBolt, IconChevron, IconCpu, IconGames, IconInsights, IconTraining, IconUpload } from "../icons";
 import { CountUp } from "../kit";
 import { navigate } from "../router";
+import { loadCoachProfile, saveCoachProfile } from "./coachStore";
+import { GoalPlan } from "./GoalPlan";
 import { Illus } from "./Illus";
-import { backStep, canAdvance, type ImportPhase, onboardPath, onboardPhases, type SitePick, tourStop } from "./script";
+import { AskStage } from "./Questions";
+import { backStep, canAdvance, type ImportPhase, isAsk, onboardPath, onboardPhases, type SitePick, tourStop } from "./script";
 import { Stage, StagePoint } from "./Stage";
 import { markSeen, type Show } from "./store";
 import { t, tj, locale } from "../../i18n";
@@ -183,10 +187,18 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
   const { p: pass, done: passDone, finished } = useFirstPass();
   const finding = useFinding(ids, name.trim(), finished);
   const input = useRef<HTMLInputElement>(null);
+  // Lucena's questions: what she knows about the player after the first start.
+  const [coach, setCoach] = useState<CoachProfile>(EMPTY_COACH_PROFILE);
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
 
-  const path = useMemo(() => onboardPath(pick), [pick]);
+  // Answers from an earlier start (or another device) are not asked for twice.
+  useEffect(() => {
+    void loadCoachProfile().then((p) => alive.current && setCoach((c) => ({ name: c.name || p.name, goals: c.goals.length ? c.goals : p.goals, minutes: c.minutes ?? p.minutes })));
+  }, []);
+
+  // The tour puts the stops that belong to the goals first, so the path follows the goals.
+  const path = useMemo(() => onboardPath(pick, coach.goals), [pick, coach.goals]);
   const step = path[Math.min(index, path.length - 1)];
   const phase: ImportPhase = load.phase;
 
@@ -208,6 +220,7 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
   }, [step]);
 
   const finish = (to?: () => void) => {
+    void saveCoachProfile(coach);
     markSeen("onboarding");
     onClose();
     to?.();
@@ -258,6 +271,8 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
     if (!ok) return;
     if (step === "name") return void fetchGames();
     if (step === "ready") return finish(() => navigate({ view: "home" }));
+    // Answers count from the moment they are given, also when the walk is left early.
+    if (isAsk(step)) void saveCoachProfile({ ...coach, name: cleanName(coach.name) });
     setIndex((i) => Math.min(i + 1, path.length - 1));
   };
   const backTo = backStep(path, index, phase);
@@ -520,12 +535,21 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
     );
   }
 
+  if (isAsk(step)) {
+    const kind = step === "ask:call" ? "call" : step === "ask:goal" ? "goal" : "time";
+    return <AskStage kind={kind} profile={coach} onChange={setCoach} frame={common} onNext={next} nextLabel={t("Weiter")} suggestion={kind === "call" && pick !== "none" ? name.trim() : undefined} />;
+  }
+
   const stop = tourStop(step);
   if (stop) {
+    const mine = stopLine(stop.id, coach);
     return (
       <Stage {...common} mood="happy" say={stop.say} sub={<p>{stop.sub}</p>} actions={nextButton(t("Weiter"))}>
         <Illus kind={stop.illus} />
         <div class="stage-points">
+          {mine && (
+            <StagePoint title={mine.title}>{mine.text}</StagePoint>
+          )}
           {stop.points.map((p) => (
             <StagePoint key={p.title} title={p.title}>
               {p.text}
@@ -542,9 +566,9 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
   return (
     <Stage
       {...common}
-      layout={wow ? "split" : "center"}
+      layout={wow || coach.goals.length ? "split" : "center"}
       mood="wow"
-      say={wow ? (finding.costliest ? t("Hier verlierst du Punkte.") : t("Dein erster Befund ist da.")) : imported ? t("Dein Profil füllt sich gerade.") : t("Das war's. Viel Spaß!")}
+      say={wow ? (finding.costliest ? t("Hier verlierst du Punkte.") : t("Dein erster Befund ist da.")) : imported ? t("Dein Profil füllt sich gerade.") : coach.name ? t("Das war's, {name}. Viel Spaß!", { name: coach.name }) : t("Das war's. Viel Spaß!")}
       sub={
         <p>
           {wow
@@ -555,7 +579,14 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
         </p>
       }
       closeLabel={t("Schließen")}
-      children={wow ? <FindingCard f={finding} onOpen={openSpot} /> : undefined}
+      children={
+        wow || coach.goals.length ? (
+          <>
+            {wow && <FindingCard f={finding} onOpen={openSpot} />}
+            {coach.goals.length > 0 && <GoalPlan profile={coach} onGo={(route) => finish(() => navigate(route))} />}
+          </>
+        ) : undefined
+      }
       actions={
         <>
           {imported && (
