@@ -164,7 +164,7 @@ export function snapMove(left: number, right: number, dt: number, targets: numbe
   const da = a === null ? Infinity : a - (left + dt);
   const db = b === null ? Infinity : b - (right + dt);
   if (!Number.isFinite(da) && !Number.isFinite(db)) return { dt, hit: null };
-  return Math.abs(da) <= Math.abs(db) ? { dt: dt + da, hit: a } : { dt: dt + db, hit: b };
+  return Math.abs(da) <= Math.abs(db) ? { dt: r3(dt + da), hit: a } : { dt: r3(dt + db), hit: b };
 }
 
 /**
@@ -179,7 +179,7 @@ export function snapEdge(edge: number, dt: number, targets: number[], pps: numbe
     if (Math.abs(dt) < 1e-6 || dt * dist < 0) return { dt, hit: null };
     if (Math.abs(dt) + 1e-6 < Math.min(Math.abs(dist), SNAP_PX / pps)) return { dt, hit: null };
   }
-  return { dt: dist, hit };
+  return { dt: r3(dist), hit };
 }
 
 /** Every edit point (starts and ends of scenes and items), for jumping the playhead to the previous/next edit. */
@@ -210,14 +210,7 @@ export function moveItems(p: StudioProject, refs: ItemRef[], dt: number, dTrack 
     if (s) min = Math.min(min, s[0]);
   }
   if (Number.isFinite(min)) dt = Math.max(dt, -min);
-  const tracks = p.tracks ?? [];
-  const shift = (id: string) => {
-    if (!dTrack) return id;
-    const i = tracks.findIndex((x) => x.id === id);
-    const to = tracks[i + dTrack];
-    if (i < 0 || !to || to.locked || to.kind !== tracks[i].kind) return id;
-    return to.id;
-  };
+  const shift = (id: string) => (dTrack ? shiftTrack(p, id, dTrack) : id);
   const pick = (kind: ItemKind) => new Set(live.filter((r) => r.kind === kind).map((r) => r.id));
   const clips = pick("clip");
   const trans = pick("trans");
@@ -232,6 +225,15 @@ export function moveItems(p: StudioProject, refs: ItemRef[], dt: number, dTrack 
     ...(sfx.size ? { sfx: (p.sfx ?? []).map((s) => (sfx.has(s.id) ? { ...s, at: r3(s.at + dt) } : s)).sort((a, b) => a.at - b.at) } : {}),
     ...(eng.size ? { engage: (p.engage ?? []).map((e) => (eng.has(e.id) ? { ...e, at: r3(e.at + dt) } : e)) } : {}),
   };
+}
+
+/** The track `d` places below (+) or above (-) among the tracks of the same kind, or `id` when that one is missing or locked. */
+export function shiftTrack(p: StudioProject, id: string, d: number): string {
+  const own = trackOf(p, id);
+  if (!own || !d) return id;
+  const same = (p.tracks ?? []).filter((x) => x.kind === own.kind);
+  const to = same[same.indexOf(own) + d];
+  return to && !to.locked ? to.id : id;
 }
 
 function spanNoTl(p: StudioProject, r: ItemRef): [number, number] | null {
@@ -532,14 +534,11 @@ export function pasteItems(p: StudioProject, cb: Clipboard, at: number, track?: 
   const d = Math.max(0, at) - cb.origin;
   const tracks = p.tracks ?? [];
   const firstTrack = cb.clips[0]?.track ?? cb.transitions[0]?.track;
-  const from = tracks.findIndex((x) => x.id === firstTrack);
-  const to = track ? tracks.findIndex((x) => x.id === track) : -1;
-  const remap = (id: string) => {
-    if (to < 0 || from < 0) return id;
-    const i = tracks.findIndex((x) => x.id === id);
-    const target = tracks[i + (to - from)];
-    return target && !target.locked && target.kind === tracks[i]?.kind ? target.id : id;
-  };
+  const first = firstTrack ? trackOf(p, firstTrack) : undefined;
+  const target = track ? trackOf(p, track) : undefined;
+  const same = first ? tracks.filter((x) => x.kind === first.kind) : [];
+  const dTrack = first && target && target.kind === first.kind ? same.indexOf(target) - same.indexOf(first) : 0;
+  const remap = (id: string) => shiftTrack(p, id, dTrack);
   const exists = (id: string) => tracks.some((x) => x.id === id);
   const refs: ItemRef[] = [];
   const clips = cb.clips.filter((c) => exists(c.track)).map((c) => {
@@ -616,12 +615,15 @@ export function removeTrack(p: StudioProject, id: string): StudioProject {
   };
 }
 
-/** Moves a free track one place up (-1) or down (+1). */
+/** Moves a free track one place up (-1) or down (+1) among the tracks of its kind. */
 export function moveTrack(p: StudioProject, id: string, dir: -1 | 1): StudioProject {
   const list = [...(p.tracks ?? [])];
   const i = list.findIndex((x) => x.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= list.length) return p;
+  if (i < 0) return p;
+  // The next track of the same kind (video and audio tracks are shown in their own groups).
+  let j = i + dir;
+  while (j >= 0 && j < list.length && list[j].kind !== list[i].kind) j += dir;
+  if (j < 0 || j >= list.length) return p;
   [list[i], list[j]] = [list[j], list[i]];
   return { ...p, tracks: list };
 }
@@ -770,4 +772,34 @@ export function sceneSlot(tl: Timeline, at: number): number {
   const list = tl.scenes;
   for (let i = 0; i < list.length; i++) if (at < list[i].start + list[i].dur / 2) return i;
   return Math.max(0, list.length - 1);
+}
+
+// ---------------------------------------------------------------- lane switches in preview and export
+
+const shownCache = new WeakMap<StudioProject, StudioProject>();
+
+/**
+ * The project as preview and export show it: hidden lanes (subtitle lines, layers, calls) and muted placed sounds
+ * are left out; voice, music and move sounds are muted in the mix (laneMutes). Cached per project object, so painting every frame costs nothing.
+ */
+export function applyLanes(p: StudioProject): StudioProject {
+  const l = p.lanes;
+  if (!l || !(l.caps?.hidden || l.layers?.hidden || l.engage?.hidden || l.sfx?.muted)) return p;
+  const hit = shownCache.get(p);
+  if (hit) return hit;
+  const out: StudioProject = {
+    ...p,
+    ...(l.caps?.hidden ? { captions: [] } : {}),
+    ...(l.layers?.hidden ? { overlays: [] } : {}),
+    ...(l.engage?.hidden ? { engage: [] } : {}),
+    ...(l.sfx?.muted ? { sfx: [] } : {}),
+  };
+  shownCache.set(p, out);
+  return out;
+}
+
+/** Which built-in sounds are muted: move and effect sounds (scene lane), placed sounds, voice, music. */
+export function laneMutes(p: StudioProject): { scenes: boolean; sfx: boolean; voice: boolean; music: boolean } {
+  const l = p.lanes ?? {};
+  return { scenes: Boolean(l.scenes?.muted), sfx: Boolean(l.sfx?.muted), voice: Boolean(l.voice?.muted), music: Boolean(l.music?.muted) };
 }

@@ -92,6 +92,7 @@ import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, 
 import { QuickLesson } from "./QuickLesson";
 import { EngagePanel } from "./EngagePanel";
 import { EditTimeline } from "./EditTimeline";
+import { applyLanes, laneMutes } from "./trackOps";
 import { BeatPanel } from "./BeatPanel";
 import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
 import { assembleVoice } from "./voiceTrack";
@@ -251,7 +252,8 @@ export function StudioView() {
   const stageRef = useRef<StudioStage | null>(null);
   const soundsRef = useRef<StudioAudio | null>(null);
   const [ready, setReady] = useState(false);
-  const timeline = useMemo(() => compile(project), [project]);
+  // Hidden or muted lanes of the timeline (subtitles, layers, calls, placed sounds) are left out of what plays.
+  const timeline = useMemo(() => compile(applyLanes(project)), [project]);
   const positions = useMemo(() => scenePositions(project), [project]);
   // The index can be stale for a moment (another project with fewer scenes): always edit the scene that is shown.
   const sel = Math.min(selRaw, project.scenes.length - 1);
@@ -388,7 +390,8 @@ export function StudioView() {
   const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
     const v = project.video;
     const own = { music: clipsLive ? clips.music : null, voice: ownVoice };
-    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume, files: sfxFiles };
+    const mute = laneMutes(project);
+    return { music: v.music, musicVolume: mute.music ? 0 : v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice && !mute.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound && !mute.scenes, master: v.volume, files: sfxFiles };
   };
   // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
   const [beatBusy, setBeatBusy] = useState(false);
