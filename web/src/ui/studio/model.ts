@@ -124,6 +124,8 @@ export interface Scene {
   clocks?: [string, string];
   /** How the scene comes in after the one before it (transitions.ts). Missing = a hard cut. */
   transition?: Transition;
+  /** The edit camera for this scene alone (reel view); missing = the video's own "Kameraführung". */
+  reelCamera?: ReelCameraMode;
 }
 
 /**
@@ -1028,6 +1030,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       ...(Array.isArray(s.moveTimes) && s.moveTimes.length && s.moveTimes.every((x) => typeof x === "number" && Number.isFinite(x)) ? { moveTimes: (s.moveTimes as number[]).slice(0, 16).map((x) => Math.round(Math.min(60, Math.max(0, x)) * 1000) / 1000) } : {}),
       ...(voiceCutOf(s.voiceCut) ? { voiceCut: voiceCutOf(s.voiceCut)! } : {}),
       ...(s.leadIn === true ? { leadIn: true } : {}),
+      ...(typeof s.reelCamera === "string" && (REEL_CAMERA_MODES as string[]).includes(s.reelCamera) ? { reelCamera: s.reelCamera as ReelCameraMode } : {}),
       ...(typeof s.transition === "string" && s.transition !== "cut" && (TRANSITIONS as string[]).includes(s.transition) ? { transition: s.transition as Transition } : {}),
       ...(Array.isArray(s.clocks) && s.clocks.length === 2 ? { clocks: [str(s.clocks[0], "", 12), str(s.clocks[1], "", 12)] as [string, string] } : {}),
     });

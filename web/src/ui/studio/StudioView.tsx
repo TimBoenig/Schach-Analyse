@@ -7,6 +7,8 @@ import type { ComponentChildren } from "preact";
 import { BRAND, FILE_PREFIX } from "../../brand";
 import { navigate } from "../router";
 import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
+import { PopItems, PopMenu, useContextMenu, type MenuItem } from "./ContextMenu";
+import { Icon, type IconName } from "./studioIcons";
 import { StudioAudio, mixHasSound, type AudioMix } from "./audio";
 import { canExportFast, exportFast } from "./fastExport";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
@@ -114,6 +116,28 @@ import { t, dec, lang, changeStudioLang, LANG_NAMES, LANGS, siteLang, studioSett
 type Tab = "szene" | "game" | "layers" | "stil" | "sound" | "video" | "edit" | "ki";
 type Tool = "none" | "arrow" | "mark";
 
+/**
+ * The inspector shows five groups instead of eight tabs; a group with several tabs shows them as a switch under the bar.
+ * (Tab keys stay as they are: other code jumps to "szene", "layers" or "game".)
+ */
+const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[] }[] = [
+  { id: "szene", icon: "scene", label: () => t("Szene"), tabs: ["szene"] },
+  { id: "layers", icon: "layers", label: () => t("Ebenen"), tabs: ["layers"] },
+  { id: "look", icon: "look", label: () => t("Look"), tabs: ["stil", "video"] },
+  { id: "sound", icon: "sound", label: () => t("Ton"), tabs: ["sound"] },
+  { id: "tools", icon: "tools", label: () => t("Tools"), tabs: ["game", "edit", "ki"] },
+];
+const TAB_LABEL: Record<Tab, () => string> = {
+  szene: () => t("Szene"),
+  layers: () => t("Ebenen"),
+  stil: () => t("Brett & Stil"),
+  video: () => t("Video & Format"),
+  sound: () => t("Ton"),
+  game: () => t("Partie & Stimme"),
+  edit: () => t("Edit"),
+  ki: () => t("KI & Check"),
+};
+
 interface ExportState {
   phase: "recording" | "done" | "error";
   progress: number;
@@ -220,6 +244,7 @@ export function StudioView() {
   const [exp, setExp] = useState<ExportState | null>(null);
   const [saved, setSaved] = useState<{ state: "saved" | "pending" | "error"; at: number }>({ state: "saved", at: Date.now() });
   const [glError, setGlError] = useState<string | null>(null);
+  const ctx = useContextMenu();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -932,6 +957,24 @@ export function StudioView() {
     update((p) => ({ ...p, scenes: [...p.scenes.slice(0, sel + 1), fresh, ...p.scenes.slice(sel + 1)] }));
     setSel(sel + 1);
   };
+  const addSceneAfter = (i: number) => {
+    const base = project.scenes[i] ?? scene;
+    const fresh = makeScene({ camera: base.camera, title: base.card === "none" ? base.title : "", mood: base.mood });
+    update((p) => ({ ...p, scenes: [...p.scenes.slice(0, i + 1), fresh, ...p.scenes.slice(i + 1)] }));
+    setSel(i + 1);
+  };
+  /** Camera settings of one scene (angle, zoom, turn, focus, edit camera) for all scenes. */
+  const cameraToAll = (i: number) => {
+    const from = project.scenes[i];
+    if (!from) return;
+    update((p) => ({
+      ...p,
+      scenes: p.scenes.map((s) => {
+        const { reelCamera: _drop, ...rest } = s;
+        return { ...rest, camera: from.camera, zoom: from.zoom, orbit: from.orbit, focus: from.focus, cameras: [...from.cameras], ...(from.reelCamera ? { reelCamera: from.reelCamera } : {}) };
+      }),
+    }));
+  };
   const moveScene = (i: number, d: number) => {
     const j = i + d;
     if (j < 0 || j >= project.scenes.length) return;
@@ -1066,6 +1109,78 @@ export function StudioView() {
   };
 
   const type = useMemo(() => videoType(), []);
+  /** Right-click menu of one scene (list and timeline). */
+  const sceneMenu = (i: number): MenuItem[] => {
+    const c = timeline.scenes[i];
+    const speed = Math.max(0.3, project.video.speed || 1);
+    const n = project.scenes.length;
+    return [
+      { label: t("Szene {0} auswählen", { 0: i + 1 }), onClick: () => selectScene(i), disabled: i === sel },
+      { sep: true },
+      { label: t("Neue Szene danach"), onClick: () => addSceneAfter(i) },
+      { label: t("Duplizieren"), onClick: () => duplicateScene(i) },
+      { sep: true },
+      { label: t("Nach oben"), onClick: () => moveScene(i, -1), disabled: i === 0 },
+      { label: t("Nach unten"), onClick: () => moveScene(i, 1), disabled: i === n - 1 },
+      { sep: true },
+      { label: t("0,5 s länger"), onClick: () => c && setSceneLength(i, c.dur / speed + 0.5) },
+      { label: t("0,5 s kürzer"), onClick: () => c && setSceneLength(i, Math.max(0.5, c.dur / speed - 0.5)), disabled: !c || c.dur / speed <= 0.6 },
+      { sep: true },
+      { label: t("Kamera für alle Szenen übernehmen"), onClick: () => cameraToAll(i), disabled: n < 2 },
+      { sep: true },
+      { label: t("Löschen"), danger: true, onClick: () => removeScene(i), disabled: n <= 1 },
+    ];
+  };
+  /** Right-click menu of the picture: what can be done at the clicked square. */
+  const stageMenu = (e: MouseEvent): MenuItem[] => {
+    const sq = squareFromEvent(e);
+    const items: MenuItem[] = [{ label: playing ? t("Pause") : t("Abspielen"), hint: t("Leertaste"), onClick: () => setPlaying(!playing) }, { sep: true }];
+    if (sq) {
+      const has = scene.marks.some((m) => m.square === sq);
+      items.push({ label: has ? t("Markierung auf {sq} entfernen", { sq }) : t("{sq} markieren", { sq }), onClick: () => updateScene({ marks: has ? scene.marks.filter((m) => m.square !== sq) : [...scene.marks, { square: sq, tone }] }) });
+      items.push({
+        label: t("Pfeil ab {sq} beginnen", { sq }),
+        onClick: () => {
+          setTool("arrow");
+          setPending(sq);
+          setTime(showcase(timeline, sel));
+        },
+      });
+    }
+    items.push(
+      { label: t("Pfeil zeichnen"), checked: tool === "arrow", onClick: () => (setTool(tool === "arrow" ? "none" : "arrow"), setPending(null)) },
+      { label: t("Felder markieren"), checked: tool === "mark", onClick: () => (setTool(tool === "mark" ? "none" : "mark"), setPending(null)) },
+      { sep: true },
+      { label: t("Text einfügen: Notiz"), onClick: () => (addText("note"), setTab("layers")) },
+      { label: t("Text einfügen: Namensschild"), onClick: () => (addText("lower"), setTab("layers")) },
+      { label: t("Text einfügen: Hinweis"), onClick: () => (addText("tag"), setTab("layers")) },
+      { sep: true },
+      { label: t("Sichere Zone zeigen"), checked: safe, onClick: () => setSafe(!safe) },
+      { label: t("Szene {0} duplizieren", { 0: sel + 1 }), onClick: () => duplicateScene(sel) },
+    );
+    return items;
+  };
+  /** Right-click menu of the timeline: scenes, layers and the empty lane. */
+  const timelineMenu = (target: { kind: "scene"; i: number } | { kind: "layer"; id: string } | { kind: "lane"; at: number }): MenuItem[] => {
+    if (target.kind === "scene") return sceneMenu(target.i);
+    if (target.kind === "layer") {
+      const o = (project.overlays ?? []).find((x) => x.id === target.id);
+      if (!o) return [];
+      return [
+        { label: t("Ebene bearbeiten"), onClick: () => (setOvSel(o.id), setTab("layers")) },
+        { label: t("Duplizieren"), onClick: () => update((p) => ({ ...p, overlays: [...(p.overlays ?? []), { ...o, id: newId("o") }] })) },
+        { sep: true },
+        { label: t("Löschen"), danger: true, onClick: () => removeOverlay(o) },
+      ];
+    }
+    return [
+      { label: playing ? t("Pause") : t("Hier abspielen"), onClick: () => (seekTo(target.at), setPlaying(true)) },
+      { label: t("Playhead hierher"), onClick: () => seekTo(target.at) },
+      { sep: true },
+      { label: t("Text hier einfügen"), onClick: () => (seekTo(target.at), addText("note"), setTab("layers")) },
+      { label: t("Neue Szene danach"), onClick: () => addSceneAfter(sceneAt(timeline, target.at) >= 0 ? sceneAt(timeline, target.at) : sel) },
+    ];
+  };
   // Cached while only the playhead moves: 100+ scenes are 100+ rows to diff, and a row cannot change without the project, the timeline or the selection changing.
   const sceneList = useMemo(
     () => (
@@ -1074,7 +1189,7 @@ export function StudioView() {
             const c = timeline.scenes[i];
             const err = positions[i]?.parsed.error;
             return (
-              <li key={s.id} class={`studio-scene ${i === sel ? "on" : ""} ${err ? "bad" : ""}`}>
+              <li key={s.id} class={`studio-scene ${i === sel ? "on" : ""} ${err ? "bad" : ""}`} {...ctx.bind(() => sceneMenu(i))}>
                 <button class="studio-scene-main" onClick={() => selectScene(i)}>
                   <span class="studio-scene-no">{i + 1}</span>
                   <span class="studio-scene-body">
@@ -1140,23 +1255,25 @@ export function StudioView() {
       }}
     >
       <header class="studio-top">
-        <button class="studio-back" onClick={() => navigate({ view: "admin" })} title={t("Zurück zum Admin-Bereich")}>
-          ←
+        <button class="studio-back" onClick={() => navigate({ view: "admin" })} title={t("Zurück zum Admin-Bereich")} aria-label={t("Zurück zum Admin-Bereich")}>
+          <Icon name="back" />
         </button>
         <div class="studio-brand">
-          <img src="/icons/logo.svg" alt="" width={28} height={28} />
+          <img src="/icons/logo.svg" alt="" width={26} height={26} />
           <span>
             {BRAND} <b>{t("Studio")}</b>
           </span>
         </div>
-        <select class="studio-projects" value={project.id} onChange={(e) => setProjectId(e.currentTarget.value)} aria-label={t("Projekt wählen")}>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <input class="studio-name" value={project.name} onInput={(e) => update((p) => ({ ...p, name: e.currentTarget.value }))} aria-label={t("Name des Videos")} />
+        <div class="studio-file">
+          <input class="studio-name" value={project.name} onInput={(e) => update((p) => ({ ...p, name: e.currentTarget.value }))} aria-label={t("Name des Videos")} />
+          <select class="studio-projects" value={project.id} onChange={(e) => setProjectId(e.currentTarget.value)} aria-label={t("Projekt wählen")} title={t("Anderes Projekt öffnen")}>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
         <span
           class={`studio-saved ${saved.state}`}
           role="status"
@@ -1166,59 +1283,73 @@ export function StudioView() {
         </span>
         <div class="studio-history" role="group" aria-label={t("Rückgängig und Wiederholen")}>
           <button onClick={undo} disabled={!history.current.past.length} title={t("Rückgängig (Strg+Z)")} aria-label={t("Rückgängig (Strg+Z)")}>
-            ↶
+            <Icon name="undo" />
           </button>
           <button onClick={redo} disabled={!history.current.future.length} title={t("Wiederholen (Strg+Umschalt+Z)")} aria-label={t("Wiederholen (Strg+Umschalt+Z)")}>
-            ↷
+            <Icon name="redo" />
           </button>
         </div>
+        <span class="studio-top-gap" />
         <div class="studio-top-actions">
-          <button class="btn primary studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lernvideo in wenigen Minuten: Thema wählen, die Stimme von ElevenLabs hochladen, die Züge kommen genau auf das gesprochene Wort")}>
+          <span class={`studio-soundbadge ${hasSound ? "on" : "off"}`} title={hasSound ? t("Dieses Video wird mit Ton exportiert (Musik, Stimme, Zug- und Effekt-Töne).") : t("Dieses Video hätte keinen Ton: Musik, Stimme und Töne sind aus oder ganz leise.")}>
+            <Icon name="sound" size={15} />
+            {hasSound ? t("Ton an") : t("Kein Ton")}
+          </span>
+          <button class="btn studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lernvideo in wenigen Minuten: Thema wählen, die Stimme von ElevenLabs hochladen, die Züge kommen genau auf das gesprochene Wort")}>
+            <Icon name="bolt" size={15} />
             {t("Schnellvideo")}
           </button>
-          <button class="btn ghost studio-promo-btn" onClick={() => setDialog("promo")} title={t("Werbeclips für endgameking.com: sechs fertige Formen, Hook anpassen, MP4 hochladen")}>
-            {t("Werbung")}
-          </button>
-          <button class="btn ghost studio-pgn-btn" onClick={() => (setPgnText(""), setDialog("pgn"))} title={t("Partie aus einer PGN-Datei laden: Profi-Partien Zug für Zug zeigen und besprechen")}>
-            {t("PGN")}
-          </button>
-          <button class="btn ghost studio-ai-btn" onClick={() => setDialog("ai")} title={t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen")}>
-            
-            {t("✦ Mit KI")}
-          </button>
-          <button class="btn ghost" onClick={() => setDialog("new")}>
-            
-            {t("+ Neues Video")}
-          </button>
-          <details class="studio-more">
-            <summary class="btn ghost" aria-label={t("Weitere Aktionen")}>
-              ⋯
-            </summary>
-            <div class="studio-menu">
-              <button onClick={() => setDialog("script")}>{t("Skript einfügen")}</button>
-              <div class="studio-menu-lang">
-                <StudioLangSelect />
-              </div>
-              <button onClick={() => openProject({ ...structuredClone(project), id: newId("p"), name: t("{name} (Kopie)", { name: project.name }), updatedAt: Date.now() })}>{t("Duplizieren")}</button>
-              <button onClick={exportJson}>{t("Als Datei sichern")}</button>
-              <button onClick={() => download(new Blob([speechSheet(project)], { type: "text/plain" }), `${FILE_PREFIX}-sprechtext-${slug(project.name)}.txt`)}>{t("Sprechtext mit Zeiten")}</button>
-              <label>
-                
-                {t("Datei öffnen…")}
-                <input type="file" accept="application/json,.json" hidden onChange={(e) => e.currentTarget.files?.[0] && void importJson(e.currentTarget.files[0])} />
-              </label>
-              <button class="danger" onClick={removeProject}>
-                
-                {t("Projekt löschen")}
-              </button>
-            </div>
-          </details>
-          <span class={`studio-soundbadge ${hasSound ? "on" : "off"}`} title={hasSound ? t("Dieses Video wird mit Ton exportiert (Musik, Stimme, Zug- und Effekt-Töne).") : t("Dieses Video hätte keinen Ton: Musik, Stimme und Töne sind aus oder ganz leise.")}>
-            {hasSound ? t("🔊 Ton an") : t("🔇 Kein Ton")}
-          </span>
+          <PopMenu
+            class="btn ghost studio-create-btn"
+            label={
+              <>
+                <Icon name="plus" size={15} />
+                {t("Erstellen")}
+                <Icon name="chevron" size={13} />
+              </>
+            }
+            title={t("Ein neues Video beginnen")}
+            align="right"
+          >
+            {(close) => (
+              <PopItems
+                close={close}
+                items={[
+                  { label: t("Neues Video"), desc: t("Leere Vorlage oder Assistent"), onClick: () => setDialog("new") },
+                  { label: t("Mit KI"), desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), onClick: () => setDialog("ai") },
+                  { label: t("Werbung"), desc: t("Werbeclips für endgameking.com: fertige Formen, Hook anpassen"), onClick: () => setDialog("promo") },
+                  { label: t("PGN"), desc: t("Partie aus einer PGN-Datei Zug für Zug besprechen"), onClick: () => (setPgnText(""), setDialog("pgn")) },
+                  { label: t("Skript einfügen"), desc: t("Text auf die Szenen verteilen"), onClick: () => setDialog("script") },
+                ]}
+              />
+            )}
+          </PopMenu>
+          <PopMenu class="btn ghost studio-more-btn" label={<Icon name="more" />} title={t("Weitere Aktionen")} align="right">
+            {(close) => (
+              <>
+                <div class="studio-menu-lang">
+                  <StudioLangSelect />
+                </div>
+                <PopItems
+                  close={close}
+                  items={[
+                    { label: t("Duplizieren"), onClick: () => openProject({ ...structuredClone(project), id: newId("p"), name: t("{name} (Kopie)", { name: project.name }), updatedAt: Date.now() }) },
+                    { label: t("Als Datei sichern"), onClick: exportJson },
+                    { label: t("Sprechtext mit Zeiten"), onClick: () => download(new Blob([speechSheet(project)], { type: "text/plain" }), `${FILE_PREFIX}-sprechtext-${slug(project.name)}.txt`) },
+                  ]}
+                />
+                <label class="studio-pop-file" onClick={() => close()}>
+                  {t("Datei öffnen…")}
+                  <input type="file" accept="application/json,.json" hidden onChange={(e) => e.currentTarget.files?.[0] && void importJson(e.currentTarget.files[0])} />
+                </label>
+                <hr />
+                <PopItems close={close} items={[{ label: t("Projekt löschen"), danger: true, onClick: removeProject }]} />
+              </>
+            )}
+          </PopMenu>
           <button class="btn primary studio-export" onClick={() => void startExport()} disabled={!type || !ready}>
-            
-            {t("Video exportieren")}
+            <Icon name="export" size={15} />
+            {t("Exportieren")}
           </button>
         </div>
       </header>
@@ -1226,17 +1357,18 @@ export function StudioView() {
       <aside class="studio-scenes">
         <div class="studio-col-head">
           <span>{t("Szenen")}</span>
-          <span class="faint">{fmtTime(timeline.total)}</span>
+          <span class="studio-col-count">
+            {project.scenes.length} · {fmtTime(timeline.total)}
+          </span>
+          <button class="studio-col-add" onClick={addScene} title={t("Neue Szene nach der gewählten")} aria-label={t("Neue Szene")}>
+            <Icon name="plus" size={15} />
+          </button>
         </div>
         {sceneList}
-        <button class="btn studio-add" onClick={addScene}>
-          
-          {t("+ Szene")}
-        </button>
       </aside>
 
       <main class="studio-stage">
-        <div class="studio-canvas-wrap" ref={wrapRef}>
+        <div class="studio-canvas-wrap" ref={wrapRef} {...ctx.bind(stageMenu)}>
           {glError ? (
             <p class="studio-gl-error">{t("3D geht auf diesem Gerät nicht: {glError}", { glError })}</p>
           ) : (
@@ -1287,6 +1419,50 @@ export function StudioView() {
             </div>
           )}
         </div>
+        <div class="studio-viewbar">
+          {project.style.view === "reel" && (
+            <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Ein Edit wirkt schnell am besten: 10 bis 18 Sekunden, in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
+              <Icon name="clock" size={14} />
+              {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
+            </span>
+          )}
+          <div class="studio-speed" title={t("Tempo des ganzen Videos")} role="group" aria-label={t("Tempo des ganzen Videos")}>
+            <Icon name="speed" size={15} />
+            {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
+              <button key={sp} class={Math.abs(project.video.speed - sp) < 0.01 ? "on" : ""} onClick={() => setVideo({ speed: sp })}>
+                {String(sp).replace(".", dec())}×
+              </button>
+            ))}
+          </div>
+          <PopMenu class="studio-viewbtn" label={<>{t("Länge")}<Icon name="chevron" size={12} /></>} title={t("Auf Länge kürzen")}>
+            {(close) => (
+              <PopItems close={close} items={[15, 30, 45, 60, 90].map((n) => ({ label: t("auf {n} s anpassen", { n }), onClick: () => update((p) => fitLength(p, n)) }))} />
+            )}
+          </PopMenu>
+          <span class="studio-safe">
+            <button class={`studio-viewbtn ${safe ? "on" : ""}`} onClick={() => setSafe(!safe)} aria-pressed={safe} title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
+              <Icon name="shield" size={15} />
+              {t("Sichere Zone")}
+            </button>
+            {project.video.format === "9:16" && (
+              <select
+                value={project.video.safeZone}
+                aria-label={t("Sichere Zone für")}
+                title={t("Texte, Logo und Brett bleiben frei von den Knöpfen dieser App")}
+                onChange={(e) => {
+                  const safeZone = e.currentTarget.value as SafeTarget;
+                  update((p) => ({ ...p, video: { ...p.video, safeZone } }));
+                }}
+              >
+                {SAFE_TARGETS.map((sf) => (
+                  <option key={sf} value={sf}>
+                    {SAFE_TARGET_LABEL[sf]()}
+                  </option>
+                ))}
+              </select>
+            )}
+          </span>
+        </div>
       </main>
 
       <section class="studio-timeline" aria-label={t("Zeitleiste")}>
@@ -1311,70 +1487,32 @@ export function StudioView() {
             if (id) setTab("layers");
           }}
           onProject={update}
-        >
-          {project.style.view === "reel" && (
-            <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Ein Edit wirkt schnell am besten: 10 bis 18 Sekunden, in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
-              {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
-            </span>
-          )}
-          <div class="studio-speed" title={t("Tempo des ganzen Videos")} role="group" aria-label={t("Tempo des ganzen Videos")}>
-            <span class="studio-speed-label">{t("Tempo")}</span>
-            {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
-              <button key={sp} class={Math.abs(project.video.speed - sp) < 0.01 ? "on" : ""} onClick={() => setVideo({ speed: sp })}>
-                {String(sp).replace(".", dec())}×
-              </button>
-            ))}
-          </div>
-          <select
-            class="studio-fit"
-            value=""
-            onChange={(e) => {
-              const v = Number(e.currentTarget.value);
-              if (v) update((p) => fitLength(p, v));
-              e.currentTarget.value = "";
-            }}
-            aria-label={t("Auf Länge kürzen")}
-          >
-            <option value="">{t("Länge …")}</option>
-            {[15, 30, 45, 60, 90].map((n) => (
-              <option key={n} value={n}>
-                {t("auf {n} s anpassen", { n })}
-              </option>
-            ))}
-          </select>
-          <span class="studio-safe">
-            <label title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
-              <input type="checkbox" checked={safe} onChange={() => setSafe(!safe)} /> {t("Sichere Zone")}
-            </label>
-            {project.video.format === "9:16" && (
-              <select
-                value={project.video.safeZone}
-                aria-label={t("Sichere Zone für")}
-                title={t("Texte, Logo und Brett bleiben frei von den Knöpfen dieser App")}
-                onChange={(e) => {
-                  const safeZone = e.currentTarget.value as SafeTarget;
-                  update((p) => ({ ...p, video: { ...p.video, safeZone } }));
-                }}
-              >
-                {SAFE_TARGETS.map((sf) => (
-                  <option key={sf} value={sf}>
-                    {SAFE_TARGET_LABEL[sf]()}
-                  </option>
-                ))}
-              </select>
-            )}
-          </span>
-        </EditTimeline>
+          bindMenu={ctx.bind}
+          menuFor={timelineMenu}
+        />
       </section>
 
       <aside class="studio-panel">
         <div class="studio-tabs" role="tablist">
-          {(["szene", "game", "layers", "stil", "sound", "video", "edit", "ki"] as Tab[]).map((tk) => (
-            <button key={tk} role="tab" aria-selected={tab === tk} class={tab === tk ? "on" : ""} onClick={() => setTab(tk)}>
-              {tk === "szene" ? t("Szene {0}", { 0: sel + 1 }) : tk === "game" ? t("Partie & Stimme") : tk === "layers" ? t("Ebenen") : tk === "stil" ? t("Stil") : tk === "sound" ? t("Ton") : tk === "edit" ? t("Edit") : tk === "ki" ? t("KI & Check") : t("Video")}
+          {TAB_GROUPS.map((g) => (
+            <button key={g.id} role="tab" aria-selected={g.tabs.includes(tab)} class={g.tabs.includes(tab) ? "on" : ""} onClick={() => !g.tabs.includes(tab) && setTab(g.tabs[0])}>
+              <Icon name={g.icon} size={19} />
+              <span>{g.id === "szene" ? t("Szene {0}", { 0: sel + 1 }) : g.label()}</span>
             </button>
           ))}
         </div>
+        {(() => {
+          const group = TAB_GROUPS.find((g) => g.tabs.includes(tab));
+          return group && group.tabs.length > 1 ? (
+            <div class="studio-subtabs" role="tablist">
+              {group.tabs.map((tk) => (
+                <button key={tk} role="tab" aria-selected={tab === tk} class={tab === tk ? "on" : ""} onClick={() => setTab(tk)}>
+                  {TAB_LABEL[tk]()}
+                </button>
+              ))}
+            </div>
+          ) : null;
+        })()}
         <div class="studio-panel-body">
           {tab === "szene" && scene && (
             <SceneEditor
@@ -1399,6 +1537,7 @@ export function StudioView() {
               onChange={updateScene}
               onBoard={() => setDialog("board")}
               first={sel === 0}
+              onCameraAll={() => cameraToAll(sel)}
               onAuto={() => {
                 const pos = positions[sel];
                 const r = pos ? autoScene(pos.before, scene.moves) : null;
@@ -1443,6 +1582,7 @@ export function StudioView() {
               onRemoveOverlay={removeOverlay}
             />
           )}
+          {tab === "layers" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
           {tab === "stil" && <StyleEditor style={project.style} onChange={setStyle} />}
           {tab === "ki" && (
             <AiPanel
@@ -1510,6 +1650,8 @@ export function StudioView() {
               onRemoveVoice={removeVoice}
             />
           )}
+          {tab === "sound" && <SfxLibraryPanel project={project} timeline={timeline} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} />}
+          {tab === "sound" && <SfxPanel project={project} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} onSeek={setTime} />}
           {tab === "video" && (
             <VideoEditor
               project={project}
@@ -1524,9 +1666,6 @@ export function StudioView() {
               }}
             />
           )}
-          {tab === "video" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
-          {tab === "video" && <SfxLibraryPanel project={project} timeline={timeline} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} />}
-          {tab === "video" && <SfxPanel project={project} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} onSeek={setTime} />}
         </div>
         {saved.state === "error" && <p class="studio-warn">{t("Speicher voll: Änderungen sind nicht gesichert. Sichere das Projekt als Datei.")}</p>}
       </aside>
@@ -1679,6 +1818,7 @@ export function StudioView() {
           </div>
         </div>
       )}
+      {ctx.menu}
     </div>
   );
 }
@@ -1813,7 +1953,9 @@ function SceneEditor({
   onBoard,
   onAuto,
   first,
+  onCameraAll,
 }: {
+  onCameraAll: () => void;
   onBoard: () => void;
   onAuto: () => void;
   /** The first scene: nothing comes before it, so it has no transition. */
@@ -2027,12 +2169,29 @@ function SceneEditor({
             )}
           </div>
         </Field>
+        {style.view === "reel" && (
+          <Field label={t("Kameraführung dieser Szene")} hint={scene.reelCamera ? REEL_CAMERA_HINT[scene.reelCamera]() : t("Folgt der Einstellung des ganzen Videos (Tab Look › Video & Format).")}>
+            <div class="studio-cam-modes compact">
+              <button class={!scene.reelCamera ? "on" : ""} aria-pressed={!scene.reelCamera} onClick={() => onChange({ reelCamera: undefined })}>
+                <b>{t("Wie das Video")}</b>
+              </button>
+              {REEL_CAMERA_MODES.filter((m) => m !== "look").map((m) => (
+                <button key={m} class={scene.reelCamera === m ? "on" : ""} aria-pressed={scene.reelCamera === m} onClick={() => onChange({ reelCamera: m })}>
+                  <b>{REEL_CAMERA_LABEL[m]()}</b>
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
         <details class="studio-fine">
           <summary>{t("Feinschliff der Kamera")}</summary>
         <Slider label={t("Zoom")} value={scene.zoom} min={0.45} max={1.6} step={0.05} unit="×" onChange={(zoom) => onChange({ zoom })} />
         <Slider label={t("Kamerafahrt (Drehung)")} value={scene.orbit} min={-30} max={30} step={1} unit="°/s" onChange={(orbit) => onChange({ orbit })} />
         </details>
         <Toggle label={t("Auf den Zug zoomen")} checked={scene.focus} onChange={(focus) => onChange({ focus })} />
+        <button class="btn ghost studio-cam-all" onClick={onCameraAll} title={t("Winkel, Zoom, Drehung und Kameraführung dieser Szene für jede Szene setzen")}>
+          {t("Kamera für alle Szenen übernehmen")}
+        </button>
 
       </Section>
       <Section id="draw" title={t("Pfeile und Felder")} summary={t("{a} Pfeile · {m} Felder", { a: scene.arrows.length, m: scene.marks.length })}>

@@ -4509,3 +4509,606 @@
     display: none;
   }
 }
+
+/* =====================================================================
+   Layout round "clear editor" (2026-12-07): one calm top bar, slim scene
+   list, controls under the picture instead of in the timeline, inspector
+   with five icon tabs, right-click menus. Overrides the older rules above.
+   ===================================================================== */
+@media (min-width: 1101px) {
+  .studio {
+    grid-template-columns: 236px minmax(0, 1fr) 380px;
+    grid-template-rows: 54px minmax(0, 1fr) auto;
+    grid-template-areas: "top top top" "scenes stage panel" "tl tl panel";
+  }
+}
+.sicon {
+  flex: none;
+  display: block;
+}
+
+/* ---- top bar */
+.studio-top {
+  gap: 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.studio-top-gap {
+  flex: 1;
+  min-width: 0;
+}
+.studio-brand {
+  gap: 8px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.studio-brand b {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.studio-file {
+  display: flex;
+  align-items: stretch;
+  height: 34px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.studio-file:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.studio-file .studio-name {
+  width: clamp(120px, 22vw, 300px);
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  height: auto;
+  padding: 0 10px;
+  font-weight: 600;
+  outline: none;
+}
+.studio-file .studio-projects {
+  width: 30px;
+  max-width: none;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface-2);
+  height: auto;
+  color: transparent;
+  cursor: pointer;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239aa3b2' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.studio-file .studio-projects option {
+  color: var(--text);
+}
+.studio-saved {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.studio-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 0;
+}
+.studio-top-actions .btn {
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.studio-soundbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 0 9px;
+  height: 28px;
+  border-radius: 999px;
+}
+.studio-quick-btn {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text) !important;
+}
+.studio-quick-btn:hover {
+  background: var(--accent-soft) !important;
+}
+.studio-more-btn {
+  width: 34px;
+  padding: 0 !important;
+  justify-content: center;
+}
+
+/* drop-down menus (Erstellen, ⋯, Länge) and right-click menus share one look */
+.studio-pop {
+  position: relative;
+}
+.studio-pop-menu,
+.studio-ctx {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.75);
+  padding: 6px;
+  z-index: 400;
+  min-width: 230px;
+}
+.studio-pop-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: max-content;
+  max-width: 320px;
+}
+.studio-pop-menu.right {
+  left: auto;
+  right: 0;
+}
+.studio-ctx {
+  position: fixed;
+  min-width: 220px;
+  max-width: 320px;
+}
+.studio-pop-menu button,
+.studio-ctx button,
+.studio-pop-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.studio-pop-file {
+  box-sizing: border-box;
+}
+.studio-pop-menu button:hover,
+.studio-ctx button:hover:not(:disabled),
+.studio-ctx button:focus-visible,
+.studio-pop-file:hover {
+  background: var(--surface-3);
+  outline: none;
+}
+.studio-ctx button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.studio-pop-menu .danger,
+.studio-ctx .danger {
+  color: var(--bad, #ff6b6b);
+}
+.studio-pop-menu small,
+.studio-ctx small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3, var(--text-2));
+  font-size: 11.5px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.studio-pop-menu hr,
+.studio-ctx hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 5px 4px;
+}
+.studio-ctx .check {
+  width: 14px;
+  color: var(--accent);
+  font-weight: 700;
+}
+.studio-ctx .lab {
+  flex: 1;
+}
+.studio-ctx kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-3, var(--text-2));
+}
+
+/* ---- scene list */
+.studio-scenes {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+}
+.studio-col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px 16px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.studio-col-count {
+  flex: 1;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-3, var(--text-2));
+  font-variant-numeric: tabular-nums;
+}
+.studio-col-add {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.studio-col-add:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.studio-scenes ol {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 12px;
+  margin: 0;
+  list-style: none;
+}
+.studio-scene {
+  margin-bottom: 4px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: none;
+  box-shadow: none;
+}
+.studio-scene:hover {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.studio-scene.on {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.studio-scene-main {
+  padding: 8px 10px;
+  gap: 10px;
+}
+.studio-scene-no {
+  width: 24px;
+  height: 24px;
+  font-size: 11.5px;
+  border-radius: 7px;
+}
+.studio-scene-title {
+  font-size: 13px;
+}
+.studio-scene-tools {
+  padding: 0 8px 8px 44px;
+  gap: 4px;
+}
+.studio-scene-tools button {
+  width: 28px;
+  height: 26px;
+}
+
+/* ---- stage + control bar under the picture */
+.studio-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.studio-canvas-wrap {
+  margin: 14px 18px 0;
+}
+.studio-viewbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px 12px;
+}
+.studio-viewbar .studio-speed,
+.studio-viewbar .studio-safe,
+.studio-viewbar .studio-len {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  height: 30px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+}
+.studio-viewbar .studio-len {
+  padding: 0 11px 0 9px;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.studio-viewbar .studio-speed button {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.studio-viewbar .studio-speed button.on {
+  background: var(--accent);
+  color: #fff;
+}
+.studio-viewbar .studio-speed button:hover:not(.on) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.studio-viewbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.studio-viewbtn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.studio-viewbtn.on {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.studio-viewbar .studio-safe {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.studio-viewbar .studio-safe .studio-viewbtn {
+  border: 0;
+  background: none;
+  height: 28px;
+}
+.studio-viewbar .studio-safe .studio-viewbtn.on {
+  background: var(--accent-soft);
+}
+.studio-viewbar .studio-safe select {
+  height: 28px;
+  width: auto;
+  min-width: 0;
+  max-width: 96px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background-color: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  padding: 0 8px;
+}
+.studio-viewbar .studio-pop-menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+  min-width: 170px;
+}
+
+/* ---- timeline */
+.studio-timeline {
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.etl-bar {
+  padding: 8px 14px;
+  gap: 14px;
+  flex-wrap: nowrap;
+}
+.etl-gap {
+  flex: 1;
+}
+.etl-scene {
+  white-space: nowrap;
+}
+.etl-clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- inspector: five icon tabs */
+.studio-panel {
+  min-width: 0;
+}
+.studio-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 8px 8px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.studio-tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 2px 10px;
+  min-width: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 9px 9px 0 0;
+  background: none;
+  color: var(--text-2) !important;
+  font-size: 11.5px;
+  font-weight: 600 !important;
+  line-height: 1.1;
+  transition: color 0.12s, background 0.12s;
+}
+.studio-tabs button span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-tabs button:hover {
+  background: var(--surface);
+  color: var(--text) !important;
+}
+.studio-tabs button.on {
+  background: none;
+  color: var(--text) !important;
+  border-bottom-color: var(--accent);
+}
+.studio-tabs button.on .sicon {
+  color: var(--accent);
+}
+.studio-subtabs {
+  display: flex;
+  gap: 4px;
+  margin: 10px 12px 0;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.studio-subtabs button {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-subtabs button.on {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.studio-cam-modes.compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-cam-modes.compact button {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+}
+.studio-cam-all {
+  margin-top: 6px;
+  width: 100%;
+  justify-content: center;
+}
+
+@media (min-width: 1101px) and (max-width: 1280px) {
+  .studio {
+    grid-template-columns: 208px minmax(0, 1fr) 340px;
+  }
+}
+@media (max-width: 1280px) {
+  .studio-saved,
+  .studio-brand span {
+    display: none;
+  }
+}
+
+/* narrow screens: the top bar wraps, the project name gets its own row, controls sit under the picture */
+@media (max-width: 1100px) {
+  .studio-top {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .studio-top-gap {
+    display: none;
+  }
+  .studio-top-actions {
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+  .studio-scenes {
+    border-right: 0;
+  }
+  .studio-viewbar {
+    padding-top: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .studio-file {
+    order: 5;
+    flex: 1 0 100%;
+  }
+  .studio-file .studio-name {
+    width: auto;
+    flex: 1;
+  }
+  .studio-file .studio-projects {
+    display: block;
+  }
+  .studio-brand span,
+  .studio-saved,
+  .studio-soundbadge {
+    display: none;
+  }
+  .studio-top-actions .btn {
+    padding: 0 10px;
+  }
+  .studio-tabs button span {
+    font-size: 10.5px;
+  }
+}
+@media (max-width: 700px) {
+  .studio-top-actions .btn .sicon:not(.keep) {
+    display: none;
+  }
+  .studio-more-btn .sicon {
+    display: block !important;
+  }
+  .studio-top-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 1100px) {
+  .etl-bar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .etl-gap {
+    display: none;
+  }
+}
