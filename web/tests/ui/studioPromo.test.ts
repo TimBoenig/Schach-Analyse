@@ -7,7 +7,9 @@ import { EN } from "../../src/i18n/en";
 import { applyEditAnswer, buildEditPrompt, editDocument } from "../../src/ui/studio/aiEdit";
 import { autoEngage, engageText, newEngage } from "../../src/ui/studio/engage";
 import { normalizeProject, scene, START_FEN, type StudioProject } from "../../src/ui/studio/model";
-import { promoMovesLegal, promoProject, PROMO_IDS } from "../../src/ui/studio/promo";
+import { chatLines, evalCurve } from "../../src/ui/studio/offboard";
+import { isOffBoard } from "../../src/ui/studio/model";
+import { promoHooks, promoMovesLegal, promoProject, PROMO_IDS } from "../../src/ui/studio/promo";
 import { compile } from "../../src/ui/studio/timeline";
 import { LESSON_LIBRARY } from "../../src/ui/studio/lessonLibrary";
 import { buildScript, lessonProject } from "../../src/ui/studio/quickLesson";
@@ -117,5 +119,51 @@ describe("AI editor: timing, voice and calls", () => {
     const cleared = applyEditAnswer(voiced(), '{"ops": [{"op": "engage", "clear": true}]}');
     if ("error" in cleared) throw new Error(cleared.error);
     expect(cleared.project.engage ?? []).toEqual([]);
+  });
+});
+
+describe("off-board hooks", () => {
+  it.each(PROMO_IDS)("%s: opens within two seconds on a hook card without the chessboard, and every hook variant is short and emoji-free", (id) => {
+    const p = promoProject(id, "en");
+    const tl = compile(p);
+    expect(p.scenes[0].card).not.toBe("none");
+    expect(tl.scenes[0].dur).toBeLessThanOrEqual(3.3);
+    if (id !== "challenge") expect(isOffBoard(p.scenes[0].card) || p.scenes[0].card === "versus").toBe(true);
+    const hooks = promoHooks(id, "en");
+    expect(hooks.length).toBeGreaterThanOrEqual(3);
+    for (const h of hooks) {
+      expect(EMOJI.test(h)).toBe(false);
+      expect(h.replace(/[*~]/g, "").split(/\s+/).length).toBeLessThanOrEqual(6);
+      expect(promoProject(id, "en", h).scenes[0].title).toBe(h);
+    }
+  });
+
+  it("opens the friends promo as a duel card when the hook names two sides, otherwise as a claim", () => {
+    expect(promoProject("friends", "en", "You *vs* your friends").scenes[0].card).toBe("versus");
+    expect(promoProject("friends", "en", "Who is the best?").scenes[0].card).toBe("stat");
+  });
+
+  it("keeps a chat's bubbles in order, yours marked with > and alternating when nothing is marked", () => {
+    expect(chatLines(["> Why?", "Same mistake.", "", "> Show me."])).toEqual([
+      { mine: true, text: "Why?" },
+      { mine: false, text: "Same mistake." },
+      { mine: true, text: "Show me." },
+    ]);
+    expect(chatLines(["a", "b", "c"]).map((m) => m.mine)).toEqual([true, false, true]);
+  });
+
+  it("draws an evaluation curve that stays level, edges ahead and then falls at the drop, inside the picture", () => {
+    const c = evalCurve(0.68);
+    const at = (x: number) => c.reduce((best, p) => (Math.abs(p[0] - x) < Math.abs(best[0] - x) ? p : best))[1];
+    expect(at(0.6)).toBeGreaterThan(0.5);
+    expect(at(0.98)).toBeLessThan(0.3);
+    expect(c.every(([x, y]) => x >= 0 && x <= 1 && y > 0 && y < 1)).toBe(true);
+  });
+
+  it("survives a project round trip: the new cards and their lines are kept", () => {
+    const p = promoProject("repeat", "en");
+    const back = normalizeProject(JSON.parse(JSON.stringify(p)));
+    expect(back?.scenes[0].card).toBe("chat");
+    expect(back?.scenes[0].options).toHaveLength(3);
   });
 });

@@ -3,7 +3,7 @@
 // Sizes are in "units" of a 1080-pixel-wide video, so every format scales.
 import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { toScreen, type Mat4 } from "./math3d";
-import { POLL_COLOURS, type StudioProject } from "./model";
+import { isStageCard, POLL_COLOURS, type StudioProject } from "./model";
 import { safeArea, type SafeArea, type SafeTarget } from "./safeZones";
 
 import type { Frame } from "./timeline";
@@ -224,12 +224,13 @@ export function compose(
 
   // ---- texts: the lesson page, or the short look's headline, move tag and captions
   if (frame.lesson) {
-    if (frame.card.kind !== "none" && frame.card.kind !== "versus" && frame.card.alpha > 0.01) lessonCard(ctx, frame, project, assets, W, H, u);
+    if (frame.card.kind !== "none" && !isStageCard(frame.card.kind) && frame.card.alpha > 0.01) lessonCard(ctx, frame, project, assets, W, H, u);
     else if (textAlphaBase > 0.01) (frame.lessonKind === "page" ? lessonPanel : studioPanel)(ctx, frame, project, assets, W, H, u, textAlphaBase);
   } else {
     // A card draws its own title; the plain one under it would flash while the card fades in and come back in the card's design.
+    // (The off-board cards paint over the whole picture, so under them too the plain title and kicker stay away.)
     const own = frame.card.kind !== "none" && frame.card.kind !== "versus";
-    shortText(ctx, own ? { ...frame, title: { ...frame.title, text: "" } } : frame, project, assets, L, W, textAlphaBase, mateAge !== undefined && mateAge > 0.25);
+    shortText(ctx, own ? { ...frame, title: { ...frame.title, text: "" }, label: "" } : frame, project, assets, L, W, textAlphaBase, mateAge !== undefined && mateAge > 0.25);
   }
 
   // ---- mate stamp
@@ -258,7 +259,7 @@ export function compose(
 
   // ---- cards
   // The versus card belongs to the viral kit, painted over every look by the stage.
-  if (card.kind !== "none" && card.kind !== "versus" && cardA > 0.01 && !frame.lesson) shortCard(ctx, frame, project, assets, L, W, H);
+  if (card.kind !== "none" && !isStageCard(card.kind) && cardA > 0.01 && !frame.lesson) shortCard(ctx, frame, project, assets, L, W, H);
 
   // ---- confetti burst from the square of the move
   const conf = fxAge("confetti");

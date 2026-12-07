@@ -19,7 +19,17 @@ export type Mood = "happy" | "think" | "wow" | "sad";
 export type CameraPreset = "white" | "black" | "top" | "corner" | "side" | "low" | "close";
 /** A full-screen card over the board: opening title, question with countdown, or the closing call to action. */
 /** "versus": a duel hook, two sides in two colours split by a lightning line ("800 Elo vs 2000 Elo"). */
-export type Card = "none" | "intro" | "versus" | "question" | "poll" | "outro";
+/**
+ * Off-board cards (offboard.ts) take the whole picture and leave the chessboard for a moment: "stat" = one huge claim, "strike" = a
+ * pain struck out and the answer slammed in, "chat" = a message thread (the options are the bubbles), "list" = a checklist ticking
+ * off (the options), "graph" = an evaluation curve that collapses at a blunder (the label names the moment).
+ */
+export type Card = "none" | "intro" | "versus" | "question" | "poll" | "outro" | "stat" | "strike" | "chat" | "list" | "graph";
+export const CARD_IDS = ["none", "intro", "versus", "question", "poll", "outro", "stat", "strike", "chat", "list", "graph"] as const;
+/** Cards the stage paints itself over every look (the versus card and the off-board cards). */
+export const isStageCard = (c: Card): boolean => c === "versus" || c === "stat" || c === "strike" || c === "chat" || c === "list" || c === "graph";
+/** Off-board cards: no chessboard in the picture. */
+export const isOffBoard = (c: Card): boolean => isStageCard(c) && c !== "versus";
 /** Where the board stands: code-built 3D surroundings. */
 export type Environment = "void" | "podium" | "table" | "neon" | "hall" | "library";
 export type Platform = "tiktok" | "reels" | "shorts" | "youtube";
@@ -503,7 +513,7 @@ export const CAMERA_LABEL: Record<CameraPreset, string> = {
   low: t("Tief & dramatisch"),
   close: t("Nah dran"),
 };
-export const CARD_LABEL: Record<Card, string> = { none: t("Keine"), intro: t("Titelkarte"), versus: t("Versus-Duell"), question: t("Frage + Countdown"), poll: t("Umfrage"), outro: t("Abspann") };
+export const CARD_LABEL: Record<Card, string> = { none: t("Keine"), intro: t("Titelkarte"), versus: t("Versus-Duell"), question: t("Frage + Countdown"), poll: t("Umfrage"), outro: t("Abspann"), stat: t("Große Aussage"), strike: t("Durchgestrichen"), chat: t("Chat"), list: t("Checkliste"), graph: t("Bewertungskurve") };
 export const ENV_LABEL: Record<Environment, string> = { void: t("Schwebend"), podium: t("Bühne"), table: t("Holztisch"), neon: t("Neon-Arena"), hall: t("Turniersaal"), library: t("Bibliothek") };
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: "TikTok", reels: "Instagram Reels", shorts: "YouTube Shorts", youtube: t("YouTube (quer)") };
 export const EFFECT_LABEL: Record<Effect, { label: string; hint: string }> = {
@@ -989,9 +999,9 @@ export function normalizeProject(raw: unknown): StudioProject {
       focus: s.focus === true,
       arrows,
       marks,
-      card: pick(s.card, ["none", "intro", "versus", "question", "poll", "outro"] as const, "none"),
+      card: pick(s.card, CARD_IDS, "none"),
       label: str(s.label, "", 40),
-      options: (Array.isArray(s.options) ? s.options : []).filter((o): o is string => typeof o === "string").slice(0, 3).map((o) => o.slice(0, 40)),
+      options: (Array.isArray(s.options) ? s.options : []).filter((o): o is string => typeof o === "string").slice(0, 5).map((o) => o.slice(0, 48)),
       countdown: num(s.countdown, 0, 10, 0),
       squeeze: s.squeeze === true,
       mood: pick(s.mood, ["happy", "think", "wow", "sad"] as const, "happy"),
@@ -1049,7 +1059,7 @@ function normalizeExtras(r: Record<string, unknown>, sceneIds: Set<string>): Pic
         at: num(e.at, 0, 3600, 0),
         dur: num(e.dur, 0.8, 12, 3),
         text: str(e.text, "", 120),
-        options: (Array.isArray(e.options) ? e.options : []).filter((o): o is string => typeof o === "string").slice(0, 3).map((o) => o.slice(0, 40)),
+        options: (Array.isArray(e.options) ? e.options : []).filter((o): o is string => typeof o === "string").slice(0, 5).map((o) => o.slice(0, 48)),
       }));
     if (list.length) out.engage = list;
   }

@@ -1,0 +1,420 @@
+// Off-board cards: scenes where the chessboard leaves the picture and one idea takes the whole screen. A video that is only a board
+// feels like a lesson; a video that cuts to a big claim, a message thread, a checklist or a collapsing evaluation curve in its first
+// second reads as a story, and the board returns as the proof. Painted over every look by the viral kit (paintViral), so preview and
+// export match. Pure drawing from the timeline's Frame; the layout helpers at the bottom are tested.
+//   - "stat":   one huge claim slams in (title), the line under it fades up (subtitle), a kicker above (label).
+//   - "strike": the pain (title) is struck out by a red line, then the answer (subtitle) slams in large.
+//   - "chat":   a message thread; the options are the bubbles. "> text" = from you (right, accent), anything else from the other side
+//               (left, grey) after typing dots.
+//   - "list":   a checklist; the options are the lines, each ticked off in turn. The title is the question or claim above.
+//   - "graph":  an evaluation curve that drifts along level and collapses at a blunder; the label names the moment. The curve is
+//               drawn from a fixed shape, it stands for "a game", it is not any real game's data.
+import { backOut, clamp01, easeOut, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
+import type { StudioProject } from "./model";
+import type { Frame } from "./timeline";
+
+/** Where a line of text may sit at height y (beside the apps' button column when it reaches down there). */
+export type Lane = (y: number, h: number, share: number) => { cx: number; max: number };
+
+const INK = "#f4f6fb";
+const SOFT = "#aab3c8";
+const BAD = "#ef5b4c";
+const GOOD = "#34d3a1";
+const BG_TOP = "#05070c";
+const BG_BOT = "#0e1424";
+
+const rgb = (hex: string): string => {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+};
+
+/** The message lines of a chat card: who says it and what. "> " (or "you: ") starts a line of yours; the first line is always yours. */
+export function chatLines(options: string[]): { mine: boolean; text: string }[] {
+  const clean = options.map((o) => o.trim()).filter(Boolean);
+  return clean.map((o, i) => {
+    const m = /^(?:>|you:)\s*(.*)$/i.exec(o);
+    if (m) return { mine: true, text: m[1] };
+    // Without any marker the thread alternates, starting with you.
+    const marked = clean.some((c) => /^(?:>|you:)/i.test(c));
+    return { mine: marked ? false : i % 2 === 0, text: o };
+  });
+}
+
+/**
+ * The evaluation curve of a game in the picture: x and y both 0..1 (y up = better for you). It drifts level, edges ahead, then falls
+ * apart at `drop` (0..1 of the width). Fixed numbers: it is a picture of the idea, not data.
+ */
+export function evalCurve(drop = 0.68): [number, number][] {
+  const out: [number, number][] = [];
+  const n = 48;
+  for (let i = 0; i <= n; i++) {
+    const x = i / n;
+    const wob = Math.sin(x * 19) * 0.035 + Math.sin(x * 7.3 + 1) * 0.045;
+    const edge = 0.52 + 0.16 * clamp01(x / drop);
+    const fall = x > drop ? Math.min(1, (x - drop) / 0.07) : 0;
+    const y = edge + wob * (1 - fall) - 0.62 * easeOut(fall);
+    out.push([x, Math.max(0.04, Math.min(0.96, y))]);
+  }
+  return out;
+}
+
+/** Paints the card of `frame` when it is an off-board one. */
+export function drawOffBoard(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, lane: Lane): void {
+  const { width: W, height: H } = ctx.canvas;
+  const u = Math.min(W, H) / 1080;
+  const accent = project.style.accent;
+  const kind = frame.card.kind;
+  const age = frame.card.age;
+  const k = project.style.textScale;
+  ctx.save();
+  ctx.globalAlpha = frame.card.alpha;
+  background(ctx, W, H, u, accent, age);
+  ctx.textBaseline = "alphabetic";
+  const label = frame.label.trim();
+  const title = frame.title.text.trim();
+  const sub = frame.text.text.replace(/\|/g, " ").trim();
+  if (label && kind !== "graph") kicker(ctx, label, lane, H * 0.24, accent, u, age);
+  if (kind === "stat") stat(ctx, title, sub, W, H, u, k, accent, age, lane);
+  else if (kind === "strike") strike(ctx, title, sub, W, H, u, k, accent, age, lane);
+  else if (kind === "chat") chat(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+  else if (kind === "list") list(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+  else if (kind === "graph") graph(ctx, title, label, sub, H, u, k, accent, age, lane);
+  ctx.restore();
+}
+
+function background(ctx: CanvasRenderingContext2D, W: number, H: number, u: number, accent: string, age: number): void {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, BG_TOP);
+  g.addColorStop(1, BG_BOT);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // A slow glow that breathes behind the content, and a faint grid sliding past: the picture is never dead.
+  const pulse = 0.8 + 0.2 * Math.sin(age * 2.4);
+  const r = Math.max(W, H) * 0.62 * pulse;
+  const glow = ctx.createRadialGradient(W / 2, H * 0.46, 0, W / 2, H * 0.46, r);
+  glow.addColorStop(0, `rgba(${rgb(accent)},0.28)`);
+  glow.addColorStop(1, `rgba(${rgb(accent)},0)`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(255,255,255,0.045)";
+  ctx.lineWidth = 2 * u;
+  const step = 90 * u;
+  const off = (age * 22 * u) % step;
+  ctx.beginPath();
+  for (let x = -off; x < W; x += step) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+  }
+  for (let y = -off; y < H; y += step) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+  }
+  ctx.stroke();
+}
+
+/** Draws fitted tokens centred on cx, *starred* words in `accent`. Returns the y below the last line. */
+function drawLines(ctx: CanvasRenderingContext2D, lines: Token[][], cx: number, y: number, size: number, weight: number, colour: string, accent: string, lineH = 1.08): number {
+  ctx.font = `${weight} ${size}px ${SANS}`;
+  ctx.textAlign = "left";
+  const space = ctx.measureText(" ").width;
+  lines.forEach((line, i) => {
+    const widths = line.map((tk) => ctx.measureText(tk.word).width);
+    const total = widths.reduce((a, w, j) => a + w + (j && !line[j].glue ? space : 0), 0);
+    let x = cx - total / 2;
+    line.forEach((tk, j) => {
+      if (j && !tk.glue) x += space;
+      ctx.fillStyle = tk.emph ? accent : colour;
+      ctx.fillText(tk.word, x, y + i * size * lineH);
+      x += widths[j];
+    });
+  });
+  return y + lines.length * size * lineH;
+}
+
+/** A block of text fitted into the lane at about height y; returns what is needed to place things under it. */
+function block(ctx: CanvasRenderingContext2D, text: string, lane: Lane, y: number, maxLines: number, size: number, weight: number, share = 0.86) {
+  const l = lane(y, size, share);
+  const fit = fitText(ctx, tokens(text), l.max, maxLines, size, (sz) => `${weight} ${sz}px ${SANS}`);
+  return { ...fit, cx: l.cx, height: fit.lines.length * fit.size * 1.08 };
+}
+
+function kicker(ctx: CanvasRenderingContext2D, text: string, lane: Lane, y: number, accent: string, u: number, age: number): void {
+  const l = lane(y, 40 * u, 0.8);
+  ctx.save();
+  ctx.globalAlpha *= clamp01(age / 0.25);
+  ctx.font = `800 ${34 * u}px ${SANS}`;
+  ctx.textAlign = "center";
+  const s = text.toUpperCase().replace(/[*~]/g, "");
+  // Letter-spaced capitals, drawn with the browser's own spacing where it has it.
+  (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${6 * u}px`;
+  ctx.fillStyle = accent;
+  ctx.fillText(s, l.cx, y, l.max);
+  ctx.restore();
+}
+
+function stat(ctx: CanvasRenderingContext2D, title: string, sub: string, W: number, H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const portrait = H / W > 1.2;
+  const y = H * (portrait ? 0.4 : 0.44);
+  const b = block(ctx, title, lane, y, 3, (portrait ? 190 : 150) * u * k, 900);
+  const s = 1 + 0.45 * (1 - backOut(age / 0.26));
+  ctx.save();
+  ctx.translate(b.cx, y);
+  ctx.scale(s, s);
+  ctx.translate(-b.cx, -y);
+  ctx.globalAlpha *= clamp01(age / 0.08);
+  ctx.shadowColor = `rgba(${rgb(accent)},0.55)`;
+  ctx.shadowBlur = 50 * u;
+  const bottom = drawLines(ctx, b.lines, b.cx, y, b.size, 900, INK, accent);
+  ctx.restore();
+  // The bar under the claim draws itself out.
+  const bw = Math.min(W * 0.4, 420 * u) * easeOut((age - 0.25) / 0.35);
+  ctx.fillStyle = accent;
+  roundRect(ctx, b.cx - bw / 2, bottom - b.size * 0.62, bw, 10 * u, 5 * u);
+  ctx.fill();
+  if (sub) {
+    const sb = block(ctx, sub, lane, bottom + 40 * u, 3, 54 * u * k, 700, 0.8);
+    ctx.save();
+    ctx.globalAlpha *= clamp01((age - 0.4) / 0.3);
+    ctx.translate(0, 18 * u * (1 - easeOut((age - 0.4) / 0.3)));
+    drawLines(ctx, sb.lines, sb.cx, bottom + 40 * u + sb.size, sb.size, 700, SOFT, accent, 1.2);
+    ctx.restore();
+  }
+}
+
+function strike(ctx: CanvasRenderingContext2D, title: string, sub: string, W: number, H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const portrait = H / W > 1.2;
+  const y = H * 0.4;
+  const b = block(ctx, title, lane, y, 2, (portrait ? 128 : 104) * u * k, 800);
+  // After the strike the pain steps back and the answer takes the middle.
+  const back = easeOut((age - 0.95) / 0.3);
+  ctx.save();
+  ctx.translate(0, -H * 0.1 * back);
+  ctx.globalAlpha *= 1 - 0.55 * back;
+  ctx.shadowBlur = 0;
+  drawLines(ctx, b.lines, b.cx, y, b.size, 800, SOFT, accent);
+  // The red line cuts through every line of the pain, left to right.
+  const run = easeOut((age - 0.4) / 0.35);
+  ctx.font = `800 ${b.size}px ${SANS}`;
+  ctx.strokeStyle = BAD;
+  ctx.lineCap = "round";
+  ctx.lineWidth = Math.max(8 * u, b.size * 0.09);
+  ctx.shadowColor = `rgba(${rgb(BAD)},0.8)`;
+  ctx.shadowBlur = 24 * u;
+  b.lines.forEach((line, i) => {
+    const w = ctx.measureText(line.map((tk) => tk.word).join(" ")).width;
+    const ly = y + i * b.size * 1.08 - b.size * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(b.cx - w / 2 - 20 * u, ly + 6 * u);
+    ctx.lineTo(b.cx - w / 2 - 20 * u + (w + 40 * u) * run, ly - 6 * u);
+    ctx.stroke();
+  });
+  ctx.restore();
+  if (sub && age > 0.85) {
+    const a2 = age - 0.85;
+    const sb = block(ctx, sub, lane, H * 0.5, 2, (portrait ? 150 : 120) * u * k, 900, 0.88);
+    const s = 1 + 0.5 * (1 - backOut(a2 / 0.26));
+    const sy = H * 0.52;
+    ctx.save();
+    ctx.translate(sb.cx, sy);
+    ctx.scale(s, s);
+    ctx.translate(-sb.cx, -sy);
+    ctx.globalAlpha *= clamp01(a2 / 0.08);
+    ctx.shadowColor = `rgba(${rgb(GOOD)},0.5)`;
+    ctx.shadowBlur = 44 * u;
+    drawLines(ctx, sb.lines, sb.cx, sy, sb.size, 900, GOOD, accent);
+    ctx.restore();
+  }
+}
+
+function chat(ctx: CanvasRenderingContext2D, title: string, options: string[], H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const msgs = chatLines(options);
+  const top = H * 0.24;
+  if (title) {
+    const b = block(ctx, title, lane, top, 2, 58 * u * k, 800, 0.84);
+    drawLines(ctx, b.lines, b.cx, top, b.size, 800, SOFT, accent);
+  }
+  const first = lane(H * 0.4, 0, 0.9);
+  const maxW = first.max * 0.86;
+  const size = 50 * u * k;
+  const pad = 30 * u;
+  const STEP = 0.8;
+  let y = H * 0.34;
+  msgs.forEach((m, i) => {
+    const t0 = 0.15 + i * STEP;
+    const t = age - t0;
+    if (t < -0.55) return;
+    const l = lane(y, size * 2, 0.9);
+    const fit = fitText(ctx, tokens(m.text), maxW - pad * 2, 3, size, (sz) => `700 ${sz}px ${SANS}`);
+    ctx.font = `700 ${fit.size}px ${SANS}`;
+    const widest = Math.max(...fit.lines.map((line) => ctx.measureText(line.map((tk) => tk.word).join(" ")).width));
+    const bw = widest + pad * 2;
+    const bh = fit.lines.length * fit.size * 1.18 + pad * 1.2;
+    const x = m.mine ? l.cx + l.max * 0.43 - bw : l.cx - l.max * 0.43;
+    // The other side types for half a second first: three dots, then the message.
+    const typing = !m.mine && t < 0 && t > -0.55;
+    ctx.save();
+    if (typing) {
+      const dw = 170 * u;
+      ctx.fillStyle = "#1c2438";
+      roundRect(ctx, x, y, dw, 84 * u, 42 * u);
+      ctx.fill();
+      for (let d = 0; d < 3; d++) {
+        const bob = Math.sin(age * 9 - d * 0.9) * 7 * u;
+        ctx.fillStyle = SOFT;
+        ctx.beginPath();
+        ctx.arc(x + dw * 0.28 + d * dw * 0.22, y + 42 * u + bob, 9 * u, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+    if (t < 0) {
+      ctx.restore();
+      return;
+    }
+    const pop = backOut(t / 0.22);
+    ctx.globalAlpha *= clamp01(t / 0.1);
+    ctx.translate(m.mine ? x + bw : x, y + bh);
+    ctx.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
+    ctx.translate(m.mine ? -(x + bw) : -x, -(y + bh));
+    ctx.fillStyle = m.mine ? accent : "#1c2438";
+    roundRect(ctx, x, y, bw, bh, 34 * u);
+    ctx.fill();
+    drawLines(ctx, fit.lines, x + bw / 2, y + pad * 0.6 + fit.size * 0.92, fit.size, 700, m.mine ? "#06080d" : INK, m.mine ? "#06080d" : accent, 1.18);
+    ctx.restore();
+    y += bh + 26 * u;
+  });
+}
+
+function list(ctx: CanvasRenderingContext2D, title: string, options: string[], H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  const items = options.map((o) => o.trim()).filter(Boolean);
+  const top = H * 0.28;
+  let y = top;
+  if (title) {
+    const b = block(ctx, title, lane, top, 2, 92 * u * k, 900, 0.86);
+    ctx.save();
+    ctx.globalAlpha *= clamp01(age / 0.12);
+    y = drawLines(ctx, b.lines, b.cx, top, b.size, 900, INK, accent) + 60 * u;
+    ctx.restore();
+  }
+  const size = 62 * u * k;
+  const STEP = 0.5;
+  items.forEach((it, i) => {
+    const t = age - (0.3 + i * STEP);
+    const l = lane(y, size * 2, 0.88);
+    const fit = fitText(ctx, tokens(it), l.max - size * 1.8, 2, size, (sz) => `800 ${sz}px ${SANS}`);
+    const rowH = Math.max(size * 1.5, fit.lines.length * fit.size * 1.12 + 10 * u);
+    if (t > 0) {
+      const slide = 1 - easeOut(t / 0.25);
+      ctx.save();
+      ctx.globalAlpha *= clamp01(t / 0.15);
+      ctx.translate(-80 * u * slide, 0);
+      const bx = l.cx - l.max * 0.44;
+      const r = size * 0.62;
+      // The tick box fills in and its tick draws itself.
+      ctx.fillStyle = GOOD;
+      ctx.beginPath();
+      ctx.arc(bx + r, y + rowH / 2 - 6 * u, r * backOut(t / 0.22), 0, Math.PI * 2);
+      ctx.fill();
+      const tk = easeOut((t - 0.12) / 0.2);
+      ctx.strokeStyle = "#04120d";
+      ctx.lineWidth = r * 0.28;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      const cy = y + rowH / 2 - 6 * u;
+      ctx.moveTo(bx + r * 0.5, cy);
+      ctx.lineTo(bx + r * (0.5 + 0.35 * Math.min(1, tk * 2)), cy + r * 0.35 * Math.min(1, tk * 2));
+      if (tk > 0.5) ctx.lineTo(bx + r * (0.85 + 0.6 * (tk - 0.5) * 2), cy + r * 0.35 - r * 0.8 * (tk - 0.5) * 2);
+      ctx.stroke();
+      drawLines(ctx, fit.lines, bx + r * 2 + 28 * u + (l.max * 0.88 - size * 1.8) / 2, y + rowH / 2 - 6 * u + fit.size * 0.34 - ((fit.lines.length - 1) * fit.size * 1.08) / 2, fit.size, 800, INK, accent);
+      ctx.restore();
+    }
+    y += rowH + 30 * u;
+  });
+}
+
+function graph(ctx: CanvasRenderingContext2D, title: string, label: string, sub: string, H: number, u: number, k: number, accent: string, age: number, lane: Lane): void {
+  if (title) {
+    const b = block(ctx, title, lane, H * 0.2, 2, 80 * u * k, 900, 0.86);
+    drawLines(ctx, b.lines, b.cx, H * 0.2, b.size, 900, INK, accent);
+  }
+  const l = lane(H * 0.5, 0, 0.9);
+  const gw = l.max * 0.96;
+  const gh = Math.min(H * 0.34, gw * 0.9);
+  const x0 = l.cx - gw / 2;
+  const y0 = H * 0.36;
+  const DROP = 0.68;
+  const curve = evalCurve(DROP);
+  const run = clamp01((age - 0.15) / 1.5);
+  const px = (p: [number, number]): [number, number] => [x0 + p[0] * gw, y0 + (1 - p[1]) * gh];
+  // The frame of the graph and its middle line: level.
+  ctx.strokeStyle = "rgba(255,255,255,0.14)";
+  ctx.lineWidth = 3 * u;
+  roundRect(ctx, x0 - 20 * u, y0 - 20 * u, gw + 40 * u, gh + 40 * u, 28 * u);
+  ctx.stroke();
+  ctx.setLineDash([14 * u, 14 * u]);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0 + gh * 0.5);
+  ctx.lineTo(x0 + gw, y0 + gh * 0.5);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // The curve, drawn up to `run`; the part after the drop in red.
+  const upto = curve.filter((p) => p[0] <= run);
+  if (upto.length > 1) {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 9 * u;
+    const calm = upto.filter((p) => p[0] <= DROP);
+    // The fall starts from the last calm point so the two colours join without a gap.
+    const fall = upto.slice(Math.max(0, calm.length - 1));
+    for (const [part, red] of [[calm, false], [upto.length > calm.length ? fall : [], true]] as const) {
+      if (part.length < 2) continue;
+      ctx.strokeStyle = red ? BAD : accent;
+      ctx.shadowColor = red ? `rgba(${rgb(BAD)},0.9)` : `rgba(${rgb(accent)},0.7)`;
+      ctx.shadowBlur = 22 * u;
+      ctx.beginPath();
+      part.forEach((p, i) => {
+        const [x, y] = px(p);
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      });
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    const end = px(upto[upto.length - 1]);
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(end[0], end[1], 12 * u, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // The blunder marker: a ring pulses where the curve falls, and the label stamps in under the graph.
+  if (run >= DROP) {
+    const at = px(curve.find((p) => p[0] >= DROP) ?? curve[curve.length - 1]);
+    const t = (run - DROP) / (1 - DROP);
+    const ring = (age * 1.6) % 1;
+    ctx.strokeStyle = `rgba(${rgb(BAD)},${1 - ring})`;
+    ctx.lineWidth = 6 * u;
+    ctx.beginPath();
+    ctx.arc(at[0], at[1], (26 + ring * 70) * u, 0, Math.PI * 2);
+    ctx.stroke();
+    if (label || sub) {
+      const text = (label || sub).toUpperCase().replace(/[*~]/g, "");
+      const s = backOut(t * 2.2);
+      const ly = y0 + gh + 130 * u;
+      ctx.save();
+      ctx.translate(l.cx, ly);
+      ctx.rotate(-0.04);
+      ctx.scale(s, s);
+      ctx.font = `900 ${112 * u * k}px ${SANS}`;
+      ctx.textAlign = "center";
+      ctx.lineWidth = 12 * u;
+      ctx.strokeStyle = "#1a0305";
+      ctx.lineJoin = "round";
+      ctx.strokeText(text, 0, 0, l.max);
+      ctx.fillStyle = BAD;
+      ctx.fillText(text, 0, 0, l.max);
+      ctx.restore();
+    }
+  }
+}

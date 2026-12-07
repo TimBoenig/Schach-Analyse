@@ -18,7 +18,7 @@ import { drawCard, fitText, layout, tokens, type Assets } from "./compose";
 import { roundRect } from "./draw2d";
 import { pieceKey } from "./flat";
 import { CLOSE_BADGE, CLOSE_BOARD, CLOSE_RED, CLOSE_SAND, drawDust, drawGlass, drawHand, greyPiece, rgb as rgbOf, wireFlash } from "./closeLook";
-import { powerOf, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
+import { isStageCard, powerOf, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
 import { grammarFor, moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
 import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, sideGlow, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
 import { animDur, squareXZ, xzSquare, type Frame, type FramePiece, type ReelShot } from "./timeline";
@@ -921,7 +921,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   // ---- cards: question and poll reuse the usual ones, intro is the usual one on a darker board, outro is the reel's own
   if (card.kind === "outro") drawOutro(ctx, frame, assets, L, W, H, st.textScale, v.brandless);
   // The versus card is the viral kit's (stage.ts paints it over every look).
-  else if (card.kind !== "none" && card.kind !== "versus" && card.alpha > 0.01) drawCard(ctx, frame, project, assets, L, W, H);
+  else if (card.kind !== "none" && !isStageCard(card.kind) && card.alpha > 0.01) drawCard(ctx, frame, project, assets, L, W, H);
 
   // ---- the strobe
   if (cam.flash > 0.01) {
