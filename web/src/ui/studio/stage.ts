@@ -18,6 +18,7 @@ import { frameAt, type Frame, type Timeline } from "./timeline";
 import { boardSlot } from "./flat";
 import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
 import { paintOverlays } from "./overlays";
+import type { MediaFrames } from "./media/mediaFrames";
 import { paintTransition, transitionAt, TWO_FRAME } from "./transitions";
 import { paintLook } from "./looks";
 
@@ -67,6 +68,8 @@ export class StudioStage {
   private reelView: ReelView | null = null;
   private orb: Orb | null = null;
   private orbCanvas: HTMLCanvasElement | null = null;
+  /** Films and pictures of the free timeline tracks (media/mediaFrames.ts), drawn over the scenes; null = none. */
+  media: MediaFrames | null = null;
 
   constructor(out: HTMLCanvasElement) {
     this.out = out;
@@ -162,6 +165,8 @@ export class StudioStage {
       paintTransition(this.ctx, tr, project.style.accent, this.seamBuffer, at);
     }
     paintLook(this.ctx, project.video.look ?? "none", project.video.grain ?? 0, project.video.vignette ?? 0, tk);
+    // The free tracks' films and pictures go over the graded scenes (their own looks come from their clip effects).
+    if (project.clips?.length) this.media?.paint(this.ctx, project, tk);
     // Pictures and the free subtitle track stay as they are, outside the colour grade and the seams.
     paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
     paintSubtitleTrack(this.ctx, frame, project, tk);

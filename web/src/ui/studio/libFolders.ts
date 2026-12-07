@@ -2,7 +2,7 @@
 // same helpers serve both libraries. Empty folders (made with "Neuer Ordner" before anything is in them) are remembered in
 // this browser. Tested in tests/ui/libFolders.test.ts.
 
-export type LibKind = "sfx" | "music";
+export type LibKind = "sfx" | "music" | "media";
 
 /** What a library item needs for folders and for its copy on disk (diskSync.ts). */
 export interface Foldered {

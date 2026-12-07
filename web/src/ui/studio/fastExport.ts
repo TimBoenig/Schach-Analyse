@@ -35,9 +35,16 @@ export interface FastJob {
   /** Tells what ended up in the file's sound track (so the studio can say "sound on" truthfully). */
   onAudio?: (info: { codec: "aac" | "opus" | "none"; peak: number; lufs: number | null }) => void;
   isCancelled?: () => boolean;
+  /** Second of the video the file starts at (export of a range); `duration` is then the range's length. */
+  from?: number;
+  /** Bitrates from the export profile (media/exportProfiles.ts); unset = the studio's own choice. */
+  videoBitrate?: number;
+  audioBitrate?: number;
+  /** Runs before each frame is painted and is waited for (films on the timeline seek to their exact frame). */
+  prepare?: (tk: number) => Promise<void>;
 }
 
-async function videoConfig(w: number, h: number, fps: number): Promise<VideoEncoderConfig | null> {
+async function videoConfig(w: number, h: number, fps: number, rate?: number): Promise<VideoEncoderConfig | null> {
   if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return null;
   // H.264 works in whole 16x16 blocks; odd sizes make some players show a green edge or refuse the file.
   if (w % 2 || h % 2) return null;
@@ -48,7 +55,7 @@ async function videoConfig(w: number, h: number, fps: number): Promise<VideoEnco
       height: h,
       framerate: fps,
       // Plenty for crisp moving text: about 16 Mbit/s at 1080x1920 and 30 fps.
-      bitrate: Math.round(Math.min(40e6, w * h * fps * 0.26)),
+      bitrate: rate ? Math.round(rate) : Math.round(Math.min(40e6, w * h * fps * 0.26)),
       avc: { format: "avc" },
       latencyMode: "quality",
     };
@@ -61,12 +68,12 @@ async function videoConfig(w: number, h: number, fps: number): Promise<VideoEnco
   return null;
 }
 
-async function audioConfigs(): Promise<AudioEncoderConfig[]> {
+async function audioConfigs(rate = 160_000): Promise<AudioEncoderConfig[]> {
   if (typeof AudioEncoder === "undefined" || typeof OfflineAudioContext === "undefined") return [];
   // AAC plays everywhere (TikTok, Instagram, YouTube); Opus (also valid in MP4) only where the browser has no AAC encoder.
   const found: AudioEncoderConfig[] = [];
   for (const codec of ["mp4a.40.2", "opus"]) {
-    const config: AudioEncoderConfig = { codec, sampleRate: SAMPLE_RATE, numberOfChannels: 2, bitrate: 160_000 };
+    const config: AudioEncoderConfig = { codec, sampleRate: SAMPLE_RATE, numberOfChannels: 2, bitrate: rate };
     try {
       if ((await AudioEncoder.isConfigSupported(config)).supported) found.push(config);
     } catch {
@@ -95,11 +102,11 @@ const descriptionOf = (meta?: EncodedVideoChunkMetadata | EncodedAudioChunkMetad
 };
 
 /** Renders the whole mix faster than real time. `peak` is its loudest sample (0 = silence). */
-async function renderMix(job: FastJob): Promise<{ rendered: AudioBuffer; peak: number; lufs: number | null } | null> {
+export async function renderMix(job: Pick<FastJob, "mix" | "duration" | "timeline" | "from">): Promise<{ rendered: AudioBuffer; peak: number; lufs: number | null } | null> {
   if (!job.mix) return null;
   const frames = Math.ceil(job.duration * SAMPLE_RATE);
   const ctx = new OfflineAudioContext(2, frames, SAMPLE_RATE);
-  new StudioAudio(ctx).schedule(job.timeline, 0, job.mix);
+  new StudioAudio(ctx).schedule(job.timeline, job.from ?? 0, job.mix);
   const rendered = await ctx.startRendering();
   // Even out the whole mix to -14 LUFS (what TikTok, Instagram and YouTube play at), peaks under -1 dB.
   const loud = normalizeLoudness([rendered.getChannelData(0), rendered.getChannelData(1)], SAMPLE_RATE, TARGET_LUFS, { maxGainDb: 12, ceilingDb: -1 });
@@ -149,9 +156,9 @@ export function exportFast(job: FastJob): Promise<Blob | null> {
 
 async function exportNow(job: FastJob): Promise<Blob | null> {
   const { canvas, fps } = job;
-  const vConfig = await videoConfig(canvas.width, canvas.height, fps);
+  const vConfig = await videoConfig(canvas.width, canvas.height, fps, job.videoBitrate);
   if (!vConfig) throw new Error(t("Schneller Export geht in diesem Browser nicht."));
-  const aConfigs = job.mix ? await audioConfigs() : [];
+  const aConfigs = job.mix ? await audioConfigs(job.audioBitrate) : [];
   // Sound first: it takes a moment and is shown as the first bit of progress.
   const mixed = aConfigs.length ? await renderMix(job) : null;
   let audio: Mp4Track | null = null;
@@ -190,7 +197,9 @@ async function exportNow(job: FastJob): Promise<Blob | null> {
       return null;
     }
     if (failed) throw failed;
-    job.paint(i / fps);
+    const tk = (job.from ?? 0) + i / fps;
+    if (job.prepare) await job.prepare(tk);
+    job.paint(tk);
     const frame = new VideoFrame(canvas, { timestamp: Math.round((i / fps) * 1e6), duration: Math.round(1e6 / fps) });
     // A key frame every two seconds, so players can jump around.
     enc.encode(frame, { keyFrame: i % (fps * 2) === 0 });
