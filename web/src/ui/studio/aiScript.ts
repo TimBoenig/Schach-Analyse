@@ -87,6 +87,9 @@ const CARDS: Record<string, Card> = {
   suche: "search", suchleiste: "search", search: "search",
   spalten: "split", vergleich: "split", split: "split",
   wortfolge: "ticker", ticker: "ticker", woerter: "ticker",
+  balken: "bars", balkenstatistik: "bars", bars: "bars", statistik: "bars", statistic: "bars",
+  ring: "ring", kreis: "ring", genauigkeit: "ring", accuracy: "ring",
+  tabelle: "table", rangliste: "table", liga: "table", table: "table", league: "table",
   kurve: "graph", bewertungskurve: "graph", graph: "graph", verlauf: "graph", evalgraph: "graph",
 };
 const TONES: Record<string, Tone> = {
@@ -1033,7 +1036,7 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
     const options = asList(field(o, "antworten", "optionen", "options", "answers"))
       .map((a) => text(a, 40))
       .filter(Boolean)
-      .slice(0, 3);
+      .slice(0, 6);
     const countdown = number(field(o, "countdown", "timer"));
     // Voice-over timing: how long the board waits before the first move, and the rest between two moves (edits are cut by the studio alone).
     const pauseSecs = edit ? 0 : Math.min(20, Math.max(0, number(field(o, "pause", "warten", "wartezeit", "delay")) ?? 0));
@@ -1066,7 +1069,7 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
         arrows: arrows.filter((a): a is StudioArrow => !!a).slice(0, 12),
         marks: marks.filter((m): m is StudioMark => !!m).slice(0, 16),
         card: card ?? "none",
-        options: card === "poll" || card === "chat" || card === "list" || card === "search" || card === "split" || card === "ticker" ? options : [],
+        options: card === "poll" ? options.slice(0, 3) : card === "chat" || card === "list" || card === "search" || card === "split" || card === "ticker" || card === "bars" || card === "ring" || card === "table" ? options : [],
         countdown: card === "question" || card === "poll" ? Math.min(10, Math.max(0, countdown ?? 3)) : 0,
         mood: MOODS[word(field(o, "stimmung", "mood"))] ?? (effects.includes("mate") ? "wow" : "happy"),
         effects: [...new Set(effects)],

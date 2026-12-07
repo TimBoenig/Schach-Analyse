@@ -4,17 +4,17 @@
 // cost nothing extra on a phone and the export stays frame-exact: each one is
 // a pure function of the time to the seam.
 //
-// Most kinds need only the frame of the moment (before the seam the old scene
-// is treated, after it the new one); "slide" and "iris" show both scenes at
-// once and get the old one painted into a buffer first (see stage.ts).
+// Flash, dip, glitch and blur need only the frame of the moment. Slide, whip, zoom, flood and iris show BOTH scenes in one frame (a
+// push, a motion-blurred push, a scale-through, a wipe, an iris) and get the old one painted into a buffer first (see stage.ts): the
+// earlier single-frame versions smeared one picture over black, which looked like a rendering error at the seam.
 import { TRANSITIONS, type Scene, type StudioProject, type Transition } from "./model";
 import type { Timeline } from "./timeline";
 
 /** Seconds a transition takes. Short on purpose: measured on viral edits a seam longer than ~0.4 s reads as a slideshow. */
-export const TRANSITION_DUR: Record<Transition, number> = { cut: 0, dip: 0.12, flash: 0.26, whip: 0.24, zoom: 0.34, iris: 0.26, glitch: 0.2, slide: 0.3, blur: 0.22, flood: 0.36 };
+export const TRANSITION_DUR: Record<Transition, number> = { cut: 0, dip: 0.12, flash: 0.26, whip: 0.26, zoom: 0.32, iris: 0.26, glitch: 0.2, slide: 0.32, blur: 0.22, flood: 0.4 };
 
 /** Kinds that show the outgoing and the incoming scene in the same frame. */
-export const TWO_FRAME: ReadonlySet<Transition> = new Set(["slide", "iris"]);
+export const TWO_FRAME: ReadonlySet<Transition> = new Set(["slide", "iris", "whip", "zoom", "flood"]);
 
 export interface TransitionState {
   kind: Transition;
@@ -164,44 +164,78 @@ export function paintTransition(ctx: CanvasRenderingContext2D, tr: TransitionSta
       break;
     }
     case "flood": {
-      const g = ctx.createLinearGradient(0, H, W, 0);
-      g.addColorStop(0, accent);
-      g.addColorStop(1, "#0b0d14");
-      ctx.globalAlpha = Math.min(1, Math.pow(e, 1.1) * 1.05);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      // A slanted wipe: the new scene is revealed behind an accent band that sweeps from left to right.
+      if (!before) break;
+      const src = snapshot(ctx);
+      const u = ease(tr.t);
+      const slant = H * 0.22;
+      const edge = -slant + (W + slant * 2) * u;
+      ctx.globalCompositeOperation = "copy";
+      ctx.drawImage(before, 0, 0);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(edge + slant, 0);
+      ctx.lineTo(edge, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(src, 0, 0);
+      ctx.restore();
+      const band = W * 0.05;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.moveTo(edge + slant, 0);
+      ctx.lineTo(edge + slant + band, 0);
+      ctx.lineTo(edge + band, H);
+      ctx.lineTo(edge, H);
+      ctx.closePath();
+      ctx.fill();
       break;
     }
-    case "whip": {
-      // Old scene leaves to the left, new one arrives from the right; both smeared hardest at the seam.
+    case "whip":
+    case "slide": {
+      // A push: the old scene leaves to the left while the new one follows it in, nothing black between them. "whip" is faster and
+      // motion-blurred (the average of several sub-frames of the same push).
+      if (!before) break;
       const src = snapshot(ctx);
-      const dir = tr.p < 0 ? -1 : 1;
-      const shift = W * 0.42 * e * e;
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, W, H);
-      const ghosts = 9;
-      for (let k = 0; k < ghosts; k++) {
-        const f = k / (ghosts - 1);
-        ctx.globalAlpha = k === 0 ? 1 : 0.22;
-        ctx.drawImage(src, (tr.p < 0 ? dir * shift * (0.4 + f) : dir * shift * (1 - f)) | 0, 0);
+      const push = (u: number, alpha: number) => {
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(before, Math.round(-W * u), 0);
+        ctx.drawImage(src, Math.round(W * (1 - u)), 0);
+      };
+      // Each push covers the whole picture at full opacity, so no clearing is needed between sub-frames.
+      if (tr.kind === "slide") {
+        push(ease(tr.t), 1);
+        // A soft shadow on the edge of the incoming scene gives the push depth.
+        const ex = W * (1 - ease(tr.t));
+        const sh = ctx.createLinearGradient(ex - W * 0.06, 0, ex, 0);
+        sh.addColorStop(0, "rgba(0,0,0,0)");
+        sh.addColorStop(1, "rgba(0,0,0,0.35)");
+        ctx.fillStyle = sh;
+        ctx.fillRect(ex - W * 0.06, 0, W * 0.06, H);
+        break;
+      }
+      const n = 7;
+      const spread = 0.16 * e;
+      const base = ease(tr.t);
+      for (let k = 0; k < n; k++) {
+        const u = Math.max(0, Math.min(1, base + (k / (n - 1) - 0.5) * spread));
+        push(u, 1 / (k + 1));
       }
       break;
     }
     case "zoom": {
-      // Push through: the old picture grows towards the camera, the new one arrives from a little further away.
+      // Scale-through: the old scene grows towards the camera and fades out over the new one, which settles from slightly too big.
+      if (!before) break;
       const src = snapshot(ctx);
-      const base = tr.p < 0 ? 1 + 0.55 * e * e : 1 - 0.14 * e;
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, W, H);
-      const ghosts = 6;
-      for (let k = 0; k < ghosts; k++) {
-        const s = base * (1 + 0.06 * e * k);
-        ctx.globalAlpha = k === 0 ? 1 : 0.18;
-        ctx.drawImage(src, (W - W * s) / 2, (H - H * s) / 2, W * s, H * s);
-      }
-      ctx.globalAlpha = 0.5 * e * e;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, W, H);
+      const u = ease(tr.t);
+      const sn = 1.14 - 0.14 * u;
+      ctx.drawImage(src, (W - W * sn) / 2, (H - H * sn) / 2, W * sn, H * sn);
+      const so = 1 + 0.3 * u;
+      ctx.globalAlpha = 1 - u;
+      ctx.drawImage(before, (W - W * so) / 2, (H - H * so) / 2, W * so, H * so);
       break;
     }
     case "blur": {
@@ -229,16 +263,6 @@ export function paintTransition(ctx: CanvasRenderingContext2D, tr: TransitionSta
       ctx.fillRect(Math.round(-W * 0.012 * e), 0, W, H * 0.5 * hash(frame, 3));
       ctx.fillStyle = "#ff2bd6";
       ctx.fillRect(Math.round(W * 0.012 * e), H * (0.5 + 0.4 * hash(frame, 4)), W, H * 0.12);
-      break;
-    }
-    case "slide": {
-      if (!before) break;
-      const src = snapshot(ctx);
-      const u = ease(tr.t);
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, W, H);
-      ctx.drawImage(before, Math.round(-W * u), 0);
-      ctx.drawImage(src, Math.round(W * (1 - u)), 0);
       break;
     }
     case "iris": {
