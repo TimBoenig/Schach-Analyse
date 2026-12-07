@@ -3,7 +3,8 @@
 const DB = "schach.studio.audio";
 const STORE = "clips";
 
-export type ClipKind = "music" | "voice";
+// "voicesrc" = the whole voice file the scenes cut their own pieces from (Scene.voiceCut); "voice" = one finished voice track.
+export type ClipKind = "music" | "voice" | "voicesrc";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

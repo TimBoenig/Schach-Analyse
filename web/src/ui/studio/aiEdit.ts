@@ -11,18 +11,21 @@
 // read, P1 weakens the film, P2 polish), each with a wish that goes straight
 // back into the AI editor.
 import { lang } from "../../i18n";
-import { BADGE_LABEL, CAMERA_LABEL, CARD_LABEL, EFFECT_LABEL, LOOKS, MOOD_LABEL, normalizeProject, REEL_LOOKS, TRANSITIONS, CAPTION_POS, KEY_COLORS, type Scene, type StudioProject, type Tone } from "./model";
+import { BRAND_DOMAIN } from "../../brand";
+import { newEngage } from "./engage";
+import { BADGE_LABEL, CAMERA_LABEL, CARD_LABEL, EFFECT_LABEL, ENGAGE_KINDS, LOOKS, MOOD_LABEL, normalizeProject, REEL_LOOKS, TRANSITIONS, CAPTION_POS, KEY_COLORS, type Engage, type EngageKind, type Scene, type StudioProject, type Tone } from "./model";
 import { compile, type Timeline } from "./timeline";
 import type { CheckIssue } from "./videoCheck";
 
 type Obj = Record<string, unknown>;
 
 const TONES: Tone[] = ["accent", "good", "bad", "idea", "white"];
-const SCENE_FIELDS = ["moves", "fen", "title", "text", "speech", "label", "duration", "camera", "cameras", "card", "options", "countdown", "effects", "power", "badge", "stamp", "takeaway", "arrows", "marks", "transition", "tempo", "mood", "zoom", "focus"] as const;
+const SCENE_FIELDS = ["moves", "fen", "title", "text", "speech", "label", "duration", "camera", "cameras", "card", "options", "countdown", "effects", "power", "badge", "stamp", "takeaway", "arrows", "marks", "transition", "tempo", "mood", "zoom", "focus", "pause", "gap", "moveTimes", "squeeze"] as const;
 const VIDEO_FIELDS = ["platform", "format", "perspective", "speed", "tempo", "look", "grain", "vignette", "saturation", "contrast", "captionPos", "keyColor", "music", "musicVolume", "sound", "lucena", "brandless", "progress", "movePill", "plainMoves", "spellMoves", "headline", "fromStart", "lesson"] as const;
 const STYLE_FIELDS = ["theme", "view", "reelLook", "textScale", "captionStyle", "accent", "titleFont", "environment"] as const;
 
-const DEFAULT_SCENE: Obj = { moves: "", fen: "", title: "", text: "", speech: "", label: "", camera: "white", card: "none", countdown: 0, badge: "", stamp: "", takeaway: "", tempo: 1, mood: "happy", zoom: 1, focus: false, transition: "cut" };
+const DEFAULT_SCENE: Obj = { moves: "", fen: "", title: "", text: "", speech: "", label: "", camera: "white", card: "none", countdown: 0, badge: "", stamp: "", takeaway: "", tempo: 1, mood: "happy", zoom: 1, focus: false, transition: "cut", squeeze: false };
+const r2 = (x: number) => Math.round(x * 100) / 100;
 const isEmpty = (v: unknown) => v === undefined || (Array.isArray(v) && !v.length) || (typeof v === "object" && v !== null && !Array.isArray(v) && !Object.keys(v).length);
 
 /** The project as the AI reads it: numbered scenes, only the fields that are set, arrows as "e2-e4 good". */
@@ -43,9 +46,21 @@ export function editDocument(project: StudioProject, timeline: Timeline = compil
         if (isEmpty(v) || DEFAULT_SCENE[k] === v) continue;
         out[k] = v;
       }
-      if (timeline.scenes[i]?.error) out.illegalMove = timeline.scenes[i].error;
+      const c = timeline.scenes[i];
+      if (c) {
+        // How the scene plays now: its real length and the second each move takes off (since the scene start).
+        out.playsFor = r2(c.dur);
+        if (c.steps.length) out.movesTakeOffAt = c.steps.map((st) => r2(st.t0));
+      }
+      // The scene's piece of the voice (read-only): when it is said and each word's second since the scene start.
+      if (s.voiceCut) {
+        const v = s.voiceCut;
+        out.voice = `${r2(v.at)}-${r2(v.at + v.to - v.from)}s${v.words?.length ? `: ${v.words.map(([w, at]) => `${w}@${r2(at)}`).join(" ")}` : ""}`;
+      }
+      if (c?.error) out.illegalMove = c.error;
       return out;
     }),
+    ...(project.engage?.length ? { calls: project.engage.map((e, i) => ({ n: i + 1, kind: e.kind, at: e.at, dur: e.dur, ...(e.text ? { text: e.text } : {}), ...(e.options.length ? { options: e.options } : {}) })) } : {}),
   };
 }
 
@@ -65,6 +80,9 @@ function glossary(): string {
     `- arrows ["e2-e4 good"], marks ["f7 bad"]; tones: ${TONES.join(", ")}.`,
     `- transition (how the scene comes in): ${TRANSITIONS.join(", ")}. Moves cut hard on every move; use 3-5 kinds per video, each with a cause on screen (zoom out of the title card, glitch into a blunder, flash on a mate, iris into a variation, slide for a new chapter, flood into the outro).`,
     `- tempo (move speed 0.3-3), mood of the coach: ${keys(MOOD_LABEL)}.`,
+    "- TIMING: pause = seconds the board waits before the scene's first move; gap = seconds of rest between its moves; moveTimes = the exact second (since the scene start) each half-move takes off, one number per move, wins over pause and gap. squeeze: true lets a duration below the moves' natural length speed them up. playsFor and movesTakeOffAt show how the scene plays now (read-only).",
+    "- VOICE (read-only \"voice\": \"0.15-2.9s: The@0.15 knight@0.42 ...\"): the scene's own piece of the voice-over and each word's second since the scene start. It moves with its scene, and a scene never gets shorter than its voice. To sync a move with the word that names it, set moveTimes to that word's second minus 0.1. voiceAt (number) moves the voice inside its scene (default 0.15), e.g. to let the board move first.",
+    `- CALLS (engagement overlays, list "calls"): kinds ${ENGAGE_KINDS.join(", ")}; at = second of the video, dur = seconds, text = the line (empty = default), options = quiz answers or the app button for point (like, comment, save). site = a browser bar that types ${BRAND_DOMAIN}.`,
     `VIDEO FIELDS: speed (0.5-2.5, whole video), look (${LOOKS.join(", ")}), grain/vignette (0-1), captionPos (${CAPTION_POS.join(", ")}), keyColor (${KEY_COLORS.join(", ")}), music (none, lofi, tension, epic, beat, generated), musicVolume 0-1, format (9:16, 4:5, 1:1, 16:9), perspective (white, black), headline, sound, lucena, brandless.`,
     `STYLE FIELDS: view (2d, billboard, 3d, reel), reelLook (${REEL_LOOKS.join(", ")}), textScale (0.8-1.3), captionStyle (box, outline, punch, words), accent (#rrggbb).`,
   ].join("\n");
@@ -79,6 +97,8 @@ const RULES = [
   "- Every line must be readable: 0.3 s per word + 0.5 s on screen; titles at most 6 words.",
   "- No hype words (unlock, seamless, game-changer, revolutionize). Concrete chess words only, no invented facts or numbers.",
   "- A riser builds tension once, before the climax. Few, exact effects beat many.",
+  `- Every video sends viewers to ${BRAND_DOMAIN} (free game analysis without limits): a site call near the end and the address in the post text. Never name, show or imitate another chess site's brand, logo or screens; say "other apps" instead.`,
+  "- With a voice-over the board shows what is said, when it is said: a move lands on the word that names it, a new position appears when the voice starts talking about it.",
 ].join("\n");
 
 const FORMAT = [
@@ -92,7 +112,11 @@ const FORMAT = [
   '    {"op": "move", "n": 4, "to": 2},',
   '    {"op": "video", "set": {"speed": 1.2}},',
   '    {"op": "style", "set": {"textScale": 1.1}},',
-  '    {"op": "post", "text": "Text under the post, hashtags"}',
+  '    {"op": "post", "text": "Text under the post, hashtags"},',
+  '    {"op": "scene", "n": 3, "set": {"moveTimes": [0.6, 2.1], "pause": 0.4}},',
+  '    {"op": "engage", "add": {"kind": "site", "at": 21.5, "text": "Analyse your games for free"}},',
+  '    {"op": "engage", "remove": 2},',
+  '    {"op": "engage", "n": 1, "set": {"at": 4.2}}',
   "  ]",
   "}",
   "Operations run in order; \"n\" is the scene number at that moment (after earlier inserts and removals). \"after\": 0 inserts at the start.",
@@ -194,6 +218,8 @@ export function applyEditAnswer(project: StudioProject, answer: string): EditRes
         const i = sceneAt(op.n);
         if (i < 0) return bad();
         raw.scenes[i] = { ...raw.scenes[i], ...scenePatch(set) };
+        // The voice can move inside its scene, never be rewritten.
+        if (typeof set.voiceAt === "number" && Number.isFinite(set.voiceAt) && raw.scenes[i].voiceCut && typeof raw.scenes[i].voiceCut === "object") raw.scenes[i].voiceCut = { ...(raw.scenes[i].voiceCut as Obj), at: Math.min(30, Math.max(0, set.voiceAt)) };
         break;
       }
       case "insert": {
@@ -226,6 +252,9 @@ export function applyEditAnswer(project: StudioProject, answer: string): EditRes
         if (typeof op.text !== "string") return bad();
         raw.post = op.text;
         break;
+      case "engage":
+        if (!applyEngageOp(raw as unknown as { engage?: Engage[] }, op)) return bad();
+        break;
       default:
         return bad();
     }
@@ -238,6 +267,49 @@ export function applyEditAnswer(project: StudioProject, answer: string): EditRes
   tl.scenes.forEach((c, i) => c.error && problems.push(`scene ${i + 1}: ${c.error}`));
   const summary = (Array.isArray(json.summary) ? json.summary : []).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)).slice(0, 20);
   return { project: result, summary, problems, applied };
+}
+
+/** One change to the engagement calls: add one, remove one, change one, or clear them all. False = not understood. */
+function applyEngageOp(raw: { engage?: Engage[] }, op: Obj): boolean {
+  const list = [...(raw.engage ?? [])];
+  const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
+  const fields = (src: Obj): Partial<Engage> => {
+    const out: Partial<Engage> = {};
+    const at = num(src.at, 0, 3600);
+    const dur = num(src.dur, 0.8, 12);
+    if (at !== null) out.at = Math.round(at * 100) / 100;
+    if (dur !== null) out.dur = dur;
+    if (typeof src.text === "string") out.text = src.text.slice(0, 120);
+    if (Array.isArray(src.options)) out.options = src.options.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 40)).slice(0, 3);
+    return out;
+  };
+  if (op.clear === true) {
+    raw.engage = [];
+    return true;
+  }
+  if (op.add && typeof op.add === "object") {
+    const a = op.add as Obj;
+    if (typeof a.kind !== "string" || !(ENGAGE_KINDS as string[]).includes(a.kind)) return false;
+    const f = fields(a);
+    list.push(newEngage(a.kind as EngageKind, f.at ?? 0, f));
+    raw.engage = list.sort((x, y) => x.at - y.at);
+    return true;
+  }
+  if (typeof op.remove === "number") {
+    const i = Math.round(op.remove) - 1;
+    if (i < 0 || i >= list.length) return false;
+    list.splice(i, 1);
+    raw.engage = list;
+    return true;
+  }
+  if (typeof op.n === "number" && op.set && typeof op.set === "object") {
+    const i = Math.round(op.n) - 1;
+    if (i < 0 || i >= list.length) return false;
+    list[i] = { ...list[i], ...fields(op.set as Obj) };
+    raw.engage = list.sort((x, y) => x.at - y.at);
+    return true;
+  }
+  return false;
 }
 
 // ---------- review ----------

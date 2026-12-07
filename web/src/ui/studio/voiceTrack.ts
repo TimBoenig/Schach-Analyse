@@ -67,7 +67,7 @@ export interface VoiceLine {
  * Joins the lines into one track of `total` seconds at `rate`: line k (its trimmed part) starts at `offsets[k]` seconds.
  * Each line is normalised to TARGET_PEAK and gets 10 ms fades at its cut edges (no clicks). Lines without a recording are null.
  */
-export function joinLines(lines: (VoiceLine | null)[], offsets: number[], total: number, rate: number): Float32Array {
+export function joinLines(lines: (VoiceLine | null)[], offsets: number[], total: number, rate: number, normalise = true): Float32Array {
   const out = new Float32Array(Math.max(1, Math.ceil(total * rate)));
   lines.forEach((line, k) => {
     if (!line) return;
@@ -76,7 +76,7 @@ export function joinLines(lines: (VoiceLine | null)[], offsets: number[], total:
     if (b <= a) return;
     let peak = 0;
     for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(line.samples[i]));
-    const gain = peak > 1e-4 ? Math.min(6, TARGET_PEAK / peak) : 1;
+    const gain = normalise && peak > 1e-4 ? Math.min(6, TARGET_PEAK / peak) : 1;
     const ratio = line.rate / rate;
     const start = Math.round(offsets[k] * rate);
     const len = Math.floor((b - a) / ratio);
@@ -119,4 +119,49 @@ export function encodeWav(samples: Float32Array, rate: number): ArrayBuffer {
     v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
   }
   return buf;
+}
+
+/** One scene's piece of the voice file: seconds `from` to `to`, played `at` seconds after the scene starts. */
+export interface VoicePiece {
+  from: number;
+  to: number;
+  at: number;
+}
+
+/**
+ * The voice file built into one source: the pieces (each a stretch of some recording) placed one after the other with a short
+ * silence between them, each normalised on its own. Returns the samples and, per piece, where it now lies in the source.
+ * Takes recorded line by line and the lines of one ElevenLabs file both end up as one "voicesrc" clip this way.
+ */
+export function buildSource(lines: (VoiceLine | null)[], rate: number, gap = 0.08): { samples: Float32Array; pieces: ({ from: number; to: number } | null)[] } {
+  const pieces: ({ from: number; to: number } | null)[] = [];
+  let at = gap;
+  const offsets: number[] = [];
+  for (const line of lines) {
+    if (!line || line.trim.end <= line.trim.start) {
+      pieces.push(null);
+      offsets.push(0);
+      continue;
+    }
+    const len = line.trim.end - line.trim.start;
+    offsets.push(at);
+    pieces.push({ from: Math.round(at * 1000) / 1000, to: Math.round((at + len) * 1000) / 1000 });
+    at += len + gap;
+  }
+  return { samples: joinLines(lines, offsets, at, rate), pieces };
+}
+
+/**
+ * The voice track of a video from its scenes' pieces: piece k (a stretch of the source) starts `at` seconds after scene k.
+ * Scenes without a piece are silent. Recomputed whenever the timeline changes, so the voice follows every edit.
+ */
+export function assembleVoice(source: Float32Array, sourceRate: number, pieces: (VoicePiece | null | undefined)[], starts: number[], total: number, rate: number): Float32Array {
+  const lines: (VoiceLine | null)[] = pieces.map((p) => (p ? { samples: source, rate: sourceRate, trim: { start: p.from, end: Math.min(p.to, source.length / sourceRate) } } : null));
+  return joinLines(
+    lines,
+    pieces.map((p, i) => (starts[i] ?? 0) + (p?.at ?? 0)),
+    total,
+    rate,
+    false,
+  );
 }

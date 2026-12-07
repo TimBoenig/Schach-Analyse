@@ -93,6 +93,8 @@ import { EngagePanel } from "./EngagePanel";
 import { EditTimeline } from "./EditTimeline";
 import { BeatPanel } from "./BeatPanel";
 import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
+import { assembleVoice } from "./voiceTrack";
+import { PromoMaker } from "./PromoMaker";
 import { fitToSong, keySceneOf, type SongFit } from "./beatFit";
 import { sceneAt } from "./trackMath";
 import { applyFromStart, fromStartState } from "./leadIn";
@@ -208,7 +210,7 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | "sounds" | "quick" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "plan" | "pgn" | "sounds" | "quick" | "promo" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
   const [imagesTick, setImagesTick] = useState(0);
@@ -234,7 +236,8 @@ export function StudioView() {
 
   // ---- music and own voice (kept in IndexedDB, decoded once per project)
   // `sound`: the library song the music came from ("" = the project's own file), so a song switch reloads it.
-  const [clips, setClips] = useState<{ id: string; sound: string; music: AudioBuffer | null; voice: AudioBuffer | null }>({ id: "", sound: "", music: null, voice: null });
+  // `source`: the whole voice file the scenes cut their own pieces from (Scene.voiceCut), see ownVoice below.
+  const [clips, setClips] = useState<{ id: string; sound: string; music: AudioBuffer | null; voice: AudioBuffer | null; source?: AudioBuffer | null }>({ id: "", sound: "", music: null, voice: null });
   const [voiceRec, setVoiceRec] = useState<{ recorder: MediaRecorder; stop: () => void } | null>(null);
   const [audioError, setAudioError] = useState("");
   const audio = () => (soundsRef.current ??= new StudioAudio());
@@ -255,7 +258,8 @@ export function StudioView() {
       };
       const music = sound ? await soundBuffer(sound, (d) => audio().decode(d)) : await decode("music");
       const voice = await decode("voice");
-      if (live) setClips({ id, sound, music, voice });
+      const source = await decode("voicesrc");
+      if (live) setClips({ id, sound, music, voice, source });
     })();
     return () => {
       live = false;
@@ -264,6 +268,21 @@ export function StudioView() {
   }, [project.id, soundId]);
   /** The clips belong to the open project and its current song. */
   const clipsLive = clips.id === project.id && clips.sound === soundId;
+  // The voice of the video: with a voice file and scene pieces, built from the scenes as they are now (so a removed, moved or
+  // lengthened scene takes its words with it); otherwise the one stored voice track.
+  const cutSource = clips.id === project.id ? (clips.source ?? null) : null;
+  const hasCuts = project.scenes.some((s) => s.voiceCut);
+  const cutVoice = useMemo(() => {
+    if (!cutSource || !hasCuts) return null;
+    const src = cutSource.getChannelData(0);
+    const rate = cutSource.sampleRate;
+    const samples = assembleVoice(src, rate, project.scenes.map((s) => s.voiceCut), timeline.scenes.map((c) => c.start), timeline.total + 0.2, rate);
+    const buf = audio().ctx.createBuffer(1, samples.length, rate);
+    buf.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+    return buf;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cutSource, hasCuts, timeline]);
+  const ownVoice = cutVoice ?? (clips.id === project.id ? clips.voice : null);
   // ---- generated soundtrack: rendered for this very video, kept while nothing that matters changes
   const GEN_RATE = 44100;
   const plan = useMemo(() => planMusic(project, timeline, GEN_RATE), [project, timeline]);
@@ -330,7 +349,7 @@ export function StudioView() {
   };
   const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
     const v = project.video;
-    const own = clipsLive ? clips : { music: null, voice: clips.id === project.id ? clips.voice : null };
+    const own = { music: clipsLive ? clips.music : null, voice: ownVoice };
     return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume };
   };
   // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
@@ -411,8 +430,11 @@ export function StudioView() {
       const buf = await audio().decode(await blob.arrayBuffer());
       await saveClip(project.id, kind, blob);
       setClips((c) => ({ ...(c.id === project.id ? c : { id: project.id, sound: soundId, music: null, voice: null }), [kind]: buf, ...(kind === "music" ? { sound: "" } : {}) }));
-      if (kind === "voice") setVideo({ voice: true });
-      else {
+      if (kind === "voice") {
+        // A new voice track replaces the voice file the scenes were cut from.
+        dropVoiceCuts();
+        setVideo({ voice: true });
+      } else {
         // A new song: listen to it and cut the edit onto it right away (the creator only uploads).
         const patch: Partial<StudioVideo> = { music: "file", musicName: name, soundId: "", beatMap: null, musicStart: 0 };
         setVideo(patch);
@@ -438,8 +460,14 @@ export function StudioView() {
       setBeatBusy(false);
     }
   };
+  const dropVoiceCuts = () => {
+    void deleteClip(project.id, "voicesrc");
+    setClips((c) => ({ ...c, source: null }));
+    if (project.scenes.some((s) => s.voiceCut)) update((p) => ({ ...p, scenes: p.scenes.map(({ voiceCut: _cut, ...rest }) => rest) }));
+  };
   const removeVoice = () => {
     void deleteClip(project.id, "voice");
+    dropVoiceCuts();
     setClips((c) => ({ ...c, voice: null }));
     setVideo({ voice: false });
   };
@@ -1132,8 +1160,11 @@ export function StudioView() {
           </button>
         </div>
         <div class="studio-top-actions">
-          <button class="btn primary studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lernvideo mit deiner Stimme in wenigen Minuten: Thema wählen, Text einsprechen, die Züge kommen genau auf dein Wort")}>
+          <button class="btn primary studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lernvideo in wenigen Minuten: Thema wählen, die Stimme von ElevenLabs hochladen, die Züge kommen genau auf das gesprochene Wort")}>
             {t("Schnellvideo")}
+          </button>
+          <button class="btn ghost studio-promo-btn" onClick={() => setDialog("promo")} title={t("Werbeclips für endgameking.com: sechs fertige Formen, Hook anpassen, MP4 hochladen")}>
+            {t("Werbung")}
           </button>
           <button class="btn ghost studio-plan-btn" onClick={() => setDialog("plan")} title={t("Fertige Videos für die Woche: aus deinen Partien, Freundes-Partien und bekannten Fallen, mit Beitragstexten")}>
             {t("Videoplan")}
@@ -1217,7 +1248,7 @@ export function StudioView() {
               timeline={timeline}
               mode={session.mode}
               first={session.first}
-              voice={clips.id === project.id ? clips.voice : null}
+              voice={ownVoice}
               voiceVolume={project.video.voiceVolume}
               audioCtx={() => audio().ctx}
               paint={(tk) => paint(tk)}
@@ -1257,7 +1288,7 @@ export function StudioView() {
           playing={playing}
           beat={timeline.grid ? timeline.grid.period : project.style.view === "reel" ? REEL_BEAT : 0}
           overlay={ovSel}
-          voice={clips.id === project.id ? clips.voice : null}
+          voice={ownVoice}
           music={clipsLive ? clips.music : null}
           musicStart={project.video.music === "file" ? project.video.musicStart : 0}
           headRef={headRef}
@@ -1370,7 +1401,7 @@ export function StudioView() {
               project={project}
               timeline={timeline}
               sel={sel}
-              hasVoice={!!(clips.id === project.id && clips.voice)}
+              hasVoice={!!ownVoice}
               onProject={update}
               onVideo={setVideo}
               onPgn={() => (setPgnText(""), setDialog("pgn"))}
@@ -1435,7 +1466,7 @@ export function StudioView() {
               busy={genBusy}
               previewing={previewing}
               onPreview={(s) => void preview(s)}
-              hasVoice={!!(clips.id === project.id && clips.voice)}
+              hasVoice={!!ownVoice}
               recording={!!voiceRec}
               error={audioError}
               onVideo={setVideo}
@@ -1493,11 +1524,21 @@ export function StudioView() {
           onClose={() => setDialog(null)}
           onOpen={(p, voice) =>
             void (async () => {
-              // The voice is stored under the new project's id first, so the editor finds it when the project opens.
-              if (voice) await saveClip(p.id, "voice", voice).catch(() => setAudioError(t("Die Stimme ließ sich nicht speichern.")));
+              // The voice file is stored under the new project's id first, so the editor finds it when the project opens; the
+              // scenes carry their own pieces of it.
+              if (voice) await saveClip(p.id, "voicesrc", voice).catch(() => setAudioError(t("Die Stimme ließ sich nicht speichern.")));
               openProject(p);
             })()
           }
+        />
+      )}
+      {dialog === "promo" && (
+        <PromoMaker
+          onClose={() => setDialog(null)}
+          onOpen={(p) => {
+            setDialog(null);
+            openProject(p);
+          }}
         />
       )}
       {dialog === "new" && <Assistant onClose={() => setDialog(null)} onCreate={openProject} onTemplates={() => setDialog("templates")} onAi={() => setDialog("ai")} />}

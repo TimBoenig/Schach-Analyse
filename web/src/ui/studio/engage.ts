@@ -6,9 +6,11 @@
 //   - save:    a bookmark that drops in, swings and fills,
 //   - quiz:    "A or B?" with two answer chips that light up in turn ("answer in the comments"),
 //   - follow:  a follow button that is pressed and turns into "Following",
-//   - point:   an arrow that points at the app's own like, comment or save button, with a pulsing ring around it.
+//   - point:   an arrow that points at the app's own like, comment or save button, with a pulsing ring around it,
+//   - site:    a browser address bar that types endgameking.com and is tapped, under a line why to go there.
 // No emojis (Tim's rule for his videos). Everything sits in the free area of the apps (safeZones.ts). Pure maths (timing,
 // placement, the automatic plan) is exported for tests; the painting needs a canvas.
+import { BRAND_DOMAIN } from "../../brand";
 import { lang, t, tr } from "../../i18n";
 import { layout } from "./compose";
 import { backOut, clamp01, easeOut, fitText, rgba, roundRect, SANS, tokens } from "./draw2d";
@@ -29,6 +31,7 @@ export const ENGAGE_LABEL: Record<EngageKind, () => string> = {
   quiz: () => t("A oder B? (Quiz)"),
   follow: () => t("Folgen-Knopf"),
   point: () => t("Pfeil auf die App-Knöpfe"),
+  site: () => t("Zur Website (endgameking.com)"),
 };
 
 export const ENGAGE_HINT: Record<EngageKind, () => string> = {
@@ -38,6 +41,7 @@ export const ENGAGE_HINT: Record<EngageKind, () => string> = {
   quiz: () => t("Zwei Antworten leuchten abwechselnd auf: Zuschauer schreiben A oder B in die Kommentare."),
   follow: () => t("Ein Folgen-Knopf wird gedrückt. Am Schluss, mit dem Versprechen für das nächste Video."),
   point: () => t("Ein Pfeil zeigt auf den echten Like-, Kommentar- oder Speichern-Knopf der App (nur im Hochformat)."),
+  site: () => t("Eine Adresszeile tippt endgameking.com und wird angetippt. Schickt Zuschauer zu den kostenlosen Analysen."),
 };
 
 /** Default lines in the language of the video. */
@@ -55,11 +59,13 @@ export function engageDefault(kind: EngageKind, l: Lang): string {
       return tr(l, "Folgen für mehr Eröffnungen");
     case "point":
       return tr(l, "Hier tippen, wenn es dir geholfen hat");
+    case "site":
+      return tr(l, "Analysier deine Partien kostenlos");
   }
 }
 
 /** How long each kind wants to stay on screen. */
-export const ENGAGE_DUR: Record<EngageKind, number> = { like: 2.6, comment: 3.6, save: 2.4, quiz: 3.8, follow: 2.8, point: 2.6 };
+export const ENGAGE_DUR: Record<EngageKind, number> = { like: 2.6, comment: 3.6, save: 2.4, quiz: 3.8, follow: 2.8, point: 2.6, site: 3.2 };
 
 export function newEngage(kind: EngageKind, at: number, over: Partial<Engage> = {}): Engage {
   return { id: newId("e"), kind, at: Math.max(0, Math.round(at * 100) / 100), dur: ENGAGE_DUR[kind], text: "", options: kind === "point" ? ["like"] : [], ...over };
@@ -154,6 +160,7 @@ export function autoEngage(timeline: Timeline, o: AutoEngageOptions): Engage[] {
   place("comment", total * 0.62, o.question ? { text: o.question } : {});
   place("save", total * 0.8);
   place("point", total * 0.45, { options: ["like"] });
+  place("site", total * 0.7);
   return out.sort((a, b) => a.at - b.at);
 }
 
@@ -197,6 +204,10 @@ function paintOne(ctx: CanvasRenderingContext2D, st: EngageState, project: Studi
       break;
     case "follow":
       paintFollow(ctx, st, text, a, accent, l);
+      break;
+    case "site":
+      // "high": in the title zone, for a beat whose subtitles still run out below.
+      paintSite(ctx, st, text, st.item.options[0] === "high" ? { ...a, cy: a.portrait ? H * 0.3 : H * 0.26 } : a, accent);
       break;
     case "point": {
       const which = (["like", "comment", "save"] as AppButton[]).find((b) => st.item.options[0] === b) ?? "like";
@@ -474,6 +485,63 @@ function paintFollow(ctx: CanvasRenderingContext2D, st: EngageState, text: strin
   touch(ctx, bx, a.cy, (st.age - pressAt + 0.05) / 0.45, u);
   const tx = a.cx - w / 2 + h * 0.4;
   line(ctx, text, tx, a.cy, bx - bw / 2 - tx - 20 * u, 42 * u, 800);
+}
+
+/** The site's address, typed into a browser bar letter by letter, then tapped (the bar lights up in the accent). */
+function paintSite(ctx: CanvasRenderingContext2D, st: EngageState, text: string, a: { cx: number; cy: number; max: number; u: number }, accent: string): void {
+  const { u } = a;
+  const w = Math.min(a.max, 820 * u);
+  const h = 112 * u;
+  // The reason above the bar, in big white letters with a shadow (it sits over the board).
+  ctx.save();
+  ctx.globalAlpha *= clamp01((st.age - 0.05) / 0.25);
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 18 * u;
+  line(ctx, text, a.cx, a.cy - h / 2 - 50 * u, w, 50 * u, 800, "#ffffff", "center");
+  ctx.restore();
+  const typeFrom = 0.3;
+  const typeDur = 0.9;
+  const tapAt = typeFrom + typeDur + 0.25;
+  const tapped = st.age >= tapAt + 0.12;
+  const press = st.age >= tapAt && st.age < tapAt + 0.12 ? 0.94 : 1;
+  ctx.save();
+  ctx.translate(a.cx, a.cy);
+  ctx.scale(press, press);
+  ctx.translate(-a.cx, -a.cy);
+  pill(ctx, a.cx, a.cy, w, h, st.pop, u, tapped ? accent : "#ffffff");
+  const ink = tapped ? "#0b0c10" : "#16171c";
+  // A padlock: the address is a real, safe site.
+  const lx = a.cx - w / 2 + h * 0.5;
+  ctx.fillStyle = ink;
+  roundRect(ctx, lx - 13 * u, a.cy - 4 * u, 26 * u, 22 * u, 5 * u);
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 4 * u;
+  ctx.beginPath();
+  ctx.arc(lx, a.cy - 4 * u, 9 * u, Math.PI, 0);
+  ctx.stroke();
+  const shown = Math.ceil(BRAND_DOMAIN.length * clamp01((st.age - typeFrom) / typeDur));
+  const tx = lx + 34 * u;
+  const typed = BRAND_DOMAIN.slice(0, shown);
+  const lw = line(ctx, typed || " ", tx, a.cy, w - (tx - (a.cx - w / 2)) - h * 0.8, 46 * u, 800, ink);
+  if (st.age < tapAt && Math.floor(st.age * 2.4) % 2 === 0) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(tx + lw + 4 * u, a.cy - 24 * u, 3 * u, 48 * u);
+  }
+  // The go arrow on the right.
+  const gx = a.cx + w / 2 - h * 0.55;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 6 * u;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(gx - 16 * u, a.cy);
+  ctx.lineTo(gx + 14 * u, a.cy);
+  ctx.moveTo(gx + 2 * u, a.cy - 13 * u);
+  ctx.lineTo(gx + 15 * u, a.cy);
+  ctx.lineTo(gx + 2 * u, a.cy + 13 * u);
+  ctx.stroke();
+  ctx.restore();
+  touch(ctx, gx, a.cy, (st.age - tapAt + 0.05) / 0.45, u);
 }
 
 function paintPoint(ctx: CanvasRenderingContext2D, st: EngageState, text: string, a: { cx: number; cy: number; max: number; u: number }, at: { x: number; y: number; r: number }, which: AppButton): void {

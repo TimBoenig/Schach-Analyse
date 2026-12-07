@@ -5,8 +5,13 @@
 //   {action:"funnel", days}     → visitors + conversion (Authorization: Bearer <token>)
 //   {action:"ai-status"}        → {configured}           (Authorization: Bearer <token>)
 //   {action:"ai", prompt, images?, effort?} → {text, model}: the studio's AI editor (Authorization: Bearer <token>)
+//   {action:"voice-status"}     → {configured}           ElevenLabs key set? (Authorization: Bearer <token>)
+//   {action:"voices"}           → {voices, default}      the account's ElevenLabs voices
+//   {action:"tts", text, voiceId?, speed?} → {audio, characters, starts, ends}: a voice with character times
+//   {action:"align", audio, mime, text}    → {words}: an uploaded voice file read against its script
 // No CORS headers are sent, so only the app's own origin can read answers.
 import { aiConfigured, readAiRequest, runStudioAi, type StudioAiEnv } from "./_studioAi.js";
+import { readAlignRequest, readTtsRequest, runAlign, runTts, runVoices, voiceConfigured, type VoiceAiEnv, type VoiceResult } from "./_voiceAi.js";
 import { bearer, checkPassword, fetchFunnel, fetchStats, issueToken, LoginThrottle, passwordConfigured, verifyToken, type AdminEnv } from "./_admin.js";
 
 const throttle = new LoginThrottle();
@@ -20,7 +25,7 @@ const clientKey = (req: Request): string => (req.headers.get("x-forwarded-for") 
 export async function POST(req: Request): Promise<Response> {
   const env = process.env as AdminEnv;
   if (!passwordConfigured(env)) return json(503, { error: "not-configured" });
-  let body: { action?: unknown; password?: unknown; days?: unknown; prompt?: unknown; images?: unknown; effort?: unknown } = {};
+  let body: { action?: unknown; password?: unknown; days?: unknown; prompt?: unknown; images?: unknown; effort?: unknown; text?: unknown; voiceId?: unknown; speed?: unknown; audio?: unknown; mime?: unknown } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -56,6 +61,18 @@ export async function POST(req: Request): Promise<Response> {
     if (!req.ok) return json(400, { error: req.error });
     const r = await runStudioAi(process.env as StudioAiEnv, req);
     return r.ok ? json(200, { text: r.text, model: r.model }) : json(r.status, { error: r.error, detail: r.detail });
+  }
+  const voiceEnv = process.env as VoiceAiEnv;
+  const answer = <T>(r: VoiceResult<T>) => (r.ok ? json(200, r.body) : json(r.status, { error: r.error, detail: r.detail }));
+  if (body.action === "voice-status") return json(200, { configured: voiceConfigured(voiceEnv) });
+  if (body.action === "voices") return answer(await runVoices(voiceEnv));
+  if (body.action === "tts") {
+    const r = readTtsRequest(body, voiceEnv);
+    return r.ok ? answer(await runTts(voiceEnv, r)) : json(400, { error: r.error });
+  }
+  if (body.action === "align") {
+    const r = readAlignRequest(body);
+    return r.ok ? answer(await runAlign(voiceEnv, r)) : json(400, { error: r.error });
   }
   return json(400, { error: "bad-request" });
 }
