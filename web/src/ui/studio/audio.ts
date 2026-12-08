@@ -315,9 +315,17 @@ export class StudioAudio {
       const src = this.ctx.createBufferSource();
       src.buffer = c.buf;
       const g = this.ctx.createGain();
-      g.gain.value = c.vol;
+      const rate = c.rate ?? 1;
+      src.playbackRate.value = rate;
+      if (c.env?.length) {
+        // The clip's volume curve: linear ramps between points sampled from the keyframes (clipFx.ts volumeEnvelope).
+        const at0 = now + Math.max(0, c.t - from);
+        g.gain.setValueAtTime(c.vol * volumeAtEnv(c.env, into), at0);
+        for (const [s, v] of c.env) if (s > into) g.gain.linearRampToValueAtTime(c.vol * v, at0 + (s - into));
+      } else g.gain.value = c.vol;
       src.connect(g).connect(this.out);
-      src.start(now + Math.max(0, c.t - from), c.offset + into, Math.max(0.01, c.dur - into));
+      // Offset and length are in file seconds: at 2x a timeline second uses two seconds of the file.
+      src.start(now + Math.max(0, c.t - from), c.offset + into * rate, Math.max(0.01, (c.dur - into) * rate));
       this.live.push(src);
     }
     if (!mix.effects) return;
@@ -354,4 +362,17 @@ export class StudioAudio {
     this.cancel();
     if (this.ctx instanceof AudioContext) void this.ctx.close();
   }
+}
+
+/** The factor of a volume envelope ([second, factor] points, linear between them) at second t. */
+function volumeAtEnv(env: [number, number][], t: number): number {
+  if (t <= env[0][0]) return env[0][1];
+  for (let i = 1; i < env.length; i++) {
+    if (t <= env[i][0]) {
+      const [a, va] = env[i - 1];
+      const [b, vb] = env[i];
+      return b > a ? va + ((vb - va) * (t - a)) / (b - a) : vb;
+    }
+  }
+  return env[env.length - 1][1];
 }
