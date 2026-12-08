@@ -25,6 +25,7 @@ const PATHS: Record<string, ComponentChildren> = {
   shield: <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z" />,
   speed: <path d="M12 14l4-5M4.5 17a8.5 8.5 0 1 1 15 0" />,
   clock: <path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" />,
+  media: <path d="M4 4h16v16H4zM8 4v16M16 4v16M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4" />,
   // editor shell (menu bar, tool bar, docks)
   file: <path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6" />,
   folder: <path d="M3 6h6l2 2h10v11H3z" />,
