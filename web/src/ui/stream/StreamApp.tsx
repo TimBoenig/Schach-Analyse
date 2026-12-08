@@ -17,12 +17,13 @@ const FACTS = [
   "Under the 75-move rule a game can last at most 5,898 moves.",
 ];
 
-function Live({ cfg, layer, test, alertTest, demoChat }: { cfg: StreamConfig; layer?: "board" | "cam" | "ticker" | "promo" | "chat" | "alerts"; test?: PromoTest; alertTest?: StreamAlert; demoChat?: boolean }) {
+function Live({ cfg, layer, test, alertTest, demoChat }: { cfg: StreamConfig; layer?: "board" | "cam" | "ticker" | "promo" | "chat" | "alerts" | "pc"; test?: PromoTest; alertTest?: StreamAlert; demoChat?: boolean }) {
   const state = useLiveGame(cfg);
-  const wantsChat = !layer || layer === "chat" || layer === "alerts";
+  const wantsChat = !layer || layer === "chat" || layer === "alerts" || layer === "pc";
   const hub = useChatHub(wantsChat ? cfg : { ...cfg, channel: "" }, Boolean(demoChat) && wantsChat, alertTest);
   const side = cfg.cam === "right" ? "right" : cfg.cam === "off" ? "solo" : "left";
-  const all = !layer;
+  // "pc" is the full overlay without board and move list: the board comes from a window capture of chess.com.
+  const all = !layer || layer === "pc";
   return (
     <Backdrop on={all && cfg.bg} hole={all && cfg.cam !== "off" ? cfg.cam : undefined}>
       <div class={`st-live side-${side}`}>
@@ -32,12 +33,12 @@ function Live({ cfg, layer, test, alertTest, demoChat }: { cfg: StreamConfig; la
             <CamFrame name={cfg.name} width={900} height={506} />
           </div>
         )}
-        {(all || layer === "board") && (
+        {(!layer || layer === "board") && (
           <div class="st-boardslot">
             <LiveBoard state={state} flip={cfg.flip} size={side === "solo" ? 860 : 780} />
           </div>
         )}
-        {all && cfg.cam !== "off" && (
+        {!layer && cfg.cam !== "off" && (
           <div class="st-panelslot">
             <MovePanel state={state} />
           </div>
@@ -138,7 +139,7 @@ export function StreamApp({ scene, query, embedded, test, alertTest }: { scene: 
     <div class={`st-root${embedded ? " embedded" : ""}`} style={style} ref={box}>
       <div class="st-stage" style={{ transform: `scale(${scale})` }}>
         {known === "live" && <Live cfg={cfg} test={test} alertTest={alertTest} demoChat={embedded} />}
-        {(known === "board" || known === "cam" || known === "ticker" || known === "promo" || known === "chat" || known === "alerts") && <Live cfg={cfg} layer={known} test={test} alertTest={alertTest} demoChat={embedded} />}
+        {(known === "board" || known === "cam" || known === "ticker" || known === "promo" || known === "chat" || known === "alerts" || known === "pc") && <Live cfg={cfg} layer={known} test={test} alertTest={alertTest} demoChat={embedded} />}
         {(known === "start" || known === "brb") && <Between cfg={cfg} scene={known} />}
         {known === "end" && <End cfg={cfg} />}
       </div>

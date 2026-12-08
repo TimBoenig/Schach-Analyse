@@ -4,7 +4,7 @@
 // shown to viewers, not to the site's user.
 import { Chess } from "chess.js";
 
-export const STREAM_SCENES = ["live", "start", "brb", "end", "board", "cam", "promo", "ticker", "chat", "alerts"] as const;
+export const STREAM_SCENES = ["live", "start", "brb", "end", "board", "cam", "promo", "ticker", "chat", "alerts", "pc"] as const;
 export type StreamScene = (typeof STREAM_SCENES)[number];
 export type StreamSource = "lichess" | "chesscom" | "demo";
 export type CamSide = "left" | "right" | "off";
