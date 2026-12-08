@@ -9,12 +9,14 @@
 // earlier single-frame versions smeared one picture over black, which looked like a rendering error at the seam.
 import { TRANSITIONS, type Scene, type StudioProject, type Transition } from "./model";
 import type { Timeline } from "./timeline";
+import type { WipeKind } from "./fx/clipTransitions";
+import { paintWipe } from "./fx/clipRender";
 
 /** Seconds a transition takes. Short on purpose: measured on viral edits a seam longer than ~0.4 s reads as a slideshow. */
-export const TRANSITION_DUR: Record<Transition, number> = { cut: 0, dip: 0.12, flash: 0.26, whip: 0.26, zoom: 0.32, iris: 0.26, glitch: 0.2, slide: 0.32, blur: 0.22, flood: 0.4 };
+export const TRANSITION_DUR: Record<Transition, number> = { cut: 0, dip: 0.12, flash: 0.26, whip: 0.26, zoom: 0.32, iris: 0.26, glitch: 0.2, slide: 0.32, blur: 0.22, flood: 0.4, fade: 0.5, wipe: 0.5 };
 
 /** Kinds that show the outgoing and the incoming scene in the same frame. */
-export const TWO_FRAME: ReadonlySet<Transition> = new Set(["slide", "iris", "whip", "zoom", "flood"]);
+export const TWO_FRAME: ReadonlySet<Transition> = new Set(["slide", "iris", "whip", "zoom", "flood", "fade", "wipe"]);
 
 export interface TransitionState {
   kind: Transition;
@@ -28,6 +30,9 @@ export interface TransitionState {
   p: number;
   /** Square the incoming scene is about (iris centre), when it has one. */
   square: string | null;
+  /** Shape and soft edge of a "wipe" (fx/clipTransitions.ts). */
+  wipe?: WipeKind;
+  soft?: number;
 }
 
 /** The transition a scene comes in with (scene 0 has none). */
@@ -36,8 +41,8 @@ export function transitionOf(scene: Pick<Scene, "transition">): Transition {
 }
 
 /** Start and end of a seam's transition in seconds: "dip" happens wholly before its cut, the others straddle the seam. */
-export function windowOf(kind: Transition, seam: number, room: number): [number, number] {
-  const d = Math.min(TRANSITION_DUR[kind], room);
+export function windowOf(kind: Transition, seam: number, room: number, dur?: number): [number, number] {
+  const d = Math.min(dur && dur > 0 ? dur : TRANSITION_DUR[kind], room);
   return kind === "dip" ? [seam - d, seam] : [seam - d / 2, seam + d / 2];
 }
 
@@ -51,11 +56,11 @@ export function transitionAt(timeline: Timeline, tk: number): TransitionState | 
     if (kind === "cut") continue;
     // Never longer than most of the shorter neighbour: a seam must not eat a quick scene.
     const room = 0.8 * Math.min(list[i - 1].dur, list[i].dur);
-    const [a, b] = windowOf(kind, seam, room);
+    const [a, b] = windowOf(kind, seam, room, list[i].scene.transitionDur);
     if (tk < a || tk >= b || b <= a) continue;
     const t = (tk - a) / (b - a);
     const p = kind === "dip" ? t - 1 : tk < seam ? (tk - seam) / (seam - a) : (tk - seam) / (b - seam);
-    return { kind, index: i, seam, t, p: Math.max(-1, Math.min(1, p)), square: list[i].fxSquare ?? list[i].steps[0]?.from ?? null };
+    return { kind, index: i, seam, t, p: Math.max(-1, Math.min(1, p)), square: list[i].fxSquare ?? list[i].steps[0]?.from ?? null, ...(kind === "wipe" ? { wipe: list[i].scene.transitionWipe ?? "wipe-left", soft: list[i].scene.transitionSoft ?? 0.08 } : {}) };
   }
   return null;
 }
@@ -285,6 +290,15 @@ export function paintTransition(ctx: CanvasRenderingContext2D, tr: TransitionSta
       ctx.globalAlpha = 0.9 * (1 - tr.t);
       ctx.stroke();
       break;
+    }
+    case "fade":
+    case "wipe": {
+      // The editor's classic blends: a cross-fade, or a wipe through a shape (fx/clipTransitions.ts), both scenes in one frame.
+      if (!before) break;
+      const src = snapshot(ctx);
+      ctx.restore();
+      paintWipe(ctx, before, src, tr.kind === "fade" ? "fade" : (tr.wipe ?? "wipe-left"), tr.kind === "fade" ? tr.t : ease(tr.t), tr.soft ?? 0.08);
+      return;
     }
     case "cut":
       break;

@@ -127,11 +127,16 @@ import { download, recordVideo, verifyPlayable, videoType } from "./record";
 import { autoScene, distributeScript, fitLength, movesLabel, variationScene, type Cursor, type GameTree } from "./wizard";
 import { Chess } from "chess.js";
 import { StudioStage } from "./stage";
+import { ClipTab, clipTarget } from "./fx/ClipTab";
+import { EffectsDock } from "./fx/EffectStack";
+import { SceneTransitionPanel } from "./fx/TransitionsDock";
+import { effectActions } from "./fx/effectActions";
+import { newEffect } from "./fx/clipEffects";
 import { currentId, loadProjects, mergeProjects, PROJECTS_KEY, saveProjects, setCurrentId, storedProjects } from "./store";
 import { compile, REEL_BEAT, type Timeline } from "./timeline";
 import { t, dec, lang, changeStudioLang, studioSetting } from "../../i18n";
 
-type Tab = "szene" | "game" | "layers" | "stil" | "sound" | "video" | "edit" | "ki";
+type Tab = "szene" | "game" | "layers" | "clip" | "stil" | "sound" | "video" | "edit" | "ki";
 type Tool = "none" | "arrow" | "mark";
 
 /**
@@ -141,6 +146,7 @@ type Tool = "none" | "arrow" | "mark";
 const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[] }[] = [
   { id: "szene", icon: "scene", label: () => t("Szene"), tabs: ["szene"] },
   { id: "layers", icon: "layers", label: () => t("Ebenen"), tabs: ["layers"] },
+  { id: "clip", icon: "spark", label: () => t("Clip"), tabs: ["clip"] },
   { id: "look", icon: "look", label: () => t("Look"), tabs: ["stil", "video"] },
   { id: "sound", icon: "sound", label: () => t("Ton"), tabs: ["sound"] },
   { id: "tools", icon: "tools", label: () => t("Tools"), tabs: ["game", "edit", "ki"] },
@@ -148,6 +154,7 @@ const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[]
 const TAB_LABEL: Record<Tab, () => string> = {
   szene: () => t("Szene"),
   layers: () => t("Ebenen"),
+  clip: () => t("Clip"),
   stil: () => t("Brett & Stil"),
   video: () => t("Video & Format"),
   sound: () => t("Ton"),
@@ -178,7 +185,7 @@ const NO_MEDIA: MediaItem[] = [];
 /** Long side of the editor preview in pixels (the export always renders at full size). */
 const PREVIEW_MAX = 1280;
 /** Panels StudioView renders (see dockBody); a dock of the catalog without a body here is not offered. */
-const DOCK_IDS = new Set(["scenes", "media", "sounds", "history", "properties", "timeline"]);
+const DOCK_IDS = new Set(["scenes", "media", "sounds", "history", "properties", "timeline", "effects", "transitions"]);
 /** Timecode with frames, as editing programs show it: m:ss:ff. */
 const fmtFrame = (s: number, fps: number) => {
   const f = Math.max(24, fps || 30);
@@ -738,7 +745,7 @@ export function StudioView() {
       stage.media = frames();
       frames().live(project, tk, playing);
     }
-    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" ? ovSel : null });
+    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null });
   };
   /** Contact sheet for the AI review: each scene just after its start and at its middle, labelled with second and scene. */
   const renderSheet = async (): Promise<ContactSheet | null> => {
@@ -1488,10 +1495,12 @@ export function StudioView() {
     const onTimeline = () => (a.id === "paste" ? tlApi.canPaste() : tlApi.hasSelection());
     return { ...own, run: () => (onTimeline() ? a.run() : own.run()) };
   });
+  const clipArgs = { project, timeline, sel, overlay: ovSel, time, onProject: update, onSeek: seekTo };
   const actions: StudioAction[] = mergeActions(
     ownActions,
     timelineOwn,
     mediaActions({ importFiles: () => pickMediaFiles((f) => void importMedia(f, "")), openExport: () => setExportOpen(true), saveFrame, canExport: !!type && ready }),
+    effectActions({ target: () => clipTarget(clipArgs) }) as StudioAction[],
   );
   const actionMap = new Map(actions.map((a) => [a.id, a]));
   useShortcuts(actions, keymap, !session && !keysOpen);
@@ -1526,6 +1535,27 @@ export function StudioView() {
     });
   };
   const dockBody = (id: string): ComponentChildren => {
+    if (id === "effects")
+      return (
+        <div class="studio-panel-body nle-fx">
+          <EffectsDock
+            onAdd={(kind) => {
+              const tg = clipTarget(clipArgs);
+              if (tg) tg.onChange({ ...(tg.fx ?? {}), effects: [...(tg.fx?.effects ?? []), newEffect(kind)] });
+            }}
+          />
+        </div>
+      );
+    if (id === "transitions")
+      return (
+        <div class="studio-panel-body nle-fx">
+          <SceneTransitionPanel
+            scene={project.scenes[sel]}
+            first={sel === 0}
+            onChange={(patch) => update((p) => ({ ...p, scenes: p.scenes.map((x, i) => (i === sel ? { ...x, ...patch } : x)) }))}
+          />
+        </div>
+      );
     if (id === "scenes")
       return (
         <div class="studio-scenes nle-scenes">
@@ -1681,6 +1711,7 @@ export function StudioView() {
               />
             )}
             {tab === "layers" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
+            {tab === "clip" && clipArgs && <ClipTab {...clipArgs} />}
             {tab === "stil" && <StyleEditor style={project.style} onChange={setStyle} />}
             {tab === "ki" && (
               <AiPanel

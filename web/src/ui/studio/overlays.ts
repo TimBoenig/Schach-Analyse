@@ -12,6 +12,8 @@ import { clamp01, easeOut, backOut, fitText, rgba, roundRect, SANS, SERIF, token
 import { newId, type Overlay, type StudioProject, type TextStyle } from "./model";
 import { safeArea, type SafeTarget } from "./safeZones";
 import type { Timeline } from "./timeline";
+import { isNeutral } from "./fx/clipFx";
+import { drawClip } from "./fx/clipRender";
 
 export interface OverlayState {
   /** 0..1 visibility (fades included). */
@@ -208,84 +210,101 @@ export function paintOverlays(ctx: CanvasRenderingContext2D, project: StudioProj
   for (const o of list) {
     const st = overlayState(o, project, timeline, tk);
     if (!st) continue;
-    const img = isText(o) ? undefined : images.get(o.asset);
     const r = overlayRect(o, aspectOf(o), W, H);
-    ctx.save();
-    ctx.globalAlpha = st.alpha;
-    const cx = r.x + r.w / 2;
-    const cy = r.y + r.h / 2;
-    const k = easeOut(st.enter);
-    let scale = 1;
-    let dx = 0;
-    let dy = 0;
-    if (o.anim === "slide") dx = (o.x < 0.5 ? -1 : 1) * (1 - k) * Math.min(W * 0.12, r.w * 0.4);
-    else if (o.anim === "zoom") scale = 0.86 + 0.14 * k;
-    else if (o.anim === "pop") scale = 0.6 + 0.4 * backOut(st.enter);
-    ctx.translate(cx + dx, cy + dy);
-    ctx.scale(scale, scale);
-    if (isText(o)) {
-      paintText(ctx, o, r.w, r.h, u, project.style.accent, logo ?? null, k, st.age);
-      ctx.restore();
-      if (selected === o.id) outline(ctx, r, u);
-      continue;
-    }
-    const x = -r.w / 2;
-    const y = -r.h / 2;
-    const radius = o.frame === "circle" ? r.w / 2 : o.frame === "round" ? Math.min(r.w, r.h) * 0.05 : o.frame === "photo" ? 4 * u : 0;
-    const pad = o.frame === "photo" ? Math.max(8 * u, r.w * 0.025) : 0;
-    const shape = (inset: number) => {
-      if (o.frame === "circle") {
-        ctx.beginPath();
-        ctx.arc(0, 0, r.w / 2 - inset, 0, Math.PI * 2);
-      } else roundRect(ctx, x + inset, y + inset, r.w - 2 * inset, r.h - 2 * inset, Math.max(0, radius - inset));
-    };
-    if (o.shadow) {
-      ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.45)";
-      ctx.shadowBlur = 36 * u;
-      ctx.shadowOffsetY = 12 * u;
-      shape(0);
-      ctx.fillStyle = o.frame === "photo" ? "#f6f4ee" : "rgba(0,0,0,0.6)";
-      ctx.fill();
-      ctx.restore();
-    } else if (o.frame === "photo") {
-      shape(0);
-      ctx.fillStyle = "#f6f4ee";
-      ctx.fill();
-    }
-    ctx.save();
-    shape(pad);
-    ctx.clip();
-    if (img) {
-      // Cover the frame (a circle crops the middle of the picture), drifting slowly in when asked.
-      const drift = o.anim === "drift" ? 1 + 0.08 * clamp01(st.age / Math.max(1, st.life)) : 1;
-      const [iw, ih] = sizeOf(img);
-      const fw = r.w - 2 * pad;
-      const fh = r.h - 2 * pad;
-      const cover = Math.max(fw / iw, fh / ih) * drift;
-      ctx.drawImage(img, -iw * cover / 2, -ih * cover / 2 + (o.anim === "drift" ? (1 - drift) * fh * 0.4 : 0), iw * cover, ih * cover);
-    } else {
-      ctx.fillStyle = "rgba(255,255,255,0.12)";
-      ctx.fillRect(x, y, r.w, r.h);
-    }
-    ctx.restore();
-    if (o.caption.trim()) {
-      const size = Math.max(18 * u, Math.min(34 * u, r.w * 0.06));
-      ctx.font = `600 ${size}px ${SANS}`;
-      const tw = Math.min(ctx.measureText(o.caption).width, W * 0.9);
-      const bh = size * 1.7;
-      const by = o.frame === "circle" ? r.h / 2 + 14 * u : r.h / 2 - (o.frame === "photo" ? pad + bh * 0.2 : bh * 0.55);
-      roundRect(ctx, -tw / 2 - size * 0.7, by, tw + size * 1.4, bh, bh / 2);
-      ctx.fillStyle = "rgba(10,11,14,0.82)";
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(o.caption, 0, by + bh / 2, W * 0.9);
-    }
-    ctx.restore();
+    if (o.fx && !isNeutral(o.fx)) {
+      // Clip properties on a layer (fx/clipFx.ts): the layer is painted alone into a picture-sized buffer and drawn back moved,
+      // scaled, turned and through its effects, around its own centre.
+      const buf = (fxLayer ??= document.createElement("canvas"));
+      if (buf.width !== W || buf.height !== H) {
+        buf.width = W;
+        buf.height = H;
+      } else buf.getContext("2d")!.clearRect(0, 0, W, H);
+      paintOne(buf.getContext("2d")!, o, st, project, W, H, u, logo);
+      drawClip(ctx, buf, { ...o.fx, fit: "stretch", gravity: "c" }, st.age, W, H, { pivot: [r.x + r.w / 2, r.y + r.h / 2] });
+    } else paintOne(ctx, o, st, project, W, H, u, logo);
     if (selected === o.id) outline(ctx, r, u);
   }
+}
+
+let fxLayer: HTMLCanvasElement | null = null;
+
+/** One picture or text layer with its own entrance animation. */
+function paintOne(ctx: CanvasRenderingContext2D, o: Overlay, st: OverlayState, project: StudioProject, W: number, H: number, u: number, logo?: HTMLImageElement | null): void {
+  const r = overlayRect(o, aspectOf(o), W, H);
+  const img = isText(o) ? undefined : images.get(o.asset);
+  ctx.save();
+  ctx.globalAlpha = st.alpha;
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const k = easeOut(st.enter);
+  let scale = 1;
+  let dx = 0;
+  let dy = 0;
+  if (o.anim === "slide") dx = (o.x < 0.5 ? -1 : 1) * (1 - k) * Math.min(W * 0.12, r.w * 0.4);
+  else if (o.anim === "zoom") scale = 0.86 + 0.14 * k;
+  else if (o.anim === "pop") scale = 0.6 + 0.4 * backOut(st.enter);
+  ctx.translate(cx + dx, cy + dy);
+  ctx.scale(scale, scale);
+  if (isText(o)) {
+    paintText(ctx, o, r.w, r.h, u, project.style.accent, logo ?? null, k, st.age);
+    ctx.restore();
+    return;
+  }
+  const x = -r.w / 2;
+  const y = -r.h / 2;
+  const radius = o.frame === "circle" ? r.w / 2 : o.frame === "round" ? Math.min(r.w, r.h) * 0.05 : o.frame === "photo" ? 4 * u : 0;
+  const pad = o.frame === "photo" ? Math.max(8 * u, r.w * 0.025) : 0;
+  const shape = (inset: number) => {
+    if (o.frame === "circle") {
+      ctx.beginPath();
+      ctx.arc(0, 0, r.w / 2 - inset, 0, Math.PI * 2);
+    } else roundRect(ctx, x + inset, y + inset, r.w - 2 * inset, r.h - 2 * inset, Math.max(0, radius - inset));
+  };
+  if (o.shadow) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 36 * u;
+    ctx.shadowOffsetY = 12 * u;
+    shape(0);
+    ctx.fillStyle = o.frame === "photo" ? "#f6f4ee" : "rgba(0,0,0,0.6)";
+    ctx.fill();
+    ctx.restore();
+  } else if (o.frame === "photo") {
+    shape(0);
+    ctx.fillStyle = "#f6f4ee";
+    ctx.fill();
+  }
+  ctx.save();
+  shape(pad);
+  ctx.clip();
+  if (img) {
+    // Cover the frame (a circle crops the middle of the picture), drifting slowly in when asked.
+    const drift = o.anim === "drift" ? 1 + 0.08 * clamp01(st.age / Math.max(1, st.life)) : 1;
+    const [iw, ih] = sizeOf(img);
+    const fw = r.w - 2 * pad;
+    const fh = r.h - 2 * pad;
+    const cover = Math.max(fw / iw, fh / ih) * drift;
+    ctx.drawImage(img, -iw * cover / 2, -ih * cover / 2 + (o.anim === "drift" ? (1 - drift) * fh * 0.4 : 0), iw * cover, ih * cover);
+  } else {
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.fillRect(x, y, r.w, r.h);
+  }
+  ctx.restore();
+  if (o.caption.trim()) {
+    const size = Math.max(18 * u, Math.min(34 * u, r.w * 0.06));
+    ctx.font = `600 ${size}px ${SANS}`;
+    const tw = Math.min(ctx.measureText(o.caption).width, W * 0.9);
+    const bh = size * 1.7;
+    const by = o.frame === "circle" ? r.h / 2 + 14 * u : r.h / 2 - (o.frame === "photo" ? pad + bh * 0.2 : bh * 0.55);
+    roundRect(ctx, -tw / 2 - size * 0.7, by, tw + size * 1.4, bh, bh / 2);
+    ctx.fillStyle = "rgba(10,11,14,0.82)";
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(o.caption, 0, by + bh / 2, W * 0.9);
+  }
+  ctx.restore();
 }
 
 /** Editor only: the layer being edited gets a dashed outline, so it can be found and dragged. */
