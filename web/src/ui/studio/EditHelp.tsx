@@ -5,7 +5,7 @@
 import { useMemo, useState } from "preact/hooks";
 
 import { t, studioLang, LANG_NAMES, type Lang } from "../../i18n";
-import { hasEndClip, nextEndClip, removeEndClip, withEndClip } from "./endClip";
+import { currentEndClip, END_CLIP_IDS, END_CLIP_LABEL, hasEndClip, nextEndClip, removeEndClip, withEndClip, type EndClipId } from "./endClip";
 import { addResultFirst, canTighten, captionKit, EDIT_TARGET_SECONDS, endOnClimax, hasOutro, hasResultFirst, hookIdeas, hookStamps, keyMoveLabel, removeResultFirst, tightenEdit } from "./editTools";
 import type { StudioProject } from "./model";
 import { compile } from "./timeline";
@@ -106,9 +106,24 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
           <button class="btn ghost" disabled={!hasOutro(project)} onClick={() => onProject(endOnClimax(project))}>
             {hasOutro(project) ? t("Abspann weg (Loop)") : t("Endet schon auf der Pointe")}
           </button>
-          <button class="btn ghost" onClick={() => onProject(withEndClip(project, hasEndClip(project) ? nextEndClip(project) : "auto"))} title={t("5 Sekunden am Ende: ein Beispiel aus der App, danach die Adresse")}>
+          <button class="btn ghost" onClick={() => onProject(withEndClip(project, hasEndClip(project) ? nextEndClip(project) : "auto"))} title={t("3 bis 4 Sekunden am Ende: ein Beispiel aus der App, danach die Adresse")}>
             {hasEndClip(project) ? t("Anderer Schlussclip") : t("Schlussclip anhängen")}
           </button>
+          <button class="btn ghost" onClick={() => onProject(withEndClip(project, "random"))} title={t("Bei jedem Video ein anderer Schlussclip, zufällig gewählt")}>
+            {t("Zufälliger Schlussclip")}
+          </button>
+          <select
+            value={currentEndClip(project) ?? ""}
+            onChange={(e) => e.currentTarget.value && onProject(withEndClip(project, e.currentTarget.value as EndClipId))}
+            aria-label={t("Schlussclip wählen")}
+          >
+            <option value="">{t("Schlussclip wählen")}</option>
+            {END_CLIP_IDS.map((id) => (
+              <option key={id} value={id}>
+                {END_CLIP_LABEL[id]()}
+              </option>
+            ))}
+          </select>
           <button class="btn ghost" disabled={!hasEndClip(project)} onClick={() => onProject(removeEndClip(project))}>
             {t("Schlussclip entfernen")}
           </button>

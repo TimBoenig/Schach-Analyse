@@ -52,6 +52,7 @@ import {
   type LessonPlan,
   type Pace,
 } from "./quickLesson";
+import { END_CLIP_IDS, END_CLIP_LABEL, withEndClip, type EndClipChoice } from "./endClip";
 import { download } from "./record";
 import { StudioStage } from "./stage";
 import { compile } from "./timeline";
@@ -155,6 +156,7 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
   const [camera, setCamera] = useState<ReelCameraMode>("cuts");
   const [subtitles, setSubtitles] = useState(false);
   const [music, setMusic] = useState(true);
+  const [endClip, setEndClip] = useState<EndClipChoice>("auto");
   const [engage, setEngage] = useState<EngageKind[]>(["like", "comment", "quiz", "site"]);
   const [beats, setBeats] = useState<Beat[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -230,7 +232,8 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
     const has = active.some(Boolean);
     const timing = has ? beats.map((_, i) => (active[i] ? timings[i] : null)) : undefined;
     const project = lessonProject(beats, { lang: l, pace, look, camera, subtitles, music, engage, timing, question: plan.question, name: plan.name, side: plan.side });
-    let withPost: StudioProject = { ...project, post: lessonPost(plan, l) };
+    const closed = endClip === "off" ? project : withEndClip(project, endClip, l);
+    let withPost: StudioProject = { ...closed, post: lessonPost(plan, l) };
     let voice: AudioBuffer | null = null;
     let wav: Blob | null = null;
     if (has) {
@@ -260,7 +263,7 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
     const out: StudioProject = { ...withPost, video: { ...withPost.video, voice: !!voice } };
     return { project: out, timeline: compile(out), voice, wav };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, beats, step, mode, takes, fileTakes, timings, pace, look, camera, subtitles, music, engage, l]);
+  }, [plan, beats, step, mode, takes, fileTakes, timings, pace, look, camera, subtitles, music, engage, endClip, l]);
 
   const stepIndex = STEPS.indexOf(step);
   const canGo = (s: Step) => s === "topic" || (s === "script" && beats.length > 0) || (s === "voice" && beats.length > 0) || (s === "done" && beats.length > 0 && canDone);
@@ -352,6 +355,8 @@ export function QuickLesson({ onClose, onOpen }: { onClose: () => void; onOpen: 
               setSubtitles={setSubtitles}
               music={music}
               setMusic={setMusic}
+              endClip={endClip}
+              setEndClip={setEndClip}
               engage={engage}
               setEngage={setEngage}
             />
@@ -623,6 +628,8 @@ function ScriptStep(p: {
   setSubtitles: (v: boolean) => void;
   music: boolean;
   setMusic: (v: boolean) => void;
+  endClip: EndClipChoice;
+  setEndClip: (v: EndClipChoice) => void;
   engage: EngageKind[];
   setEngage: (v: EngageKind[]) => void;
 }) {
@@ -689,6 +696,19 @@ function ScriptStep(p: {
         {p.hasVariations && <Toggle label={t("Varianten und Falle zeigen")} checked={p.variations} onChange={p.setVariations} />}
         <Toggle label={t("Untertitel einblenden")} checked={p.subtitles} onChange={p.setSubtitles} />
         <Toggle label={t("Leise Musik unter der Stimme")} checked={p.music} onChange={p.setMusic} />
+        <label class="studio-field">
+          <span>{t("Schlussclip (3 bis 4 s, danach die Adresse)")}</span>
+          <select value={p.endClip} onChange={(e) => p.setEndClip(e.currentTarget.value as EndClipChoice)}>
+            <option value="auto">{t("Auto")}</option>
+            <option value="random">{t("Zufall")}</option>
+            <option value="off">{t("Aus")}</option>
+            {END_CLIP_IDS.map((id) => (
+              <option key={id} value={id}>
+                {END_CLIP_LABEL[id]()}
+              </option>
+            ))}
+          </select>
+        </label>
         <EngagePicker value={p.engage} onChange={p.setEngage} />
       </aside>
     </div>

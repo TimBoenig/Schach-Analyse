@@ -21,7 +21,7 @@ import { fitToSong } from "./beatFit";
 import { SongStrip } from "./BeatPanel";
 import { SoundLibrary, useSoundLibrary } from "./SoundLibraryDialog";
 import { addSoundFiles, autoPick, markUsed, needOf, soundBuffer, withSound } from "./soundLibrary";
-import { END_CLIP_IDS, END_CLIP_LABEL, withEndClip, type EndClipId } from "./endClip";
+import { END_CLIP_IDS, END_CLIP_LABEL, withEndClip, type EndClipChoice, type EndClipId } from "./endClip";
 import { clipIdeas, ideaProject, IDEA_HOOKS, lookFor, POST_PLATFORMS, postFor, type IdeaFormat, type IdeaHook, type PostPlatform, type VideoIdea } from "./videoIdeas";
 
 /** The looks offered here: the coloured ones of the plan first, then the bright close look. */
@@ -46,7 +46,7 @@ export interface ClipOptions {
   /** Leave out the logo, name, address and end card (some platforms hold a brand mark against a video). */
   brandless?: boolean;
   /** The 5 s closing clip with a statistic example that leads to the site ("auto" picks one per clip, "off" keeps the plain end card). */
-  endClip?: EndClipId | "auto" | "off";
+  endClip?: EndClipChoice;
 }
 
 const BRANDLESS_KEY = "schach.clip.brandless";
@@ -91,7 +91,7 @@ export function clipProject(idea: VideoIdea, o: ClipOptions): StudioProject | nu
   const closing = !plain && (o.endClip ?? "auto") !== "off";
   const built = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook, outro: !plain && !closing, outroText: SITE_OUTRO });
   if (!built) return null;
-  const p = closing ? withEndClip(built, o.endClip === undefined ? "auto" : (o.endClip as EndClipId | "auto"), "en") : built;
+  const p = closing ? withEndClip(built, o.endClip === undefined ? "auto" : (o.endClip as EndClipId | "auto" | "random"), "en") : built;
   return { ...p, video: { ...p.video, speed: o.speed, brand: !plain, watermark: !plain, brandless: plain, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera, safeZone: o.safe ?? "all" } };
 }
 
@@ -435,17 +435,30 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                 <div class="clip-row">
                   <span>{t("Schlussclip")}</span>
                   <div class="clip-chips">
-                    {(["auto", ...END_CLIP_IDS, "off"] as const).map((id) => (
+                    {(["auto", "random", "off"] as const).map((id) => (
                       <button
                         key={id}
                         class={(o.endClip ?? "auto") === id ? "on" : ""}
                         onClick={() => set({ endClip: id })}
                         disabled={!!busy}
-                        title={t("5 Sekunden am Ende: ein Beispiel aus der App, danach die Adresse")}
+                        title={id === "random" ? t("Bei jedem Video ein anderer Schlussclip, zufällig gewählt") : t("3 bis 4 Sekunden am Ende: ein Beispiel aus der App, danach die Adresse")}
                       >
-                        {id === "auto" ? t("Auto") : id === "off" ? t("Aus") : END_CLIP_LABEL[id]()}
+                        {id === "auto" ? t("Auto") : id === "random" ? t("Zufall") : t("Aus")}
                       </button>
                     ))}
+                    <select
+                      value={END_CLIP_IDS.includes(o.endClip as EndClipId) ? (o.endClip as string) : ""}
+                      onChange={(e) => e.currentTarget.value && set({ endClip: e.currentTarget.value as EndClipId })}
+                      disabled={!!busy}
+                      aria-label={t("Schlussclip wählen")}
+                    >
+                      <option value="">{t("Auswahl")}</option>
+                      {END_CLIP_IDS.map((id) => (
+                        <option key={id} value={id}>
+                          {END_CLIP_LABEL[id]()}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               )}
