@@ -155,11 +155,20 @@ export function Countdown({ minutes }: { minutes: number }) {
   return <div class="st-count">{minutes <= 0 ? "" : left === 0 ? "Any second now" : formatClock(left)}</div>;
 }
 
-export function Backdrop({ on, children }: { on: boolean; children: ComponentChildren }) {
+/** Alpha mask that cuts the webcam's place out of the background, so a webcam source underneath shows through. */
+export function camHoleMask(x: number): string {
+  const [y, w, h, r] = [100, 900, 506, 22];
+  const hole = `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${SOURCE_SIZE.width}' height='${SOURCE_SIZE.height}'><path fill-rule='evenodd' d='M0 0H${SOURCE_SIZE.width}V${SOURCE_SIZE.height}H0Z ${hole}'/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+export function Backdrop({ on, hole, children }: { on: boolean; hole?: "left" | "right"; children: ComponentChildren }) {
+  const mask = hole ? camHoleMask(hole === "right" ? 960 : 60) : undefined;
   return (
     <div class={`st-stage-inner${on ? " has-bg" : ""}`}>
       {on && (
-        <div class="st-bg" aria-hidden="true">
+        <div class="st-bg" aria-hidden="true" style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}>
           <div class="grid" />
           <div class="glow a" />
           <div class="glow b" />

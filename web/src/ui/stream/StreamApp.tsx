@@ -20,7 +20,7 @@ function Live({ cfg, layer, test }: { cfg: StreamConfig; layer?: "board" | "cam"
   const side = cfg.cam === "right" ? "right" : cfg.cam === "off" ? "solo" : "left";
   const all = !layer;
   return (
-    <Backdrop on={all && cfg.bg}>
+    <Backdrop on={all && cfg.bg} hole={all && cfg.cam !== "off" ? cfg.cam : undefined}>
       <div class={`st-live side-${side}`}>
         {all && <BrandChip />}
         {(all || layer === "cam") && cfg.cam !== "off" && (

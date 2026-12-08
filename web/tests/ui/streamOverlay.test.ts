@@ -119,3 +119,14 @@ describe("promo inserts and scene collection", () => {
     expect(noCam.sources.some((s) => s.id === "dshow_input")).toBe(false);
   });
 });
+
+describe("webcam hole", () => {
+  it("cuts the frame's place out of the background for either side", async () => {
+    const { camHoleMask } = await import("../../src/ui/stream/parts");
+    const left = decodeURIComponent(camHoleMask(60));
+    const right = decodeURIComponent(camHoleMask(960));
+    expect(left).toContain("fill-rule='evenodd'");
+    expect(left).toContain("M82 100H938");
+    expect(right).toContain("M982 100H1838");
+  });
+});
