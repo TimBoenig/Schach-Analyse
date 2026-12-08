@@ -48,6 +48,8 @@ const TECH = /^(MB|Esc|OK|PGN|FEN|Auto|Elo|fps|s|px|Bullet|Blitz|Rapid|Lichess|c
 
 /** Files that are made of identifiers (route slugs, import aliases of the video-script format), not of texts. */
 const ID_FILES = ["ui/router.ts", "ui/Layout.tsx", "ui/StatsLayout.tsx", "ui/LandingView.tsx", "ui/stage/script.ts", "ui/studio/aiScript.ts", "domain/profile/legendPhotos.ts"];
+/** Overlay pages shown to viewers: English only, by design (not translated with the site). */
+const ENGLISH_ONLY = ["ui/stream/StreamApp.tsx", "ui/stream/parts.tsx", "ui/stream/promo.tsx", "domain/stream.ts"];
 /** Single German words that are stored ids: they are shown through t() where they are shown at all. */
 const ID_WORDS = /^(pos|ich|lang|hoch|mittel|niedrig|klar|deutlich|knapp|Strategie|Taktik|Psychologie|Zeit|Wertung|Ergebnisse|vereinsniveau|szene|stil|holz|schiefer|entwicklung|blick|ergebnisse|verlauf|gewohnheiten|duelle|liga|rekorde|rangliste|alle|spieler|heute|fortschritt|daten|impressum|der|die|puls|richtung|ziele)$/;
 
@@ -89,15 +91,15 @@ export function scan(): Scan {
         const tx = textOf(node);
         if (tx !== null) literals.add(tx);
         if (ts.isTemplateExpression(node)) literals.add(templateShape(node));
-        if (!stored && tx !== null && GERMAN.test(tx) && !isCode(tx) && !isIgnoredContext(node) && !ID_FILES.includes(file) && !ID_WORDS.test(tx)) german.push({ file, line: lineOf(node), text: tx });
+        if (!stored && tx !== null && GERMAN.test(tx) && !isCode(tx) && !isIgnoredContext(node) && !ID_FILES.includes(file) && !ENGLISH_ONLY.includes(file) && !ID_WORDS.test(tx)) german.push({ file, line: lineOf(node), text: tx });
         if (!stored && ts.isTemplateExpression(node)) {
           const shape = templateShape(node);
-          if (GERMAN.test(shape.replace(/\{\}/g, " ")) && !isCode(shape) && !isIgnoredContext(node)) german.push({ file, line: lineOf(node), text: shape });
+          if (GERMAN.test(shape.replace(/\{\}/g, " ")) && !isCode(shape) && !isIgnoredContext(node) && !ENGLISH_ONLY.includes(file)) german.push({ file, line: lineOf(node), text: shape });
         }
       }
       if (ts.isJsxText(node)) {
         const tx = node.text.replace(/\s+/g, " ").trim();
-        if (tx && /\p{L}{2,}/u.test(tx) && !TECH.test(tx)) german.push({ file, line: lineOf(node), text: tx });
+        if (tx && /\p{L}{2,}/u.test(tx) && !TECH.test(tx) && !ENGLISH_ONLY.includes(file)) german.push({ file, line: lineOf(node), text: tx });
       }
       ts.forEachChild(node, visit);
     };
