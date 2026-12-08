@@ -138,27 +138,38 @@ function ContextMenu({ x, y, items, onClose }: Open & { onClose: () => void }): 
 /** A button with a drop-down; closes on a click outside, on Escape and after a choice. `children` gets the closer. */
 export function PopMenu(p: { label: ComponentChildren; title?: string; class?: string; align?: "left" | "right"; children: (close: () => void) => ComponentChildren }) {
   const [on, setOn] = useState(false);
+  const [box, setBox] = useState<{ top: number; left?: number; right?: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  // Scrolling containers (the tool bar has overflow-x: auto) clip absolutely placed drop-downs, so the
+  // menu is positioned against the viewport from the button's rectangle.
+  const place = () => {
+    const r = root.current?.getBoundingClientRect();
+    if (!r) return;
+    setBox(p.align === "right" ? { top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) } : { top: r.bottom + 8, left: Math.max(8, r.left) });
+  };
   useEffect(() => {
     if (!on) return;
+    place();
     const away = (e: Event) => {
       if (!root.current?.contains(e.target as Node)) setOn(false);
     };
     const key = (e: KeyboardEvent) => e.key === "Escape" && setOn(false);
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key);
+    window.addEventListener("resize", place);
     return () => {
       window.removeEventListener("pointerdown", away, true);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("resize", place);
     };
   }, [on]);
   return (
     <div class="studio-pop" ref={root}>
-      <button class={p.class ?? "btn ghost"} aria-haspopup="menu" aria-expanded={on} title={p.title} onClick={() => setOn(!on)}>
+      <button class={p.class ?? "btn ghost"} aria-haspopup="menu" aria-expanded={on} title={p.title} onClick={() => (on ? setOn(false) : (place(), setOn(true)))}>
         {p.label}
       </button>
-      {on && (
-        <div class={`studio-pop-menu ${p.align === "right" ? "right" : ""}`} role="menu">
+      {on && box && (
+        <div class={`studio-pop-menu ${p.align === "right" ? "right" : ""}`} role="menu" style={{ position: "fixed", top: `${box.top}px`, left: box.left === undefined ? "auto" : `${box.left}px`, right: box.right === undefined ? "auto" : `${box.right}px`, maxHeight: `${Math.max(160, window.innerHeight - box.top - 12)}px`, overflowY: "auto" }}>
           {p.children(() => setOn(false))}
         </div>
       )}
