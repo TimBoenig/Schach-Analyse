@@ -8174,6 +8174,8 @@ export const EN: Record<string, string> = {
   "Nur Chat": "Chat only",
   "Einzelne Ebene mit dem Twitch-Chat im Seitenstil.": "A single layer with the Twitch chat in the site's style.",
   "Nur Alerts": "Alerts only",
+  "Alles ohne Brett": "Everything but the board",
+  "Hintergrund, Webcam-Rahmen, Chat, Alerts, Ticker und Einblendungen. Das Brett kommt aus einer Fensteraufnahme, zum Beispiel von chess.com.": "Background, webcam frame, chat, alerts, ticker and inserts. The board comes from a window capture, for example of chess.com.",
   "Einzelne Ebene mit Abo-, Raid- und Bits-Alerts.": "A single layer with subscription, raid and bits alerts.",
   "Alert testen": "Test an alert",
   "Dein Twitch-Kanal (für Chat und Alerts)": "Your Twitch channel (for chat and alerts)",

@@ -48,6 +48,7 @@ const SCENE_LABEL = (): [StreamScene, string, string][] => [
   ["promo", t("Nur Einblendungen"), t("Einzelne Ebene: regelmäßige EndGameKing-Einblendungen.")],
   ["chat", t("Nur Chat"), t("Einzelne Ebene mit dem Twitch-Chat im Seitenstil.")],
   ["alerts", t("Nur Alerts"), t("Einzelne Ebene mit Abo-, Raid- und Bits-Alerts.")],
+  ["pc", t("Alles ohne Brett"), t("Hintergrund, Webcam-Rahmen, Chat, Alerts, Ticker und Einblendungen. Das Brett kommt aus einer Fensteraufnahme, zum Beispiel von chess.com.")],
 ];
 
 function Copy({ text }: { text: string }) {
