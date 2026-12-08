@@ -13,6 +13,12 @@ if (/^\/(hello|hallo)\/?$/.test(location.pathname)) history.replaceState(null, "
 
 blockZoom();
 
+// Stream overlays (#/stream/<scene>) are bare browser-source pages: English, no app around them.
+const streamRoute = parseHash(location.hash);
+if (streamRoute.view === "stream" && streamRoute.scene) {
+  void initLang("en").then(() => import("./ui/stream/boot"));
+} else {
+
 const viewOf = () => parseHash(location.hash).view;
 
 // The video studio can have its own language; entering or leaving it reloads
@@ -29,3 +35,4 @@ void initLang(pageLang(viewOf())).then(() => {
   // A page cached from before a deploy asks for an app file that is gone: reload once into the new version.
   if (!recoverFromChunkError(e)) throw e;
 });
+}

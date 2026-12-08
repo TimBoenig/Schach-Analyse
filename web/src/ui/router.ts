@@ -30,6 +30,7 @@ export type Route =
   | { view: "settings"; tab?: SettingsTab }
   | { view: "account" }
   | { view: "studio" }
+  | { view: "stream"; scene?: string; query?: string }
   | { view: "admin"; section?: AdminSection }
   | { view: "legal"; tab?: LegalTab };
 
@@ -38,8 +39,12 @@ export type LegalTab = "impressum" | "datenschutz" | "lizenzen";
 export function parseHash(hash: string): Route {
   // Links from account e-mails come back as "#access_token=…" or "#error=…".
   if (/^#?(access_token|error|token_hash)=/.test(hash)) return { view: "account" };
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const [path, ...queryParts] = hash.split("?");
+  const parts = path.replace(/^#\/?/, "").split("/").filter(Boolean);
   switch (parts[0]) {
+    case "stream":
+      // Overlays for Streamlabs / OBS: #/stream/<scene>?settings; without a scene, the setup page.
+      return { view: "stream", scene: parts[1], query: queryParts.length ? `?${queryParts.join("?")}` : undefined };
     case "analyse":
       return { view: "analysis", gameId: parts[1], ply: parts[2] !== undefined ? Number(parts[2]) : undefined };
     case "brett":
@@ -124,6 +129,8 @@ export function toHash(r: Route): string {
       return "#/konto";
     case "studio":
       return "#/admin/studio";
+    case "stream":
+      return `#/stream${r.scene ? `/${r.scene}` : ""}${r.query ?? ""}`;
     case "admin":
       if (!r.section || r.section === "usage") return "#/admin";
       return r.section === "social" ? "#/admin/social" : `#/admin/social/${SLUG_OF[r.section]}`;

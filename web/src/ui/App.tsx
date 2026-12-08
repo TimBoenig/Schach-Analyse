@@ -15,6 +15,7 @@ import { isTyping } from "./keys";
 import { Dock, Sidebar } from "./Shell";
 import { StageHost } from "./stage/Host";
 import { StudioRoute } from "./studio/StudioRoute";
+import { StreamSetup } from "./stream/StreamSetup";
 import { AdminRoute } from "./admin/AdminRoute";
 import { startSeenSync } from "./stage/seenSync";
 import { currentShow, markSeen, onSeenChange, openStage, takeAuto, wasSeen } from "./stage/store";
@@ -159,7 +160,7 @@ export function App() {
   // skipped the front door gets it once by itself; anyone who already has
   // games (from a backup or another tab) skips both.
   useEffect(() => {
-    if (wasSeen("onboarding") || route.view === "studio" || route.view === "admin") return;
+    if (wasSeen("onboarding") || route.view === "studio" || route.view === "admin" || route.view === "stream") return;
     let alive = true;
     void Promise.all([getSetting<string[]>("usernames", []), listGames()])
       .then(([names, games]) => {
@@ -182,6 +183,14 @@ export function App() {
     return (
       <ErrorBoundary area={t("Das Videostudio")}>
         <StudioRoute />
+      </ErrorBoundary>
+    );
+
+  // Setup page for the stream overlays (the overlays themselves are bare pages, see main.tsx).
+  if (route.view === "stream")
+    return (
+      <ErrorBoundary area={t("Die Stream-Overlays")}>
+        <StreamSetup />
       </ErrorBoundary>
     );
 
