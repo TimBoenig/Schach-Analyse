@@ -217,3 +217,50 @@ export async function deleteMeta(name: string): Promise<void> {
     // nothing stored
   }
 }
+
+// The media library (media/mediaLibrary.ts): the creator's own films, sound files and pictures, kept for every project. The file
+// lives under "media:<id>", its details (kind, length, size, thumbnail, waveform) under "mediainfo:<id>", so the library opens
+// without reading every film.
+const mediaKey = (id: string) => `media:${id}`;
+const mediaInfoKey = (id: string) => `mediainfo:${id}`;
+
+/** Stores a media file and its details together: either both are kept or neither. */
+export async function saveMediaFile(id: string, blob: Blob, info: unknown): Promise<void> {
+  await many((s) => {
+    s.put(blob, mediaKey(id));
+    s.put(info, mediaInfoKey(id));
+  });
+}
+
+export async function saveMediaInfo(id: string, info: unknown): Promise<void> {
+  await run("readwrite", (s) => s.put(info, mediaInfoKey(id)));
+}
+
+export async function loadMediaFile(id: string): Promise<Blob | null> {
+  try {
+    return ((await run<Blob | undefined>("readonly", (s) => s.get(mediaKey(id)))) ?? null) as Blob | null;
+  } catch {
+    return null;
+  }
+}
+
+/** The details of every library file (unchecked, see mediaLibrary.ts normalizeMedia). */
+export async function listMediaInfos(): Promise<unknown[]> {
+  try {
+    return await run<unknown[]>("readonly", (s) => s.getAll(IDBKeyRange.bound("mediainfo:", "mediainfo:￿")));
+  } catch {
+    return [];
+  }
+}
+
+/** Removes details and, when `file` is set, the stored file too (a part of a file shares its parent's file). */
+export async function deleteMediaEntry(id: string, file: boolean): Promise<void> {
+  try {
+    await many((s) => {
+      if (file) s.delete(mediaKey(id));
+      s.delete(mediaInfoKey(id));
+    });
+  } catch {
+    // nothing stored
+  }
+}

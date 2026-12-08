@@ -4,6 +4,7 @@
 // Every piece landing makes a short wooden tock (all made in code, no sound files).
 import { duckedVolume, synthLoop, type MusicId } from "./music";
 import type { Timeline } from "./timeline";
+import type { ClipSound } from "./media/mediaFrames";
 
 export interface AudioMix {
   music: MusicId;
@@ -23,6 +24,8 @@ export interface AudioMix {
   master: number;
   /** The creator's own sound-effect files by id (Timeline.fileSfx plays them). */
   files?: Map<string, AudioBuffer>;
+  /** Sound of the free timeline clips (films and audio files from the media library, media/mediaFrames.ts). */
+  clips?: ClipSound[];
 }
 
 /** Sound kinds that need no timeline hit: what a landing piece sounds like. */
@@ -32,7 +35,7 @@ export type EffectKind = "boom" | "whoosh" | "sparkle" | "move" | "capture" | "c
 export function mixHasSound(mix: AudioMix, timeline: Timeline): boolean {
   if (mix.master <= 0) return false;
   const music = mix.music === "file" ? !!mix.musicFile : mix.music === "generated" ? !!mix.musicGen : mix.music !== "none";
-  return (music && mix.musicVolume > 0) || (!!mix.voice && mix.voiceVolume > 0) || (mix.effects && (timeline.sounds.length > 0 || (timeline.fileSfx?.length ?? 0) > 0));
+  return (music && mix.musicVolume > 0) || (!!mix.voice && mix.voiceVolume > 0) || (mix.clips?.length ?? 0) > 0 || (mix.effects && (timeline.sounds.length > 0 || (timeline.fileSfx?.length ?? 0) > 0));
 }
 
 export class StudioAudio {
@@ -305,6 +308,18 @@ export class StudioAudio {
     // A generated track is already as long as the video and ends by itself, so it neither loops nor fades again (unless it is a loop bed).
     if (music && mix.musicVolume > 0) this.play(music, now, from, duckedVolume(mix.musicVolume, !!mix.voice), !gen || !!mix.musicGenLoop, timeline.total, mix.music === "file" ? (mix.musicStart ?? 0) : 0);
     if (mix.voice && mix.voiceVolume > 0) this.play(mix.voice, now, from, mix.voiceVolume, false, timeline.total);
+    // The timeline's own clips: each plays its trimmed stretch of the file at its place (one already running is joined in the middle).
+    for (const c of mix.clips ?? []) {
+      if (c.t + c.dur <= from) continue;
+      const into = Math.max(0, from - c.t);
+      const src = this.ctx.createBufferSource();
+      src.buffer = c.buf;
+      const g = this.ctx.createGain();
+      g.gain.value = c.vol;
+      src.connect(g).connect(this.out);
+      src.start(now + Math.max(0, c.t - from), c.offset + into, Math.max(0.01, c.dur - into));
+      this.live.push(src);
+    }
     if (!mix.effects) return;
     for (const s of timeline.sounds) {
       if (s.t < from) continue;
