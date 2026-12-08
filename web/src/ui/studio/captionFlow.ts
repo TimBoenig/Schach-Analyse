@@ -35,6 +35,12 @@ export type CueMode = "short" | "lesson";
 
 /** Characters of a phrase in a short video: two lines a viewer reads in one look while still watching the board. */
 export const PHRASE_CHARS = 42;
+/** Characters of a chunk in the "pop" caption style: one to three words, taken in at a glance. */
+export const POP_CHARS = 20;
+/** Shortest time a pop chunk stays up (a word or two is read in far less than a sentence). */
+export const POP_MIN_CUE = 0.45;
+/** Pop chunks keep the pace of speech (about 2.8 words a second), faster than a sentence is read. */
+export const POP_CPS = 19;
 /** Reading speed for subtitles (characters per second), a little below the usual 17 because the board needs eyes too. */
 export const READ_CPS = 15;
 /** Shortest time a line stays up in a short video; shorter reads as a flicker. */
@@ -54,8 +60,8 @@ export const HANDOVER_SECS = 0.14;
 const plain = (s: string) => s.replace(/[*~|]/g, "").replace(/\s+/g, " ").trim();
 
 /** Seconds a viewer needs to read a line (never below `min`). */
-export function readSeconds(text: string, min = MIN_CUE): number {
-  return Math.max(min, 0.35 + plain(text).length / READ_CPS);
+export function readSeconds(text: string, min = MIN_CUE, cps = READ_CPS): number {
+  return Math.max(min, 0.35 + plain(text).length / cps);
 }
 
 /** Seconds for a quick read (about 22 characters a second): the shortest a line gets before it pushes the next one back. */
@@ -163,6 +169,10 @@ export interface CueOptions {
   pages?: (text: string) => string[];
   /** Characters of a short phrase (PHRASE_CHARS when left out). */
   phraseChars?: number;
+  /** Shortest time a line stays up in a short video (MIN_CUE when left out). */
+  minCue?: number;
+  /** Reading speed in characters per second (READ_CPS when left out): small chunks are taken in faster. */
+  readCps?: number;
 }
 
 /**
@@ -173,7 +183,7 @@ export interface CueOptions {
  */
 export function planCues(scenes: readonly CueScene[], total: number, o: CueOptions): Cue[] {
   const lesson = o.mode === "lesson";
-  const min = lesson ? 1.6 : MIN_CUE;
+  const min = lesson ? 1.6 : (o.minCue ?? MIN_CUE);
   const hold = lesson ? HOLD_LESSON : HOLD_SHORT;
   const blocks = blocksOf(scenes);
   const cues: Cue[] = [];
@@ -189,7 +199,7 @@ export function planCues(scenes: readonly CueScene[], total: number, o: CueOptio
     const hardEnd = b.card ? b.until : nextText?.card || lesson ? Math.max(b.until, nextAnchor) : total;
     const start = b.card ? b.anchor : Math.max(b.anchor, free);
     if (hardEnd - start < 0.2) return;
-    const want = parts.map((p) => readSeconds(p, min));
+    const want = parts.map((p) => readSeconds(p, min, o.readCps));
     const sum = want.reduce((s, x) => s + x, 0);
     // The window up to the next text (the block's own scenes at least).
     const window = Math.max(b.until, nextAnchor) - start;

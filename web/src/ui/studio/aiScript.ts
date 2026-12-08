@@ -47,6 +47,7 @@ import { STYLE_LABEL, type StyleId } from "./musicGen";
 import { tightenEdit } from "./editTools";
 import { directEdit } from "./editDirector";
 import { phrases, readSeconds } from "./captionFlow";
+import { INSERT_ART, insertsOut, withInserts, type RawInsert } from "./aiInserts";
 import { applyFromStart, fromStartState } from "./leadIn";
 import { fitLength, movesLabel } from "./wizard";
 import { lang, t, tr, type Lang } from "../../i18n";
@@ -134,7 +135,7 @@ const ENVS: Record<string, Environment> = {
   bibliothek: "library", library: "library",
 };
 const PIECE_LOOKS: Record<string, Material> = { lack: "porcelain", porzellan: "porcelain", glanz: "porcelain", matt: "matte", matte: "matte", chrom: "chrome", chrome: "chrome", metall: "chrome", holz: "wood", wood: "wood", holzfiguren: "wood", gloss: "porcelain", glossy: "porcelain", porcelain: "porcelain" };
-const CAPTIONS: Record<string, CaptionStyle> = { wortkaesten: "words", woerter: "words", words: "words", wortweise: "words", kasten: "box", box: "box", kontur: "outline", outline: "outline", umriss: "outline", gross: "punch", punch: "punch", fett: "punch", big: "punch" };
+const CAPTIONS: Record<string, CaptionStyle> = { pop: "pop", popwoerter: "pop", popwords: "pop", schnell: "pop", wortkaesten: "words", woerter: "words", words: "words", wortweise: "words", kasten: "box", box: "box", kontur: "outline", outline: "outline", umriss: "outline", gross: "punch", punch: "punch", fett: "punch", big: "punch" };
 const VIEWS: Record<string, BoardView> = { "2d": "2d", flach: "2d", buch: "2d", klar: "2d", "3d": "3d", show: "3d", plastisch: "3d", aufsteller: "billboard", billboard: "billboard", standees: "billboard", flat: "2d", mix: "billboard", "3d2d": "billboard", reel: "reel", schwarzweiss: "reel", mono: "reel", clip: "reel" };
 /** The cuts of the reel look ("schnittstil"): close crop, classic tilted overview, cinema, neon, comic. */
 const CUT_STYLES: Record<string, ReelLook> = {
@@ -461,7 +462,7 @@ const KEY_EN: Record<string, string> = {
   zuegeAusschreiben: "spellMoves", felderLeuchten: "glowSquares", fortschritt: "progress", koordinaten: "coordinates",
   kameraflug: "cameraFlight", spiegelung: "reflection", videoart: "videoType", schnittstil: "cutStyle",
   zugNr: "moveNo", kameras: "cameras", stempel: "stamp", merksatz: "takeaway", intensitaet: "intensity",
-  posttext: "postText", kommentar: "comment", kopfzeile: "headline", reaktion: "reaction", format: "format",
+  posttext: "postText", einblendungen: "inserts", szene: "scene", art: "style", kommentar: "comment", kopfzeile: "headline", reaktion: "reaction", format: "format",
   momente: "moments", koeder: "bait", fehler: "mistake", pointe: "punch", ende: "end", texte: "words", abspann: "outro",
   ergebnisZuerst: "resultFirst",
 };
@@ -474,7 +475,7 @@ const VALUE_EN: Record<string, Record<string, string>> = {
   umgebung: { schwebend: "floating", buehne: "stage", holztisch: "woodtable", turniersaal: "hall", bibliothek: "library" },
   ansicht: { aufsteller: "standees" },
   figuren: { lack: "gloss", matt: "matte", chrom: "chrome", holz: "wood" },
-  untertitelStil: { wortkaesten: "words", kasten: "box", kontur: "outline", gross: "big" },
+  untertitelStil: { pop: "pop", wortkaesten: "words", kasten: "box", kontur: "outline", gross: "big" },
   musik: { keine: "none", spannung: "tension", episch: "epic", beat: "beat" },
   karte: { titel: "title", frage: "question", umfrage: "poll", abspann: "outro", versus: "versus" },
   kamera: { schraeg: "angled", seitlich: "side", oben: "top", tief: "low", nah: "close", gegenueber: "opposite" },
@@ -512,6 +513,9 @@ const EDIT_STUDIO = () => t("DAS MACHT DAS STUDIO SELBST, SCHREIB ES NICHT\nSzen
 const EDIT_SCHEMA = () => t("FORMAT\nOben \"videoart\": \"edit\", \"titel\" (nur intern), \"perspektive\" (weiss oder schwarz: die Seite, um die es geht), \"pgn\" (die Partie ab Zug 1 bis zum Ende des Clips, Standard-Notation deutsch oder englisch), \"momente\", \"hook\", \"texte\", optional \"abspann\", \"schnittstil\" und \"ergebnisZuerst\", dazu \"posttext\".");
 const EDIT_CHECK2 = () => t("PRÜF VOR DEM ANTWORTEN\n- Jeder Zug der \"pgn\" ist legal. Zähl die Halbzüge nach: Zeigt jede Zahl in \"momente\" und \"texte\" auf den gemeinten Zug?\n- Kein Wort verrät die Pointe vor der Zeit, nirgends Emojis.\n- Nur der JSON-Codeblock.");
 const EDIT_LANG_DEFAULT = () => t("- Sprache der Wörter im Video: Englisch.");
+
+const INSERTS_BLOCK = () => t("EINBLENDUNGEN UND KARTEN (optional, sparsam: höchstens eine alle paar Szenen)\nDamit das Video nicht nur aus Brett besteht, darfst du kurze Bilder setzen. Das Studio platziert, timt und animiert sie selbst.\n- Vollbild-Karten als \"karte\" einer eigenen Szene: aussage (große Behauptung in \"titel\", \"untertitel\" darunter), durchgestrichen, chat (\"antworten\": Nachrichten, \"> \" vorn = von dir), checkliste (\"antworten\": Zeilen), suche, spalten (\"antworten\": \"links | rechts\"), ticker (\"antworten\": einzelne Wörter), balken (\"antworten\": \"Name | 62%\"), ring (\"kleineZeile\": \"74%\"), tabelle (\"antworten\": \"Name | 1530\"), kurve.\n- Kurze Einblendungen über einer Szene als Liste \"einblendungen\": [{\"art\", \"text\", \"sub\", \"szene\" (Nummer ab 1), \"szenen\" (wie viele Szenen sie bleibt, Standard 1)}]. Arten: ring (text \"74%\", sub = Name), balken (text \"Fehler | 42%; Zeitnot | 31%\"), versus (text \"Du | Gegner\", sub \"1520 | 1480\"), bewertungsbalken (text \"+2.4\"), rating (text \"1530\", sub \"+42\"), serie (text \"3/5\", sub), haekchen (text \"Bester Zug\", sub \"Dxf7#\"), warnung (text \"Patzer\"), countdown (text \"3\"), medaille, banner (sub = Stichwort), laufband, einschlag (ein Wort), tippen, glitch, marker, zaehler (text \"+350 Elo\"), bauchbinde (Name, sub), namensbalken, zitat, notiz, etikett.\n- Zahlen und Namen darin nur, wenn sie aus meinem Thema oder der Partie stammen, sonst Wörter statt Zahlen. Keine Emojis.");
+const EDIT_INSERTS = () => t("Optional \"einblendungen\" (höchstens 3 kurze Bilder über dem Clip): [{\"art\": \"einschlag\" (ein Wort), \"warnung\", \"haekchen\", \"zaehler\", \"ring\", \"balken\" oder \"versus\", \"text\", \"sub\", \"bei\": \"anfang\", \"mitte\" oder \"ende\"}]. Zahlen nur, wenn sie stimmen.");
 
 const POST_BLOCK = () => t("\"posttext\" (kommt nicht ins Video, nur in den Beitrag): \"text\" mit der offenen Frage oder dem Versprechen, das zum Kommentieren bringt (1 bis 2 Sätze, höchstens 150 Zeichen, ohne die Pointe zu verraten), \"hashtags\" (3 bis 5, ein bis zwei große wie #chess und dazu genaue zum Thema) und \"kommentar\" (dein erster Kommentar, der eine Diskussion startet).");
 
@@ -587,7 +591,7 @@ export function buildAiPrompt(o: PromptOptions): string {
   const len = o.length >= 120 ? t("{0} Minuten ({length} Sekunden)", { 0: Math.round(o.length / 60), length: o.length }) : t("{length} Sekunden", { length: o.length });
   const myVideo = MY_VIDEO().replace("{topic}", () => o.topic.trim() || t("(such dir ein spannendes Thema aus)")).replace("{side}", () => side).replace("{platform}", () => PLATFORM_LABEL[o.platform]).replace("{orient}", () => (long ? t("Querformat") : t("Hochformat"))).replace("{len}", () => len).replace("{notes}", () => (o.notes.trim() ? t("- Das ist mir wichtig:\n{0}\n", { 0: o.notes.trim().split("\n").map((l) => `  ${l.trim()}`).join("\n") }) : ""));
   const example = (x: unknown) => EXAMPLE_WRAP().replace("{example}", () => JSON.stringify(inFormatLanguage(x), null, 2));
-  const editBlock = () => [EDIT_DECIDE(), EDIT_STUDIO(), EDIT_SCHEMA() + "\n" + POST_BLOCK(), CHESS_HEAD(), EDIT_CHECK2()];
+  const editBlock = () => [EDIT_DECIDE(), EDIT_STUDIO(), EDIT_SCHEMA() + "\n" + EDIT_INSERTS() + "\n" + POST_BLOCK(), CHESS_HEAD(), EDIT_CHECK2()];
   if (type === "edit") {
     const answers = answerLines(o.answers, true) + (o.answers?.language ? "" : EDIT_LANG_DEFAULT() + "\n");
     return [EDIT_TASK(), (myVideo + answers).trimEnd(), ...editBlock(), example(EDIT_EXAMPLE2(o.platform))].join("\n\n");
@@ -618,6 +622,7 @@ export function buildAiPrompt(o: PromptOptions): string {
     (myVideo + answerLines(o.answers, false)).trimEnd(),
     ...(brief ? [brief] : []),
     EXPLAIN_DECIDE(),
+    INSERTS_BLOCK(),
     EXPLAIN_STUDIO(),
     ...(o.answers?.voice ? [VOICE_TIMING()] : []),
     CHESS_HEAD() + "\n" + CHESS_REST(),
@@ -1126,7 +1131,7 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
     style: {
       ...styleFromTheme(theme, { environment, coords: setting(true, "koordinaten", "coords", "coordinates"), reflection: setting(true, "spiegelung", "reflection") }),
       ...(material ? { material } : {}),
-      ...(captionStyle ? { captionStyle } : {}),
+      ...(captionStyle ? { captionStyle } : !edit && platform !== "youtube" ? { captionStyle: "pop" as const } : {}),
       ...(titleFont ? { titleFont } : {}),
       // YouTube lessons default to the flat board: it is the easiest to follow for a long explanation.
       view: edit ? "reel" : (view ?? (platform === "youtube" ? "2d" : "3d")),
@@ -1186,6 +1191,34 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
   if (edit && defaults.tighten && !stated) project = tightenEdit(project, { lang: lang() }).project;
   // The game the video is cut from, kept so the video can start from move 1 ("Aus der Grundstellung starten").
   if (game && game.moves.length && startFen.split(" ").slice(0, 4).join(" ") === START_FEN.split(" ").slice(0, 4).join(" ")) project = { ...project, game: game.moves.map((m) => m.san).join(" ") };
+  // Inserts: short animated pictures over a scene (ring, bars, versus badge, slammed word ...), as a list at the top and/or per scene.
+  const rawInserts: RawInsert[] = [];
+  // A scene number, or a word for the place in a video whose scenes the AI does not know (a compact edit).
+  const placeOf = (v: unknown): number | "mid" | "last" | null => {
+    const w = word(v);
+    if (/^(ende|end|schluss|pointe|punch|last|letzte)/.test(w)) return "last";
+    if (/^(mitte|middle|mid)/.test(w)) return "mid";
+    if (/^(anfang|start|hook|first|erste)/.test(w)) return 1;
+    return number(v);
+  };
+  const readInsert = (v: unknown, scene: number | null) => {
+    if (!v || typeof v !== "object") return;
+    const o = v as Obj;
+    rawInserts.push({
+      art: text(field(o, "art", "style", "typ", "type", "look", "kind"), 30),
+      text: text(field(o, "text", "titel", "title", "zahl", "wert", "value"), 160),
+      sub: text(field(o, "sub", "untertitel", "zweite", "zweitezeile", "label", "zeile"), 160),
+      scene: placeOf(field(o, "szene", "scene", "bei", "at")) ?? scene,
+      scenes: number(field(o, "szenen", "scenes", "laenge", "span")) ?? 1,
+      delay: number(field(o, "verzoegerung", "delay", "nach", "after")),
+      spot: text(field(o, "ort", "spot", "position", "platz"), 20),
+    });
+  };
+  asList(field(root, "einblendungen", "inserts", "overlays", "einblendung")).forEach((v) => readInsert(v, null));
+  rawScenes.forEach((o, i) => {
+    if (o && typeof o === "object") asList(field(o as Obj, "einblendung", "einblendungen", "insert", "inserts")).forEach((v) => readInsert(v, i + 1));
+  });
+  project = withInserts(project, rawInserts, word, warnings);
   const post = postText(field(root, "posttext", "post", "beitrag", "beitragstext", "caption"));
   if (post) project = { ...project, post };
   const fromStart = bool(field(root, "vongrundstellung", "ausgrundstellung", "fromstart", "startfromstart")) ?? defaults.fromStart ?? false;
@@ -1238,6 +1271,7 @@ export function toAiScript(project: StudioProject): string {
     ...(project.post ? { posttext: project.post } : {}),
     ...(project.video.headline ? { kopfzeile: project.video.headline } : {}),
     subtitles: project.video.subtitles === "scenes" ? "on" : project.video.subtitles,
+    ...(insertsOut(project, (st) => Object.keys(INSERT_ART).find((k) => INSERT_ART[k] === st) ?? st).length ? { einblendungen: insertsOut(project, (st) => Object.keys(INSERT_ART).find((k) => INSERT_ART[k] === st) ?? st) } : {}),
     ...(project.video.format !== (project.video.platform === "youtube" ? "16:9" : "9:16") ? { format: project.video.format } : {}),
     szenen: project.scenes.map((s) => ({
       ...(s.card !== "none" ? { karte: rev(CARDS, s.card) } : {}),

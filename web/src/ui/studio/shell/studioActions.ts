@@ -87,6 +87,23 @@ const TEXT_ITEMS: [TextStyle, () => string][] = [
   ["counter", () => t("Zähler")],
   ["engage", () => t("Aufruf")],
   ["logo", () => t("Logo")],
+  ["ring", () => t("Ring mit Zahl")],
+  ["bars", () => t("Balken-Statistik")],
+  ["versus", () => t("Versus-Schild")],
+  ["eval", () => t("Bewertungsbalken")],
+  ["rating", () => t("Rating-Chip")],
+  ["streak", () => t("Serien-Punkte")],
+  ["check", () => t("Häkchen")],
+  ["alert", () => t("Patzer-Stempel")],
+  ["countdown", () => t("Countdown")],
+  ["badge", () => t("Medaille")],
+  ["headline", () => t("Nachrichten-Banner")],
+  ["ticker", () => t("Laufband")],
+  ["burst", () => t("Wort-Einschlag")],
+  ["typed", () => t("Tipp-Zeile")],
+  ["glitch", () => t("Glitch-Text")],
+  ["marker", () => t("Textmarker")],
+  ["slab", () => t("Namensbalken (voll)")],
 ];
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;

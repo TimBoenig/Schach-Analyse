@@ -354,7 +354,7 @@ export function directEdit(root: Obj, sans: string[], o: { outro?: boolean } = {
   });
   // The AI's own top-level choices win over the director's defaults where it made them.
   // i18n: field names and words of the script format, not texts
-  for (const k of ["plattform", "platform", "format", "posttext", "postText", "design", "musik", "music", "kopfzeile", "headline", "kopfzeileSekunden", "headlineSeconds", "subtitles"]) {
+  for (const k of ["plattform", "platform", "format", "posttext", "postText", "design", "musik", "music", "kopfzeile", "headline", "kopfzeileSekunden", "headlineSeconds", "subtitles", "einblendungen", "inserts"]) {
     const v = pickField(root, k);
     if (v !== undefined) script[k] = v;
   }
