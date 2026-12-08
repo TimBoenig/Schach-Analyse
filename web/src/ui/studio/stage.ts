@@ -16,7 +16,7 @@ import { paintReel, reelPx, reelSquareAt, type ReelView } from "./reel";
 import { paintViral, type ViralView } from "./viral";
 import { paintBeatPulse, paintImpact } from "./impact";
 import { frameAt, type Frame, type Timeline } from "./timeline";
-import { boardSlot } from "./flat";
+import { boardRoom, boardSlot } from "./flat";
 import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
 import { paintOverlays } from "./overlays";
 import type { MediaFrames } from "./media/mediaFrames";
@@ -213,9 +213,10 @@ export class StudioStage {
       if (project.style.view === "2d") {
         if (!this.flat) this.flat = new FlatBoard();
         this.flat.resize(W, H);
-        this.flat.render(frame, project.style, this.assets.pieces, project.video.safeZone);
+        const room = boardRoom(project);
+        this.flat.render(frame, project.style, this.assets.pieces, project.video.safeZone, room);
         vp = this.flat.viewProj;
-        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, project.video.safeZone);
+        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, project.video.safeZone, room);
         board = { x: slot.cx - slot.size / 2, y: slot.cy - slot.size / 2, w: slot.size, h: slot.size };
         compose(this.ctx, frame, project, this.flat.canvas, vp, this.assets, opts);
       } else {

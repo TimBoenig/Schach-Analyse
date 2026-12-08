@@ -61,25 +61,39 @@ export function lessonGeom(W: number, H: number, kind: LessonKind, plates = fals
   };
 }
 
+/** Which strips around a tall video's board hold text: the headline/move tag above it, the subtitles below it. */
+export interface BoardRoom {
+  top: boolean;
+  bottom: boolean;
+}
+export const FULL_ROOM: BoardRoom = { top: true, bottom: true };
+
+/** The strips a project fills with text; fixed per project so the board does not jump in size between scenes. */
+export function boardRoom(p: { video: { movePill: boolean; headline: string; subtitles: string }; scenes: { title: string }[] }): BoardRoom {
+  return { top: p.video.movePill || p.video.headline.trim() !== "" || p.scenes.some((s) => s.title.trim() !== ""), bottom: p.video.subtitles !== "off" };
+}
+
 /**
  * Where the flat board sits in the video: between headline and subtitles in a
  * tall or square video, beside the text in a lesson. Sizes include the frame.
  */
-export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false, target: SafeTarget = "all"): Slot {
+export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false, target: SafeTarget = "all", strips: BoardRoom = FULL_ROOM): Slot {
   const L = layout(W, H, target);
   const u = L.u;
   // Name plates take a strip above and below the board.
   const room = plates ? 2 * PLATE_H * u : 0;
   if (lesson) return lessonGeom(W, H, lesson, plates).board;
   if (plates) {
-    const s = boardSlot(W, H, false, false, target);
+    const s = boardSlot(W, H, false, false, target, strips);
     return { ...s, size: Math.min(s.size, Math.max(200 * u, s.size - room * (L.portrait ? 0.5 : 1))) };
   }
   if (L.portrait) {
     // Under the move tag and its words, above the captions: as big as the gap allows, phones are small.
     // Sideways it stays left of the app's button column, so no piece on the h-file hides behind the like button.
-    const top = L.pillY + 96 * u;
-    const bottom = L.subCenter - 90 * u;
+    // Without a headline, move tag or scene title the top strip stays empty, and without subtitles so does the bottom one:
+    // the board then takes that room instead of floating small in the middle of a vast empty picture.
+    const top = strips.top ? L.pillY + 96 * u : L.safe.top + 24 * u;
+    const bottom = strips.bottom ? L.subCenter - 90 * u : L.freeBottom - 24 * u;
     return { cx: L.safe.cx, cy: (top + bottom) / 2, size: Math.min(L.safe.width, bottom - top) };
   }
   const top = L.pillY + 84 * u;
@@ -147,11 +161,11 @@ export class FlatBoard {
     return hit ? xzSquare(hit.x, hit.z) : null;
   }
 
-  render(frame: Frame, style: StudioStyle, pieces: Record<string, HTMLImageElement>, safe: SafeTarget = "all"): void {
+  render(frame: Frame, style: StudioStyle, pieces: Record<string, HTMLImageElement>, safe: SafeTarget = "all", room: BoardRoom = FULL_ROOM): void {
     const ctx = this.ctx;
     const { width: W, height: H } = this.canvas;
     ctx.clearRect(0, 0, W, H);
-    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, safe);
+    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, safe, room);
     const view = flatView(frame, slot);
     this.viewProj = flatMatrix(W, H, view);
     const { S, dir } = view;
