@@ -29,7 +29,7 @@ import { cardSounds, splitCues } from "./sfx";
 import { handAt, type HandState } from "./hand";
 import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
 import type { LessonKind } from "./flat";
-import { cueAlpha, cueAt, planCues, type Cue } from "./captionFlow";
+import { cueAlpha, cueAt, planCues, POP_CHARS, POP_CPS, POP_MIN_CUE, type Cue } from "./captionFlow";
 import { autoFlight, energyFactor, gridOf, nextOn, nextStrong, snapToBeat, type BeatGrid } from "./beatGrid";
 
 export interface PieceState {
@@ -1258,13 +1258,14 @@ export function cuesOf(timeline: Timeline, project: StudioProject): Cue[] {
   const lesson = isLesson(project);
   const chunk = lesson ? (project.video.lessonLayout === "page" ? LESSON_CHUNK : STUDIO_CHUNK) : SHORT_CHUNK;
   const key = `${lesson ? 1 : 0}${chunk}${project.video.spellMoves ? 1 : 0}${project.style.captionStyle}`;
+  const pop = project.style.captionStyle === "pop" && !lesson;
   const hit = CUE_CACHE.get(timeline);
   if (hit && hit.key === key) return hit.cues;
   const spell = (x: string) => (project.video.spellMoves ? spellNotation(x) : x);
   const cues = planCues(
     timeline.scenes.map((c) => ({ start: c.start, dur: c.dur, text: spell(c.scene.text), card: c.scene.card !== "none" })),
     timeline.total,
-    { mode: lesson ? "lesson" : "short", pages: (x) => textParts(x, !lesson, chunk), phraseChars: project.style.captionStyle === "punch" ? 30 : undefined },
+    { mode: lesson ? "lesson" : "short", pages: (x) => textParts(x, !lesson, chunk), phraseChars: pop ? POP_CHARS : project.style.captionStyle === "punch" ? 30 : undefined, ...(pop ? { minCue: POP_MIN_CUE, readCps: POP_CPS } : {}) },
   );
   // Own song: a subtitle that changes close to a beat changes on it (cues stay joined: start and end snap alike).
   const g = timeline.grid;

@@ -197,6 +197,23 @@ export const TEXT_STYLE_LABEL: Record<TextStyle, () => string> = {
   follow: () => t("Folgen-Aufruf"),
   counter: () => t("Zähler"),
   engage: () => t("Gefällt mir, Kommentar, Speichern"),
+  ring: () => t("Ring mit Zahl"),
+  bars: () => t("Balken-Statistik"),
+  versus: () => t("Versus-Schild"),
+  eval: () => t("Bewertungsbalken"),
+  rating: () => t("Rating-Chip"),
+  streak: () => t("Serien-Punkte"),
+  check: () => t("Häkchen"),
+  alert: () => t("Patzer-Stempel"),
+  countdown: () => t("Countdown"),
+  badge: () => t("Medaille"),
+  headline: () => t("Nachrichten-Banner"),
+  ticker: () => t("Laufband"),
+  burst: () => t("Wort-Einschlag"),
+  typed: () => t("Tipp-Zeile"),
+  glitch: () => t("Glitch-Text"),
+  marker: () => t("Textmarker"),
+  slab: () => t("Namensbalken (voll)"),
 };
 const SPOT_LABEL: Record<OverlaySpot, () => string> = { tl: () => "↖", tr: () => "↗", center: () => "●", bl: () => "↙", br: () => "↘", left: () => t("Links"), right: () => t("Rechts"), full: () => t("Ganz") };
 
@@ -363,7 +380,13 @@ export function LayersPanel(p: {
             {ov.kind === "text" && (
               <>
                 <Field label={t("Art")}>
-                  <Seg value={ov.textStyle ?? "lower"} options={TEXT_STYLES.map((k) => [k, TEXT_STYLE_LABEL[k]()] as [TextStyle, string])} onChange={(textStyle) => editOv({ textStyle })} />
+                  <select value={ov.textStyle ?? "lower"} onChange={(e) => editOv({ textStyle: e.currentTarget.value as TextStyle })}>
+                    {TEXT_STYLES.map((k) => (
+                      <option key={k} value={k}>
+                        {TEXT_STYLE_LABEL[k]()}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
                 <Field label={ov.textStyle === "logo" ? t("Name (leer = EndGameKing)") : t("Text")}>
                   <input value={ov.text ?? ""} maxLength={160} onInput={(e) => editOv({ text: e.currentTarget.value })} />

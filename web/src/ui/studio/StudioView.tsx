@@ -979,6 +979,23 @@ export function StudioView() {
       follow: [BRAND, t("Jeden Tag eine Falle")],
       counter: ["+350 Elo", t("in 30 Tagen")],
       engage: [t("Doppeltippen, wenn es dir geholfen hat"), t("Kommentier deine Variante, speicher es für später")],
+      ring: ["74%", t("Genauigkeit")],
+      bars: [t("Fehler | 42%; Zeitnot | 31%; Eröffnung | 12%"), ""],
+      versus: [t("Du | Gegner"), "1520 | 1480"],
+      eval: ["+2.4", t("Weiß steht besser")],
+      rating: ["1530", "+42"],
+      streak: ["3/5", t("Siege in Folge")],
+      check: [t("Bester Zug"), "Qxf7#"],
+      alert: [t("Patzer"), t("Die Dame steht ungedeckt")],
+      countdown: ["3", t("Los")],
+      badge: [t("Top 1%"), t("Genauigkeit")],
+      headline: [t("Die Falle, in die jeder tappt"), t("Neu")],
+      ticker: [t("Gratis  Ohne Anmeldung  Im Browser"), ""],
+      burst: [t("Matt!"), ""],
+      typed: [t("Was spielt Schwarz?"), ""],
+      glitch: [t("Das war ein Fehler"), ""],
+      marker: [t("Das ist der Trick"), ""],
+      slab: [t("Dein Name"), t("Schachtrainer")],
     };
     const [title, sub] = first[style];
     const o = newTextOverlay(style, scene.id, W, H, title, sub, project.video.safeZone);

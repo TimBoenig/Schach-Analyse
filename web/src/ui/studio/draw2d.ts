@@ -221,3 +221,17 @@ export function animatedText(
   return lh * lines.length;
 }
 
+
+const joinLine = (line: Token[]) => line.map((tq, i) => (i && !tq.glue ? " " : "") + tq.word).join("");
+
+/** One text block fitted into a width and a number of lines, drawn from a top edge. Returns the height used. */
+export function block(ctx: CanvasRenderingContext2D, text: string, x: number, top: number, maxW: number, lines: number, size: number, font: (sz: number) => string, colour: string, align: CanvasTextAlign = "left"): number {
+  if (!text.trim()) return 0;
+  const fit = fitText(ctx, tokens(text.replace(/\*/g, "")), maxW, lines, size, font);
+  ctx.font = font(fit.size);
+  ctx.fillStyle = colour;
+  ctx.textAlign = align;
+  ctx.textBaseline = "alphabetic";
+  fit.lines.forEach((line, i) => ctx.fillText(joinLine(line), x, top + fit.size * (0.95 + i * 1.18), maxW));
+  return fit.size * (0.95 + (fit.lines.length - 1) * 1.18) + fit.size * 0.3;
+}

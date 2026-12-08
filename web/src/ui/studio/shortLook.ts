@@ -7,7 +7,7 @@ import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { t } from "../../i18n";
 import type { Assets, Layout } from "./compose";
 import { backOut, clamp01, drawMove, easeOut, fitLine, fitText, gap, roundRect, SANS, SERIF, tokens, type Token } from "./draw2d";
-import { POLL_COLOURS, type StudioProject } from "./model";
+import { POLL_COLOURS, viralCaption, type StudioProject } from "./model";
 import type { Frame } from "./timeline";
 
 /** Dark ink for text on the accent blocks and on white tags. */
@@ -377,7 +377,7 @@ export function shortText(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   const maxW = L.capMax - (hasLucena ? orb + 20 * u : 0);
   if (showNote) {
     stickyNote(ctx, take, L, L.capCx, L.capMax, frame.local - from, base * frame.text.alpha);
-  } else if (frame.text.text.trim() && st.captionStyle !== "words") {
+  } else if (frame.text.text.trim() && !viralCaption(st.captionStyle)) {
     // (Word boxes are the viral kit's, painted over every look by the stage.)
     const a = base * frame.text.alpha * (take ? clamp01((from - frame.local) / 0.2) : 1);
     const h = karaoke(ctx, frame, project, L, cx, maxW, a);

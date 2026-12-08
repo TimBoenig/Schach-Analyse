@@ -8,7 +8,8 @@ import { loadAsset } from "./audioStore";
 import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { locale, t } from "../../i18n";
 import { bookmarkPath, bubblePath, heartPath, tapState } from "./engageIcons";
-import { clamp01, easeOut, backOut, fitText, rgba, roundRect, SANS, SERIF, tokens, type Token } from "./draw2d";
+import { backOut, block, clamp01, easeOut, rgba, roundRect, SANS, SERIF } from "./draw2d";
+import { INSERT_STYLES, paintInsert } from "./insertStyles";
 import { newId, type Overlay, type StudioProject, type TextStyle } from "./model";
 import { safeArea, type SafeTarget } from "./safeZones";
 import type { Timeline } from "./timeline";
@@ -99,19 +100,31 @@ export function newOverlay(asset: string, name: string, sceneId: string, place: 
 }
 
 /** Width to height of each text layer's box; the text is fitted into it, so a layer scales like a picture. */
-export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2, comment: 3.4, follow: 4.4, counter: 2.4, engage: 3.8 };
+export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2, comment: 3.4, follow: 4.4, counter: 2.4, engage: 3.8, ring: 1.15, bars: 1.7, versus: 3.4, eval: 3.6, rating: 3.2, streak: 3.4, check: 3.6, alert: 3.0, countdown: 1.15, badge: 1.0, headline: 5.4, ticker: 8, burst: 2.6, typed: 3.6, glitch: 3.0, marker: 3.4, slab: 5.0 };
+
+type InsertStyle = (typeof INSERT_STYLES)[number];
+
+/** Where the inserts sit by default: figures and rings above the middle, banners and chips low, inside the apps' safe area (`bottom`, `top` as shares of the height). */
+function insertPlaces(cx: number, bottom: number, top: number, h: number): Record<InsertStyle, [number, number]> {
+  const low = bottom - h / 2 - 0.03;
+  return {
+    ring: [cx, 0.3], bars: [cx, 0.3], versus: [cx, top + h / 2 + 0.04], eval: [cx, top + h / 2 + 0.04], rating: [cx, 0.24], streak: [cx, low], check: [cx, low],
+    alert: [cx, 0.3], countdown: [cx, 0.3], badge: [cx, 0.28], headline: [cx, low], ticker: [cx, low], burst: [cx, 0.3], typed: [cx, top + h / 2 + 0.04], glitch: [cx, 0.3], marker: [cx, 0.3], slab: [cx, low],
+  };
+}
 
 /** A new text layer at its usual place: name bars low left, titles in the middle, the logo low right. */
 export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: number, text: string, sub = "", target: SafeTarget = "all"): Overlay {
   const portrait = H > W * 1.2;
   const z = safeFractions(W, H, target);
   const grow = (x: number) => Math.min(z ? 1 - z.left - z.right : 0.92, portrait ? x * 1.9 : x);
-  const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2, comment: 0.42, follow: 0.36, counter: 0.26, engage: 0.46 }[style]);
+  const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2, comment: 0.42, follow: 0.36, counter: 0.26, engage: 0.46, ring: 0.3, bars: 0.5, versus: 0.62, eval: 0.5, rating: 0.4, streak: 0.5, check: 0.46, alert: 0.5, countdown: 0.24, badge: 0.26, headline: 0.7, ticker: 0.92, burst: 0.62, typed: 0.56, glitch: 0.58, marker: 0.6, slab: 0.42 }[style]);
   const h = (size * W) / TEXT_ASPECT[style] / H;
   const m = 0.04;
   // A phone video keeps name bars, tags and the logo inside the apps' safe area (the old spots sat under TikTok's caption and buttons).
   const place: Record<TextStyle, [number, number]> = z
     ? {
+        ...insertPlaces(z.cx, 1 - z.bottom, z.top, h),
         lower: [z.left + size / 2, 1 - z.bottom - h / 2 - 0.01],
         title: [z.cx, 0.45],
         note: [1 - z.left - size / 2, 0.3],
@@ -124,6 +137,7 @@ export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: 
         engage: [z.cx, 1 - z.bottom - h / 2 - 0.02],
       }
     : {
+        ...insertPlaces(0.5, 1 - m * (W / H), m * (W / H), h),
         lower: [m + size / 2, 1 - m * (W / H) - h / 2 - 0.04],
         title: [0.5, 0.5],
         note: [1 - m - size / 2, 0.3],
@@ -136,7 +150,7 @@ export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: 
         engage: [0.5, 1 - m * (W / H) - h / 2 - 0.04],
       };
   const [x, y] = place[style];
-  const anim = style === "lower" ? "slide" : style === "title" || style === "counter" ? "zoom" : style === "tag" || style === "note" || style === "follow" || style === "comment" || style === "engage" ? "pop" : "fade";
+  const anim = style === "lower" || style === "slab" || style === "headline" ? "slide" : style === "title" || style === "counter" ? "zoom" : ["tag", "note", "follow", "comment", "engage", "ring", "bars", "versus", "eval", "rating", "streak", "check", "badge", "countdown"].includes(style) ? "pop" : "fade";
   return { id: newId("o"), kind: "text", text, sub, textStyle: style, asset: "", name: "", from: sceneId, to: sceneId, delay: 0, x, y, size, anim, fade: 0.4, frame: "none", shadow: style !== "title", opacity: 1, caption: "" };
 }
 
@@ -315,20 +329,6 @@ function outline(ctx: CanvasRenderingContext2D, r: { x: number; y: number; w: nu
   ctx.strokeStyle = "#8d9aff";
   ctx.strokeRect(r.x - 6 * u, r.y - 6 * u, r.w + 12 * u, r.h + 12 * u);
   ctx.restore();
-}
-
-const joinLine = (line: Token[]) => line.map((tq, i) => (i && !tq.glue ? " " : "") + tq.word).join("");
-
-/** One text block fitted into a width and a number of lines, drawn from a top edge. Returns the height used. */
-function block(ctx: CanvasRenderingContext2D, text: string, x: number, top: number, maxW: number, lines: number, size: number, font: (sz: number) => string, colour: string, align: CanvasTextAlign = "left"): number {
-  if (!text.trim()) return 0;
-  const fit = fitText(ctx, tokens(text.replace(/\*/g, "")), maxW, lines, size, font);
-  ctx.font = font(fit.size);
-  ctx.fillStyle = colour;
-  ctx.textAlign = align;
-  ctx.textBaseline = "alphabetic";
-  fit.lines.forEach((line, i) => ctx.fillText(joinLine(line), x, top + fit.size * (0.95 + i * 1.18), maxW));
-  return fit.size * (0.95 + (fit.lines.length - 1) * 1.18) + fit.size * 0.3;
 }
 
 /** A text layer in its box (centre at 0,0). `k` is the entry progress: the name bar wipes in with it. */
@@ -545,6 +545,8 @@ function paintText(ctx: CanvasRenderingContext2D, o: Overlay, w: number, h: numb
       ctx.restore();
       return;
     }
+    default:
+      paintInsert(ctx, o.textStyle ?? "lower", main, sub, w, h, u, accent, age);
   }
 }
 

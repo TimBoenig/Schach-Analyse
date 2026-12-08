@@ -469,7 +469,7 @@ export function lessonProject(beats: Beat[], o: LessonVideoOptions): StudioProje
     name: o.name.slice(0, 80) || t("Lernvideo"),
     startFen: START_FEN,
     scenes: beats.map((b, i) => sceneOf(b, timings[i] ?? estimateTiming(b, o.pace), !!timings[i])),
-    style: styleFromTheme(look.theme, look.reelLook ? { view: look.view, reelLook: look.reelLook, environment: "void", coords: false, titleFont: "sans", captionStyle: "box" } : { view: look.view, environment: "podium", titleFont: "sans", captionStyle: "box" }),
+    style: styleFromTheme(look.theme, look.reelLook ? { view: look.view, reelLook: look.reelLook, environment: "void", coords: false, titleFont: "sans", captionStyle: "pop" } : { view: look.view, environment: "podium", titleFont: "sans", captionStyle: "pop" }),
     video: {
       ...DEFAULT_VIDEO,
       format: "9:16",

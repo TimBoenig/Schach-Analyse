@@ -18,7 +18,7 @@ import { drawCard, fitText, layout, tokens, type Assets } from "./compose";
 import { roundRect } from "./draw2d";
 import { pieceKey } from "./flat";
 import { CLOSE_BADGE, CLOSE_BOARD, CLOSE_RED, CLOSE_SAND, drawDust, drawGlass, drawHand, greyPiece, rgb as rgbOf, wireFlash } from "./closeLook";
-import { isStageCard, powerOf, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
+import { isStageCard, powerOf, viralCaption, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
 import { grammarFor, modeOf, moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
 import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, sideGlow, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
 import { animDur, squareXZ, xzSquare, type Frame, type FramePiece, type ReelShot } from "./timeline";
@@ -870,7 +870,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
       hit = { x: hx, y: hy, age: at.age, sign: burstSign(kind, mateAge !== undefined, check), colour };
     }
     drawStyleLight(ctx, styled, frame, W, H, hit);
-    const words = st.captionStyle === "words" ? 0 : 1;
+    const words = viralCaption(st.captionStyle) ? 0 : 1;
     if (!frame.lesson && quiet > 0.01) drawStyleText(ctx, styled, { title: { ...frame.title, alpha: cardTitle ? 0 : frame.title.alpha * quiet }, text: { ...frame.text, age: frame.text.run, alpha: frame.text.alpha * quiet * words } }, W, H, st.textScale, L.portrait, L.safe);
   }
 
@@ -889,7 +889,7 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
     fit.lines.forEach((line, i) => ctx.fillText(line.map((tk) => tk.word).join(" "), W / 2, L.titleTop + (L.portrait ? 10 : 28) * u + i * fit.size * 1.05));
   }
   // Word boxes are drawn by the viral kit over every look.
-  if (!styled && !frame.lesson && st.captionStyle !== "words" && frame.text.text.trim() && quiet > 0.01) {
+  if (!styled && !frame.lesson && !viralCaption(st.captionStyle) && frame.text.text.trim() && quiet > 0.01) {
     // Only the first line of a gapless run eases in; the next lines take over in place.
     ctx.globalAlpha = frame.text.alpha * quiet * easeOut(frame.text.run / 0.3);
     const base = 42 * u * st.textScale;

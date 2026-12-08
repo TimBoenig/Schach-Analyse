@@ -186,7 +186,9 @@ export type Material = "porcelain" | "chrome" | "matte" | "wood";
 
 /** How the subtitles sit on the video: in a dark box, as bold outlined text, or big and heavy without a box. */
 /** "words": the spoken-caption look of voice-over clips: two or three words at a time, every word in its own box, *starred* words gold. */
-export type CaptionStyle = "box" | "outline" | "punch" | "words";
+export type CaptionStyle = "box" | "outline" | "punch" | "words" | "pop";
+/** Caption styles the viral kit paints over every look (the looks themselves then draw no subtitle). */
+export const viralCaption = (s: CaptionStyle): boolean => s === "words" || s === "pop";
 /**
  * How the board is drawn: the 3D show board (TikTok, Shorts) or a flat board
  * seen from above, like in a book, which beginners and phone screens read best.
@@ -215,7 +217,7 @@ export const REEL_LOOK_LABEL: Record<ReelLook, string> = {
 };
 /** The views with a 3D board (camera, surroundings, reflection). The reel look draws its own tilted flat board. */
 export const isBoard3d = (v: BoardView) => v === "3d" || v === "billboard";
-export const CAPTION_LABEL: Record<CaptionStyle, string> = { box: t("Im Kasten"), outline: t("Mit Kontur"), punch: t("Groß und fett"), words: t("Wortkästen") };
+export const CAPTION_LABEL: Record<CaptionStyle, string> = { box: t("Im Kasten"), outline: t("Mit Kontur"), punch: t("Groß und fett"), words: t("Wortkästen"), pop: t("Pop-Wörter") };
 export const MATERIAL_LABEL: Record<Material, string> = { porcelain: t("Lack"), matte: t("Matt"), chrome: t("Chrom"), wood: t("Holz") };
 
 export interface StudioStyle {
@@ -401,9 +403,9 @@ export const OVERLAY_FRAMES: OverlayFrame[] = ["none", "round", "photo", "circle
  * Text layers: "lower" = lower third (name bar with an accent edge), "title" = big title over the picture,
  * "note" = a paper note, "quote" = a quote with its source, "tag" = a small label, "logo" = the site's logo and address.
  */
-export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo" | "comment" | "follow" | "counter" | "engage";
+export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo" | "comment" | "follow" | "counter" | "engage" | "ring" | "bars" | "versus" | "eval" | "rating" | "streak" | "check" | "alert" | "countdown" | "badge" | "headline" | "ticker" | "burst" | "typed" | "glitch" | "marker" | "slab";
 // i18n: style ids, not text
-export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo", "comment", "follow", "counter", "engage"];
+export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo", "comment", "follow", "counter", "engage", "ring", "bars", "versus", "eval", "rating", "streak", "check", "alert", "countdown", "badge", "headline", "ticker", "burst", "typed", "glitch", "marker", "slab"];
 
 /** A picture or a text layer over the video (player photo, tournament hall, name bar, note), shown from one scene to another. */
 export interface Overlay {
