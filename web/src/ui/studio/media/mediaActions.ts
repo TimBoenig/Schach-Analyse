@@ -30,7 +30,8 @@ export function mediaActions(c: MediaActionContext): MediaAction[] {
     { id: "importFiles", label: t("Dateien importieren …"), menu: "file", group: "media", run: c.importFiles, desc: t("Videos, Musik, Sprachaufnahmen und Bilder in die Medienbibliothek holen") },
     { id: "exportVideo", label: t("Video exportieren …"), menu: "file", group: "export", run: c.openExport, enabled: c.canExport },
     { id: "saveFrame", label: t("Aktuelles Bild speichern"), menu: "file", group: "export", run: c.saveFrame, enabled: c.canExport, desc: t("Das Bild an der Abspielposition als PNG") },
-    { id: "previewFile", label: t("Datei-Vorschau"), menu: "file", group: "media", run: () => c.previewFile?.(), enabled: !!c.previewFile },
-    { id: "fileProperties", label: t("Datei-Eigenschaften"), menu: "file", group: "media", run: () => c.fileProperties?.(), enabled: !!c.fileProperties },
+    // Only offered when a library panel can answer them.
+    ...(c.previewFile ? [{ id: "previewFile", label: t("Datei-Vorschau"), menu: "file" as const, group: "media", run: c.previewFile }] : []),
+    ...(c.fileProperties ? [{ id: "fileProperties", label: t("Datei-Eigenschaften"), menu: "file" as const, group: "media", run: c.fileProperties }] : []),
   ];
 }

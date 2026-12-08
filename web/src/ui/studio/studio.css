@@ -5449,4 +5449,566 @@
 }
 .mx-result-audio {
   width: 100%;
+/* ==========================================================================
+   Editor shell 2026-12-07 (shell/): a desktop editing program's window.
+   Menu bar and tool bar on top, dock areas left, right and bottom around the
+   preview (tabs, close, move, resize by the grip), a status bar at the foot.
+   Sizes come from the layout as CSS variables. Loaded last, wins over the
+   older grid rules above.
+   ========================================================================== */
+.studio.nle {
+  --nle-left: 264px;
+  --nle-right: 372px;
+  --nle-bottom: 260px;
+  grid-template-columns: var(--nle-left) minmax(0, 1fr) var(--nle-right);
+  grid-template-rows: auto auto minmax(0, 1fr) var(--nle-bottom) auto;
+  grid-template-areas: "top top top" "tool tool tool" "left stage right" "bottom bottom right" "status status status";
+}
+.studio.nle.no-left {
+  grid-template-columns: 0 minmax(0, 1fr) var(--nle-right);
+}
+.studio.nle.no-right {
+  grid-template-columns: var(--nle-left) minmax(0, 1fr) 0;
+}
+.studio.nle.no-left.no-right {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+}
+.studio.nle.no-bottom {
+  grid-template-rows: auto auto minmax(0, 1fr) 0 auto;
+}
+.studio.nle .studio-top {
+  height: 44px;
+  gap: 8px;
+  padding: 0 10px;
+}
+.studio.nle .studio-brand img {
+  display: block;
+}
+
+/* ---- menu bar */
+.nle-menubar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+.nle-menu {
+  position: relative;
+}
+.nle-menu > button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.nle-menu > button:hover,
+.nle-menu > button.on {
+  background: var(--surface-2, var(--surface));
+  color: var(--text);
+}
+.nle-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 80;
+  min-width: 300px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg-elev);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+.nle-menu-list.nle-side {
+  top: -6px;
+  left: calc(100% + 2px);
+}
+.nle-menu-list hr {
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.nle-menu-sub {
+  position: relative;
+}
+.nle-menu-list button {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+.nle-menu-list button:hover:not(:disabled),
+.nle-menu-list button[aria-expanded="true"] {
+  background: var(--surface-3, var(--surface));
+  color: var(--text);
+}
+.nle-menu-list button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.nle-menu-list .tick {
+  display: flex;
+  justify-content: center;
+  color: var(--text-2);
+}
+.nle-menu-list button:hover .tick {
+  color: inherit;
+}
+.nle-menu-list .lab {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nle-menu-list kbd:empty {
+  display: none;
+}
+.nle-menu-list kbd,
+.nle-menu-list .arrow {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: 12px var(--font);
+  color: var(--text-3, var(--text-2));
+  white-space: nowrap;
+}
+
+/* ---- tool bar */
+.nle-toolbar {
+  grid-area: tool;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nle-toolbar .btn {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.nle-tool {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.nle-tool:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+.nle-tool.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.nle-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.nle-tool-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.nle-toolbar .studio-pop {
+  flex: none;
+}
+
+/* ---- docks */
+.nle-dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+.nle-dock-left {
+  grid-area: left;
+  border-right: 1px solid var(--border);
+}
+.nle-dock-right {
+  grid-area: right;
+  border-left: 1px solid var(--border);
+}
+.nle-dock-bottom {
+  grid-area: bottom;
+  border-top: 1px solid var(--border);
+}
+.nle-dock-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 6px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nle-dock-tabs > button[role="tab"] {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nle-dock-tabs > button[role="tab"].on {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.nle-dock-gap {
+  flex: 1;
+}
+.nle-dock-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.nle-dock-close:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.nle-dock-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.nle-dock-body > * {
+  flex: 1;
+  min-height: 0;
+}
+.nle-dock-body .studio-scenes,
+.nle-dock-body .studio-panel,
+.nle-dock-body .studio-timeline {
+  grid-area: auto;
+  border: 0;
+}
+.nle-dock-body .studio-scenes ol,
+.nle-dock-body .nle-sounds {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+}
+.nle-dock-body .studio-timeline {
+  overflow: auto;
+}
+.nle-grip {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+.nle-grip:hover,
+.nle-grip:active {
+  background: var(--accent);
+  opacity: 0.5;
+}
+.nle-grip-left {
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+.nle-grip-right {
+  top: 0;
+  left: -3px;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+.nle-grip-bottom {
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: row-resize;
+}
+
+/* ---- transport under the preview */
+.nle-transport {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nle-timecode {
+  margin-left: 6px;
+  font: 600 12.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+/* ---- history */
+.nle-history {
+  display: flex;
+  flex-direction: column;
+}
+.nle-history ol {
+  flex: 1;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.nle-history li button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-align: left;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.nle-history li button:hover:not(:disabled) {
+  background: var(--surface);
+}
+.nle-history li.now button {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  cursor: default;
+}
+.nle-history li.future button {
+  opacity: 0.5;
+  font-style: italic;
+}
+.nle-history time {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.nle-history-foot {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* ---- status bar */
+.nle-status {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.nle-status b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.nle-status-gap {
+  flex: 1;
+}
+.nle-status .studio-link {
+  font-size: 11.5px;
+}
+
+/* ---- shortcut dialog */
+.nle-keys {
+  display: flex;
+  flex-direction: column;
+  max-height: min(86vh, 900px);
+}
+.nle-keys-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.nle-keys-head h3 {
+  margin: 0;
+}
+.nle-keys-head input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+}
+.nle-keys-note {
+  margin: 8px 0 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.nle-keys-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.nle-keys-list h4 {
+  margin: 14px 0 4px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.nle-keys-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.nle-keys-row .lab {
+  flex: 1;
+  min-width: 0;
+}
+.nle-keys-row .keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.nle-keys-row kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font: 12px var(--font);
+}
+.nle-keys-row kbd.clash {
+  border-color: #e5484d;
+  color: #e5484d;
+}
+.nle-keys-row kbd.browser {
+  opacity: 0.6;
+}
+.nle-keys-row kbd button {
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.nle-keys-row em {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+/* ---- narrow screens: one column, docks under the preview, no grips */
+@media (max-width: 1100px) {
+  .studio.nle,
+  .studio.nle.no-left,
+  .studio.nle.no-right,
+  .studio.nle.no-bottom {
+    position: fixed;
+    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(60vh, auto) auto auto auto auto;
+    grid-template-areas: "top" "tool" "stage" "bottom" "left" "right" "status";
+  }
+  .nle-dock {
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+  .studio.nle {
+    align-content: start;
+  }
+  .nle-dock,
+  .nle-dock-body,
+  .nle-dock-body > * {
+    min-height: auto;
+  }
+  .nle-dock-body {
+    flex: none;
+    overflow: visible;
+  }
+  .nle-dock-body .studio-scenes ol {
+    max-height: 60vh;
+  }
+  .nle-toolbar {
+    flex: none;
+    min-height: 44px;
+  }
+  .nle-grip {
+    display: none;
+  }
+  .studio.nle .studio-top {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+  }
+  .nle-menubar {
+    order: 3;
+    flex: 1 0 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nle-menu-list {
+    position: fixed;
+    top: 90px;
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+  }
+  .nle-menu-list.nle-side {
+    position: static;
+    margin: 2px 0 2px 14px;
+    box-shadow: none;
+  }
+  .nle-status-hint,
+  .nle-status span:nth-child(n + 4) {
+    display: none;
+  }
 }
