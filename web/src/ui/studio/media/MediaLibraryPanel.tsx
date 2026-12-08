@@ -220,7 +220,8 @@ export function MediaLibraryPanel(p: { project: StudioProject; time: number; onC
               class={`mx-item ${m.kind}${m.id === sel ? " on" : ""}${m.source ? " part" : ""}${used.has(fileIdOf(m)) ? " used" : ""}`}
               draggable
               onDragStart={(e) => {
-                e.dataTransfer?.setData(MEDIA_DRAG, m.id);
+                // A dragged subclip lands as its whole file (the timeline trims against the file); the button keeps the part's range.
+                e.dataTransfer?.setData(MEDIA_DRAG, fileIdOf(m));
                 e.dataTransfer?.setData("text/plain", m.name);
               }}
               onClick={() => setSel(m.id)}

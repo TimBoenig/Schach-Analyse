@@ -24,7 +24,8 @@ import { MediaLibraryPanel, importMedia, pickMediaFiles, useMediaLibrary } from 
 import { mediaActions } from "./media/mediaActions";
 import { ExportDialog } from "./media/ExportDialog";
 import { encodeWav, type ExportPlan } from "./media/exportProfiles";
-import type { MediaItem } from "./media/mediaLibrary";
+import { addMediaFiles, addToTimeline, lengthOf, type MediaItem } from "./media/mediaLibrary";
+import { probeFile } from "./media/probe";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { STYLE_HINT, STYLE_IDS, STYLE_LABEL, generateMusic, planKey, planMusic, type GenSpec, type StyleId } from "./musicGen";
@@ -107,6 +108,8 @@ import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, 
 import { QuickLesson } from "./QuickLesson";
 import { EngagePanel } from "./EngagePanel";
 import { EditTimeline } from "./EditTimeline";
+import { applyLanes, laneMutes } from "./trackOps";
+import { timelineActions, type TimelineApi } from "./timelineActions";
 import { BeatPanel } from "./BeatPanel";
 import { analyzeBeats, monoOf, nudgeGrid, retime, shiftBar, type BeatMap } from "./beatDetect";
 import { assembleVoice } from "./voiceTrack";
@@ -303,9 +306,11 @@ export function StudioView() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<StudioStage | null>(null);
+  const tlApiRef = useRef<TimelineApi | null>(null);
   const soundsRef = useRef<StudioAudio | null>(null);
   const [ready, setReady] = useState(false);
-  const timeline = useMemo(() => compile(project), [project]);
+  // Hidden or muted lanes of the timeline (subtitles, layers, calls, placed sounds) are left out of what plays.
+  const timeline = useMemo(() => compile(applyLanes(project)), [project]);
   const positions = useMemo(() => scenePositions(project), [project]);
   // The index can be stale for a moment (another project with fewer scenes): always edit the scene that is shown.
   const sel = Math.min(selRaw, project.scenes.length - 1);
@@ -462,7 +467,8 @@ export function StudioView() {
   const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
     const v = project.video;
     const own = { music: clipsLive ? clips.music : null, voice: ownVoice };
-    return { music: v.music, musicVolume: v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound, master: v.volume, files: sfxFiles, clips: clipSnd };
+    const mute = laneMutes(project);
+    return { music: v.music, musicVolume: mute.music ? 0 : v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice && !mute.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound && !mute.scenes, master: v.volume, files: sfxFiles, clips: clipSnd };
   };
   // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
   const [beatBusy, setBeatBusy] = useState(false);
@@ -1468,8 +1474,23 @@ export function StudioView() {
     setLang: changeStudioLang,
   });
   // Timeline, effects and media add their actions here; a later action with the same id takes over (mergeActions).
+  // The timeline's own operations (razor, slicing, ripple, markers, clipboard of timeline items). The timeline fills apiRef while it
+  // renders; the calls go through it at run time. Where the shell has a scene/layer version of the same id (copy, paste, delete ...),
+  // the timeline's version runs only when something on the timeline is selected, otherwise the shell's one does.
+  const tlApi: TimelineApi = new Proxy({} as TimelineApi, {
+    get: (_t, k: string) => (k === "isRazor" || k === "isSnapping" || k === "isRipple" || k === "hasSelection" || k === "canPaste" ? () => (tlApiRef.current as never as Record<string, () => boolean>)?.[k]?.() ?? false : (...args: unknown[]) => (tlApiRef.current as never as Record<string, (...a: unknown[]) => void>)?.[k]?.(...args)),
+  });
+  const ownById = new Map(ownActions.map((a) => [a.id, a]));
+  const timelineOwn: StudioAction[] = timelineActions(tlApi).map((a) => {
+    const own = ownById.get(a.id);
+    const base: StudioAction = { ...a, enabled: undefined };
+    if (!own || !["copy", "cut", "paste", "duplicate", "deleteItem"].includes(a.id)) return base;
+    const onTimeline = () => (a.id === "paste" ? tlApi.canPaste() : tlApi.hasSelection());
+    return { ...own, run: () => (onTimeline() ? a.run() : own.run()) };
+  });
   const actions: StudioAction[] = mergeActions(
     ownActions,
+    timelineOwn,
     mediaActions({ importFiles: () => pickMediaFiles((f) => void importMedia(f, "")), openExport: () => setExportOpen(true), saveFrame, canExport: !!type && ready }),
   );
   const actionMap = new Map(actions.map((a) => [a.id, a]));
@@ -1484,6 +1505,25 @@ export function StudioView() {
         <Icon name={a.icon ?? "more"} size={17} />
       </button>
     );
+  };
+  /** What the timeline draws for a clip: thumbnail, name, length and waveform of its library file. */
+  const mediaInfo = (id: string) => {
+    const m = mediaLib.find((x) => x.id === id);
+    return m ? { kind: m.kind, name: m.name, duration: m.kind === "image" ? 0 : m.duration, thumb: m.thumb || undefined, peaks: m.peaks ? m.peaks.data.map((v) => v / 255) : undefined } : undefined;
+  };
+  /** Files dropped from the computer onto the timeline: imported into the library, then laid one after another from the drop point. */
+  const dropFiles = (files: File[], at: number) => {
+    void addMediaFiles(
+      files.map((file) => ({ file })),
+      probeFile,
+      () => newId("m"),
+    ).then((r) => {
+      let pos = at;
+      for (const m of r.added) {
+        update((p) => addToTimeline(p, m, pos, newId).project);
+        pos += lengthOf(m);
+      }
+    });
   };
   const dockBody = (id: string): ComponentChildren => {
     if (id === "scenes")
@@ -1505,6 +1545,8 @@ export function StudioView() {
       return (
         <div class="studio-timeline nle-timeline">
           <EditTimeline
+            media={mediaInfo}
+            onDropFiles={dropFiles}
             project={project}
             timeline={timeline}
             time={time}
@@ -1527,6 +1569,8 @@ export function StudioView() {
             onProject={update}
             bindMenu={ctx.bind}
             menuFor={timelineMenu}
+            apiRef={tlApiRef}
+            localKeys={false}
           />
         </div>
       );

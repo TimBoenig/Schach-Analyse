@@ -5135,6 +5135,397 @@
   font-size: 12px;
 }
 
+/* ---------- multi-track timeline (EditTimeline.tsx): sticky track headers, free tracks, razor, markers ---------- */
+.etl {
+  outline: none;
+  --etl-head: 168px;
+}
+.etl-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+.etl-tools button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font-size: 14px;
+  cursor: pointer;
+}
+.etl-tools button:hover {
+  background: var(--surface-2, rgba(255, 255, 255, 0.06));
+  color: var(--text);
+}
+.etl-tools button.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.etl-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.etl-scroll {
+  --etl-head: 168px;
+  position: relative;
+  max-height: min(46vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.etl-rows {
+  position: relative;
+  min-width: 100%;
+}
+.etl-row {
+  display: flex;
+  align-items: stretch;
+}
+.etl-row > .etl-h {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  flex: none;
+  width: var(--etl-head);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 10px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elev);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.etl-row > .etl-h.is-track {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, #5aa9ff 70%, transparent);
+}
+.etl-row > .etl-h.is-track.is-audio {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, #3ddc97 70%, transparent);
+}
+.etl-row > .etl-lane {
+  flex: none;
+  width: var(--etl-w, auto);
+  flex-grow: 1;
+}
+.ruler-row {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--bg);
+}
+.ruler-row > .etl-h,
+.etl-ruler {
+  height: 26px;
+}
+.etl-h.corner {
+  font-size: 11px;
+}
+.etl-h-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.etl-h.is-track .etl-h-name {
+  color: var(--text);
+  cursor: text;
+}
+.etl-rename {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.etl-h-flags {
+  display: flex;
+  gap: 1px;
+}
+.etl-flag {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3, var(--text-2));
+  opacity: 0.55;
+  cursor: pointer;
+}
+.etl-flag:hover {
+  opacity: 1;
+  background: var(--surface);
+}
+.etl-flag.on {
+  opacity: 1;
+  color: var(--text);
+  background: color-mix(in srgb, var(--warn, #f5b82e) 26%, transparent);
+}
+.etl-flag.f-muted.on,
+.etl-flag.f-hidden.on {
+  background: color-mix(in srgb, var(--loss, #ff4d5e) 28%, transparent);
+}
+.etl-lane.locked {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 6px, transparent 6px 12px);
+}
+.etl-lane.locked .etl-item,
+.etl-lane.locked .etl-clip,
+.etl-lane.locked .etl-layer {
+  cursor: not-allowed;
+}
+.etl-lane.dim > * {
+  opacity: 0.38;
+}
+.etl-lane.drop {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.etl-lane.track.is-video {
+  background: color-mix(in srgb, #5aa9ff 4%, transparent);
+}
+.etl-lane.track.is-audio {
+  background: color-mix(in srgb, #3ddc97 4%, transparent);
+}
+.etl-lane.ghost {
+  height: 30px;
+  border-bottom: 0;
+  cursor: default;
+}
+.etl-newtrack .etl-h {
+  border-bottom: 0;
+}
+.etl-add {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.etl-add:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.etl-item {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: grab;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+.etl.dragging .etl-item {
+  cursor: grabbing;
+}
+.etl-item.on {
+  box-shadow: 0 0 0 2px var(--text) !important;
+  z-index: 3;
+}
+.etl-item-text {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 9px;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.etl-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.etl-mclip {
+  background: color-mix(in srgb, #5aa9ff 30%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #5aa9ff 55%, transparent);
+}
+.etl-mclip.is-image {
+  background: color-mix(in srgb, #c08bff 30%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #c08bff 55%, transparent);
+}
+.etl-mclip.is-audio {
+  background: color-mix(in srgb, #3ddc97 24%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #3ddc97 55%, transparent);
+}
+.etl-thumb {
+  position: absolute;
+  inset: 0;
+  background-size: auto 100%;
+  background-repeat: repeat-x;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.etl-cwave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 70%;
+  pointer-events: none;
+}
+.etl-cwave path {
+  fill: color-mix(in srgb, #3ddc97 65%, transparent);
+}
+.etl-mclip.is-video .etl-cwave {
+  height: 40%;
+}
+.etl-trans {
+  top: 10px;
+  bottom: 10px;
+  z-index: 2;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, #f5b82e 55%, transparent) 0 5px, color-mix(in srgb, #f5b82e 25%, transparent) 5px 10px);
+  box-shadow: inset 0 0 0 1px #f5b82e;
+  color: #1b1405;
+  font-weight: 700;
+}
+.etl-item.etl-cap {
+  top: 5px;
+  bottom: 5px;
+}
+.etl-engage {
+  top: 3px;
+  bottom: 3px;
+  background: color-mix(in srgb, #ff4fa3 26%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #ff4fa3 50%, transparent);
+}
+.etl-sfx {
+  top: 4px;
+  bottom: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f5b82e 55%, var(--surface));
+  box-shadow: inset 0 0 0 1px #f5b82e;
+}
+.etl-clip.slot {
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px var(--border);
+}
+.etl-ruler {
+  flex: none;
+}
+.etl-marker {
+  position: absolute;
+  bottom: 0;
+  width: 12px;
+  height: 14px;
+  margin-left: -6px;
+  background: #ffb020;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+  cursor: ew-resize;
+  z-index: 2;
+}
+.etl-origin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--etl-head);
+  width: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.etl-origin .etl-head {
+  top: 0;
+  bottom: 0;
+}
+.etl-marker-line,
+.etl-snapline,
+.etl-razorline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed rgba(255, 176, 32, 0.45);
+}
+.etl-snapline {
+  border-left: 1px solid #3fd2ea;
+  box-shadow: 0 0 6px #3fd2ea;
+}
+.etl-razorline {
+  border-left: 1px solid #ff4d5e;
+}
+.etl.razor .etl-lane,
+.etl.razor .etl-item,
+.etl.razor .etl-clip-main {
+  cursor: crosshair;
+}
+.etl-box {
+  position: absolute;
+  z-index: 7;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  pointer-events: none;
+}
+.etl-row .etl-lane.audio svg {
+  display: block;
+  height: 100%;
+}
+@media (max-width: 700px) {
+  .etl,
+  .etl-scroll {
+    --etl-head: 104px;
+  }
+  .etl-h-flags .etl-flag.f-hidden {
+    display: none;
+  }
+  .etl-tools .etl-sep,
+  .etl-tools button:nth-child(n + 8) {
+    display: none;
+  }
+}
+.etl-headcap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  pointer-events: none;
+  z-index: 3;
+  will-change: transform;
+}
+.etl-headcap::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  background: #ff4d5e;
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+}
+.etl-headcap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: #ff4d5e;
+}
 /* ---------- media library, trim window, export window (media/*) ---------- */
 .mx-lib {
   display: flex;
