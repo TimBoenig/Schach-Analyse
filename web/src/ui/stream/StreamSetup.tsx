@@ -21,6 +21,8 @@ import { BRAND, FILE_PREFIX } from "../../brand";
 import { t } from "../../i18n";
 import { navigate } from "../router";
 import { StreamApp, type PromoTest } from "./StreamApp";
+import { sampleAlert } from "./chat";
+import type { AlertKind, StreamAlert } from "../../domain/streamChat";
 import "../styles.css";
 import "./stream.css";
 
@@ -36,7 +38,7 @@ function load(): StreamConfig {
 }
 
 const SCENE_LABEL = (): [StreamScene, string, string][] => [
-  ["live", t("Live"), t("Brett, Webcam-Rahmen, Zugliste, Ticker und die Einblendungen. Das ist die Hauptszene.")],
+  ["live", t("Live"), t("Brett, Webcam-Rahmen, Zugliste, Chat, Alerts, Ticker und die Einblendungen. Das ist die Hauptszene.")],
   ["start", t("Gleich geht's los"), t("Countdown, Demo-Partie und wechselnde Karten.")],
   ["brb", t("Pause"), t("Gleich zurück, mit Fun Facts und wechselnden Karten.")],
   ["end", t("Ende"), t("Danke, Adresse und deine Profile.")],
@@ -44,6 +46,8 @@ const SCENE_LABEL = (): [StreamScene, string, string][] => [
   ["cam", t("Nur Webcam-Rahmen"), t("Einzelne Ebene mit dem animierten Rahmen.")],
   ["ticker", t("Nur Ticker"), t("Einzelne Ebene mit dem wechselnden Textband.")],
   ["promo", t("Nur Einblendungen"), t("Einzelne Ebene: regelmäßige EndGameKing-Einblendungen.")],
+  ["chat", t("Nur Chat"), t("Einzelne Ebene mit dem Twitch-Chat im Seitenstil.")],
+  ["alerts", t("Nur Alerts"), t("Einzelne Ebene mit Abo-, Raid- und Bits-Alerts.")],
 ];
 
 function Copy({ text }: { text: string }) {
@@ -67,6 +71,7 @@ export function StreamSetup() {
   const [cfg, setCfg] = useState<StreamConfig>(load);
   const [scene, setScene] = useState<StreamScene>("live");
   const [test, setTest] = useState<PromoTest | undefined>();
+  const [alertTest, setAlertTest] = useState<StreamAlert | undefined>();
   const origin = typeof location === "undefined" ? "" : location.origin;
   const set = <K extends keyof StreamConfig>(k: K, v: StreamConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
   useEffect(() => {
@@ -127,6 +132,10 @@ export function StreamSetup() {
             <input type="text" autocapitalize="off" autocorrect="off" value={cfg.user} onInput={(e) => set("user", e.currentTarget.value.replace(/[^\w-]/g, ""))} />
           </label>
           <label class="field">
+            <span>{t("Dein Twitch-Kanal (für Chat und Alerts)")}</span>
+            <input type="text" autocapitalize="off" autocorrect="off" maxLength={25} value={cfg.channel} onInput={(e) => set("channel", e.currentTarget.value.replace(/[^\w]/g, ""))} />
+          </label>
+          <label class="field">
             <span>{t("Name auf dem Webcam-Rahmen")}</span>
             <input type="text" maxLength={30} value={cfg.name} placeholder={BRAND} onInput={(e) => set("name", e.currentTarget.value)} />
           </label>
@@ -184,7 +193,15 @@ export function StreamSetup() {
             </button>
           ))}
         </div>
-        <StreamApp key={`${scene}${previewQuery}`} scene={scene} query={previewQuery} embedded test={test} />
+        <StreamApp key={`${scene}${previewQuery}`} scene={scene} query={previewQuery} embedded test={test} alertTest={alertTest} />
+        <div class="stream-promos">
+          <b>{t("Alert testen")}</b>
+          {(["sub", "gift", "raid", "cheer"] as AlertKind[]).map((k) => (
+            <button key={k} class="btn small" onClick={() => setAlertTest(sampleAlert(k))}>
+              {k}
+            </button>
+          ))}
+        </div>
         <div class="stream-promos">
           <b>{t("Einblendung testen")}</b>
           {PROMO_KINDS.map((k) => (
@@ -239,6 +256,7 @@ export function StreamSetup() {
           <li>{t("Wieder Plus, dann \"Browser-Quelle\". Füge die Adresse der Szene \"Live\" aus Abschnitt 3 ein, setze Breite 1920 und Höhe 1080 und bestätige. Die Browser-Quelle muss in der Liste über der Webcam stehen, damit der Rahmen vorne liegt.")}</li>
           <li>{t("Lege auf dieselbe Art die Szenen \"Start\", \"Pause\" und \"Ende\" an, jeweils nur mit der passenden Browser-Quelle (ohne Webcam).")}</li>
           <li>{t("Spielst du auf Lichess, zeigt das Brett deine Partie von selbst. Für chess.com wiederholt das Brett deine letzte beendete Partie, denn chess.com bietet keinen öffentlichen Live-Zugriff. Wer live von chess.com streamt, nimmt zusätzlich das Browserfenster auf und lässt unser Brett weg (Szene \"Nur Webcam-Rahmen\" plus Ticker und Einblendungen).")}</li>
+          <li>{t("Chat und Alerts: Trag oben deinen Twitch-Kanal ein, dann zeigt die Live-Szene den Chat und Alerts für Abos, Geschenk-Abos, Raids und Bits im Stil der Seite, ohne Anmeldung. Follows meldet Twitch nur mit Anmeldung; dafür kannst du zusätzlich die Alert-Box von Streamlabs nutzen. YouTube-Chat ist hier nicht dabei, nimm dafür die Chatbox von Streamlabs.")}</li>
           <li>{t("Unter Einstellungen > Stream verbindest du Twitch und YouTube. Mehrere Ziele gleichzeitig (Multistream) gibt es in Streamlabs je nach Tarif; sonst hilft ein Dienst wie Restream.")}</li>
           <li>{t("Vor dem Start: Szenen durchschalten, Ton prüfen, kurz den Test-Stream oder eine Aufnahme laufen lassen.")}</li>
         </ol>

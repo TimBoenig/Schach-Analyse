@@ -4,7 +4,7 @@
 // shown to viewers, not to the site's user.
 import { Chess } from "chess.js";
 
-export const STREAM_SCENES = ["live", "start", "brb", "end", "board", "cam", "promo", "ticker"] as const;
+export const STREAM_SCENES = ["live", "start", "brb", "end", "board", "cam", "promo", "ticker", "chat", "alerts"] as const;
 export type StreamScene = (typeof STREAM_SCENES)[number];
 export type StreamSource = "lichess" | "chesscom" | "demo";
 export type CamSide = "left" | "right" | "off";
@@ -15,6 +15,8 @@ export interface StreamConfig {
   user: string;
   /** Name on the webcam tag. */
   name: string;
+  /** Twitch channel whose chat and alerts the overlay shows ("" = none). */
+  channel: string;
   cam: CamSide;
   /** Minutes between the animated EndGameKing inserts; 0 = never. */
   every: number;
@@ -36,6 +38,7 @@ export const DEFAULT_CONFIG: StreamConfig = {
   source: "lichess",
   user: "",
   name: "",
+  channel: "",
   cam: "left",
   every: 4,
   minutes: 5,
@@ -62,6 +65,7 @@ export function parseStreamQuery(query: string): StreamConfig {
     source: source === "chesscom" || source === "demo" ? source : "lichess",
     user: text(q.get("user"), 40).replace(/[^\w-]/g, ""),
     name: text(q.get("name"), 30),
+    channel: /^[A-Za-z0-9_]{3,25}$/.test(q.get("channel") ?? "") ? (q.get("channel") as string) : "",
     cam: cam === "right" || cam === "off" ? cam : "left",
     every: num(q.get("every"), 0, 60, DEFAULT_CONFIG.every),
     minutes: num(q.get("minutes"), 0, 120, DEFAULT_CONFIG.minutes),
@@ -80,6 +84,7 @@ export function streamQuery(cfg: StreamConfig): string {
   if (cfg.source !== d.source) q.set("source", cfg.source);
   if (cfg.user) q.set("user", cfg.user);
   if (cfg.name) q.set("name", cfg.name);
+  if (cfg.channel) q.set("channel", cfg.channel);
   if (cfg.cam !== d.cam) q.set("cam", cfg.cam);
   if (cfg.every !== d.every) q.set("every", String(cfg.every));
   if (cfg.minutes !== d.minutes) q.set("minutes", String(cfg.minutes));

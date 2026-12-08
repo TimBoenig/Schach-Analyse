@@ -17,6 +17,7 @@ import {
   formatClock,
 } from "../../src/domain/stream";
 import { parseHash, toHash } from "../../src/ui/router";
+import { parseIrcLine, splitEmotes } from "../../src/domain/streamChat";
 
 describe("stream settings in the address", () => {
   it("round-trips only the settings that differ and cleans untrusted values", () => {
@@ -128,5 +129,35 @@ describe("webcam hole", () => {
     expect(left).toContain("fill-rule='evenodd'");
     expect(left).toContain("M82 100H938");
     expect(right).toContain("M982 100H1838");
+  });
+});
+
+describe("twitch chat lines", () => {
+  const head = "@badge-info=;color=#FF4500;display-name=Rook_Lover;emotes=25:0-4;id=abc;";
+  it("reads chat messages with emotes counted in characters", () => {
+    const e = parseIrcLine(`${head}bits=0 :rook_lover!rook_lover@rook_lover.tmi.twitch.tv PRIVMSG #tim :Kappa nice move`);
+    expect(e).toEqual({
+      type: "chat",
+      msg: { id: "abc", user: "Rook_Lover", color: "#FF4500", parts: [{ t: "emote", id: "25", v: "Kappa" }, { t: "text", v: " nice move" }] },
+    });
+    // An emoji before the emote is one character for Twitch but two UTF-16 units.
+    expect(splitEmotes("\u{1F600} Kappa", "25:2-6")).toEqual([{ t: "text", v: "\u{1F600} " }, { t: "emote", id: "25", v: "Kappa" }]);
+    expect(splitEmotes("hi", "25:0-9")).toEqual([{ t: "text", v: "hi" }]);
+  });
+
+  it("turns subs, gifts, raids and bits into alerts and ignores commands and the rest", () => {
+    const user = ":tmi.twitch.tv USERNOTICE #tim";
+    const resub = parseIrcLine(`@display-name=Anna;id=r1;msg-id=resub;msg-param-cumulative-months=12 ${user} :thanks`);
+    expect(resub).toMatchObject({ type: "alert", alert: { kind: "resub", user: "Anna", detail: "12 months in total" } });
+    const gift = parseIrcLine(`@display-name=Bo;id=g1;msg-id=subgift;msg-param-recipient-display-name=Cy ${user}`);
+    expect(gift).toMatchObject({ alert: { kind: "gift", detail: "gifted a sub to Cy" } });
+    const raid = parseIrcLine(`@id=x;msg-id=raid;msg-param-displayName=Dee;msg-param-viewerCount=42;display-name=Dee ${user}`);
+    expect(raid).toMatchObject({ alert: { kind: "raid", user: "Dee", detail: "raid with 42 viewers" } });
+    const cheer = parseIrcLine("@bits=250;display-name=Eve;id=c1 :eve!eve@eve.tmi.twitch.tv PRIVMSG #tim :cheer250 go");
+    expect(cheer).toMatchObject({ alert: { kind: "cheer", detail: "250 bits" } });
+    expect(parseIrcLine("@id=1;display-name=Fay :fay!fay@fay.tmi.twitch.tv PRIVMSG #tim :!discord")).toBeNull();
+    expect(parseIrcLine("@id=2;msg-id=announcement :tmi.twitch.tv USERNOTICE #tim :hi")).toBeNull();
+    expect(parseIrcLine("PING :tmi.twitch.tv")).toEqual({ type: "ping" });
+    expect(parseIrcLine(":tmi.twitch.tv 001 justinfan1 :Welcome")).toBeNull();
   });
 });

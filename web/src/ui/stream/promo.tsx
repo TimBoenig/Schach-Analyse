@@ -38,6 +38,7 @@ export function PromoBody({ kind }: { kind: PromoKind }) {
             </svg>
             <span class="typed">{BRAND_DOMAIN}</span>
             <i class="caret" />
+            <em class="go">Analyse</em>
           </div>
         </div>
       );
@@ -52,6 +53,7 @@ export function PromoBody({ kind }: { kind: PromoKind }) {
                 <div>
                   <i style={{ "--w": `${v}%` }} />
                 </div>
+                <em>{v}%</em>
               </div>
             ))}
           </div>
@@ -108,12 +110,25 @@ export function PromoBody({ kind }: { kind: PromoKind }) {
   }
 }
 
-function Foot() {
+/** Brand row on top of every card: logo, name and the address as a pill. */
+function Head() {
   return (
-    <div class="pc-foot">
+    <div class="pc-head">
       <img src={logoSrc()} alt="" />
-      <b>{BRAND_DOMAIN}</b>
+      <b>{BRAND}</b>
+      <span>{BRAND_DOMAIN}</span>
     </div>
+  );
+}
+
+/** Decorations shared by all cards: moving light, faint king, countdown bar, entry bars. */
+function Deco() {
+  return (
+    <>
+      <img class="pc-king" src={logoSrc()} alt="" aria-hidden="true" />
+      <div class="pc-shine" aria-hidden="true" />
+      <div class="pc-timer" aria-hidden="true" />
+    </>
   );
 }
 
@@ -162,8 +177,9 @@ export function PromoShow({ kind, style, leaving }: { kind: PromoKind; style: Pr
         </div>
       )}
       <div class="pc-card">
+        <Deco />
+        <Head />
         <PromoBody kind={kind} />
-        <Foot />
       </div>
     </div>
   );
@@ -179,8 +195,9 @@ export function RotatingPromo({ seconds = 8 }: { seconds?: number }) {
   return (
     <div class="st-rotate" key={i}>
       <div class="pc-card inline">
+        <Deco />
+        <Head />
         <PromoBody kind={PROMO_KINDS[i % PROMO_KINDS.length]} />
-        <Foot />
       </div>
     </div>
   );

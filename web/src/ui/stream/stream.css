@@ -486,108 +486,401 @@ html.stream-page #app {
   animation-name: st-in-up;
 }
 
+/* --- Chat and alerts ----------------------------------------------------------- */
+.st-chatslot,
+.st-alertslot {
+  position: absolute;
+}
+.st-live.side-left .st-chatslot {
+  left: 520px;
+  top: 650px;
+}
+.st-live.side-right .st-chatslot {
+  left: 1420px;
+  top: 650px;
+}
+.st-live.side-solo .st-chatslot {
+  left: 60px;
+  top: 480px;
+}
+.st-live.side-solo .st-chat {
+  height: 500px;
+}
+.st-chatslot {
+  animation: st-in-up 0.8s 0.3s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.st-chat {
+  width: 420px;
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(26, 30, 48, 0.82), rgba(10, 12, 20, 0.82));
+  border: 1px solid var(--st-edge);
+  overflow: hidden;
+}
+.st-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px 8px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+.st-chat-head i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+.st-chat-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 16px 14px;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 28%);
+  -webkit-mask-image: linear-gradient(transparent, #000 28%);
+}
+.st-chat-empty {
+  color: var(--text-3);
+  font-size: 22px;
+}
+.st-msg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 22px;
+  line-height: 1.3;
+  animation: st-msg-in 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.st-msg b {
+  font-weight: 750;
+}
+.st-msg span {
+  overflow-wrap: anywhere;
+}
+.st-emote {
+  height: 1.3em;
+  vertical-align: middle;
+}
+@keyframes st-msg-in {
+  from {
+    opacity: 0;
+    transform: translateX(-30px) scale(0.96);
+  }
+}
+
+.st-alertslot {
+  left: 560px;
+  top: 220px;
+  width: 800px;
+}
+.st-alert {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.st-alert-rays {
+  position: absolute;
+  width: 900px;
+  height: 900px;
+  top: 50%;
+  left: 50%;
+  margin: -450px 0 0 -450px;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--accent) 38%, transparent) 0 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 8%, transparent 62%);
+  -webkit-mask-image: radial-gradient(circle, #000 8%, transparent 62%);
+  animation: st-rays 7s linear both;
+}
+@keyframes st-rays {
+  0% {
+    opacity: 0;
+    transform: rotate(0) scale(0.4);
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(50deg) scale(1.1);
+  }
+}
+.st-alert-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  width: 760px;
+  padding: 36px 48px 40px;
+  border-radius: 30px;
+  background: linear-gradient(150deg, rgba(30, 34, 58, 0.96), rgba(10, 12, 22, 0.96));
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6), 0 0 100px color-mix(in srgb, var(--accent) 40%, transparent);
+  overflow: hidden;
+  animation: st-alert-in 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.st-alert.leaving .st-alert-card {
+  animation: st-alert-out 0.6s cubic-bezier(0.6, 0, 0.9, 0.4) both;
+}
+@keyframes st-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(70px) scale(0.7) rotate(-3deg);
+  }
+}
+@keyframes st-alert-out {
+  to {
+    opacity: 0;
+    transform: translateY(-50px) scale(0.92);
+  }
+}
+.st-alert-icon {
+  flex: none;
+  width: 150px;
+  height: 150px;
+  display: grid;
+  place-items: center;
+  border-radius: 38px;
+  background: linear-gradient(145deg, var(--accent), var(--cta));
+  box-shadow: 0 0 60px color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: st-icon 1.4s 0.4s ease-in-out infinite alternate;
+}
+.st-alert-icon svg {
+  width: 84px;
+  height: 84px;
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.st-alert.gift .st-alert-icon svg,
+.st-alert.raid .st-alert-icon svg {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+@keyframes st-icon {
+  to {
+    transform: scale(1.07) rotate(4deg);
+  }
+}
+.st-alert-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.st-alert-kind {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+.st-alert-name {
+  font-size: 76px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: pc-rise 0.6s 0.25s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.st-alert-detail {
+  font-size: 34px;
+  color: var(--text-2);
+  animation: pc-rise 0.6s 0.4s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.st-alert-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  width: 100%;
+  background: linear-gradient(90deg, var(--cta), var(--accent));
+  transform-origin: 0 50%;
+  animation: pc-timer linear both;
+}
+
 /* --- Promo inserts ----------------------------------------------------------- */
 .st-promo {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  --dur: 9s;
+}
+.st-promo.takeover {
+  --dur: 8s;
 }
 .pc-card {
   position: relative;
   width: 860px;
-  min-height: 300px;
-  padding: 36px 44px 30px;
-  border-radius: 26px;
-  background: linear-gradient(150deg, rgba(24, 28, 44, 0.97), rgba(10, 12, 20, 0.97));
-  border: 1px solid var(--st-edge);
-  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6), 0 0 80px color-mix(in srgb, var(--accent) 28%, transparent);
+  padding: 26px 44px 38px;
+  border-radius: 28px;
+  background: linear-gradient(155deg, rgba(34, 38, 66, 0.97), rgba(10, 12, 22, 0.98) 70%);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: 0 44px 110px rgba(0, 0, 0, 0.65), 0 0 90px color-mix(in srgb, var(--accent) 30%, transparent);
   overflow: hidden;
 }
-.pc-card::before {
-  content: "";
+.pc-card > * {
+  position: relative;
+}
+/* Faint king in the corner, drifting. */
+.pc-card .pc-king {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 8px;
-  background: linear-gradient(var(--accent), var(--cta));
+  width: 420px;
+  right: -90px;
+  bottom: -120px;
+  opacity: 0.07;
+  filter: grayscale(1);
+  animation: st-float 9s ease-in-out infinite alternate;
 }
-.pc-card h2 {
-  margin: 0 0 8px;
-  font-size: 54px;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  font-weight: 750;
+/* Light that sweeps over the card once, a moment after it lands. */
+.pc-card .pc-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.14) 50%, transparent 62%);
+  transform: translateX(-130%);
+  animation: pc-shine 1.3s 0.9s ease-in-out both;
 }
-.pc-card p {
-  margin: 0 0 22px;
-  font-size: 28px;
-  color: var(--text-2);
+@keyframes pc-shine {
+  to {
+    transform: translateX(130%);
+  }
 }
-.pc-foot {
+/* Thin bar at the bottom that runs down with the time left. */
+.pc-card .pc-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: linear-gradient(90deg, var(--cta), var(--accent));
+  transform-origin: 0 50%;
+  animation: pc-timer var(--dur) linear both;
+}
+@keyframes pc-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.pc-head {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 24px;
-  font-size: 30px;
-  color: var(--accent-2);
+  margin-bottom: 18px;
+  font-size: 24px;
+  animation: pc-rise 0.5s 0.15s cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
-.pc-foot img {
+.pc-head img {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 11px;
 }
+.pc-head b {
+  letter-spacing: 0.01em;
+}
+.pc-head span {
+  margin-left: auto;
+  padding: 6px 18px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: #fff;
+  font-weight: 650;
+}
+@keyframes pc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+.pc-card h2 {
+  margin: 0 0 10px;
+  font-size: 58px;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  font-weight: 780;
+  animation: pc-rise 0.6s 0.28s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.pc-card p {
+  margin: 0 0 24px;
+  font-size: 28px;
+  color: var(--text-2);
+  animation: pc-rise 0.6s 0.42s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.pc-body > :not(h2):not(p) {
+  animation: pc-rise 0.6s 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+/* Corner card: a lower-third on the side of the move list. */
 .st-promo.corner .pc-card {
   position: absolute;
   left: 60px;
   bottom: 40px;
   width: 900px;
-  animation: pc-corner-in 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  --from: -125%;
+  animation: pc-corner-in 0.85s cubic-bezier(0.18, 1.1, 0.3, 1) both;
 }
-/* The card covers the move list (the least important part), on the side where it sits. */
 .st-live.side-right .st-promo.corner .pc-card {
   left: 960px;
+  --from: 125%;
 }
 .st-live.side-solo .st-promo.corner .pc-card {
   left: 510px;
+  --from: 0%;
 }
 .st-promo.corner.leaving .pc-card {
   animation: pc-corner-out 0.8s cubic-bezier(0.6, 0, 0.9, 0.4) both;
 }
-.st-promo.corner .pc-card {
-  --from: -120%;
-}
-.st-live.side-right .st-promo.corner .pc-card {
-  --from: 120%;
-}
 @keyframes pc-corner-in {
   from {
     opacity: 0;
-    transform: translateX(var(--from)) skewX(-12deg);
+    transform: translateX(var(--from)) skewX(-14deg) scale(0.92);
   }
 }
 @keyframes pc-corner-out {
   to {
     opacity: 0;
-    transform: translateX(var(--from)) skewX(-12deg);
+    transform: translateX(var(--from)) skewX(-14deg);
   }
 }
+
+/* Takeover: whole screen, bigger type, bars wipe across first. */
 .st-promo.takeover .pc-card {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 1280px;
-  min-height: 560px;
-  padding: 70px 90px 56px;
+  width: 1360px;
+  padding: 44px 100px 70px;
   transform: translate(-50%, -50%);
-  animation: pc-take-in 0.5s 0.35s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  animation: pc-take-in 0.6s 0.35s cubic-bezier(0.2, 1.2, 0.4, 1) both;
 }
 .st-promo.takeover .pc-card h2 {
-  font-size: 96px;
+  font-size: 104px;
 }
 .st-promo.takeover .pc-card p {
-  font-size: 40px;
+  font-size: 42px;
 }
-.st-promo.takeover .pc-foot {
-  font-size: 44px;
+.st-promo.takeover .pc-head {
+  font-size: 32px;
+  margin-bottom: 30px;
+}
+.st-promo.takeover .pc-head img {
+  width: 56px;
+  height: 56px;
 }
 .st-promo.takeover.leaving .pc-card {
   animation: pc-take-out 0.45s both;
@@ -595,16 +888,15 @@ html.stream-page #app {
 @keyframes pc-take-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -46%) scale(0.92);
+    transform: translate(-50%, -44%) scale(0.88);
   }
 }
 @keyframes pc-take-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -54%) scale(1.05);
+    transform: translate(-50%, -56%) scale(1.06);
   }
 }
-/* Three slanted bars sweep across before the card appears and again when it leaves. */
 .pc-curtain {
   position: absolute;
   inset: 0;
@@ -643,7 +935,7 @@ html.stream-page #app {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(5, 6, 10, 0.88);
+  background: radial-gradient(circle at 50% 45%, rgba(20, 24, 48, 0.9), rgba(4, 5, 9, 0.95));
   animation: pc-dim 0.4s 0.3s both;
 }
 .st-promo.takeover.leaving::before {
@@ -665,17 +957,19 @@ html.stream-page #app {
   display: flex;
   align-items: center;
   gap: 18px;
-  height: 92px;
-  padding: 0 32px;
-  border-radius: 46px;
+  height: 100px;
+  padding: 0 16px 0 34px;
+  border-radius: 50px;
   background: #fff;
   color: #10131c;
-  font-size: 44px;
+  font-size: 46px;
   font-weight: 600;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent), 0 20px 50px rgba(0, 0, 0, 0.4);
 }
 .pc-search svg {
   width: 44px;
   height: 44px;
+  flex: none;
   fill: none;
   stroke: #10131c;
   stroke-width: 2.4;
@@ -686,7 +980,7 @@ html.stream-page #app {
   overflow: hidden;
   white-space: nowrap;
   width: 0;
-  animation: pc-type 1.5s 0.7s steps(15) forwards;
+  animation: pc-type 1.5s 0.9s steps(15) forwards;
 }
 @keyframes pc-type {
   to {
@@ -695,7 +989,7 @@ html.stream-page #app {
 }
 .pc-search .caret {
   width: 3px;
-  height: 52px;
+  height: 54px;
   background: var(--cta);
   animation: pc-blink 0.7s steps(1) infinite;
   margin-left: -14px;
@@ -705,32 +999,69 @@ html.stream-page #app {
     opacity: 0;
   }
 }
+.pc-search .go {
+  margin-left: auto;
+  padding: 0 34px;
+  height: 70px;
+  display: grid;
+  place-items: center;
+  border-radius: 35px;
+  background: linear-gradient(135deg, var(--cta), var(--accent));
+  color: #fff;
+  font-style: normal;
+  font-size: 32px;
+  opacity: 0;
+  animation: pc-go 0.5s 2.5s cubic-bezier(0.2, 1.4, 0.4, 1) forwards, pc-pulse 1.1s 3s ease-in-out infinite alternate;
+}
+@keyframes pc-go {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pc-pulse {
+  to {
+    transform: scale(1.06);
+  }
+}
 .pc-bars {
   display: grid;
-  gap: 16px;
+  gap: 18px;
   margin: 14px 0 6px;
 }
 .pc-bar {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 270px 1fr 70px;
   align-items: center;
   gap: 18px;
-  font-size: 28px;
-  color: var(--text-2);
+  font-size: 30px;
+  color: #fff;
 }
 .pc-bar div {
-  height: 22px;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.08);
+  height: 26px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.09);
   overflow: hidden;
 }
 .pc-bar i {
   display: block;
   height: 100%;
   width: 0;
-  border-radius: 11px;
+  border-radius: 13px;
   background: linear-gradient(90deg, var(--cta), var(--accent));
+  box-shadow: 0 0 24px var(--accent);
   animation: pc-grow 1s var(--d) cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+.pc-bar em {
+  font-style: normal;
+  text-align: right;
+  color: var(--accent-2);
+  font-weight: 700;
+  opacity: 0;
+  animation: pc-go 0.4s calc(var(--d) + 0.7s) both;
 }
 @keyframes pc-grow {
   to {
@@ -740,13 +1071,14 @@ html.stream-page #app {
 .pc-body.ring {
   display: flex;
   align-items: center;
-  gap: 36px;
+  gap: 40px;
 }
 .pc-ring {
-  width: 220px;
-  height: 220px;
+  width: 240px;
+  height: 240px;
   flex: none;
   transform: rotate(-90deg);
+  filter: drop-shadow(0 0 24px color-mix(in srgb, var(--accent) 55%, transparent));
 }
 .pc-ring text {
   transform: rotate(90deg);
@@ -767,7 +1099,7 @@ html.stream-page #app {
   stroke-linecap: round;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: pc-ring 1.3s 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+  animation: pc-ring 1.4s 0.6s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
 }
 @keyframes pc-ring {
   to {
@@ -776,23 +1108,27 @@ html.stream-page #app {
 }
 .pc-table {
   display: grid;
-  gap: 8px;
-  margin: 12px 0 6px;
+  gap: 10px;
+  margin: 14px 0 6px;
 }
 .pc-trow {
   display: grid;
-  grid-template-columns: 54px 1fr auto;
-  gap: 14px;
+  grid-template-columns: 56px 1fr auto;
+  gap: 16px;
   align-items: center;
-  height: 52px;
-  padding: 0 22px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 28px;
+  height: 58px;
+  padding: 0 24px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 30px;
   animation: st-in-right 0.6s var(--d) cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
+.pc-trow b {
+  color: var(--accent-2);
+}
 .pc-trow.me {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 38%, transparent), color-mix(in srgb, var(--accent) 12%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
   font-weight: 700;
 }
 .pc-trow em {
@@ -807,13 +1143,14 @@ html.stream-page #app {
 }
 .pc-social div {
   display: grid;
-  padding: 14px 20px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
+  padding: 16px 22px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+  border-left: 5px solid var(--accent);
   animation: st-in-up 0.5s var(--d) both;
 }
 .pc-social b {
-  font-size: 30px;
+  font-size: 32px;
 }
 .pc-social span {
   color: var(--text-2);
@@ -821,7 +1158,7 @@ html.stream-page #app {
 }
 .st-example {
   display: inline-block;
-  margin-top: 10px;
+  margin-top: 12px;
   padding: 3px 12px;
   border-radius: 8px;
   border: 1px solid var(--st-edge);
@@ -884,9 +1221,16 @@ html.stream-page #app {
   bottom: 70px;
 }
 .pc-card.inline {
-  min-height: 0;
   width: 900px;
-  padding: 26px 40px 22px;
+  padding: 20px 40px 30px;
+}
+.pc-card.inline .pc-head {
+  margin-bottom: 10px;
+  font-size: 20px;
+}
+.pc-card.inline .pc-head img {
+  width: 32px;
+  height: 32px;
 }
 .pc-card.inline h2 {
   font-size: 42px;
@@ -910,11 +1254,8 @@ html.stream-page #app {
   height: 42px;
   font-size: 24px;
 }
-.pc-card.inline .pc-foot {
-  margin-top: 14px;
-  font-size: 26px;
-}
 .st-rotate {
+  --dur: 8s;
   animation: st-line 8s both;
 }
 .st-end {
