@@ -5,9 +5,11 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { BRAND, BRAND_DOMAIN, socialLinks } from "../../brand";
+import type { StreamAlert } from "../../domain/streamChat";
 import { parseStreamQuery, STREAM_SCENES, type PromoKind, type PromoStyle, type StreamConfig, type StreamScene } from "../../domain/stream";
 import { Backdrop, BrandChip, CamFrame, Countdown, LiveBoard, MovePanel, Ticker, logoSrc, useFit, useLiveGame } from "./parts";
 import { PromoLayer, PromoShow, RotatingPromo } from "./promo";
+import { AlertCard, ChatList, useChatHub } from "./chat";
 
 const FACTS = [
   "The shortest possible checkmate takes just two moves.",
@@ -15,12 +17,14 @@ const FACTS = [
   "Under the 75-move rule a game can last at most 5,898 moves.",
 ];
 
-function Live({ cfg, layer, test }: { cfg: StreamConfig; layer?: "board" | "cam" | "ticker" | "promo"; test?: PromoTest }) {
+function Live({ cfg, layer, test, alertTest, demoChat }: { cfg: StreamConfig; layer?: "board" | "cam" | "ticker" | "promo" | "chat" | "alerts"; test?: PromoTest; alertTest?: StreamAlert; demoChat?: boolean }) {
   const state = useLiveGame(cfg);
+  const wantsChat = !layer || layer === "chat" || layer === "alerts";
+  const hub = useChatHub(wantsChat ? cfg : { ...cfg, channel: "" }, Boolean(demoChat) && wantsChat, alertTest);
   const side = cfg.cam === "right" ? "right" : cfg.cam === "off" ? "solo" : "left";
   const all = !layer;
   return (
-    <Backdrop on={all && cfg.bg}>
+    <Backdrop on={all && cfg.bg} hole={all && cfg.cam !== "off" ? cfg.cam : undefined}>
       <div class={`st-live side-${side}`}>
         {all && <BrandChip />}
         {(all || layer === "cam") && cfg.cam !== "off" && (
@@ -39,7 +43,17 @@ function Live({ cfg, layer, test }: { cfg: StreamConfig; layer?: "board" | "cam"
           </div>
         )}
         {(all || layer === "ticker") && <Ticker msg={cfg.msg} />}
+        {(all || layer === "chat") && (
+          <div class="st-chatslot">
+            <ChatList messages={hub.messages} />
+          </div>
+        )}
         {(all || layer === "promo") && <PromoLayer every={cfg.every} />}
+        {(all || layer === "alerts") && hub.alert && (
+          <div class="st-alertslot">
+            <AlertCard alert={hub.alert} leaving={hub.leaving} />
+          </div>
+        )}
         {test && <PromoShow key={test.id} kind={test.kind} style={test.style} leaving={false} />}
       </div>
     </Backdrop>
@@ -111,7 +125,7 @@ export interface PromoTest {
   style: PromoStyle;
 }
 
-export function StreamApp({ scene, query, embedded, test }: { scene: string; query: string; embedded?: boolean; test?: PromoTest }) {
+export function StreamApp({ scene, query, embedded, test, alertTest }: { scene: string; query: string; embedded?: boolean; test?: PromoTest; alertTest?: StreamAlert }) {
   const cfg = useMemo(() => parseStreamQuery(query), [query]);
   const box = useRef<HTMLDivElement>(null);
   const scale = useFit(embedded ? box : undefined);
@@ -123,8 +137,8 @@ export function StreamApp({ scene, query, embedded, test }: { scene: string; que
   return (
     <div class={`st-root${embedded ? " embedded" : ""}`} style={style} ref={box}>
       <div class="st-stage" style={{ transform: `scale(${scale})` }}>
-        {known === "live" && <Live cfg={cfg} test={test} />}
-        {(known === "board" || known === "cam" || known === "ticker" || known === "promo") && <Live cfg={cfg} layer={known} test={test} />}
+        {known === "live" && <Live cfg={cfg} test={test} alertTest={alertTest} demoChat={embedded} />}
+        {(known === "board" || known === "cam" || known === "ticker" || known === "promo" || known === "chat" || known === "alerts") && <Live cfg={cfg} layer={known} test={test} alertTest={alertTest} demoChat={embedded} />}
         {(known === "start" || known === "brb") && <Between cfg={cfg} scene={known} />}
         {known === "end" && <End cfg={cfg} />}
       </div>
