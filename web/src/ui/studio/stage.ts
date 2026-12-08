@@ -1,5 +1,6 @@
 // Puts the pieces together for one frame: timeline -> 3D board -> 2D layer.
 // Used by the editor preview and, at full size, by the video export.
+import { applyLanes } from "./trackOps";
 import { lang } from "../../i18n";
 import { Orb } from "../coach/orb";
 import { compose, type Assets, type ComposeOptions } from "./compose";
@@ -142,6 +143,7 @@ export class StudioStage {
   private boardMap: ViralView | null = null;
 
   paint(timeline: Timeline, project: StudioProject, tk: number, opts: ComposeOptions = {}): Frame | null {
+    project = applyLanes(project);
     const tr = transitionAt(timeline, tk);
     let frame: Frame | null;
     if (tr && TWO_FRAME.has(tr.kind)) {
