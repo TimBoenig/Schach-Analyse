@@ -11,6 +11,23 @@ import type { StudioProject } from "../model";
 import { clipEnd, clipLength, type Track, type TrackClip } from "../tracks";
 import { mediaFile, type MediaItem } from "./mediaLibrary";
 import { seekVideo } from "./probe";
+import { clampSpeed, sourceTime, volumeAt, volumeEnvelope } from "../fx/clipFx";
+import { type Drawable, drawClip, fxOf, paintTrackTransition } from "../fx/clipRender";
+
+const snaps = new Map<string, HTMLCanvasElement>();
+/** A copy of the canvas as it is now (one reusable buffer per name). */
+function snapshotOf(ctx: CanvasRenderingContext2D, name: string): HTMLCanvasElement {
+  let c = snaps.get(name);
+  if (!c) snaps.set(name, (c = document.createElement("canvas")));
+  if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) {
+    c.width = ctx.canvas.width;
+    c.height = ctx.canvas.height;
+  }
+  const x = c.getContext("2d")!;
+  x.globalCompositeOperation = "copy";
+  x.drawImage(ctx.canvas, 0, 0);
+  return c;
+}
 
 /** One clip's sound in the mix: buffer, video second it starts at, second of the file it starts from, length, level. */
 export interface ClipSound {
@@ -19,6 +36,10 @@ export interface ClipSound {
   offset: number;
   dur: number;
   vol: number;
+  /** Playback rate (the clip's speed, 1 = normal); `dur` is in timeline seconds, so the file stretch played is dur * rate. */
+  rate?: number;
+  /** Volume curve as [seconds since the clip's start, factor] points (fx/clipFx.ts volumeEnvelope); `vol` is then the level without it. */
+  env?: [number, number][];
 }
 
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
@@ -30,7 +51,7 @@ const trackOf = (project: Pick<StudioProject, "tracks">, c: TrackClip): Track | 
 export const clipActive = (c: TrackClip, tk: number): boolean => tk >= c.position && tk < clipEnd(c);
 
 /** The second of the source file a clip shows at video second `tk` (normal speed; speed changes come from the clip's effects). */
-export const sourceSecond = (c: TrackClip, tk: number): number => c.start + Math.max(0, Math.min(clipLength(c), tk - c.position));
+export const sourceSecond = (c: TrackClip, tk: number): number => sourceTime(fxOf(c.props), Math.max(0, Math.min(clipLength(c), tk - c.position)), c.start, c.end);
 
 /**
  * The picture clips at `tk`, in drawing order: lowest track first, the first track of the list (top, in front) last. Clips of
@@ -48,7 +69,7 @@ export function visibleClips(project: Pick<StudioProject, "tracks" | "clips">, k
 }
 
 /** The level of a clip's sound: its own volume property (1 = as recorded), never above 2. */
-export const clipVolume = (c: TrackClip): number => Math.max(0, Math.min(2, num(c.props?.volume, 1)));
+export const clipVolume = (c: TrackClip): number => Math.max(0, Math.min(2, volumeAt(fxOf(c.props), c.start)));
 
 /** The sound plan of every clip with sound: films on video tracks and audio clips, without muted tracks. */
 export function clipSounds(project: Pick<StudioProject, "tracks" | "clips">, items: Map<string, MediaItem>, buffers: Map<string, AudioBuffer>): ClipSound[] {
@@ -58,9 +79,14 @@ export function clipSounds(project: Pick<StudioProject, "tracks" | "clips">, ite
     const item = items.get(c.media);
     const buf = buffers.get(c.media);
     if (!tr || tr.muted || !item || !item.hasAudio || !buf) continue;
-    const vol = clipVolume(c);
+    const fx = fxOf(c.props);
+    // Backwards and time-remapped clips would need a reversed buffer: they are silent rather than wrong.
+    if (fx?.reverse || (Array.isArray(fx?.time) && fx.time.length > 1)) continue;
+    const dur = clipLength(c);
+    const animated = Array.isArray(fx?.volume) && fx.volume.length > 1;
+    const vol = animated ? 1 : clipVolume(c);
     if (vol <= 0) continue;
-    out.push({ buf, t: c.position, offset: c.start, dur: clipLength(c), vol });
+    out.push({ buf, t: c.position, offset: c.start, dur, vol, ...(fx?.speed && fx.speed !== 1 ? { rate: clampSpeed(fx.speed) } : {}), ...(animated ? { env: volumeEnvelope(fx, c.start, dur) } : {}) });
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -215,11 +241,11 @@ export class MediaFrames {
   }
 
   /** Draws the picture clips at `tk` over what is on the canvas. */
-  paint(ctx: CanvasRenderingContext2D, project: Pick<StudioProject, "tracks" | "clips">, tk: number): void {
+  paint(ctx: CanvasRenderingContext2D, project: Pick<StudioProject, "tracks" | "clips"> & Partial<Pick<StudioProject, "transitions">>, tk: number): void {
     for (const c of visibleClips(project, this.kinds, tk)) {
       const item = this.items.get(c.media);
       if (!item) continue;
-      let src: CanvasImageSource | null = null;
+      let src: Drawable | null = null;
       let sw = item.width;
       let sh = item.height;
       if (item.kind === "image") {
@@ -239,8 +265,22 @@ export class MediaFrames {
       }
       if (!src) continue;
       const local = tk - c.position;
-      if (!painter?.(ctx, src, c, local, sw, sh)) drawClipPlain(ctx, src, sw, sh, c);
+      // A transition lying on this clip's track blends the clip in over what is below it (fx/clipTransitions.ts).
+      const tr = (project.transitions ?? []).find((w) => w.track === c.track && tk >= w.position && tk < w.position + w.duration && w.position < clipEnd(c) && w.position + w.duration > c.position);
+      if (tr) {
+        const below = snapshotOf(ctx, "below");
+        this.drawOne(ctx, c, src, sw, sh, local);
+        const above = snapshotOf(ctx, "above");
+        paintTrackTransition(ctx, below, above, tr, tk);
+      } else this.drawOne(ctx, c, src, sw, sh, local);
     }
+  }
+
+  private drawOne(ctx: CanvasRenderingContext2D, c: TrackClip, src: Drawable, sw: number, sh: number, local: number): void {
+    if (painter?.(ctx, src, c, local, sw, sh)) return;
+    // Key time of the clip: its in-point plus the seconds since it came on the timeline (fx/clipFx.ts).
+    if (c.props) drawClip(ctx, src, fxOf(c.props), c.start + Math.max(0, local), ctx.canvas.width, ctx.canvas.height, { srcW: sw, srcH: sh });
+    else drawClipPlain(ctx, src, sw, sh, c);
   }
 
   /** Decoded sound of every file the project's clips need, decoded once and kept (`decode` = the audio context's). */

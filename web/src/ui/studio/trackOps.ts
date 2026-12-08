@@ -7,7 +7,7 @@ import { moveTokens, newId, type Caption, type Engage, type Scene, type StudioPr
 import type { SfxCue } from "./sfx";
 import type { Timeline } from "./timeline";
 import { overlayWindow } from "./overlays";
-import { clipEnd, clipLength, MAX_TRACKS, type Marker, type Track, type TrackClip, type TrackKind, type TrackTransition } from "./tracks";
+import { clipEnd, clipLength, clipSpeed, MAX_TRACKS, type Marker, type Track, type TrackClip, type TrackKind, type TrackTransition } from "./tracks";
 import { t } from "../../i18n";
 
 // ---------------------------------------------------------------- items and lanes
@@ -258,11 +258,13 @@ export function clampMove(p: StudioProject, tl: Timeline, refs: ItemRef[], dt: n
  */
 export function trimClip(c: TrackClip, edge: "start" | "end", dt: number, mediaDur = 0): TrackClip {
   if (edge === "start") {
-    let d = Math.max(dt, -c.start, -c.position);
+    // dt is timeline seconds; the in-point moves by source seconds (a clip at 2x covers two source seconds per second).
+    const spd = clipSpeed(c);
+    let d = Math.max(dt, -c.start / spd, -c.position);
     d = Math.min(d, clipLength(c) - MIN_CLIP);
-    return { ...c, position: r3(c.position + d), start: r3(c.start + d) };
+    return { ...c, position: r3(c.position + d), start: r3(c.start + d * spd) };
   }
-  let end = c.end + dt;
+  let end = c.end + dt * clipSpeed(c);
   if (mediaDur > 0) end = Math.min(end, mediaDur);
   end = Math.max(end, c.start + MIN_CLIP);
   return { ...c, end: r3(end) };
@@ -332,8 +334,9 @@ export function sliceItems(p: StudioProject, tl: Timeline, refs: ItemRef[] | nul
       const c = clips.find((x) => x.id === r.id);
       if (!c) continue;
       const local = at - c.position;
-      const left: TrackClip = { ...c, end: r3(c.start + local) };
-      const right: TrackClip = { ...structuredClone(c), id: mode === "right" ? c.id : newId("k"), position: r3(at), start: r3(c.start + local) };
+      const srcAt = c.start + local * clipSpeed(c);
+      const left: TrackClip = { ...c, end: r3(srcAt) };
+      const right: TrackClip = { ...structuredClone(c), id: mode === "right" ? c.id : newId("k"), position: r3(at), start: r3(srcAt) };
       let next: TrackClip[];
       if (mode === "both") next = clips.flatMap((x) => (x.id === c.id ? [left, right] : [x]));
       else if (mode === "left") {

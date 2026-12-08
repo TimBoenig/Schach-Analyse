@@ -4,6 +4,8 @@
 // clips are drawn over it, top track last. Shared by the timeline (EditTimeline.tsx, trackOps.ts), the media library
 // and preview/export (media thread) and clip properties/effects (clipFx.ts, which owns `TrackClip.props`).
 import type { StudioProject } from "./model";
+import { clampSpeed, clipDuration } from "./fx/clipFx";
+import { fxOf } from "./fx/clipRender";
 
 export type TrackKind = "video" | "audio";
 
@@ -61,10 +63,12 @@ export type LaneState = Partial<Record<string, { locked?: boolean; muted?: boole
 export const MAX_TRACKS = 24;
 export const MAX_CLIPS = 600;
 
-/** Length of a clip on the timeline (before speed changes from clipFx). */
-export const clipLength = (c: Pick<TrackClip, "start" | "end">): number => Math.max(0, c.end - c.start);
+/** Length of a clip on the timeline: its source range at its speed, plus a freeze frame (fx/clipFx.ts clipDuration). */
+export const clipLength = (c: Pick<TrackClip, "start" | "end"> & { props?: Record<string, unknown> }): number => (c.props ? clipDuration(fxOf(c.props), c.start, c.end) : Math.max(0, c.end - c.start));
+/** Speed of a clip (1 = normal): source seconds per timeline second. */
+export const clipSpeed = (c: { props?: Record<string, unknown> }): number => clampSpeed(typeof c.props?.speed === "number" ? c.props.speed : undefined);
 /** Second of the video at which the clip ends. */
-export const clipEnd = (c: Pick<TrackClip, "position" | "start" | "end">): number => c.position + clipLength(c);
+export const clipEnd = (c: Pick<TrackClip, "position" | "start" | "end"> & { props?: Record<string, unknown> }): number => c.position + clipLength(c);
 
 const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
 const str = (v: unknown, fallback = "", max = 120) => (typeof v === "string" ? v.slice(0, max) : fallback);
