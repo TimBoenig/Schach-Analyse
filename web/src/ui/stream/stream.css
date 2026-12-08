@@ -331,7 +331,8 @@ html.stream-page #app {
 }
 .st-row {
   display: grid;
-  grid-template-columns: 70px 1fr 1fr;
+  /* Narrow columns leave the right half of the panel free for the Streamlabs chat box. */
+  grid-template-columns: 70px 150px 150px;
   padding: 2px 0;
   color: var(--text-2);
 }
