@@ -31,6 +31,12 @@ export function isBotGame(g: RawGame, color: "white" | "black"): boolean {
  * The games without any computer opponent: a game counts as a bot game when
  * either side is one, since the comparison may look at it from both sides.
  */
+/** Setting: leave games against computer opponents out of the game list and every statistic. */
+export const EXCLUDE_BOTS_KEY = "stats.excludeBots";
+
+/** Either side is a computer. */
+export const hasBotOpponent = (g: RawGame): boolean => isBotGame(g, "white") || isBotGame(g, "black");
+
 export function withoutBots<G extends RawGame>(games: G[]): G[] {
-  return games.filter((g) => !isBotGame(g, "white") && !isBotGame(g, "black"));
+  return games.filter((g) => !hasBotOpponent(g));
 }

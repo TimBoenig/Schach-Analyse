@@ -55,6 +55,10 @@ export interface Selection {
   slip?: number;
   /** Chance per move to play any legal move at all (only the weakest bots). */
   wild?: number;
+  /** Always plays the n-th best move (0 = best, 1 = second best): the runner-up bot never plays the best. */
+  rank?: number;
+  /** Moves the bot refuses to play whenever it has any other legal move (the pacifist never captures). */
+  forbid?: (move: Move, board: Chess) => boolean;
 }
 
 export function lineWp(line: PvLine): number {
@@ -102,9 +106,25 @@ export interface Choice {
 }
 
 /** Draws a move; `legal` is every legal move of the position (for wild moves). */
-export function choose(fen: string, cands: Candidate[], sel: Selection, ply: number, lastUci: string | null, rng: () => number): Choice {
+export function choose(fen: string, allCands: Candidate[], sel: Selection, ply: number, lastUci: string | null, rng: () => number): Choice {
   const board = new Chess(fen);
   const legal = board.moves({ verbose: true });
+  let cands = allCands;
+  let declined = false;
+  if (sel.forbid) {
+    const allowed = legal.filter((m) => !sel.forbid!(m, board));
+    if (allowed.length && allowed.length < legal.length) {
+      const ok = new Set(allowed.map((m) => m.from + m.to + (m.promotion ?? "")));
+      cands = allCands.filter((c) => ok.has(c.uci));
+      declined = allCands.length > 0 && !ok.has(allCands[0].uci);
+      if (!cands.length) {
+        // Every engine move is forbidden: any other legal move, preferably a quiet one the engine had at least looked at.
+        const m = allowed[Math.floor(rng() * allowed.length)];
+        const uci = m.from + m.to + (m.promotion ?? "");
+        return { move: { uci, san: m.san, wp: Math.max(0, (allCands[0]?.wp ?? 0.5) - 0.1), line: { pv: [uci], cp: null, mate: null, depth: 0 } }, flavor: 1, slipped: false };
+      }
+    }
+  }
   if (sel.wild && rng() < sel.wild && legal.length > 1) {
     const m = legal[Math.floor(rng() * legal.length)];
     const uci = m.from + m.to + (m.promotion ?? "");
@@ -117,8 +137,9 @@ export function choose(fen: string, cands: Candidate[], sel: Selection, ply: num
     const uci = m.from + m.to + (m.promotion ?? "");
     return { move: { uci, san: m.san, wp: 0.5, line: { pv: [uci], cp: null, mate: null, depth: 0 } }, flavor: 0, slipped: true };
   }
-  if (cands.length === 1) return { move: cands[0], flavor: 0, slipped: false };
+  if (cands.length === 1) return { move: cands[0], flavor: declined ? 0.8 : 0, slipped: false };
   const best = cands[0];
+  if (sel.rank !== undefined) return { move: cands[Math.min(sel.rank, cands.length - 1)], flavor: sel.rank > 0 && cands.length > sel.rank ? 1 : 0, slipped: false };
   if (sel.slip && rng() < sel.slip) return { move: cands[Math.floor(rng() * cands.length)], flavor: 0, slipped: true };
   const T = Math.max(0.004, sel.temperature);
   const env: FlavorEnv = { fen, ply, all: cands, bestWp: best.wp, lastUci, rng };
@@ -130,7 +151,7 @@ export function choose(fen: string, cands: Candidate[], sel: Selection, ply: num
   const give = sel.give ?? 0;
   const scores = cands.map((c, k) => (-(best.wp - c.wp) + give * flavors[k]) / T);
   const k = sample(scores, rng);
-  return { move: cands[k], flavor: flavors[k], slipped: false };
+  return { move: cands[k], flavor: declined ? 0.8 : flavors[k], slipped: false };
 }
 
 // ---- what the flavors are made of ----

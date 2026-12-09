@@ -8,7 +8,8 @@ import { buildProfileInWorker } from "../../app/profileClient";
 import { statsFormat } from "../../domain/analysisDepth";
 import { buildWrapped, reportGames, WRAPPED_MIN_GAMES, type WrappedPeriod, type WrappedPeriodKey, wrappedCounts, wrappedPeriod, type WrappedReport, type OutroSlide, widerPeriod } from "../../domain/profile/wrapped";
 import { t } from "../../i18n";
-import { getSetting, listGames } from "../../storage/db";
+import { listStatGames } from "../../app/statGames";
+import { getSetting } from "../../storage/db";
 import { COACH_NAME, CoachAvatar } from "../Coach";
 import { IconClose, IconNext, IconPrev, IconPause, IconPlay, IconReset, IconShare } from "../icons";
 import { navigate } from "../router";
@@ -32,7 +33,7 @@ type State = { phase: "loading"; games: number } | { phase: "empty"; games: numb
 
 function useReport(periodKey: WrappedPeriodKey): State {
   const [state, setState] = useState<State>({ phase: "loading", games: 0 });
-  const { excludeBullet, ready } = useBulletPrefs();
+  const { excludeBullet, excludeBots, ready } = useBulletPrefs();
   useEffect(() => {
     if (!ready) return;
     let alive = true;
@@ -40,7 +41,7 @@ function useReport(periodKey: WrappedPeriodKey): State {
     const started = performance.now();
     void (async () => {
       try {
-        const [names, all] = await Promise.all([getSetting<string[]>("usernames", []), listGames()]);
+        const [names, all] = await Promise.all([getSetting<string[]>("usernames", []), listStatGames()]);
         const period = wrappedPeriod(periodKey);
         const format = statsFormat("All Formats", excludeBullet);
         const games = reportGames(all, names, format, period.date);
@@ -65,7 +66,7 @@ function useReport(periodKey: WrappedPeriodKey): State {
     return () => {
       alive = false;
     };
-  }, [periodKey, ready, excludeBullet]);
+  }, [periodKey, ready, excludeBullet, excludeBots]);
   return state;
 }
 

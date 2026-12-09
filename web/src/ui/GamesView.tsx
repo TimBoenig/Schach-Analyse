@@ -6,7 +6,7 @@ import { LiveDepth } from "./LiveDepth";
 import { importPgnText, type ImportResult } from "../api/import";
 import { importAccount } from "../app/accountImport";
 import { parsePgnTextDetailed } from "../domain/pgn";
-import { extractGameTimestamp, getUserColor, inDateFilter, isBulletGame } from "../domain/metrics";
+import { EXCLUDE_BOTS_KEY, extractGameTimestamp, getUserColor, hasBotOpponent, inDateFilter, isBulletGame } from "../domain/metrics";
 import { trFilter } from "../domain/i18n";
 import { PAGE_PERIODS, settleByCount } from "../domain/periods";
 import type { GameAnalysis, StoredGame } from "../domain/types";
@@ -311,7 +311,7 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
 
   const speeds = useMemo(() => [...new Set((games ?? []).map((g) => g.speed_category).filter((v): v is string => Boolean(v)))], [games]);
 
-  const { skipBullet } = useBulletPrefs();
+  const { skipBullet, excludeBots } = useBulletPrefs();
   const scoped = useMemo(
     () => (scope === "mine" && usernames.length ? (games ?? []).filter((g) => getUserColor(g, usernames)) : (games ?? [])),
     [games, usernames, scope],
@@ -326,18 +326,20 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
       if (filter === "open" && status(g) === "completed") return false;
       if (speed !== "all" && g.speed_category !== speed) return false;
       if (hideBullet && isBulletGame(g)) return false;
+      if (excludeBots && hasBotOpponent(g)) return false;
       if (period !== "All Time" && !inDateFilter(g, period)) return false;
       if (q && !`${g.white} ${g.black} ${g.opening ?? ""} ${g.event}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [scoped, filter, speed, search, period, hideBullet]);
+  }, [scoped, filter, speed, search, period, hideBullet, excludeBots]);
   // Games the period hides, so a list that starts on the last 30 days never looks like lost games.
   const hiddenOlder = useMemo(() => (period === "All Time" ? 0 : scoped.filter((g) => !inDateFilter(g, period)).length), [scoped, period]);
   const bulletCount = useMemo(() => scoped.filter((g) => isBulletGame(g)).length, [scoped]);
+  const botCount = useMemo(() => scoped.filter(hasBotOpponent).length, [scoped]);
 
   const summary = useMemo(() => summarize(filtered, usernames), [filtered, usernames]);
 
-  const open = scoped.filter((g) => status(g) !== "completed" && !((skipBullet || hideBullet) && isBulletGame(g))).map((g) => g.id);
+  const open = scoped.filter((g) => status(g) !== "completed" && !((skipBullet || hideBullet) && isBulletGame(g)) && !(excludeBots && hasBotOpponent(g))).map((g) => g.id);
 
   const runQuick = async () => {
     setQuick({ busy: true, text: t("Suche neue Partien auf chess.com …") });
@@ -479,6 +481,11 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
               <input type="checkbox" checked={hideBullet} onChange={(e) => setHideBullet(e.currentTarget.checked)} />
               
               {t("Bullet ausblenden ({bulletCount})", { bulletCount })}</label>
+          )}
+          {botCount > 0 && (
+            <label class="check-chip" title={t("Partien gegen Bots aus der Liste und aus allen Statistiken herausnehmen")}>
+              <input type="checkbox" checked={excludeBots} onChange={(e) => void setSetting(EXCLUDE_BOTS_KEY, e.currentTarget.checked)} />
+              {t("Bot-Partien ausblenden ({botCount})", { botCount })}</label>
           )}
           <PeriodSelect value={period} onChange={setPeriod} />
           <input

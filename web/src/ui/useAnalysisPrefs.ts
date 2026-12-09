@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { EXCLUDE_BULLET_KEY, SKIP_BULLET_KEY } from "../domain/analysisDepth";
+import { EXCLUDE_BOTS_KEY } from "../domain/metrics";
 import { getSetting, onDataChanged } from "../storage/db";
 
 export interface BulletPrefs {
@@ -8,15 +9,17 @@ export interface BulletPrefs {
   excludeBullet: boolean;
   /** Leave Bullet out of bulk and automatic analysis. */
   skipBullet: boolean;
+  /** Leave games against computer opponents out of the game list and the statistics. */
+  excludeBots: boolean;
 }
 
 // Kept between pages so a filter does not flash with Bullet before the setting loads.
-let last: BulletPrefs = { excludeBullet: false, skipBullet: false };
+let last: BulletPrefs = { excludeBullet: false, skipBullet: false, excludeBots: false };
 let loaded: Promise<BulletPrefs> | null = null;
 
 export function loadBulletPrefs(): Promise<BulletPrefs> {
-  loaded ??= Promise.all([getSetting<boolean>(EXCLUDE_BULLET_KEY, false), getSetting<boolean>(SKIP_BULLET_KEY, false)]).then(
-    ([excludeBullet, skipBullet]) => (last = { excludeBullet, skipBullet }),
+  loaded ??= Promise.all([getSetting<boolean>(EXCLUDE_BULLET_KEY, false), getSetting<boolean>(SKIP_BULLET_KEY, false), getSetting<boolean>(EXCLUDE_BOTS_KEY, false)]).then(
+    ([excludeBullet, skipBullet, excludeBots]) => (last = { excludeBullet, skipBullet, excludeBots }),
   );
   return loaded;
 }

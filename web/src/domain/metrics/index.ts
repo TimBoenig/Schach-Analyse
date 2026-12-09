@@ -12,7 +12,7 @@ export {
   pct,
 } from "./accumulators";
 export { calculateStats, getDrillDownItems } from "./aggregator";
-export { isBotGame, withoutBots } from "./bots";
+export { EXCLUDE_BOTS_KEY, hasBotOpponent, isBotGame, withoutBots } from "./bots";
 export * from "./constants";
 export {
   dateWindow,

@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { createBot } from "../../src/domain/bots/engineBot";
+import { clampEngineElo, ENGINE_ELO_DEFAULT, ENGINE_ELO_MAX, ENGINE_ELO_MIN, engineSettings, engineSpec } from "../../src/domain/bots/engineMode";
 import { choose, mirrorUci, toCandidates } from "../../src/domain/bots/pick";
 import { botById, roster } from "../../src/domain/bots/roster";
 import type { PickContext } from "../../src/domain/play/types";
@@ -61,6 +62,20 @@ describe("choosing a move", () => {
     expect(new Chess(START).moves({ verbose: true }).some((m) => m.from + m.to === c.move.uci)).toBe(true);
   });
 
+  it("the runner-up bot never plays the best move, and the pacifist never captures when it has a choice", () => {
+    const silver = tally({ temperature: 0.01, rank: 1 });
+    expect(silver).toEqual({ d2d4: 400 });
+    // White can take on e5 or play quietly; the engine prefers the capture.
+    const fen = "rnbqkbnr/pppp1ppp/8/4p3/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2";
+    const cands = toCandidates(fen, [line("d4e5", 80), line("g1f3", 20), line("c2c4", -10)]);
+    const rng = seeded();
+    for (let i = 0; i < 100; i++) expect(choose(fen, cands, { temperature: 0.01, forbid: (m) => m.isCapture() }, 2, null, rng).move.uci).not.toBe("d4e5");
+    // Only captures are legal: it has to take.
+    const forced = "7k/8/8/8/8/8/1q6/K7 w - - 0 1";
+    const kd = toCandidates(forced, [line("a1b2", 0)]);
+    expect(choose(forced, kd, { temperature: 0.01, forbid: (m) => m.isCapture() }, 2, null, rng).move.uci).toBe("a1b2");
+  });
+
   it("mirrors a move across the middle of the board", () => {
     expect(mirrorUci("e2e4")).toBe("e7e5");
     expect(mirrorUci("g8f6")).toBe("g1f3");
@@ -74,7 +89,7 @@ describe("roster", () => {
     expect(new Set(all.map((b) => b.id)).size).toBe(all.length);
     const ladder = all.filter((b) => b.kind === "standard" && b.elo !== null).map((b) => b.elo!);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
-    expect(all.filter((b) => b.kind === "special").length).toBeGreaterThanOrEqual(15);
+    expect(all.filter((b) => b.kind === "special").length).toBe(8);
     for (const b of all) {
       expect(b.voice.greet.length, b.id).toBeGreaterThan(0);
       expect(b.voice.win.length + b.voice.lose.length + b.voice.draw.length, b.id).toBeGreaterThan(2);
@@ -83,16 +98,36 @@ describe("roster", () => {
 
   it("every special bot has something that sets it apart from a plain bot", () => {
     for (const b of all.filter((x) => x.kind === "special")) {
-      const distinct = Boolean(b.repertoire) || Boolean(b.gifts) || typeof b.plan === "function" || typeof b.selection === "function" || Boolean((b.selection as { flavor?: unknown }).flavor) || b.pace.maxMs < 500 || b.pace.maxMs > 5000;
+      const distinct = Boolean(b.repertoire) || Boolean(b.gifts) || Boolean(b.phase) || typeof b.plan === "function" || typeof b.selection === "function" || Boolean((b.selection as { flavor?: unknown }).flavor) || (b.selection as { rank?: number }).rank !== undefined || Boolean((b.selection as { forbid?: unknown }).forbid) || b.pace.maxMs < 500 || b.pace.maxMs > 5000;
       expect(distinct, b.id).toBe(true);
     }
   });
 });
 
+describe("engine mode", () => {
+  it("gets stronger along the slider and plays full strength at the top", () => {
+    const at = (elo: number) => engineSettings(elo);
+    const elos = [400, 800, 1200, 1600, 2000, 2400];
+    for (let i = 1; i < elos.length; i++) {
+      expect(at(elos[i]).plan.depth).toBeGreaterThanOrEqual(at(elos[i - 1]).plan.depth);
+      expect(at(elos[i]).selection.temperature).toBeLessThan(at(elos[i - 1]).selection.temperature);
+    }
+    expect(at(2800).plan.depth).toBe(40);
+    expect(at(2800).selection.slip).toBeUndefined();
+    expect(engineSpec(2800).elo).toBeNull();
+    expect(engineSpec(1500).elo).toBe(1500);
+    // Out-of-range or broken values are pulled into the slider range.
+    expect(clampEngineElo(100)).toBe(ENGINE_ELO_MIN);
+    expect(clampEngineElo(9999)).toBe(ENGINE_ELO_MAX);
+    expect(clampEngineElo(Number.NaN)).toBe(ENGINE_ELO_DEFAULT);
+    expect(clampEngineElo(1234)).toBe(1250);
+  });
+});
+
 describe("a bot player", () => {
-  const spec = botById("gustav")!;
+  const spec = botById("frieda")!;
   const search = async () => LINES;
-  const bot = (rng: () => number, id = "gustav") => createBot(botById(id)!, { search, book: async () => ({}), rng });
+  const bot = (rng: () => number, id = "frieda") => createBot(botById(id)!, { search, book: async () => ({}), rng });
 
   it("never moves illegally, whatever the engine says", async () => {
     const b = bot(seeded(3), "emil");
@@ -111,7 +146,7 @@ describe("a bot player", () => {
     expect(res.thinkMs).toBeLessThan(600);
   });
 
-  it("the generous bot hangs a piece now and then, but not before move six", async () => {
+  it("the trap setter hangs a piece now and then, but not in the opening", async () => {
     // The knights can step onto fifth-rank squares that the black pawns on the sixth guard.
     const fen = "rnbqkbnr/8/pppppppp/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq - 0 1";
     const early = bot(() => 0.01);
@@ -126,13 +161,21 @@ describe("a bot player", () => {
     expect(board.attackers(m.to, "b").length).toBeGreaterThan(0);
   });
 
+  it("Dr. Hyde announces the change of mood", async () => {
+    const b = createBot(botById("hyde")!, { search: async () => LINES, book: async () => ({}), rng: seeded(11) });
+    const said: (string | undefined)[] = [];
+    for (const ply of [0, 2, 4, 12, 14]) said.push((await b.pickMove(ctx({ history: Array.from({ length: ply }, () => ({ uci: "a2a3", san: "a3", fenBefore: START, fenAfter: START, by: "me" as const })) }))).say);
+    // The first change (ply 12) is spoken; before it he only says what any bot says.
+    expect(botById("hyde")!.voice.shift).toContain(said[3]);
+  });
+
   it("accepts a draw only when it is not better, and not too early", () => {
     const b = bot(seeded(), "max");
     expect(b.answerDraw({ ply: 10, myColor: "white", lastWinChance: 0.4 }).accept).toBe(false);
     expect(b.answerDraw({ ply: 40, myColor: "white", lastWinChance: 0.8 }).accept).toBe(false);
     expect(b.answerDraw({ ply: 40, myColor: "white", lastWinChance: 0.45 }).accept).toBe(true);
     // The pacifist takes a draw almost any time.
-    expect(bot(seeded(), "rolf").answerDraw({ ply: 12, myColor: "white", lastWinChance: 0.7 }).accept).toBe(true);
+    expect(bot(seeded(), "pax").answerDraw({ ply: 12, myColor: "white", lastWinChance: 0.7 }).accept).toBe(true);
   });
 });
 

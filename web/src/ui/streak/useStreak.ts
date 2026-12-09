@@ -7,7 +7,8 @@ import { dailyActivity } from "../../domain/profile";
 import { activityDays, addReviewDay, computeStreak, DEFAULT_WEEK_GOAL, type StreakState } from "../../domain/streak";
 import { localDay } from "../../domain/training";
 import type { StoredGame } from "../../domain/types";
-import { getSetting, listGames, onDataChanged, setSetting } from "../../storage/db";
+import { listStatGames } from "../../app/statGames";
+import { getSetting, onDataChanged, setSetting } from "../../storage/db";
 
 // Synced settings, so the streak is the same on phone and PC.
 export const REVIEWS_KEY = "streak.reviews";
@@ -19,7 +20,7 @@ export async function loadStreak(today = localDay()): Promise<StreakState> {
     getSetting<string[]>(REVIEWS_KEY, []),
     getSetting<number>(WEEK_GOAL_KEY, DEFAULT_WEEK_GOAL),
     getSetting<string[]>("usernames", []),
-    listGames(),
+    listStatGames(),
   ]);
   const days = activityDays({ training: log, games: dailyActivity(games, names).map((d) => d.day), reviews });
   return computeStreak(days, today, goal);

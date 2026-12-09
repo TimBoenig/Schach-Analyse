@@ -30,7 +30,7 @@ import {
   type DepthChoice,
   type DepthScope,
 } from "../domain/analysisDepth";
-import { getUserColor } from "../domain/metrics";
+import { EXCLUDE_BOTS_KEY, getUserColor } from "../domain/metrics";
 import {
   HASH_OPTIONS,
   maxEnginesFor,
@@ -43,7 +43,7 @@ import {
   type PerfSettings,
 } from "../domain/performance";
 import { getSetting, listGames, setSetting } from "../storage/db";
-import { IconBolt, IconCpu, IconGauge, IconTimer } from "./icons";
+import { IconBolt, IconCpu, IconDuel, IconGauge, IconTimer } from "./icons";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { ENGINE_NAME } from "../engine/info";
 import { t, tj, dec } from "../i18n";
@@ -371,6 +371,12 @@ export function AnalysisSettingsCards() {
         <Toggle checked={bullet.skipBullet} onChange={(v) => void setSetting(SKIP_BULLET_KEY, v)} title={t("Bullet-Partien nicht analysieren")}>
           
           {t("Spart Zeit und Akku: „Alle analysieren“ und jede Automatik überspringen Bullet. Eine einzelne Partie kannst du weiter von Hand analysieren.")}
+        </Toggle>
+      </div>
+      <div class="card settings-card">
+        <SettingsHead icon={<IconDuel />} title={t("Bot-Partien")} sub={t("Partien, die du gegen Bots und die Engine spielst.")} />
+        <Toggle checked={bullet.excludeBots} onChange={(v) => void setSetting(EXCLUDE_BOTS_KEY, v)} title={t("Bot-Partien ausblenden")}>
+          {t("Sie verschwinden aus der Partienliste und zählen in keiner Statistik, im Training und in deiner Serie mit. Die Partien bleiben gespeichert.")}
         </Toggle>
       </div>
       <div class="card settings-card">

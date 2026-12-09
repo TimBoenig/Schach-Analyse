@@ -147,7 +147,8 @@ describe("first start", () => {
   });
 
   it("walks through every main area once, in the order of the navigation", () => {
-    const areas = AREAS.filter((a) => a.id !== "home" && a.id !== "settings");
+    // "play" is an area of its own but not a tour stop: the tour explains the analysis side.
+    const areas = AREAS.filter((a) => a.id !== "home" && a.id !== "play" && a.id !== "settings");
     expect(TOUR_STOPS.map((s) => s.id)).toEqual(areas.map((a) => a.id));
     // Each stop opens the first page of its area.
     expect(TOUR_STOPS.map((s) => toHash(s.go.route))).toEqual(areas.map((a) => toHash(a.sub[0].route)));

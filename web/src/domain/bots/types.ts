@@ -18,6 +18,8 @@ export interface Voice {
   win: string[];
   lose: string[];
   draw: string[];
+  /** The bot just changed its mood (see BotSpec.phase). */
+  shift?: string[];
 }
 
 export interface SearchPlan {
@@ -45,12 +47,14 @@ export interface Pace {
 
 export interface BotSpec {
   id: string;
-  kind: "standard" | "special";
+  kind: "standard" | "special" | "engine";
   name: string;
   /** Short title under the name ("Die Brillante"). */
   title: string;
   /** What makes it special, one sentence. */
   tagline: string;
+  /** Playing style in two or three words, shown as a badge ("Schlägt nie"). */
+  trait?: string;
   /** Rough playing strength; null = full engine strength. */
   elo: number | null;
   glyph: "p" | "n" | "b" | "r" | "q" | "k";
@@ -63,6 +67,8 @@ export interface BotSpec {
   repertoire?: { white: OpeningFamily[]; black: OpeningFamily[] };
   pace: Pace;
   voice: Voice;
+  /** A split personality: the number of the mood for a half-move; a change of mood triggers the `shift` lines. */
+  phase?: (ply: number) => number;
   /** Gives a piece away once or twice per game (the generous bot). */
   gifts?: { max: number; fromPly: number; chance: number };
   /** Draw offers: accepted from this half-move on while the bot's winning chance is at most `maxWp` (default 24 / 0.5). */

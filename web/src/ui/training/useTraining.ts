@@ -24,7 +24,8 @@ import {
   weekOutdated,
   type WeekPlan,
 } from "../../domain/training";
-import { getSetting, listGames, setSetting } from "../../storage/db";
+import { listStatGames } from "../../app/statGames";
+import { getSetting, setSetting } from "../../storage/db";
 
 // Settings keys; they sync across devices like every other setting.
 const K = {
@@ -43,7 +44,7 @@ export async function loadFullProfile(): Promise<PlayerProfile | null> {
   const names = await getSetting<string[]>("usernames", []);
   if (!names.length) return null;
   const format = statsFormat(ALL.format, await getSetting<boolean>(EXCLUDE_BULLET_KEY, false));
-  return buildProfileInWorker({ games: await listGames(), usernames: names, ...ALL, format });
+  return buildProfileInWorker({ games: await listStatGames(), usernames: names, ...ALL, format });
 }
 
 /** Records one exercise result outside the training page (start page's position of the day). */

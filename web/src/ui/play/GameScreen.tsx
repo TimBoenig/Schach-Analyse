@@ -18,6 +18,7 @@ import { useBook } from "../useBook";
 import type { OpponentDef } from "./opponent";
 import { Avatar, Captured, eloText, formatClock, Me } from "./parts";
 import { clearSaved, type SavedGame, writeSaved } from "./saved";
+import { getEngineElo } from "./engineElo";
 import { playSound } from "./sounds";
 import { type TimeControl } from "./timeControls";
 
@@ -152,7 +153,7 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
   };
 
   const persist = () => {
-    if (!r.outcome && r.moves.length) writeSaved({ botId: def.id, myColor, tcKey: tc?.key ?? null, ucis: r.moves.map((m) => m.uci), ms: { ...r.ms }, clocks: r.clocks });
+    if (!r.outcome && r.moves.length) writeSaved({ botId: def.id, engineElo: def.kind === "engine" ? getEngineElo() : undefined, myColor, tcKey: tc?.key ?? null, ucis: r.moves.map((m) => m.uci), ms: { ...r.ms }, clocks: r.clocks });
   };
 
   /** Plays a move on the board for `by`; false when it is illegal. */
