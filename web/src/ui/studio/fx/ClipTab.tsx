@@ -122,6 +122,7 @@ export function ClipTab(props: ClipTabProps) {
           key={clip.id}
           clip={clip}
           item={clipItem}
+          kt={clip.start + Math.max(0, Math.min(clipLength(clip), props.time - clip.position))}
           onClip={(fn) => props.onProject((pr) => ({ ...pr, clips: (pr.clips ?? []).map((x) => (x.id === clip.id ? fn(x) : x)) }))}
         />
       )}

@@ -25,7 +25,7 @@ import { resetBadgeBox, setBadgeSelected } from "./badgeLook";
 import type { MediaFrames } from "./media/mediaFrames";
 import { paintTransition, transitionAt, TWO_FRAME } from "./transitions";
 import { paintLook } from "./looks";
-import { isNeutral } from "./fx/clipFx";
+import { isNeutral, propAt } from "./fx/clipFx";
 import { drawClip } from "./fx/clipRender";
 
 /** Centre line of the word captions for a chosen place; undefined = the look's own place. */
@@ -169,7 +169,18 @@ export class StudioStage {
       bc.drawImage(this.out, 0, 0);
       const after = this.paintScene(timeline, project, Math.max(tk, tr.seam), opts, false);
       frame = tk < tr.seam ? before : after;
-    } else frame = this.paintScene(timeline, project, tk, opts, false);
+    } else {
+      // A scene enlarged by its clip properties is painted at a higher resolution first (sceneFx draws it back), so the board stays
+      // sharp instead of being a small picture blown up.
+      const f = this.superScale(timeline, tk);
+      const [ow, oh] = [this.out.width, this.out.height];
+      if (f > 1.02) this.setSize(Math.round(ow * f), Math.round(oh * f));
+      this.restoreSize = f > 1.02 ? [ow, oh] : null;
+      frame = this.paintScene(timeline, project, tk, opts, false);
+      // The scene had no picture to draw back (nothing painted): the canvas still goes back to its own size.
+      if (this.restoreSize) this.setSize(this.restoreSize[0], this.restoreSize[1]);
+      this.restoreSize = null;
+    }
     if (!frame) return null;
     if (tr) {
       const at = tr.square && this.boardMap ? this.boardMap.toPx(tr.square) : null;
@@ -262,6 +273,23 @@ export class StudioStage {
   }
 
   private fxBuffer: HTMLCanvasElement | null = null;
+  /** Set while a scene is painted at a higher resolution: the size the canvas goes back to. */
+  private restoreSize: [number, number] | null = null;
+
+  /** How much sharper than the canvas the scene at `tk` is painted: its enlargement by clip properties, within what a GL canvas holds. */
+  private superScale(timeline: Timeline, tk: number): number {
+    let c = timeline.scenes[0];
+    for (const s of timeline.scenes) {
+      if (s.start > tk) break;
+      c = s;
+    }
+    const fx = c?.scene.fx;
+    if (!fx || isNeutral(fx)) return 1;
+    const kt = Math.max(0, tk - c.start);
+    const s = Math.max(propAt(fx, "scaleX", kt), fx.linked ? 0 : propAt(fx, "scaleY", kt));
+    const room = 4096 / Math.max(this.out.width, this.out.height);
+    return Math.max(1, Math.min(s, 2.5, room));
+  }
   /**
    * The scene's own clip properties (fx/clipFx.ts): its finished picture is taken as a clip and drawn back moved, scaled, rotated,
    * faded and through its effects, over black. Most scenes have none and cost nothing here.
@@ -283,6 +311,11 @@ export class StudioStage {
     const bc = buf.getContext("2d")!;
     bc.globalCompositeOperation = "copy";
     bc.drawImage(this.out, 0, 0);
+    // Painted at a higher resolution: the canvas goes back to its own size and the sharp copy is drawn into it, scaled.
+    if (this.restoreSize) {
+      this.setSize(this.restoreSize[0], this.restoreSize[1]);
+      this.restoreSize = null;
+    }
     const ctx = this.ctx;
     ctx.save();
     ctx.fillStyle = "#000";

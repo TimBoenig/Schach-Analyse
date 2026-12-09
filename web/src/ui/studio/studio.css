@@ -6617,3 +6617,21 @@
 .fx-trim .fx-num .studio-label {
   white-space: nowrap;
 }
+.fx-size {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fx-size input[type="range"] {
+  flex: 1;
+  min-height: 44px;
+}
+.fx-size .btn {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 20px;
+}
+.fx-size b {
+  min-width: 52px;
+  text-align: right;
+}

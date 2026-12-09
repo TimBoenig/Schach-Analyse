@@ -24,7 +24,7 @@ import { MediaLibraryPanel, importMedia, pickMediaFiles, useMediaLibrary } from 
 import { mediaActions } from "./media/mediaActions";
 import { ExportDialog } from "./media/ExportDialog";
 import { encodeWav, type ExportPlan } from "./media/exportProfiles";
-import { addMediaFiles, addToTimeline, lengthOf, type MediaItem } from "./media/mediaLibrary";
+import { addMediaFiles, addToTimeline, lengthOf, loadMediaLibrary, sameMedia, type MediaItem } from "./media/mediaLibrary";
 import { probeFile } from "./media/probe";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
 import { MUSIC_LABEL, type MusicId } from "./music";
@@ -1017,7 +1017,48 @@ export function StudioView() {
     update((p) => ({ ...p, scenes: p.scenes.map((c) => (c.id === d.scene ? next : c)) }), t("Element verschoben"));
     return true;
   };
+  // Size without the corner handle: the mouse wheel or two fingers on the selected photo or film scale it around its centre.
+  const scaleSelectedClip = (factor: number) => {
+    const c = clipSel ? project.clips?.find((x) => x.id === clipSel) : undefined;
+    if (!c || time < c.position || time >= c.position + clipLength(c)) return false;
+    const kt = c.start + Math.max(0, time - c.position);
+    update((p) => ({ ...p, clips: (p.clips ?? []).map((x) => (x.id === c.id ? { ...x, props: scaleFx(fxOf(x.props), kt, factor) as Record<string, unknown> } : x)) }), t("Größe geändert"));
+    return true;
+  };
+  const touches = useRef(new Map<number, [number, number]>());
+  const pinchGap = useRef(0);
+  const onCanvasWheel = (e: WheelEvent) => {
+    if (tool !== "none" || !clipSel) return;
+    if (scaleSelectedClip(Math.exp(-e.deltaY * 0.0015))) e.preventDefault();
+  };
+  const onPinchDown = (e: PointerEvent) => {
+    if (e.pointerType !== "touch") return;
+    touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (touches.current.size === 2) {
+      const [a, b] = [...touches.current.values()];
+      pinchGap.current = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      // The first finger had started a move: the pinch only scales.
+      clipDrag.current = null;
+      dragRef.current = null;
+    }
+  };
+  const onPinchMove = (e: PointerEvent): boolean => {
+    if (e.pointerType !== "touch" || !touches.current.has(e.pointerId)) return false;
+    touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (touches.current.size !== 2) return false;
+    const [a, b] = [...touches.current.values()];
+    const gap = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinchGap.current > 10 && gap > 10) scaleSelectedClip(gap / pinchGap.current);
+    pinchGap.current = gap;
+    return true;
+  };
+  const onPinchUp = (e: PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    pinchGap.current = 0;
+  };
   const onOverlayDown = (e: PointerEvent) => {
+    onPinchDown(e);
+    if (touches.current.size > 1) return;
     if (tool !== "none") return;
     const pt = pointIn(e);
     if (!pt) return;
@@ -1065,6 +1106,7 @@ export function StudioView() {
     onPartDown(e);
   };
   const onOverlayMove = (e: PointerEvent) => {
+    if (onPinchMove(e)) return;
     if (onClipMove(e) || onPartMove(e)) return;
     const d = dragRef.current;
     const pt = d && pointIn(e);
@@ -1131,6 +1173,29 @@ export function StudioView() {
    * and set as a rounded window with a soft fade, so they sit in the picture. They are then moved and resized in the preview
    * and shaped in the "Clip" tab; their timing is the clip's bar on the timeline.
    */
+  /**
+   * The song under the video as a clip on an audio track, so it can be cut like any sound: split, trimmed at both ends, moved,
+   * faded. The bed is switched off (the clip plays the same stretch, from the song start the video had).
+   */
+  const musicToClip = async () => {
+    const buf = clipsLive ? clips.music : null;
+    if (project.video.music !== "file" || !buf) return;
+    setPlaying(false);
+    const channels = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+    const name = `${(project.video.musicName || t("Musik")).replace(/\.[^.]+$/, "")}.wav`;
+    const file = new File([encodeWav(channels, buf.sampleRate)], name, { type: "audio/wav" });
+    const r = await addMediaFiles([{ file }], probeFile, () => newId("m"));
+    const m = r.added[0] ?? (await loadMediaLibrary()).find((x) => sameMedia(x, file));
+    if (!m) return;
+    const from = Math.max(0, Math.min(project.video.musicStart, Math.max(0, m.duration - 0.5)));
+    update((p) => {
+      const { project: q, clip } = addToTimeline(p, m, 0, newId);
+      // The whole song from the point the video started on; the ends are then trimmed in the timeline.
+      const end = m.duration;
+      return { ...q, video: { ...q.video, music: "none" }, clips: (q.clips ?? []).map((c) => (c.id === clip.id ? { ...c, start: from, end } : c)) };
+    }, t("Musik auf Audiospur gelegt"));
+    setTime(0);
+  };
   const addMediaLayer = async (files: File[]) => {
     const r = await addMediaFiles(
       files.map((file) => ({ file })),
@@ -1824,6 +1889,7 @@ export function StudioView() {
             bindMenu={ctx.bind}
             menuFor={timelineMenu}
             apiRef={tlApiRef}
+            onMusicToClip={project.video.music === "file" && clipsLive && clips.music ? () => void musicToClip() : undefined}
             localKeys={false}
           />
         </div>
@@ -2002,6 +2068,7 @@ export function StudioView() {
                 onVoiceFile={(f) => void storeClip("voice", f)}
                 onRecord={() => (voiceRec ? voiceRec.stop() : void startVoice())}
                 onRemoveVoice={removeVoice}
+                onMusicToClip={project.video.music === "file" && clipsLive && clips.music ? () => void musicToClip() : undefined}
               />
             )}
             {tab === "sound" && <SfxLibraryPanel project={project} timeline={timeline} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} />}
@@ -2153,7 +2220,9 @@ export function StudioView() {
               onClick={onBoardClick}
               onPointerDown={onOverlayDown}
               onPointerMove={onOverlayMove}
-              onPointerUp={() => ((dragRef.current = null), (clipDrag.current = null), (partDrag.current = null))}
+              onWheel={onCanvasWheel}
+              onPointerUp={(e) => (onPinchUp(e), (dragRef.current = null), (clipDrag.current = null), (partDrag.current = null))}
+              onPointerCancel={onPinchUp}
               onMouseMove={(e) => tool !== "none" && setHover(squareFromEvent(e))}
               onMouseLeave={() => setHover(null)}
             />
@@ -3282,6 +3351,8 @@ function SoundPanel(p: {
   onVoiceFile: (f: File) => void;
   onRecord: () => void;
   onRemoveVoice: () => void;
+  /** Puts the song on an audio track as a clip, where it can be cut. */
+  onMusicToClip?: () => void;
   /** The "on the beat" controls, shown under the music while an own song plays. */
   beat?: ComponentChildren;
 }) {
@@ -3303,6 +3374,14 @@ function SoundPanel(p: {
           <input type="file" accept="audio/*" hidden disabled={p.songBusy} onChange={(e) => e.currentTarget.files?.[0] && p.onMusicFile(e.currentTarget.files[0])} />
         </label>
       </div>
+      {p.onMusicToClip && (
+        <div>
+          <button class="btn primary small" onClick={p.onMusicToClip}>
+            {t("Musik schneiden (auf Audiospur legen)")}
+          </button>
+          <p class="studio-hint">{t("Dann kannst du den Song in der Zeitleiste teilen, an den Enden kürzen, verschieben und ein- oder ausblenden.")}</p>
+        </div>
+      )}
       <div class="studio-sndlib-bar">
         <button class="btn primary small" onClick={p.onLibrary}>
           {p.library ? t("Soundbibliothek ({n})", { n: p.library }) : t("Soundbibliothek …")}
