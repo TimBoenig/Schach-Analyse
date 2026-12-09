@@ -6,6 +6,7 @@
 import { StudioAudio, type AudioMix } from "./audio";
 import { normalizeLoudness } from "./loudness";
 import { muxMp4, type Mp4Sample, type Mp4Track } from "./mp4";
+import { videoType } from "./record";
 import type { Timeline } from "./timeline";
 import { withUpdateHold } from "../../app/updateGate";
 import { t } from "../../i18n";
@@ -85,7 +86,13 @@ async function audioConfigs(rate = 160_000): Promise<AudioEncoderConfig[]> {
 
 /** True when this browser can do the fast export (else the real-time one is used). */
 export async function canExportFast(w: number, h: number, fps: number, withAudio: boolean): Promise<boolean> {
-  return Boolean((await videoConfig(w, h, fps)) && (!withAudio || (await audioConfigs()).length > 0));
+  if (!(await videoConfig(w, h, fps))) return false;
+  if (!withAudio) return true;
+  const configs = await audioConfigs();
+  // Opus inside MP4 is silent on iPhone/iPad, Photos, TikTok and Instagram. Where only Opus exists, the real-time recording
+  // (which gets AAC from the browser) is used whenever the browser can write MP4.
+  const aac = configs.some((c) => c.codec.startsWith("mp4a"));
+  return aac || (configs.length > 0 && videoType()?.ext !== "mp4");
 }
 
 const copy = (chunk: EncodedVideoChunk | EncodedAudioChunk) => {

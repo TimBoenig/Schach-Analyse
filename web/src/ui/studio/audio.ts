@@ -43,6 +43,8 @@ export class StudioAudio {
   /** Feed for the video recorder. */
   readonly stream: MediaStreamAudioDestinationNode | null;
   private out: GainNode;
+  /** Speaker path: muted with gain 0 (not disconnected) so iOS keeps pulling the graph that feeds the recorder. */
+  private speaker: GainNode;
   private noise: AudioBuffer;
   private live: AudioScheduledSourceNode[] = [];
   private loops = new Map<string, AudioBuffer>();
@@ -53,7 +55,9 @@ export class StudioAudio {
     this.out = this.ctx.createGain();
     this.out.gain.value = 0.9;
     this.stream = this.ctx instanceof AudioContext ? this.ctx.createMediaStreamDestination() : null;
-    this.out.connect(this.ctx.destination);
+    this.speaker = this.ctx.createGain();
+    this.out.connect(this.speaker);
+    this.speaker.connect(this.ctx.destination);
     if (this.stream) this.out.connect(this.stream);
     const len = Math.floor(this.ctx.sampleRate * 0.12);
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -67,12 +71,16 @@ export class StudioAudio {
 
   /** Mutes the speakers while recording keeps the sound (or the other way round). */
   speakers(on: boolean): void {
-    try {
-      if (on) this.out.connect(this.ctx.destination);
-      else this.out.disconnect(this.ctx.destination);
-    } catch {
-      // already in that state
-    }
+    this.speaker.gain.value = on ? 1 : 0;
+  }
+
+  /**
+   * Starts a suspended context (iOS and Android keep it suspended until a tap). Call it in the click
+   * handler before any await, and again right before recording; resolves even if the browser refuses.
+   */
+  async wake(): Promise<void> {
+    if (!(this.ctx instanceof AudioContext) || this.ctx.state === "running") return;
+    await Promise.race([this.ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 1500))]);
   }
 
   async decode(data: ArrayBuffer): Promise<AudioBuffer> {

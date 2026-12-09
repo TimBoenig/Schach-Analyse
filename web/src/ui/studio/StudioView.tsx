@@ -1340,6 +1340,8 @@ export function StudioView() {
   // ---- export
   /** Exports what the export window planned: size, frame rate, bitrates, range and kind (media/exportProfiles.ts). */
   const startExport = async (ep: ExportPlan) => {
+    // Phones and tablets only start audio inside the tap itself, so this comes before every await.
+    void audio().wake();
     setExportOpen(false);
     setPlaying(false);
     const out = document.createElement("canvas");
@@ -1446,6 +1448,7 @@ export function StudioView() {
     }
     sounds.speakers(false);
     try {
+      await sounds.wake();
       if (!sounds.stream) throw new Error(t("Ton fehlt"));
       const { blob, type } = await recordVideo({
         canvas: out,
