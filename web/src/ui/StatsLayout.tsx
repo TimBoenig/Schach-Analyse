@@ -43,6 +43,7 @@ export const STAT_SECTIONS: Record<"development" | "profile" | "insights" | "mov
   ],
   insights: [
     { id: "blick", title: t("Auf einen Blick"), sub: t("die wichtigsten Befunde aus deinen Partien"), cards: [t("Persönliches Feedback"), t("Das Wichtigste")] },
+    { id: "resultate", title: t("Ergebnisse"), sub: t("Form, wie Partien enden und die Bilanz je Zeitformat"), cards: [t("Deine Form"), t("Wie deine Siege enden"), t("Wie deine Niederlagen enden"), t("Wie deine Remis enden"), t("Nach Bedenkzeit im Überblick")] },
     { id: "entwicklung", title: t("Entwicklung"), sub: t("wird dein Spiel besser?"), cards: [t("Deine Entwicklung"), t("Was sich verändert hat")] },
     { id: "ergebnisse", title: t("Gegner und Partietyp"), sub: t("wo du Punkte holst und wo du sie liegen lässt"), cards: [t("Gegen die Erwartung"), t("Nach Gegnerstärke"), t("Nach Partietyp"), t("Nach Bedenkzeit"), t("Nach Farbe"), t("Nach Partielänge")] },
     { id: "verlauf", title: t("Partieverlauf"), sub: t("wann Partien kippen und wie konstant du spielst"), cards: [t("Wo deine Partien kippen"), t("Wendepunkte"), t("Konstanz"), t("Genauigkeit nach Ergebnis")] },
@@ -51,12 +52,29 @@ export const STAT_SECTIONS: Record<"development" | "profile" | "insights" | "mov
   moves: [
     { id: "bilanz", title: t("Zugbilanz"), sub: t("jede Bewertung aus deinen analysierten Partien"), cards: [t("Alle Zugarten"), t("Was die Zahlen zeigen"), t("Wenn dein Gegner patzt")] },
     { id: "patterns", title: t("Häufigste Fehler"), sub: t("welche Art Fehler hinter deinen groben Fehlern steckt"), cards: [t("Fehlermuster"), t("Figur eingestellt"), t("Gabel zugelassen"), t("Spieß zugelassen"), t("Fesselung zugelassen")] },
-    { id: "verlauf", title: t("Verlauf"), sub: t("werden deine Züge besser?"), cards: [t("Bester Zug oder besser"), t("Grobe Fehler je 100 Züge")] },
+    { id: "zugverlauf", title: t("Verlauf"), sub: t("werden deine Züge besser?"), cards: [t("Bester Zug oder besser"), t("Grobe Fehler je 100 Züge")] },
     { id: "phasen", title: t("Partiephasen"), sub: t("Eröffnung, Mittelspiel und Endspiel im Vergleich"), cards: [t("Genauigkeit nach Phase"), t("Zugarten nach Phase")] },
     { id: "fehler", title: t("Fehler"), sub: t("wann, womit und in welcher Lage du patzt"), cards: [t("Wo deine Fehler passieren"), t("Fehler-Landkarte"), t("Was dich Patzer kosten")] },
     { id: "glanz", title: t("Glanzzüge und Rekorde"), sub: t("deine besten Momente"), cards: [t("Rekorde"), t("Deine Glanzzüge"), t("Deine glänzendsten Partien")] },
   ],
 };
+
+/** Where the old #/einblicke and #/zuege links land on the merged page. */
+export const RESULTS_ANCHOR = STAT_SECTIONS.insights[0].id;
+export const MOVES_ANCHOR = STAT_SECTIONS.moves[0].id;
+
+/** The jump bar at the top of the merged statistics page. */
+export const STATS_JUMPS: { id: string; label: string; part: "profile" | "results" | "moves" }[] = [
+  { id: STAT_SECTIONS.profile[0].id, label: t("Überblick"), part: "profile" },
+  { id: STAT_SECTIONS.profile[1].id, label: t("Fähigkeiten"), part: "profile" },
+  { id: STAT_SECTIONS.insights[0].id, label: t("Ergebnisse"), part: "results" },
+  { id: STAT_SECTIONS.insights[3].id, label: t("Gegner"), part: "results" },
+  { id: STAT_SECTIONS.insights[4].id, label: t("Partieverlauf"), part: "results" },
+  { id: STAT_SECTIONS.insights[5].id, label: t("Gewohnheiten"), part: "results" },
+  { id: STAT_SECTIONS.moves[0].id, label: t("Züge"), part: "moves" },
+  { id: STAT_SECTIONS.moves[4].id, label: t("Fehler"), part: "moves" },
+  { id: STAT_SECTIONS.moves[5].id, label: t("Glanzzüge"), part: "moves" },
+];
 
 // A section asked for from another page (command palette, start page); the
 // target page scrolls there once its sections are on screen.
@@ -64,7 +82,8 @@ let pendingSection: string | null = null;
 
 export function openSection(view: StatsView, id: string): void {
   pendingSection = id;
-  navigate({ view } as Route);
+  // Profile, Ergebnisse and Züge & Fehler are one page since the tabs were merged.
+  navigate({ view: view === "insights" || view === "moves" ? "profile" : view } as Route);
   // Same page: no remount, so scroll right away.
   window.setTimeout(() => scrollToSection(id), 60);
 }
@@ -184,7 +203,8 @@ export function Section({
 }) {
   const { route } = useContext(ShellContext);
   const narrow = useNarrow();
-  const [open, setOpen] = useFold(`${route.view}:${section.id}`, defaultOpen, section.id);
+  const page = route.view === "insights" || route.view === "moves" ? "profile" : route.view;
+  const [open, setOpen] = useFold(`${page}:${section.id}`, defaultOpen, section.id);
   if (quiet) {
     return (
       <>
@@ -234,8 +254,8 @@ export function Section({
 
 export type ProfileSection = "ueberblick" | "faehigkeiten" | "staerken" | "stil";
 export type DevelopmentSection = "puls" | "richtung" | "ziele" | "verlauf";
-export type InsightsSection = "blick" | "entwicklung" | "ergebnisse" | "verlauf" | "gewohnheiten";
-export type MovesSection = "bilanz" | "verlauf" | "phasen" | "fehler" | "glanz";
+export type InsightsSection = "resultate" | "blick" | "entwicklung" | "ergebnisse" | "verlauf" | "gewohnheiten";
+export type MovesSection = "bilanz" | "zugverlauf" | "phasen" | "fehler" | "glanz";
 
 /** Looks a section up by its (type-checked) id. */
 export function sectionOf(view: "development", id: DevelopmentSection): StatSection;

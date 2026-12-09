@@ -69,7 +69,7 @@ export const AREAS: Area[] = [
   {
     id: "stats",
     label: t("Statistik"),
-    hint: t("Entwicklung, Profil, Ergebnisse, Züge, Eröffnungen"),
+    hint: t("Entwicklung, Auswertung, Eröffnungen"),
     icon: IconInsights,
     sub: [
       {
@@ -79,22 +79,10 @@ export const AREAS: Area[] = [
         match: is("development"),
       },
       {
-        label: t("Überblick"),
-        about: t("Wer du als Spieler bist: Wertung, Fähigkeiten, Stärken und Schwächen, Stil."),
+        label: t("Auswertung"),
+        about: t("Alles zu deinen Partien auf einer Seite: Profil, Ergebnisse, Gegner, Gewohnheiten, Züge und Fehler."),
         route: { view: "profile" },
-        match: is("profile"),
-      },
-      {
-        label: t("Ergebnisse"),
-        about: t("Wo du Punkte holst und liegen lässt: Entwicklung, Gegner, Bedenkzeit, Partieverlauf, Gewohnheiten."),
-        route: { view: "insights" },
-        match: is("insights"),
-      },
-      {
-        label: t("Züge & Fehler"),
-        about: t("Jeder Zug gezählt, von brillant bis Patzer, und wann, wo und womit Fehler passieren."),
-        route: { view: "moves" },
-        match: is("moves"),
+        match: (r) => r.view === "profile" || r.view === "insights" || r.view === "moves",
       },
       {
         label: t("Eröffnungen"),
