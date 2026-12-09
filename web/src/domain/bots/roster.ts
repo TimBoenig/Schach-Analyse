@@ -126,12 +126,12 @@ export function roster(): BotSpec[] {
       "brilla",
       "Brilla",
       t("Die Brillante"),
-      t("Opfert, sobald es nur geht: Wo ein glänzender Zug möglich ist, spielt sie ihn, auch wenn er nicht der beste ist."),
+      t("Spielt auf glänzende Opfer, aber nur, wenn sie gut sind: Sie will gewinnen, nicht verlieren."),
       2000,
       "q",
       45,
       { depth: 9, movetimeMs: 800, multiPv: 16 },
-      { temperature: 0.02, give: 0.3, flavor: FLAVORS.brilla, must: { minFlavor: 0.7, maxLoss: 0.5 } },
+      { temperature: 0.02, give: 0.08, flavor: FLAVORS.brilla, must: { minFlavor: 0.7, maxLoss: 0.06, minWp: 0.45 } },
       {
         repertoire: repertoire(
           { white: t("Ich eröffne mit einem Gambit. Ohne Opfer kein Spiel."), black: t("Ich verteidige mich mit einem Gegengambit. Mut wird belohnt.") },
@@ -149,7 +149,7 @@ export function roster(): BotSpec[] {
       "r",
       5,
       { depth: 8, movetimeMs: 450, multiPv: 10 },
-      { temperature: 0.025, give: 0.3, flavor: FLAVORS.attila, must: { minFlavor: 0.55, maxLoss: 0.25 } },
+      { temperature: 0.025, give: 0.1, flavor: FLAVORS.attila, must: { minFlavor: 0.55, maxLoss: 0.08, minWp: 0.42 } },
       {
         repertoire: repertoire(
           { white: t("Ich greife direkt an. Dein König hat keine Zeit."), black: t("Ich verteidige mich scharf und greife von der Seite an.") },
@@ -208,7 +208,7 @@ export function roster(): BotSpec[] {
       ({ ply }) => (hydePhase(ply) === 0 ? { temperature: 0.01 } : { temperature: 0.3, slip: 0.45, wild: 0.2 }),
       { phase: hydePhase },
     ),
-    special("cleo", "Cleo", t("Der Spiegel"), t("Spiegelt jeden deiner Züge, wenn es irgendwie geht."), 1500, "b", 190, { depth: 7, movetimeMs: 350, multiPv: 14 }, { temperature: 0.02, give: 0.3, flavor: FLAVORS.cleo, must: { minFlavor: 1, maxLoss: 0.3 } }),
+    special("cleo", "Cleo", t("Der Spiegel"), t("Spiegelt jeden deiner Züge, wenn es irgendwie geht."), 1500, "b", 190, { depth: 7, movetimeMs: 350, multiPv: 14 }, { temperature: 0.02, give: 0.1, flavor: FLAVORS.cleo, must: { minFlavor: 1, maxLoss: 0.1, minWp: 0.4 } }),
     special(
       "frieda",
       "Frieda",
@@ -218,9 +218,9 @@ export function roster(): BotSpec[] {
       "q",
       10,
       { depth: 9, movetimeMs: 500, multiPv: 8 },
-      { temperature: 0.015, give: 0.14, flavor: FLAVORS.frieda, must: { minFlavor: 1, maxLoss: 0.2 } },
+      { temperature: 0.015, give: 0.08, flavor: FLAVORS.frieda, must: { minFlavor: 1, maxLoss: 0.08, minWp: 0.42 } },
       {
-        gifts: { max: 2, fromPly: 14, chance: 0.1 },
+        gifts: { max: 1, fromPly: 14, chance: 0.06 },
         repertoire: repertoire(
           { white: t("Heute stelle ich dir gleich in der Eröffnung eine Falle."), black: t("Ich spiele eine Eröffnung mit vielen Fallen. Pass gut auf.") },
           [/Blackmar-Diemer/, /Fried Liver/, /Danish Gambit/, /Vienna Gambit/, /Halloween/, /Wayward Queen/, /Légal|Legal/],

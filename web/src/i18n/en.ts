@@ -8868,7 +8868,7 @@ export const EN: Record<string, string> = {
   "Aufpassen": "Watch out",
   "Spielt auf Remis": "Plays for a draw",
   "Schlägt nie zuerst": "Never captures first",
-  "Opfert, sobald es nur geht: Wo ein glänzender Zug möglich ist, spielt sie ihn, auch wenn er nicht der beste ist.": "Sacrifices whenever she can: if a brilliant move is possible she plays it, even when it is not the best.",
+  "Spielt auf glänzende Opfer, aber nur, wenn sie gut sind: Sie will gewinnen, nicht verlieren.": "Plays for brilliant sacrifices, but only when they are good: she wants to win, not to lose.",
   "Ich eröffne mit einem Gambit. Ohne Opfer kein Spiel.": "I open with a gambit. No sacrifice, no game.",
   "Ich verteidige mich mit einem Gegengambit. Mut wird belohnt.": "I defend with a counter-gambit. Courage gets rewarded.",
   "Gibt Schach, wo er kann, wirft Figuren auf deinen König und fragt nie nach den Kosten.": "Gives check wherever he can, throws pieces at your king and never asks about the cost.",
