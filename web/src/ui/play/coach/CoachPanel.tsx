@@ -12,7 +12,7 @@ import { badgeFor, CLASS_COLOR, classLabel, qualitySegments } from "../../labels
 import { t } from "../../../i18n";
 import type { OpponentPanelProps } from "../opponent";
 import "./coach.css";
-import { coachStore } from "./store";
+import { coachStore, type AskKind } from "./store";
 
 /** Re-renders when the store changes. */
 function useCoach() {
@@ -157,6 +157,90 @@ function Meter() {
   );
 }
 
+const ASKS: { kind: AskKind; label: () => string }[] = [
+  { kind: "opening", label: () => t("Eröffnung") },
+  { kind: "plan", label: () => t("Plan") },
+  { kind: "threats", label: () => t("Gefahren") },
+  { kind: "standing", label: () => t("Wer steht besser?") },
+];
+
+const ASK_TITLE: Record<AskKind, () => string> = {
+  opening: () => t("Eröffnung"),
+  plan: () => t("Dein Plan"),
+  threats: () => t("Was droht?"),
+  standing: () => t("Wer steht besser?"),
+};
+
+/** Questions the person can put to Lucena at any time; the answer comes as a card. */
+function AskRow({ fen }: { fen: string }) {
+  const c = useCoach();
+  const [busy, setBusy] = useState<AskKind | null>(null);
+  const ask = async (kind: AskKind) => {
+    if (busy) return;
+    setBusy(kind);
+    await coachStore.ask(kind, fen);
+    setBusy(null);
+  };
+  return (
+    <div class="cp-ask" role="group" aria-label={t("Frag Lucena")}>
+      <span class="cp-ask-label">{t("Frag Lucena")}</span>
+      <div class="cp-ask-chips">
+        {ASKS.map((a) => (
+          <button key={a.kind} class={`cp-chip${c.answer?.kind === a.kind ? " on" : ""}`} disabled={busy !== null} onClick={() => void ask(a.kind)}>
+            {busy === a.kind ? t("Denkt nach") : a.label()}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AnswerCard() {
+  const a = useCoach().answer;
+  if (!a) return null;
+  const card = a.card;
+  return (
+    <section class="cp-answer" key={a.id} aria-label={ASK_TITLE[a.kind]()}>
+      <header>
+        <h3>{card ? card.name : ASK_TITLE[a.kind]()}</h3>
+        {card && <span class="cp-eco tnum">{card.eco}</span>}
+        <button class="cp-close" aria-label={t("Antwort schließen")} onClick={() => coachStore.closeAnswer()}>
+          ×
+        </button>
+      </header>
+      {card?.idea && <p class="cp-ans-idea">{card.idea}</p>}
+      {card?.plan && (
+        <p class="cp-ans-block">
+          <b>{t("Dein Plan")}</b> {card.plan}
+        </p>
+      )}
+      {card?.watch && (
+        <p class="cp-ans-block warn">
+          <b>{t("Aufpassen")}</b> {card.watch}
+        </p>
+      )}
+      {a.lines.map((l, i) => (
+        <p class="cp-ans-line" key={i}>
+          {l}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+/** The opening of the game as a slim line above the questions; a click opens the card. */
+function OpeningStrip({ fen }: { fen: string }) {
+  const at = useCoach().openingAt(fen);
+  if (!at) return null;
+  return (
+    <button class={`cp-opening${at.left ? " left" : ""}`} onClick={() => void coachStore.ask("opening", fen)}>
+      <span class="cp-opening-name">{at.node[1]}</span>
+      <span class="cp-eco tnum">{at.node[0]}</span>
+      {at.left && <span class="cp-opening-note">{t("Theorie verlassen")}</span>}
+    </button>
+  );
+}
+
 function Summary() {
   const r = useCoach().review;
   if (!r) return null;
@@ -171,6 +255,7 @@ function Summary() {
         </div>
       )}
       {r.verdict && <p>{r.verdict}</p>}
+      {r.opening && <p class="cp-sum-line">{r.opening.text}</p>}
       {r.best && <p class="cp-sum-line good">{r.best.text}</p>}
       {r.worst && <p class="cp-sum-line bad">{r.worst.text}</p>}
       {r.weak && <p class="cp-sum-line">{r.weak.text}</p>}
@@ -237,6 +322,7 @@ export function CoachPanel({ fen, history, myColor, gameOver, onHint, onTakeback
       </header>
       {open && <Settings />}
       <Meter />
+      <OpeningStrip fen={fen} />
       <div class="cp-live" aria-live="polite">
         {c.notes.length === 1 && lead.kind === "start" && <Bubble note={lead} />}
         {latest && <VerdictCard note={latest} shown={shown} onShow={show} onTakeback={onTakeback} canTakeback={canTakeback} />}
@@ -254,6 +340,8 @@ export function CoachPanel({ fen, history, myColor, gameOver, onHint, onTakeback
           </button>
         )}
       </div>
+      <AskRow fen={fen} />
+      <AnswerCard />
       <Summary />
       {older.length > 0 && (
         <details class="cp-log">

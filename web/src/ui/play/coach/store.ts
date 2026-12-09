@@ -6,8 +6,20 @@ import { Chess } from "chess.js";
 
 import { coachPort, warm } from "../../../app/coachEngine";
 import { bookKey, loadBookData, type BookData } from "../../../domain/book";
+import { getWinProbability } from "../../../domain/math";
+import { MATERIAL, NO_OPENING, LEFT_OPENING, NEXT_MOVES, OWN_BOOK, STANDING_PERCENT } from "../../../domain/coach/lines/asks";
+import { STATUS as STATUS_LINES } from "../../../domain/coach/lines/moments";
+import { standingOf } from "../../../domain/coach/lines/context";
 import {
   CoachSession,
+  listMoves,
+  materialBalance,
+  openingCard,
+  pickBookMove,
+  planAdvice,
+  threatReport,
+  type BookNode,
+  type OpeningCard,
   composeHintNote,
   composeIdeaHint,
   composeOwnNote,
@@ -32,6 +44,16 @@ import type { PvLine } from "../../../domain/types";
 import { lang } from "../../../i18n";
 import type { EndReason } from "../../../domain/play/game";
 import type { PlayColor, PlayedMove } from "../opponent";
+
+export type AskKind = "opening" | "plan" | "threats" | "standing";
+
+/** Lucena's answer to a question of the person, shown as a card until closed. */
+export interface Answer {
+  kind: AskKind;
+  id: number;
+  lines: string[];
+  card: OpeningCard | null;
+}
 
 export interface CoachSettings {
   level: CoachLevelId;
@@ -78,7 +100,7 @@ class CoachStore {
 
   private session = new CoachSession();
   private picker = new Picker();
-  private entries: { index: number; verdict: Verdict }[] = [];
+  private entries: { index: number; verdict: Verdict; book: { inBook: boolean; name: string | null; expected: string[] } }[] = [];
   private verdicts = new Map<string, Promise<Verdict | null>>();
   private composed = new Map<string, CoachNote>();
   private pendingOwn: { index: number; uci: string; note: CoachNote } | null = null;
@@ -90,6 +112,10 @@ class CoachStore {
   private hintAt: { fen: string } | null = null;
   private result: { winner: PlayColor | null; reason: EndReason; myColor: PlayColor } | null = null;
   private reviewing = false;
+  /** The last position that was in the book, for naming an opening the game has left. */
+  private lastNode: BookNode | null = null;
+  answer: Answer | null = null;
+  private asks = 0;
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -136,6 +162,8 @@ class CoachStore {
     this.thinking = false;
     this.hintAt = null;
     this.result = null;
+    this.lastNode = null;
+    this.answer = null;
     this.myColor = myColor;
     const greet = this.picker.line(`greet:${myColor}`, GREETING[myColor], lang());
     if (greet) this.notes.push(infoNote(this.session, "start", greet, "happy", 0));
@@ -159,9 +187,17 @@ class CoachStore {
       const fresh = new CoachSession();
       fresh.hints = this.session.hints;
       fresh.takebacks = this.session.takebacks + 1;
-      fresh.openingName = this.session.openingName;
-      for (const e of this.entries) fresh.record(e.verdict);
-      fresh.inBook = this.session.inBook;
+      for (const k of this.session.endgamesSaid) fresh.endgamesSaid.add(k);
+      for (const e of this.entries) {
+        fresh.record(e.verdict);
+        if (e.book.inBook) {
+          fresh.bookMoves += 1;
+          if (e.book.name) fresh.openingName = e.book.name;
+        } else if (fresh.inBook && e.verdict.moveNumber >= 2) {
+          fresh.leftAt = { moveNumber: e.verdict.moveNumber, san: e.verdict.san, expected: e.book.expected, loss: e.verdict.loss };
+        }
+        if (!e.book.inBook) fresh.inBook = false;
+      }
       this.session = fresh;
       if (gone.length) this.takenBack = { index: Math.min(...gone.map((e) => e.index)), loss: worst };
       changed = true;
@@ -197,11 +233,15 @@ class CoachStore {
     if (!verdict) return null;
     // Said once per move: a second call (the person took back and played the same move again) reuses the note.
     if (!this.composed.has(key) && this.lastLength >= index + 1) {
-      const name = this.book?.[bookKey(last.fenAfter)]?.[1] ?? null;
+      const node = this.book?.[bookKey(last.fenAfter)];
+      const name = node?.[1] ?? null;
+      const expected = this.book?.[bookKey(last.fenBefore)]?.[2] ?? [];
+      const bookInfo = { inBook: !!name && this.session.inBook && !!this.book, name, expected };
+      if (node && bookInfo.inBook) this.lastNode = node;
       const note = composeVerdictNote(verdict, this.session, this.picker, {
         lang: lang(),
         intensity: this.settings.intensity,
-        book: { inBook: !!name && this.session.inBook && !!this.book, name },
+        book: bookInfo,
         takebackAllowed: this.settings.takebacks,
       });
       note.ply = index;
@@ -210,7 +250,7 @@ class CoachStore {
         if (!note.extra && tb.loss - verdict.loss > 0.1) note.extra = this.picker.line("takeback:better", TAKEBACK.better, lang());
         this.takenBack = null;
       }
-      this.entries.push({ index, verdict });
+      this.entries.push({ index, verdict, book: bookInfo });
       this.composed.set(key, note);
       this.notes.push(note);
       this.emit();
@@ -225,7 +265,15 @@ class CoachStore {
     // The person took the move back while she was thinking: nothing to say any more.
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
     const level = levelById(this.settings.level);
-    const picked = pickCoachMove({ lines, level, rng: this.picker.rng, recentLoss: this.session.recentLoss() });
+    // While the game is in the book she plays the book's moves, as a player who knows theory would.
+    const node = this.book?.[bookKey(fen)];
+    const inTheory = this.session.inBook && (!!node || history.length === 0);
+    const theory = inTheory ? pickBookMove({ fen, moves: node?.[2], lines, level, rng: this.picker.rng, ply: history.length }) : null;
+    let picked = pickCoachMove({ lines, level, rng: this.picker.rng, recentLoss: this.session.recentLoss() });
+    if (theory) {
+      const line = lines.find((l) => l.pv[0] === theory.uci);
+      picked = { uci: theory.uci, mercy: false, onlyMove: false, winChance: line ? getWinProbability(line.cp, line.mate) : (picked?.winChance ?? 0.5) };
+    }
     let uci = picked?.uci;
     if (!uci) {
       // The engine gave nothing: any legal move keeps the game going.
@@ -241,9 +289,14 @@ class CoachStore {
         this.picker,
         lang(),
       );
-      if (note) {
-        note.ply = history.length;
-        this.pendingOwn = { index: history.length, uci, note };
+      let said = note;
+      if (!said && theory && this.picker.chance(0.22)) {
+        const line = this.picker.line("own:book", OWN_BOOK, lang(), { san: m.san });
+        if (line) said = infoNote(this.session, "own", line, "happy", history.length);
+      }
+      if (said) {
+        said.ply = history.length;
+        this.pendingOwn = { index: history.length, uci, note: said };
       }
       // The person's next move will be rated against this position: search it while they think.
       warm(board.fen());
@@ -330,6 +383,61 @@ class CoachStore {
         this.thinking = false;
         this.emit();
       });
+  }
+
+  /** The opening of the position, or the last one the game was in when it has left the book. */
+  openingAt(fen: string): { node: BookNode; left: boolean } | null {
+    const node = this.book?.[bookKey(fen)];
+    if (node) {
+      this.lastNode = node;
+      return { node, left: false };
+    }
+    return this.lastNode ? { node: this.lastNode, left: true } : null;
+  }
+
+  closeAnswer(): void {
+    if (!this.answer) return;
+    this.answer = null;
+    this.emit();
+  }
+
+  /** Answers a question of the person about the position on the board. */
+  async ask(kind: AskKind, fen: string): Promise<void> {
+    const l = lang();
+    const say = (key: string, pool: Parameters<Picker["line"]>[1], params?: Record<string, string | number>) => this.picker.line(`ask:${key}`, pool, l, params) ?? "";
+    const color = this.myColor;
+    const lines: string[] = [];
+    let card: OpeningCard | null = null;
+    if (kind === "opening") {
+      const at = this.openingAt(fen);
+      if (!at) lines.push(say("noopening", NO_OPENING));
+      else {
+        card = openingCard(at.node, color, l, at.left);
+        lines.push(at.left ? say("leftopening", LEFT_OPENING, { name: at.node[1] }) : card.next.length ? say("next", NEXT_MOVES, { moves: listMoves(card.next, l) }) : "");
+      }
+    } else if (kind === "plan") {
+      lines.push(...planAdvice(fen, color, l, this.picker));
+    } else if (kind === "threats") {
+      lines.push(...threatReport(fen, color, l, this.picker).lines);
+    } else {
+      const found = await coachPort.lines(fen, 2).catch(() => [] as PvLine[]);
+      const top = found[0];
+      if (!top) lines.push(say("noeval", STATUS_LINES.equal));
+      else {
+        const stm = fen.split(" ")[1] === "w" ? "white" : "black";
+        const wp = getWinProbability(top.cp, top.mate);
+        const mine = stm === color ? wp : 1 - wp;
+        lines.push(say(`stand:${standingOf(mine)}`, STATUS_LINES[standingOf(mine)]));
+        lines.push(say("pct", STANDING_PERCENT, { pct: Math.round(mine * 100) }));
+        const bal = materialBalance(fen, color);
+        const n = Math.abs(bal);
+        lines.push(say(`mat:${bal}`, bal >= 1 ? MATERIAL.ahead : bal <= -1 ? MATERIAL.behind : MATERIAL.level, { n }));
+        if (bal <= -2 && mine >= 0.55) lines.push(say("comp", MATERIAL.compensation));
+        else if (bal >= 2 && mine <= 0.45) lines.push(say("def", MATERIAL.deficit));
+      }
+    }
+    this.answer = { kind, id: ++this.asks, lines: lines.filter(Boolean), card };
+    this.emit();
   }
 
   /** Answer to a draw offer: she accepts when she is not better, and says why she declines otherwise. */

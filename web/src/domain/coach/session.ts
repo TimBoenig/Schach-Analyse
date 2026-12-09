@@ -39,6 +39,12 @@ export class CoachSession {
   inBook = true;
   /** The opening named last, so each one is named once. */
   openingName: string | null = null;
+  /** Moves of the player that stayed in the book. */
+  bookMoves = 0;
+  /** Where the player left the book, and what theory played instead. */
+  leftAt: { moveNumber: number; san: string; expected: string[]; loss: number } | null = null;
+  /** Endings Lucena already explained, so each is explained once. */
+  readonly endgamesSaid = new Set<string>();
   /** How the game stood when the standing was last said, and the moves since. */
   lastStanding: Standing | null = null;
   sinceStanding = 0;

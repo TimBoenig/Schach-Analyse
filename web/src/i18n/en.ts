@@ -9084,4 +9084,11 @@ export const EN: Record<string, string> = {
   "Spielgeräusche": "Game sounds",
   "ca. {elo}": "about {elo}",
   "Live-Coaching": "Live coaching",
+  "Plan": "Plan",
+  "Gefahren": "Threats",
+  "Wer steht besser?": "Who is better?",
+  "Was droht?": "What is threatened?",
+  "Frag Lucena": "Ask Lucena",
+  "Antwort schließen": "Close answer",
+  "Aufpassen": "Watch out",
 };

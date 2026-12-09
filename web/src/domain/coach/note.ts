@@ -8,7 +8,10 @@ import { Board, moveFromUci } from "../tactics/board";
 import type { Classification } from "../types";
 import { SITUATION, standingOf } from "./lines/context";
 import { OCCASION, REACTION, STREAK } from "./lines/reactions";
+import { endgameKind, endgameLine } from "./endgame";
 import { OPENING_IDEAS } from "./lines/reactions2";
+import { BOOK_ALTS, LEFT_COSTLY, LEFT_FINE, LEFT_SLIP } from "./lines/theory";
+import { listMoves, loreFor } from "./openings";
 import { BETTER, LEFT_BOOK, OPENING_NAME, QUIET } from "./lines/reasons";
 import { THEME_NAME } from "./lines/review";
 import { HINT, HINT_IDEA, OWN_HURT, OWN_MOVE, STATUS, TAKEBACK } from "./lines/moments";
@@ -52,7 +55,7 @@ export interface NoteOptions {
   lang: Lang;
   intensity?: Intensity;
   /** Whether the position after the move is still in the opening book, and its name. */
-  book?: { inBook: boolean; name: string | null };
+  book?: { inBook: boolean; name: string | null; /** What theory plays in the position before the move. */ expected?: string[] };
   /** Take-backs are allowed in this game. */
   takebackAllowed?: boolean;
 }
@@ -106,6 +109,8 @@ function headlineFor(v: Verdict, picker: Picker, lang: Lang): string {
 
 /** What the opening is about, when the name is one of the well-known ones. */
 export function openingIdea(name: string, lang: Lang): string | null {
+  const lore = loreFor(name);
+  if (lore) return lang === "en" ? lore.idea[1] : lore.idea[0];
   const lower = name.toLowerCase();
   const hit = OPENING_IDEAS.find(([m]) => lower.includes(m));
   return hit ? (lang === "en" ? hit[1][1] : hit[1][0]) : null;
@@ -176,20 +181,41 @@ export function composeVerdictNote(v: Verdict, session: CoachSession, picker: Pi
   // How the game stands: a swing, a lead thrown away or kept, a stubborn defence.
   if (!extra) extra = situationLine(v, before.errors, picker, lang);
 
-  // The opening: named once it is known, and a word when the player leaves the book.
+  // The opening: named once it is known, a word on the other book moves, and what theory
+  // played when the player leaves it (that one beats every other remark: it is the lesson).
   const book = opts.book;
-  if (book && !extra) {
-    if (book.inBook && book.name && book.name !== session.openingName && picker.chance(0.9)) {
-      extra = picker.line("opening:name", OPENING_NAME, lang, { name: book.name });
-      const idea = openingIdea(book.name, lang);
-      if (extra && idea) extra = `${extra} ${idea}`;
-    } else if (!book.inBook && session.inBook && v.moveNumber >= 3 && picker.chance(0.8)) {
-      extra = picker.line("opening:left", LEFT_BOOK, lang);
-    }
-  }
   if (book) {
+    const expected = book.expected ?? [];
+    if (book.inBook) session.bookMoves += 1;
+    const leaving = !book.inBook && session.inBook && v.moveNumber >= 2;
+    if (leaving) {
+      session.leftAt = { moveNumber: v.moveNumber, san: v.san, expected, loss: v.loss };
+      const pool = v.loss < 0.04 ? LEFT_FINE : v.loss < 0.1 ? LEFT_SLIP : LEFT_COSTLY;
+      const left = expected.length
+        ? picker.line("opening:leftnote", pool, lang, { san: v.san, book: listMoves(expected, lang) })
+        : picker.line("opening:left", LEFT_BOOK, lang);
+      if (left) extra = left;
+    } else if (!extra) {
+      const others = expected.filter((san) => san !== v.san);
+      if (book.inBook && book.name && book.name !== session.openingName && picker.chance(0.9)) {
+        extra = picker.line("opening:name", OPENING_NAME, lang, { name: book.name });
+        const idea = openingIdea(book.name, lang);
+        if (extra && idea) extra = `${extra} ${idea}`;
+      } else if (book.inBook && others.length >= 2 && picker.chance(0.3)) {
+        extra = picker.line("opening:alts", BOOK_ALTS, lang, { moves: listMoves(others, lang) });
+      }
+    }
     if (book.inBook && book.name) session.openingName = book.name;
     session.inBook = book.inBook;
+  }
+
+  // An ending she knows: named once, with its rule of thumb.
+  if (!extra && !v.checkmate) {
+    const kind = endgameKind(v.fenAfter);
+    if (kind && !session.endgamesSaid.has(kind)) {
+      session.endgamesSaid.add(kind);
+      extra = endgameLine(kind, picker, lang);
+    }
   }
 
   // A check-in on the standing when it changed stage, or every few moves otherwise.
