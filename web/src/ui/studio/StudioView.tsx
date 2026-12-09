@@ -480,11 +480,11 @@ export function StudioView() {
       setPreviewing(null);
     }
   };
-  const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null): AudioMix => {
+  const mix = (genBuf: AudioBuffer | null = gen?.key === key ? gen.buf : null, clipSounds: ClipSound[] = clipSnd): AudioMix => {
     const v = project.video;
     const own = { music: clipsLive ? clips.music : null, voice: ownVoice };
     const mute = laneMutes(project);
-    return { music: v.music, musicVolume: mute.music ? 0 : v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice && !mute.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound && !mute.scenes, master: v.volume, files: sfxFiles, clips: clipSnd };
+    return { music: v.music, musicVolume: mute.music ? 0 : v.musicVolume, musicFile: own.music, musicStart: v.musicStart, musicGen: genBuf, musicGenLoop: plan.loop, voice: v.voice && !mute.voice ? own.voice : null, voiceVolume: v.voiceVolume, effects: v.sound && !mute.scenes, master: v.volume, files: sfxFiles, clips: clipSounds };
   };
   // ---- beat sync: an own song is listened to once (tempo, beats, drops) and the edit is laid onto it
   const [beatBusy, setBeatBusy] = useState(false);
@@ -1340,6 +1340,8 @@ export function StudioView() {
   // ---- export
   /** Exports what the export window planned: size, frame rate, bitrates, range and kind (media/exportProfiles.ts). */
   const startExport = async (ep: ExportPlan) => {
+    // Phones and tablets only start audio inside the tap itself, so this comes before every await.
+    void audio().wake();
     setExportOpen(false);
     setPlaying(false);
     const out = document.createElement("canvas");
@@ -1388,7 +1390,10 @@ export function StudioView() {
         genBuf = null;
       }
     }
-    const audioMix = mix(genBuf);
+    // The sound of photos, films and audio clips is decoded in the background after every edit; an export started right after an
+    // edit waits for it instead of leaving those clips out of the file.
+    const clipSounds = project.clips?.length ? await frames().mix(project, mediaLib, (d) => audio().decode(d)).catch(() => clipSnd) : clipSnd;
+    const audioMix = mix(genBuf, clipSounds);
     const progress = (k: number) => setExp((x) => (x && x.phase === "recording" ? { ...x, progress: k } : x));
     // The sound alone, mixed offline and written as a WAV file.
     if (ep.kind === "audio") {
@@ -1443,6 +1448,7 @@ export function StudioView() {
     }
     sounds.speakers(false);
     try {
+      await sounds.wake();
       if (!sounds.stream) throw new Error(t("Ton fehlt"));
       const { blob, type } = await recordVideo({
         canvas: out,
