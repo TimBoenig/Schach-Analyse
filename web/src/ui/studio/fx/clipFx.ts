@@ -67,6 +67,11 @@ export interface ClipFx {
   blend?: Blend;
   /** Rounded corners as a share of the clip's short side, 0..0.5 (0.5 = a circle for a square clip). */
   corner?: number;
+  /** Crop: the share of the picture cut off at the left, top, right and bottom edge (each 0..0.9, left + right and top + bottom below 0.95). */
+  crop?: [number, number, number, number];
+  /** Sound fades in seconds at the start and at the end of the clip (films and audio clips). */
+  fadeIn?: number;
+  fadeOut?: number;
   /** Playback speed of the media, 1 = normal (0.1..8). */
   speed?: number;
   reverse?: boolean;
@@ -142,7 +147,7 @@ export function isNeutral(fx: ClipFx | null | undefined): boolean {
   }
   if (fx.effects?.some((e) => e.on !== false)) return false;
   if ((fx.speed ?? 1) !== 1 || fx.reverse || fx.freeze || isAnimated(fx.time)) return false;
-  if ((fx.blend && fx.blend !== "normal") || (fx.corner ?? 0) > 0) return false;
+  if ((fx.blend && fx.blend !== "normal") || (fx.corner ?? 0) > 0 || fx.crop || fx.fadeIn || fx.fadeOut) return false;
   return (fx.fit ?? "fit") === "fit" && (fx.gravity ?? "c") === "c";
 }
 
@@ -257,8 +262,7 @@ export interface Placement {
  * then scaled by scaleX/scaleY, anchored by its gravity and moved by x/y (1 = the picture's full width/height).
  */
 export function placement(fx: ClipFx | null | undefined, kt: number, srcW: number, srcH: number, W: number, H: number): Placement {
-  const sw = srcW > 0 ? srcW : W;
-  const sh = srcH > 0 ? srcH : H;
+  const [sw, sh] = cropSize(fx, srcW > 0 ? srcW : W, srcH > 0 ? srcH : H);
   let bw: number;
   let bh: number;
   switch (fx?.fit ?? "fit") {
@@ -311,6 +315,21 @@ export function placement(fx: ClipFx | null | undefined, kt: number, srcW: numbe
   };
 }
 
+/** The size of what is left of a w x h picture after the clip's crop. */
+export function cropSize(fx: ClipFx | null | undefined, w: number, h: number): [number, number] {
+  const c = fx?.crop;
+  return c ? [Math.max(1, w * (1 - c[0] - c[2])), Math.max(1, h * (1 - c[1] - c[3]))] : [w, h];
+}
+
+/** A crop kept inside the picture: each edge 0..0.9, and at least 5 % of the picture left in each direction. */
+export function cleanCrop(raw: unknown): [number, number, number, number] | undefined {
+  if (!Array.isArray(raw) || raw.length !== 4) return undefined;
+  const v = raw.map((n) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.min(0.9, n)) : 0));
+  if (v[0] + v[2] > 0.95) v[2] = Math.max(0, 0.95 - v[0]);
+  if (v[1] + v[3] > 0.95) v[3] = Math.max(0, 0.95 - v[1]);
+  return v.some((n) => n > 0.0005) ? [v[0], v[1], v[2], v[3]] : undefined;
+}
+
 /** Reads clip properties from a project file: unknown keys dropped, bad values ignored, nothing thrown. */
 export function sanitizeFx(raw: unknown): ClipFx | undefined {
   if (!raw || typeof raw !== "object") return undefined;
@@ -325,6 +344,12 @@ export function sanitizeFx(raw: unknown): ClipFx | undefined {
   if (typeof r.gravity === "string" && (GRAVITIES as string[]).includes(r.gravity)) out.gravity = r.gravity as Gravity;
   if (typeof r.blend === "string" && r.blend !== "normal" && (BLENDS as string[]).includes(r.blend)) out.blend = r.blend as Blend;
   if (typeof r.corner === "number" && Number.isFinite(r.corner) && r.corner > 0) out.corner = Math.min(0.5, r.corner);
+  const crop = cleanCrop(r.crop);
+  if (crop) out.crop = crop;
+  for (const k of ["fadeIn", "fadeOut"] as const) {
+    const v = r[k];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) out[k] = Math.min(30, v);
+  }
   if (typeof r.speed === "number" && Number.isFinite(r.speed) && r.speed !== 1) out.speed = clampSpeed(r.speed);
   if (r.reverse === true) out.reverse = true;
   const fr = r.freeze as Record<string, unknown> | undefined;
@@ -342,12 +367,21 @@ export function sanitizeFx(raw: unknown): ClipFx | undefined {
  * segments come out right with plain linear ramps.
  */
 export function volumeEnvelope(fx: ClipFx | null | undefined, inPoint: number, length: number, step = 0.05): [number, number][] {
-  if (!fx || !isAnimated(fx.volume)) return [[0, volumeAt(fx, inPoint)]];
-  const out: [number, number][] = [];
+  const fadeIn = Math.min(fx?.fadeIn ?? 0, length);
+  const fadeOut = Math.min(fx?.fadeOut ?? 0, length);
+  const animated = !!fx && isAnimated(fx.volume);
+  if (!animated && !fadeIn && !fadeOut) return [[0, volumeAt(fx, inPoint)]];
+  // The curve is sampled finely; a fade adds its own corner points so a short fade is not stepped over.
+  const times = new Set<number>([0, length]);
   const n = Math.max(1, Math.ceil(length / step));
-  for (let i = 0; i <= n; i++) {
-    const s = Math.min(length, i * step);
-    out.push([s, volumeAt(fx, inPoint + s)]);
-  }
-  return out;
+  if (animated) for (let i = 0; i <= n; i++) times.add(Math.min(length, i * step));
+  if (fadeIn) for (let i = 1; i <= 10; i++) times.add((fadeIn * i) / 10);
+  if (fadeOut) for (let i = 0; i < 10; i++) times.add(length - (fadeOut * i) / 10);
+  return [...times]
+    .sort((a, b) => a - b)
+    .map((s): [number, number] => {
+      const fin = fadeIn > 0 ? Math.min(1, s / fadeIn) : 1;
+      const fout = fadeOut > 0 ? Math.min(1, (length - s) / fadeOut) : 1;
+      return [s, volumeAt(fx, inPoint + s) * fin * fout];
+    });
 }

@@ -83,7 +83,7 @@ export function clipSounds(project: Pick<StudioProject, "tracks" | "clips">, ite
     // Backwards and time-remapped clips would need a reversed buffer: they are silent rather than wrong.
     if (fx?.reverse || (Array.isArray(fx?.time) && fx.time.length > 1)) continue;
     const dur = clipLength(c);
-    const animated = Array.isArray(fx?.volume) && fx.volume.length > 1;
+    const animated = (Array.isArray(fx?.volume) && fx.volume.length > 1) || !!fx?.fadeIn || !!fx?.fadeOut;
     const vol = animated ? 1 : clipVolume(c);
     if (vol <= 0) continue;
     out.push({ buf, t: c.position, offset: c.start, dur, vol, ...(fx?.speed && fx.speed !== 1 ? { rate: clampSpeed(fx.speed) } : {}), ...(animated ? { env: volumeEnvelope(fx, c.start, dur) } : {}) });

@@ -13,6 +13,7 @@ import { Seg } from "../studioUi";
 import type { ClipFx } from "./clipFx";
 import { PropertiesPanel, type ClipTarget } from "./PropertiesPanel";
 import { SceneTransitionPanel } from "./TransitionsDock";
+import { ClipTrimPanel } from "./ClipTrimPanel";
 
 export interface ClipTabProps {
   project: StudioProject;
@@ -100,6 +101,8 @@ export function ClipTab(props: ClipTabProps) {
   const mode = which === "layer" && !props.overlay ? "scene" : which === "clip" && !props.clip ? (props.overlay ? "layer" : "scene") : which;
   const target = mode === "transition" ? null : clipTarget(props, mode);
   const scene = props.project.scenes[props.sel];
+  const clip = props.clip ? props.project.clips?.find((x) => x.id === props.clip) : undefined;
+  const clipItem = clip ? props.library?.find((m) => m.id === clip.media && !m.source) : undefined;
   return (
     <div class="fx-tab">
       <Seg
@@ -114,7 +117,15 @@ export function ClipTab(props: ClipTabProps) {
           onChange={(patch) => props.onProject((pr) => ({ ...pr, scenes: pr.scenes.map((x, i) => (i === props.sel ? { ...x, ...patch } : x)) }))}
         />
       )}
-      {target && <PropertiesPanel key={target.title} target={target} />}
+      {mode === "clip" && clip && (
+        <ClipTrimPanel
+          key={clip.id}
+          clip={clip}
+          item={clipItem}
+          onClip={(fn) => props.onProject((pr) => ({ ...pr, clips: (pr.clips ?? []).map((x) => (x.id === clip.id ? fn(x) : x)) }))}
+        />
+      )}
+      {target && !(mode === "clip" && clipItem?.kind === "audio") && <PropertiesPanel key={target.title} target={target} />}
     </div>
   );
 }

@@ -1,0 +1,120 @@
+// What a photo, film or sound clip needs first: cut it to length, cut off the edges of a picture, set the volume and fades.
+// Works on the TrackClip itself (position, start, end) and on its ClipFx (crop, fadeIn, fadeOut, volume, speed).
+import { t } from "../../../i18n";
+import type { MediaItem } from "../media/mediaLibrary";
+import { clipLength, type TrackClip } from "../tracks";
+import { Slider } from "../studioUi";
+import { cleanCrop, clampSpeed, setSpeed, type ClipFx } from "./clipFx";
+import { fxOf } from "./clipRender";
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+export const SPEED_CHOICES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+/** The clip with a new in point, out point or place, kept inside the file; a picture has no file length to respect. */
+export function trimNumbers(c: TrackClip, item: Pick<MediaItem, "kind" | "duration"> | undefined, patch: Partial<Pick<TrackClip, "position" | "start" | "end">>): TrackClip {
+  const limit = item && item.kind !== "image" && item.duration > 0 ? item.duration : Infinity;
+  let start = patch.start ?? c.start;
+  let end = patch.end ?? c.end;
+  start = Math.max(0, Math.min(start, limit - 0.04));
+  end = Math.min(limit, Math.max(end, start + 0.04));
+  if (patch.start !== undefined && start >= end - 0.04) end = Math.min(limit, start + 0.04);
+  return { ...c, position: Math.max(0, patch.position ?? c.position), start: r2(start), end: r2(end) };
+}
+
+function Num({ label, value, min, max, step = 0.05, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void }) {
+  return (
+    <label class="studio-field fx-num">
+      <span class="studio-label">{label}</span>
+      <input type="number" value={r2(value)} min={min} max={max} step={step} onChange={(e) => Number.isFinite(e.currentTarget.valueAsNumber) && onChange(e.currentTarget.valueAsNumber)} />
+    </label>
+  );
+}
+
+export function ClipTrimPanel({ clip, item, onClip }: { clip: TrackClip; item?: MediaItem; onClip: (fn: (c: TrackClip) => TrackClip) => void }) {
+  const fx = fxOf(clip.props) ?? {};
+  const kind = item?.kind ?? "video";
+  const setFx = (patch: Partial<ClipFx>) =>
+    onClip((c) => {
+      const next: ClipFx = { ...(fxOf(c.props) ?? {}), ...patch };
+      for (const k of Object.keys(next) as (keyof ClipFx)[]) if (next[k] === undefined) delete next[k];
+      const { props: _old, ...rest } = c;
+      void _old;
+      return Object.keys(next).length ? { ...rest, props: next as Record<string, unknown> } : rest;
+    });
+  const crop = fx.crop ?? [0, 0, 0, 0];
+  const setCrop = (i: number, v: number) => {
+    const next = [...crop] as [number, number, number, number];
+    next[i] = v;
+    setFx({ crop: cleanCrop(next) });
+  };
+  const len = clipLength(clip);
+  const vc = fx.volume;
+  const vol: number | null = Array.isArray(vc) ? (vc.length > 1 ? null : (vc[0]?.v ?? 1)) : (vc ?? 1);
+  const sound = kind === "audio" || item?.hasAudio;
+  const speed = clampSpeed(fx.speed);
+  return (
+    <section class="studio-section fx-trim">
+      <h4>{t("Zuschneiden")}</h4>
+      <div class="fx-trim-grid">
+        <Num label={t("Beginnt bei (s)")} value={clip.position} min={0} onChange={(v) => onClip((c) => trimNumbers(c, item, { position: v }))} />
+        {kind !== "image" && <Num label={t("Anfang in der Datei (s)")} value={clip.start} min={0} onChange={(v) => onClip((c) => trimNumbers(c, item, { start: v }))} />}
+        {kind !== "image" && <Num label={t("Ende in der Datei (s)")} value={clip.end} min={0} onChange={(v) => onClip((c) => trimNumbers(c, item, { end: v }))} />}
+        {kind === "image" && <Num label={t("Dauer (s)")} value={len} min={0.1} onChange={(v) => onClip((c) => trimNumbers(c, item, { end: c.start + Math.max(0.1, v) * speed }))} />}
+      </div>
+      <p class="studio-hint">{kind === "image" ? t("Wie lange das Foto im Video steht. Den Balken in der Zeitleiste kannst du auch an den Enden ziehen.") : t("Oder in der Zeitleiste an den Enden des Balkens ziehen. Die Länge im Video: {s} s.", { s: r2(len) })}</p>
+
+      {kind !== "audio" && (
+        <>
+          <h4>{t("Bildrand abschneiden")}</h4>
+          <Slider label={t("Links")} value={Math.round(crop[0] * 100)} min={0} max={90} step={1} unit="%" onChange={(v) => setCrop(0, v / 100)} />
+          <Slider label={t("Oben")} value={Math.round(crop[1] * 100)} min={0} max={90} step={1} unit="%" onChange={(v) => setCrop(1, v / 100)} />
+          <Slider label={t("Rechts")} value={Math.round(crop[2] * 100)} min={0} max={90} step={1} unit="%" onChange={(v) => setCrop(2, v / 100)} />
+          <Slider label={t("Unten")} value={Math.round(crop[3] * 100)} min={0} max={90} step={1} unit="%" onChange={(v) => setCrop(3, v / 100)} />
+          {fx.crop && (
+            <button class="studio-link" onClick={() => setFx({ crop: undefined })}>
+              {t("Zuschnitt zurücksetzen")}
+            </button>
+          )}
+        </>
+      )}
+
+      {sound && (
+        <>
+          <h4>{t("Ton")}</h4>
+          {vol === null ? (
+            <p class="studio-hint">{t("Die Lautstärke ist animiert (Keyframes in den Eigenschaften).")}</p>
+          ) : (
+            <Slider label={t("Lautstärke")} value={Math.round(vol * 100)} min={0} max={200} step={1} unit="%" onChange={(v) => setFx({ volume: v === 100 ? undefined : v / 100 })} />
+          )}
+          <Slider label={t("Einblenden")} value={r2(fx.fadeIn ?? 0)} min={0} max={Math.max(1, Math.min(10, r2(len / 2)))} step={0.1} unit="s" onChange={(v) => setFx({ fadeIn: v > 0 ? v : undefined })} />
+          <Slider label={t("Ausblenden")} value={r2(fx.fadeOut ?? 0)} min={0} max={Math.max(1, Math.min(10, r2(len / 2)))} step={0.1} unit="s" onChange={(v) => setFx({ fadeOut: v > 0 ? v : undefined })} />
+        </>
+      )}
+
+      {kind !== "image" && (
+        <>
+          <h4>{t("Tempo")}</h4>
+          <div class="segmented studio-seg" role="group" aria-label={t("Tempo")}>
+            {SPEED_CHOICES.map((s) => (
+              <button
+                key={s}
+                class={speed === s ? "active" : ""}
+                aria-pressed={speed === s}
+                onClick={() =>
+                  onClip((c) => {
+                    const next = setSpeed(fxOf(c.props) ?? {}, s, c.start);
+                    const { props: _old, ...rest } = c;
+                    void _old;
+                    return Object.keys(next).length ? { ...rest, props: next as Record<string, unknown> } : rest;
+                  })
+                }
+              >
+                {s}×
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
