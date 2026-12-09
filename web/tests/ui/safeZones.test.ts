@@ -1,7 +1,7 @@
 // Safe zones of TikTok, Reels and Shorts: everything that has to be read stays clear of the apps' own buttons and captions.
 import { describe, expect, it } from "vitest";
 import { layout } from "../../src/ui/studio/compose";
-import { boardSlot } from "../../src/ui/studio/flat";
+import { boardRoom, boardSlot } from "../../src/ui/studio/flat";
 import { memeTemplate, normalizeProject, TEXT_STYLES } from "../../src/ui/studio/model";
 import { newTextOverlay, overlayRect, spotPlace, TEXT_ASPECT, OVERLAY_SPOTS } from "../../src/ui/studio/overlays";
 import { insideSafe, safeArea, safeZone, SAFE_TARGETS, SAFE_ZONES, type SafeTarget } from "../../src/ui/studio/safeZones";
@@ -75,5 +75,18 @@ describe("safe zones", () => {
     expect(normalizeProject(base).video.safeZone).toBe("all");
     expect(normalizeProject({ ...base, video: { ...base.video, safeZone: "reels" } }).video.safeZone).toBe("reels");
     expect(normalizeProject({ ...base, video: { ...base.video, safeZone: "snapchat" as never } }).video.safeZone).toBe("all");
+  });
+
+  it("lets the 2D board use the strips a project leaves without text, so it is not squeezed into the middle", () => {
+    const bare = normalizeProject({ video: { movePill: false, headline: "", subtitles: "off" }, scenes: [{ title: "" }] });
+    const text = normalizeProject({ video: { movePill: true, subtitles: "scenes" } });
+    const full = boardSlot(W, H, false, false, "all", boardRoom(text));
+    const roomy = boardSlot(W, H, false, false, "all", boardRoom(bare));
+    expect(boardRoom(bare)).toEqual({ top: false, bottom: false });
+    expect(roomy.size).toBeGreaterThan(full.size * 1.3);
+    // Still inside the free width, clear of the app's button column.
+    const a = safeArea(W, H, "all");
+    expect(roomy.size).toBeLessThanOrEqual(a.width);
+    expect(roomy.cx).toBe(a.cx);
   });
 });
