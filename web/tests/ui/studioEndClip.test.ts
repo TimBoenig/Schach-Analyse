@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { BRAND_DOMAIN } from "../../src/brand";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
+import { phonePose, PHONE_SECONDS } from "../../src/ui/studio/phoneOutro";
 import { currentEndClip, END_CLIP_IDS, endClipScenes, isPitchEnd, PITCH_END_IDS, hasEndClip, nextEndClip, pickEndClip, randomEndClip, removeEndClip, withEndClip } from "../../src/ui/studio/endClip";
 import { normalizeProject, scene, START_FEN, type StudioProject } from "../../src/ui/studio/model";
 import { compile } from "../../src/ui/studio/timeline";
@@ -47,7 +48,7 @@ describe("closing clip", () => {
     expect(compile({ ...lesson(), scenes }).scenes.every((c) => !c.error)).toBe(true);
   });
 
-  it.each(END_CLIP_IDS.filter((id) => !isPitchEnd(id)))("%s: 3 to 4.5 s, an app picture first, the address last, English, no emojis, compiles", (id) => {
+  it.each(END_CLIP_IDS.filter((id) => !isPitchEnd(id) && id !== "phone"))("%s: 3 to 4.5 s, an app picture first, the address last, English, no emojis, compiles", (id) => {
     const scenes = endClipScenes(id, "en");
     const total = scenes.reduce((a, s) => a + s.duration, 0);
     expect(total).toBeGreaterThanOrEqual(3);
@@ -100,6 +101,39 @@ describe("closing clip", () => {
     expect(currentEndClip(r)).not.toBe("fool");
     expect(r.scenes.filter((s) => s.endClip).length).toBeGreaterThanOrEqual(1);
     expect(r.scenes.some((s) => s.card === "outro" && s.endClip && s.title === "old")).toBe(false);
+  });
+});
+
+describe("phone outro", () => {
+  it("is one board scene the phone is painted over, kept by saving, swappable like any outro", () => {
+    const base = lesson();
+    const [s] = endClipScenes("phone", "en");
+    expect(s.phone).toBe(true);
+    expect(s.duration).toBe(PHONE_SECONDS);
+    const p = withEndClip(base, "phone", "en");
+    expect(currentEndClip(p)).toBe("phone");
+    expect(normalizeProject(JSON.parse(JSON.stringify(p))).scenes.at(-1)?.phone).toBe(true);
+    expect(compile(p).scenes.every((c) => !c.error)).toBe(true);
+    // Auto and random never pick it: it stays a deliberate choice.
+    expect(["a", "b", "c", "d", "e", "f"].some((x) => pickEndClip(x) === "phone")).toBe(false);
+    expect(currentEndClip(withEndClip(p, "book", "en"))).toBe("book");
+  });
+
+  it("comes in from below spinning, floats in the middle and leaves below again; the board is alone at the end", () => {
+    const start = phonePose(0);
+    const mid = phonePose(3);
+    const leaving = phonePose(5.3);
+    const end = phonePose(PHONE_SECONDS);
+    expect(start.presence).toBe(0);
+    expect(end.presence).toBe(0);
+    expect(mid.presence).toBe(1);
+    expect(mid.cy).toBeGreaterThan(0.4);
+    expect(mid.cy).toBeLessThan(0.6);
+    // Facing the viewer (screen readable) while it floats.
+    expect(Math.abs(mid.ry)).toBeLessThan(30);
+    expect(phonePose(0.5).cy).toBeGreaterThan(1);
+    expect(Math.abs(phonePose(0.6).ry)).toBeGreaterThan(90);
+    expect(leaving.cy).toBeGreaterThan(mid.cy);
   });
 });
 

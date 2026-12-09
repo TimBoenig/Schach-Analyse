@@ -9045,4 +9045,6 @@ export const EN: Record<string, string> = {
   "Inhalt des Feldes unter der Suchleiste": "Content of the panel under the search bar",
   "Die Art steht in der kleinen Zeile: ring, bars, stat, table, chips oder graph. Ring und Zahl: erste Zeile die Zahl, zweite die Beschriftung. Bars und Table: pro Zeile „Name | 62%“.": "The kind is in the small line: ring, bars, stat, table, chips or graph. Ring and stat: first line the figure, second the caption. Bars and table: one row per line \"Name | 62%\".",
   "Suchleiste mit Statistik": "Search bar with statistic",
+  "Kostenlose Schachanalyse": "Free chess analysis",
+  "Handy mit der Seite": "Phone with the site",
 };

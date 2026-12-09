@@ -8,6 +8,7 @@ import { BRAND_DOMAIN } from "../../brand";
 import { fill, t } from "../../i18n";
 import { EN } from "../../i18n/en";
 import { cardSeconds, PITCH_SECONDS } from "./offboard";
+import { PHONE_SECONDS } from "./phoneOutro";
 import { scene, type Scene, type StudioProject } from "./model";
 
 type Lang = "de" | "en";
@@ -39,7 +40,11 @@ export const PITCH_END_IDS = [
   "pitch_endgame",
 ] as const;
 
+/** Handy outros: a phone spins in over the board (phoneOutro.ts), one scene. Manual choice, never picked by auto or random. */
+export const PHONE_END_IDS = ["phone"] as const;
+
 export const END_CLIP_IDS = [
+  ...PHONE_END_IDS,
   ...PITCH_END_IDS,
   "search",
   "ask",
@@ -91,6 +96,7 @@ export const END_CLIP_SECONDS = 4;
 export type EndClipChoice = EndClipId | "auto" | "random" | "off";
 
 export const END_CLIP_LABEL: Record<EndClipId, () => string> = {
+  phone: () => t("Handy mit der Seite"),
   pitch_accuracy: () => t("Suchleiste: Genauigkeit"),
   pitch_bestmoves: () => t("Suchleiste: Bestzüge"),
   pitch_mistakes: () => t("Suchleiste: Häufige Fehler"),
@@ -176,6 +182,8 @@ const pitch = (l: Lang, n: number, panel: "ring" | "bars" | "stat" | "table" | "
 /** The scenes of one closing clip, 3 to 4.5 s long, in the language `l`. */
 export function endClipScenes(id: EndClipId, l: Lang): Scene[] {
   switch (id) {
+    case "phone":
+      return [scene({ phone: true, fen: "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", moves: "3. Bc4 Bc5", duration: PHONE_SECONDS, squeeze: true, mood: "wow", camera: "corner" })];
     case "pitch_accuracy":
       return pitch(l, 0, "ring", ["74%", tr(l, "Deine Genauigkeit")]);
     case "pitch_bestmoves":
@@ -364,7 +372,7 @@ export const hasEndClip = (project: StudioProject): boolean => project.scenes.so
 export function currentEndClip(project: StudioProject): EndClipId | null {
   const now = project.scenes.find((s) => s.endClip);
   if (!now) return null;
-  const key = (s: Scene) => JSON.stringify([s.card, s.title, s.label, s.options, s.fen, s.moves]);
+  const key = (s: Scene) => JSON.stringify([s.card, s.title, s.label, s.options, s.fen, s.moves, s.phone ?? false]);
   return END_CLIP_IDS.find((id) => key(endClipScenes(id, project.lang ?? "en")[0]) === key(now)) ?? null;
 }
 

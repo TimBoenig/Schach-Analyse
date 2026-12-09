@@ -5,9 +5,10 @@ import { t } from "../../i18n";
 import { currentEndClip, END_CLIP_IDS, END_CLIP_LABEL, endClipScenes, hasEndClip, removeEndClip, withEndClip, type EndClipId } from "./endClip";
 import type { StudioProject } from "./model";
 
-type Group = "pitch" | "numbers" | "lists" | "chat" | "words" | "board";
-const GROUPS: Group[] = ["pitch", "numbers", "lists", "chat", "words", "board"];
+type Group = "phone" | "pitch" | "numbers" | "lists" | "chat" | "words" | "board";
+const GROUPS: Group[] = ["phone", "pitch", "numbers", "lists", "chat", "words", "board"];
 const GROUP_LABEL: Record<Group, () => string> = {
+  phone: () => t("Handy mit der Seite"),
   pitch: () => t("Suchleiste, eine Szene"),
   numbers: () => t("Zahlen"),
   lists: () => t("Listen und Tabellen"),
@@ -19,6 +20,7 @@ const GROUP_LABEL: Record<Group, () => string> = {
 /** Which group an outro belongs to, from what its lead scene shows. */
 export function outroGroup(id: EndClipId): Group {
   const lead = endClipScenes(id, "en")[0];
+  if (lead.phone) return "phone";
   if (lead.card === "pitch") return "pitch";
   switch (lead.card) {
     case "ring":
@@ -44,7 +46,7 @@ export function outroGroup(id: EndClipId): Group {
 const seconds = (id: EndClipId) => Math.round(endClipScenes(id, "en").reduce((a, s) => a + s.duration, 0) * 10) / 10;
 
 export function OutroGallery({ project, onChange, onClose }: { project: StudioProject; onChange: (p: StudioProject) => void; onClose: () => void }) {
-  const [group, setGroup] = useState<Group | "all">("pitch");
+  const [group, setGroup] = useState<Group | "all">("phone");
   const now = currentEndClip(project);
   const shown = END_CLIP_IDS.filter((id) => group === "all" || outroGroup(id) === group);
   return (
