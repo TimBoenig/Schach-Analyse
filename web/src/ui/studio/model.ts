@@ -268,6 +268,8 @@ export interface StudioVideo {
   squareHints: boolean;
   /** Arrows (the path of every move, scene arrows), square marks, glowing squares and the last-move highlight; off = a clean board. Poll answers stay. */
   markings: boolean;
+  /** Size of the 2D board relative to its layout, 0.7..1.3 (1 = as laid out); the text panel makes room for a bigger board. */
+  boardSize?: number;
   /** Notation inside titles and subtitles is written out for beginners ("Sf3" → "Springer f3"). */
   spellMoves: boolean;
   fps: 30 | 60;
@@ -640,6 +642,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   plainMoves: true,
   squareHints: true,
   markings: true,
+  boardSize: 1,
   spellMoves: true,
   fps: 30,
   tempo: 1,
@@ -976,6 +979,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     plainMoves: bool(vi.plainMoves, true),
     squareHints: bool(vi.squareHints, true),
     markings: bool(vi.markings, true),
+    boardSize: num(vi.boardSize, 0.7, 1.3, 1),
     spellMoves: bool(vi.spellMoves, true),
     fps: vi.fps === 60 ? 60 : 30,
     tempo: num(vi.tempo, 0.4, 2.5, 1),

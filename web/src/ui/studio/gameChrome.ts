@@ -120,7 +120,7 @@ export function paintSubtitleTrack(ctx: CanvasRenderingContext2D, frame: Frame, 
   const u = Math.min(W, H) / 1080;
   const portrait = H > W * 1.2;
   // In a lesson the line stays under the board, clear of the text panel.
-  const geom = frame.lesson ? lessonGeom(W, H, frame.lessonKind) : null;
+  const geom = frame.lesson ? lessonGeom(W, H, frame.lessonKind, false, frame.boardScale) : null;
   const lane = geom ? (frame.lessonKind === "page" ? { x: 0, w: geom.panel.x } : frame.lessonKind === "right" ? { x: 0, w: geom.panel.x } : { x: geom.panel.x + geom.panel.w, w: W - geom.panel.x - geom.panel.w }) : { x: 0, w: W };
   // A phone video keeps the line inside the apps' safe area: above their caption block, left of their buttons.
   const safe = safeArea(W, H, v.safeZone);

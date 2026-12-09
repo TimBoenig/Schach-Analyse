@@ -3346,6 +3346,7 @@ function VideoEditor({
       {v.movePill && <Toggle label={t("Zug in Worten darunter („Weiß: Läufer von f1 nach b5“)")} checked={v.plainMoves} onChange={(plainMoves) => onVideo({ plainMoves })} />}
       <Toggle label={t("Notation in Titeln und Untertiteln ausschreiben („Sf3“ wird „Springer f3“)")} checked={v.spellMoves} onChange={(spellMoves) => onVideo({ spellMoves })} />
       <Toggle label={t("Felder aus dem Untertitel leuchten auf")} checked={v.squareHints} onChange={(squareHints) => onVideo({ squareHints })} />
+      {project.style.view === "2d" && <Slider label={t("Brettgröße (2D)")} value={v.boardSize ?? 1} min={0.7} max={1.3} step={0.05} unit="×" onChange={(boardSize) => onVideo({ boardSize })} />}
       <Toggle label={t("Pfeile und Markierungen auf dem Brett (bei jedem Zug)")} checked={v.markings} onChange={(markings) => onVideo({ markings })} />
       <Toggle label={t("Letzten Zug hervorheben")} checked={v.lastMove} onChange={(lastMove) => onVideo({ lastMove })} />
       <Toggle label={t("Fortschrittsbalken")} checked={v.progress} onChange={(progress) => onVideo({ progress })} />

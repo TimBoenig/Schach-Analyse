@@ -41,18 +41,25 @@ export interface PanelRect {
  * full height and keeps the panel slim (under a third of the width), so the
  * picture is about the board and the text is a quiet column beside it.
  */
-export function lessonGeom(W: number, H: number, kind: LessonKind, plates = false): { board: Slot; panel: PanelRect } {
+export function lessonGeom(W: number, H: number, kind: LessonKind, plates = false, scale = 1): { board: Slot; panel: PanelRect } {
   const u = Math.min(W, H) / 1080;
   const room = plates ? 2 * PLATE_H * u : 0;
   if (kind === "page") {
     const px = Math.round(W * 0.585);
-    const size = Math.min(H - 110 * u - room, W * 0.6 - 120 * u);
+    const size = Math.min(H - 110 * u - room, W * 0.6 - 120 * u) * scale;
     return { board: { cx: W * 0.3, cy: H / 2 + 14 * u, size }, panel: { x: px, y: 0, w: W - px, h: H } };
   }
   const m = 44 * u;
-  const pw = Math.min(600 * u, W * 0.33);
+  const pw0 = Math.min(600 * u, W * 0.33);
+  const maxSize = H - 2 * m - room;
+  const base = Math.min(maxSize, W - pw0 - 3 * m);
+  // A bigger board ("Brettgröße") takes the room from the text panel, which narrows but never below a fifth of the width.
+  // A bigger setting also lets the board nearly reach the top and bottom edge (the margin shrinks to a third).
+  const capH = scale > 1 ? H - (2 * m) / 3 - room : maxSize;
+  const size = Math.max(60 * u, Math.min(capH, base * scale, W * 0.8 - 3 * m));
+  // The panel gives up width only when the bigger board needs it, and never goes under a fifth of the width.
+  const pw = size > base ? Math.min(pw0, Math.max(W * 0.2, W - 3 * m - size)) : pw0;
   const free = W - pw - 3 * m;
-  const size = Math.min(H - 2 * m - room, free);
   const right = kind === "right";
   const boardLeft = right ? m : m * 2 + pw;
   return {
@@ -77,14 +84,14 @@ export function boardRoom(p: { video: { movePill: boolean; headline: string; sub
  * Where the flat board sits in the video: between headline and subtitles in a
  * tall or square video, beside the text in a lesson. Sizes include the frame.
  */
-export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false, target: SafeTarget = "all", strips: BoardRoom = FULL_ROOM): Slot {
+export function boardSlot(W: number, H: number, lesson: LessonKind | false, plates = false, target: SafeTarget = "all", strips: BoardRoom = FULL_ROOM, scale = 1): Slot {
   const L = layout(W, H, target);
   const u = L.u;
   // Name plates take a strip above and below the board.
   const room = plates ? 2 * PLATE_H * u : 0;
-  if (lesson) return lessonGeom(W, H, lesson, plates).board;
+  if (lesson) return lessonGeom(W, H, lesson, plates, scale).board;
   if (plates) {
-    const s = boardSlot(W, H, false, false, target, strips);
+    const s = boardSlot(W, H, false, false, target, strips, scale);
     return { ...s, size: Math.min(s.size, Math.max(200 * u, s.size - room * (L.portrait ? 0.5 : 1))) };
   }
   if (L.portrait) {
@@ -94,11 +101,11 @@ export function boardSlot(W: number, H: number, lesson: LessonKind | false, plat
     // the board then takes that room instead of floating small in the middle of a vast empty picture.
     const top = strips.top ? L.pillY + 96 * u : L.safe.top + 24 * u;
     const bottom = strips.bottom ? L.subCenter - 90 * u : L.freeBottom - 24 * u;
-    return { cx: L.safe.cx, cy: (top + bottom) / 2, size: Math.min(L.safe.width, bottom - top) };
+    return { cx: L.safe.cx, cy: (top + bottom) / 2, size: Math.min(L.safe.width, (bottom - top) * scale) };
   }
   const top = L.pillY + 84 * u;
   const bottom = L.subCenter - 92 * u;
-  return { cx: W / 2, cy: (top + bottom) / 2, size: Math.min(W - 60 * u, bottom - top) };
+  return { cx: W / 2, cy: (top + bottom) / 2, size: Math.min(W - 60 * u, (bottom - top) * scale) };
 }
 
 /** Board seen from Black when the camera looks from rank 8 (perspective black, or "Von gegenüber"). */
@@ -165,7 +172,7 @@ export class FlatBoard {
     const ctx = this.ctx;
     const { width: W, height: H } = this.canvas;
     ctx.clearRect(0, 0, W, H);
-    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, safe, room);
+    const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, safe, room, frame.boardScale);
     const view = flatView(frame, slot);
     this.viewProj = flatMatrix(W, H, view);
     const { S, dir } = view;

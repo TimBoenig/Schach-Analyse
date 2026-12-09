@@ -9051,4 +9051,5 @@ export const EN: Record<string, string> = {
   "Handy-Animation": "Phone animation",
   "Ein Handy mit der Seite dreht sich über diese Szene ein": "A phone with the site spins in over this scene",
   "Schneller = das Handy kommt früher und geht früher, so passt es zwischen andere Szenen.": "Faster = the phone comes in and leaves sooner, so it fits between other scenes.",
+  "Brettgröße (2D)": "Board size (2D)",
 };
