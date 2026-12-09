@@ -22,6 +22,7 @@ export type Route =
   | { view: "moves" }
   | { view: "analysis"; gameId?: string; ply?: number }
   | { view: "board"; fen?: string }
+  | { view: "play"; bot?: string }
   | { view: "profile" }
   | { view: "development" }
   | { view: "players"; playerId?: string; tab?: PlayersTab }
@@ -49,6 +50,8 @@ export function parseHash(hash: string): Route {
       return { view: "analysis", gameId: parts[1], ply: parts[2] !== undefined ? Number(parts[2]) : undefined };
     case "brett":
       return parts[1] ? { view: "board", fen: decodeURIComponent(parts[1]) } : { view: "board" };
+    case "spielen":
+      return parts[1] ? { view: "play", bot: decodeURIComponent(parts[1]) } : { view: "play" };
     case "profil":
       return { view: "profile" };
     case "entwicklung":
@@ -104,6 +107,8 @@ export function toHash(r: Route): string {
       return r.gameId ? `#/analyse/${r.gameId}${r.ply !== undefined ? `/${r.ply}` : ""}` : "#/analyse";
     case "board":
       return r.fen ? `#/brett/${encodeURIComponent(r.fen)}` : "#/brett";
+    case "play":
+      return r.bot ? `#/spielen/${encodeURIComponent(r.bot)}` : "#/spielen";
     case "profile":
       return "#/profil";
     case "development":
