@@ -1,5 +1,6 @@
 // Puts the pieces together for one frame: timeline -> 3D board -> 2D layer.
 // Used by the editor preview and, at full size, by the video export.
+import { resetCardParts, selectCardPart } from "./offboard";
 import { applyLanes } from "./trackOps";
 import { lang } from "../../i18n";
 import { Orb } from "../coach/orb";
@@ -151,6 +152,8 @@ export class StudioStage {
     project = applyLanes(project);
     resetBadgeBox();
     setBadgeSelected(!!opts.badgeSelected);
+    resetCardParts();
+    selectCardPart(opts.cardPart ?? null);
     const tr = transitionAt(timeline, tk);
     let frame: Frame | null;
     if (tr && TWO_FRAME.has(tr.kind)) {

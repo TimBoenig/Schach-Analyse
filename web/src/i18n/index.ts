@@ -110,7 +110,7 @@ export function changeStudioLang(l: StudioLang): void {
   if (typeof location !== "undefined") location.reload();
 }
 
-const fill = (s: string, params?: Record<string, unknown>): string =>
+export const fill = (s: string, params?: Record<string, unknown>): string =>
   params
     ? s.replace(/\{([A-Za-z0-9_]+)\}/g, (m, k: string) => {
         if (!(k in params)) return m;

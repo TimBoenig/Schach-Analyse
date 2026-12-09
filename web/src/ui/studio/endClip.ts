@@ -5,11 +5,16 @@
 // claim real figures. Texts claim only what the site really does (free, no limit, runs in the browser, chess.com and Lichess import).
 // 24 variants so a feed of videos does not end the same way every time. Pure: builds scenes, tested headless.
 import { BRAND_DOMAIN } from "../../brand";
-import { t, tr } from "../../i18n";
+import { fill, t } from "../../i18n";
+import { EN } from "../../i18n/en";
 import { cardSeconds, PITCH_SECONDS } from "./offboard";
 import { scene, type Scene, type StudioProject } from "./model";
 
 type Lang = "de" | "en";
+
+// Closing clips are ALWAYS English (Tim, 2026-12-09), whatever the page or project language: the dictionary is imported here
+// instead of waiting for the lazy loader, because a German page never loads it and tr("en") would fall back to German.
+const tr = (_l: Lang, de: string, params?: Record<string, unknown>): string => fill(EN[de] ?? de, params);
 
 /**
  * The pitch outros: ONE scene without a cut, about 3.6 s. A search bar types the address, a statistic panel builds under it and a
@@ -367,13 +372,13 @@ export function currentEndClip(project: StudioProject): EndClipId | null {
  * The project with a closing clip at its end: an outro card (and any earlier closing clip) is replaced by it. `id` "auto" picks by the
  * project's id, "random" by chance. The scenes carry `endClip` so the clip can be swapped or removed later without touching the video before it.
  */
-export function withEndClip(project: StudioProject, id: EndClipId | "auto" | "random", l: Lang = project.lang ?? "en"): StudioProject {
+export function withEndClip(project: StudioProject, id: EndClipId | "auto" | "random", _l?: Lang): StudioProject {
   const before = currentEndClip(project);
   const body = removeEndClip(project).scenes;
   let n = body.length;
   while (n > 1 && body[n - 1].card === "outro") n--;
   const picked = id === "auto" ? pickEndClip(project.id) : id === "random" ? randomEndClip(before ?? undefined) : id;
-  const clip = endClipScenes(picked, l).map((s) => ({ ...s, endClip: true }));
+  const clip = endClipScenes(picked, "en").map((s) => ({ ...s, endClip: true }));
   return { ...project, scenes: [...body.slice(0, n), ...clip] };
 }
 

@@ -41,6 +41,8 @@ export interface ComposeOptions {
   clipBox?: import("./clipLayer").ClipBox | null;
   /** The move badge is selected: outline and corner handle around it (editor only). */
   badgeSelected?: boolean;
+  /** The element of an off-board card picked for moving: outlined (offboard.ts CARD_PARTS). */
+  cardPart?: string | null;
 }
 
 export interface Layout {

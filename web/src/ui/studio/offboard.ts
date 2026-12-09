@@ -19,8 +19,9 @@
 //   - "graph":  an evaluation curve that drifts along level and collapses at a blunder; the label names the moment. The curve is
 //               drawn from a fixed shape, it stands for "a game", it is not any real game's data.
 import { backOut, clamp01, easeOut, fitLine, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
-import { lang, tr } from "../../i18n";
-import type { StudioProject } from "./model";
+import { lang, t, tr } from "../../i18n";
+import { EN } from "../../i18n/en";
+import type { Scene, StudioProject } from "./model";
 import type { Frame } from "./timeline";
 
 /** Where a line of text may sit at height y (beside the apps' button column when it reaches down there). */
@@ -102,6 +103,81 @@ export function evalCurve(drop = 0.68): [number, number][] {
   return out;
 }
 
+/**
+ * Elements of a card that can be picked in the preview and moved by hand (Scene.shift). A pitch card has three, every other
+ * card moves as one block. Boxes are fractions of the picture, recorded while painting so the editor can hit-test them.
+ */
+export interface CardPart {
+  id: string;
+  /** Scene the box belongs to. */
+  scene: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export const PITCH_PARTS = ["bar", "panel", "call"] as const;
+export const CARD_PART_LABEL: Record<string, () => string> = {
+  bar: () => t("Suchleiste"),
+  panel: () => t("Feld darunter"),
+  call: () => t("Aufruf"),
+  all: () => t("Karte"),
+};
+let cardParts: CardPart[] = [];
+let selectedPart: string | null = null;
+export const cardPartBoxes = (): readonly CardPart[] => cardParts;
+export const resetCardParts = (): void => {
+  cardParts = [];
+};
+/** The part with an outline in the editor (null = none, also during export). */
+export const selectCardPart = (id: string | null): void => {
+  selectedPart = id;
+};
+
+/** The part of scene `sceneId` under the point (fractions of the picture); the smallest box wins so a button on a panel can be picked. */
+export function cardPartAt(parts: readonly CardPart[], sceneId: string, x: number, y: number, slack = 0.015): CardPart | null {
+  let best: CardPart | null = null;
+  for (const p of parts) {
+    if (p.scene !== sceneId) continue;
+    if (x < p.x - slack || x > p.x + p.w + slack || y < p.y - slack || y > p.y + p.h + slack) continue;
+    if (!best || p.w * p.h < best.w * best.h) best = p;
+  }
+  return best;
+}
+
+/** The scene with part `id` offset by (dx, dy) more; an offset back at 0 is dropped again. */
+export function shiftPart(sc: Scene, id: string, dx: number, dy: number): Scene {
+  const [x0, y0] = sc.shift?.[id] ?? [0, 0];
+  const r = (n: number) => Math.round(Math.max(-1, Math.min(1, n)) * 1000) / 1000;
+  const next = { ...(sc.shift ?? {}) };
+  const v: [number, number] = [r(x0 + dx), r(y0 + dy)];
+  if (v[0] === 0 && v[1] === 0) delete next[id];
+  else next[id] = v;
+  const { shift: _old, ...rest } = sc;
+  void _old;
+  return Object.keys(next).length ? { ...rest, shift: next } : rest;
+}
+
+/** Paints `draw` moved by the scene's own offset of part `id`, and records its box for picking. */
+function part(ctx: CanvasRenderingContext2D, scene: Scene, id: string, box: [number, number, number, number], draw: () => void): void {
+  const { width: W, height: H } = ctx.canvas;
+  const [sx, sy] = scene.shift?.[id] ?? [0, 0];
+  cardParts = cardParts.filter((p) => !(p.id === id && p.scene === scene.id));
+  cardParts.push({ id, scene: scene.id, x: box[0] / W + sx, y: box[1] / H + sy, w: box[2] / W, h: box[3] / H });
+  ctx.save();
+  ctx.translate(sx * W, sy * H);
+  draw();
+  if (selectedPart === id) {
+    const u = Math.min(W, H) / 1080;
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([14 * u, 10 * u]);
+    ctx.lineWidth = 4 * u;
+    ctx.strokeStyle = "#ffffff";
+    ctx.strokeRect(box[0] - 10 * u, box[1] - 10 * u, box[2] + 20 * u, box[3] + 20 * u);
+  }
+  ctx.restore();
+}
+
 /** Paints the card of `frame` when it is an off-board one. */
 export function drawOffBoard(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, lane: Lane): void {
   const { width: W, height: H } = ctx.canvas;
@@ -117,20 +193,24 @@ export function drawOffBoard(ctx: CanvasRenderingContext2D, frame: Frame, projec
   const label = frame.label.trim();
   const title = frame.title.text.trim();
   const sub = frame.text.text.replace(/\|/g, " ").trim();
-  if (kind === "pitch") pitch(ctx, title, label, frame.scene.options, frame.text.text.trim(), W, H, u, k, accent, age, lane, (project.lang ?? lang()) as "de" | "en");
-  else if (label && kind !== "graph" && kind !== "split" && kind !== "ring") kicker(ctx, label, lane, H * 0.24, accent, u, age);
-  else if (kind === "stat") stat(ctx, title, sub, W, H, u, k, accent, age, lane);
-  else if (kind === "strike") strike(ctx, title, sub, W, H, u, k, accent, age, lane);
-  else if (kind === "chat") chat(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
-  else if (kind === "list") list(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
-  else if (kind === "search") search(ctx, title, frame.scene.options, sub, H, u, k, accent, age, lane);
-  else if (kind === "split") split(ctx, title, label, frame.scene.options, H, u, k, accent, age, lane);
-  else if (kind === "ticker") ticker(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
-  else if (kind === "graph") graph(ctx, title, label, sub, H, u, k, accent, age, lane);
-  else if (kind === "bars") bars(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
-  else if (kind === "ring") ring(ctx, title, label, sub, frame.scene.options, H, u, k, accent, age, lane);
-  else if (kind === "table") table(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
-  if (kind === "bars" || kind === "ring" || kind === "table") exampleTag(ctx, (project.lang ?? lang()) as "de" | "en", H, u, age, lane);
+  if (kind === "pitch") pitch(ctx, title, label, frame.scene.options, frame.text.text.trim(), W, H, u, k, accent, age, lane, cardLang(project, frame.scene), frame.scene);
+  else {
+    part(ctx, frame.scene, "all", [W * 0.06, H * 0.14, W * 0.88, H * 0.72], () => {
+      if (label && kind !== "graph" && kind !== "split" && kind !== "ring") kicker(ctx, label, lane, H * 0.24, accent, u, age);
+      else if (kind === "stat") stat(ctx, title, sub, W, H, u, k, accent, age, lane);
+      else if (kind === "strike") strike(ctx, title, sub, W, H, u, k, accent, age, lane);
+      else if (kind === "chat") chat(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+      else if (kind === "list") list(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+      else if (kind === "search") search(ctx, title, frame.scene.options, sub, H, u, k, accent, age, lane);
+      else if (kind === "split") split(ctx, title, label, frame.scene.options, H, u, k, accent, age, lane);
+      else if (kind === "ticker") ticker(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+      else if (kind === "graph") graph(ctx, title, label, sub, H, u, k, accent, age, lane);
+      else if (kind === "bars") bars(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+      else if (kind === "ring") ring(ctx, title, label, sub, frame.scene.options, H, u, k, accent, age, lane);
+      else if (kind === "table") table(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
+      if (kind === "bars" || kind === "ring" || kind === "table") exampleTag(ctx, cardLang(project, frame.scene), H, u, age, lane);
+    });
+  }
   ctx.restore();
 }
 
@@ -728,6 +808,12 @@ function ticker(ctx: CanvasRenderingContext2D, title: string, options: string[],
   });
 }
 
+/** Closing clips and pitch cards are always English; other cards follow the project (or page) language. */
+function cardLang(project: { lang?: string }, scene: { card?: string; endClip?: boolean }): "de" | "en" {
+  if (scene.endClip || scene.card === "pitch") return "en";
+  return (project.lang ?? lang()) as "de" | "en";
+}
+
 /** A small tag on the statistic cards: the numbers on them show how the app presents a figure, they are not anyone's real result. */
 function exampleTag(ctx: CanvasRenderingContext2D, l: "de" | "en", H: number, u: number, age: number, lane: Lane): void {
   const y = H * 0.9;
@@ -737,7 +823,7 @@ function exampleTag(ctx: CanvasRenderingContext2D, l: "de" | "en", H: number, u:
   ctx.font = `700 ${28 * u}px ${SANS}`;
   ctx.textAlign = "center";
   ctx.fillStyle = SOFT;
-  ctx.fillText(tr(l, "Beispieldaten").toUpperCase(), at.cx, y, at.max);
+  ctx.fillText((l === "en" ? EN[tr("de", "Beispieldaten")] : tr("de", "Beispieldaten")).toUpperCase(), at.cx, y, at.max);
   ctx.restore();
 }
 
@@ -895,7 +981,7 @@ function table(ctx: CanvasRenderingContext2D, title: string, options: string[], 
  * The closing pitch, one scene without a cut: the search bar pops in and types the address, the panel under it builds up (the same
  * way as the stat cards, only smaller), then the call to action pops and pulses until the scene ends.
  */
-function pitch(ctx: CanvasRenderingContext2D, title: string, label: string, options: string[], call: string, W: number, H: number, u: number, k: number, accent: string, age: number, lane: Lane, l: "de" | "en"): void {
+function pitch(ctx: CanvasRenderingContext2D, title: string, label: string, options: string[], call: string, W: number, H: number, u: number, k: number, accent: string, age: number, lane: Lane, l: "de" | "en", sc: Scene): void {
   const portrait = H / W > 1.2;
   const text = title.replace(/[*~]/g, "");
   const typed = PITCH_PANEL_AT(text.length) - 0.15;
@@ -907,6 +993,7 @@ function pitch(ctx: CanvasRenderingContext2D, title: string, label: string, opti
   const x = at.cx - bw / 2;
   // The bar: a pill with a magnifier, the typed address and a caret.
   const pop = backOut(age / 0.22);
+  part(ctx, sc, "bar", [x, y, bw, bh], () => {
   ctx.save();
   ctx.translate(at.cx, y + bh / 2);
   ctx.scale(0.88 + 0.12 * pop, 0.88 + 0.12 * pop);
@@ -940,12 +1027,15 @@ function pitch(ctx: CanvasRenderingContext2D, title: string, label: string, opti
     ctx.fillRect(cx, y + bh / 2 - size * 0.6, 4 * u, size * 1.2);
   }
   ctx.restore();
+  });
 
   // The panel region lies between the bar and the call.
   const top = y + bh + (portrait ? 80 : 44) * u;
   const bottom = H * (portrait ? 0.76 : 0.7);
   const t = age - panelAt;
-  if (t > 0) {
+  const pl = lane(top + (bottom - top) / 2, 0, 0.9);
+  part(ctx, sc, "panel", [pl.cx - pl.max / 2, top, pl.max, bottom - top], () => {
+    if (t <= 0) return;
     const kind = pitchPanel(label);
     ctx.save();
     ctx.globalAlpha *= clamp01(t / 0.15);
@@ -953,30 +1043,35 @@ function pitch(ctx: CanvasRenderingContext2D, title: string, label: string, opti
     pitchPanelDraw(ctx, kind, options, top, bottom, u, k * (portrait ? 1.35 : 1), accent, t, lane);
     ctx.restore();
     if (kind !== "chips" && kind !== "stat") exampleTag(ctx, l, (H * (portrait ? 0.94 : 0.93)) / 0.9, u, t + 0.4, lane);
-  }
+  });
 
   // The call to action: a green pill that pops, then pulses softly.
   const ct = age - PITCH_CALL_AT(text.length);
-  if (call && ct > 0) {
+  const callText = call.replace(/[*~]/g, "");
+  if (callText) {
     const cy = H * (portrait ? 0.84 : 0.8);
     const cl = lane(cy, 100 * u, 0.9);
-    const s = backOut(ct / 0.3) * (1 + 0.035 * Math.sin(ct * 7));
-    const fit = fitLine(ctx, call.replace(/[*~]/g, ""), cl.max * 0.86 - 90 * u, 56 * u * k, (sz) => `900 ${sz}px ${SANS}`);
+    const fit = fitLine(ctx, callText, cl.max * 0.86 - 90 * u, 56 * u * k, (sz) => `900 ${sz}px ${SANS}`);
     ctx.font = `900 ${fit}px ${SANS}`;
-    const w = Math.min(cl.max * 0.96, ctx.measureText(call.replace(/[*~]/g, "")).width + 90 * u);
-    ctx.save();
-    ctx.translate(cl.cx, cy);
-    ctx.scale(s, s);
-    ctx.shadowColor = `rgba(${rgb(GOOD)},0.55)`;
-    ctx.shadowBlur = 36 * u;
-    ctx.fillStyle = GOOD;
-    roundRect(ctx, -w / 2, -fit * 0.95, w, fit * 1.9, fit * 0.95);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#04120d";
-    ctx.textAlign = "center";
-    ctx.fillText(call.replace(/[*~]/g, ""), 0, fit * 0.34, w - 40 * u);
-    ctx.restore();
+    const w = Math.min(cl.max * 0.96, ctx.measureText(callText).width + 90 * u);
+    part(ctx, sc, "call", [cl.cx - w / 2, cy - fit * 0.95, w, fit * 1.9], () => {
+      if (ct <= 0) return;
+      const s = backOut(ct / 0.3) * (1 + 0.035 * Math.sin(ct * 7));
+      ctx.save();
+      ctx.translate(cl.cx, cy);
+      ctx.scale(s, s);
+      ctx.shadowColor = `rgba(${rgb(GOOD)},0.55)`;
+      ctx.shadowBlur = 36 * u;
+      ctx.fillStyle = GOOD;
+      roundRect(ctx, -w / 2, -fit * 0.95, w, fit * 1.9, fit * 0.95);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#04120d";
+      ctx.textAlign = "center";
+      ctx.font = `900 ${fit}px ${SANS}`;
+      ctx.fillText(callText, 0, fit * 0.34, w - 40 * u);
+      ctx.restore();
+    });
   }
 }
 
