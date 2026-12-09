@@ -259,7 +259,7 @@ export class FlatBoard {
         if (k > 0 && k < 1) ring(frame.mate.king, S * (0.6 + k * 5), red, 0.9 * (1 - k), S * 0.14);
       }
     }
-    if (frame.landing) ring(frame.landing.square, S * (0.45 + frame.landing.k * 0.4), style.accent, 0.9 * (1 - frame.landing.k), S * 0.09);
+    if (frame.landing && frame.landingRing) ring(frame.landing.square, S * (0.45 + frame.landing.k * 0.4), style.accent, 0.9 * (1 - frame.landing.k), S * 0.09);
 
     // ---- pieces: standing ones first, a piece in the air on top with its shadow
     const ordered = [...frame.pieces].filter((p) => p.alpha > 0.01).sort((a, b) => a.y - b.y || b.alpha - a.alpha);

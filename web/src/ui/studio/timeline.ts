@@ -214,6 +214,8 @@ export interface Frame {
   arrows: FrameArrow[];
   marks: FrameMark[];
   lastMove: { from: string; to: string; alpha: number } | null;
+  /** The green/accent ring under a landing piece; off with the markings switch. */
+  landingRing: boolean;
   /** Ring around the square a piece just landed on (0..1 animation). */
   landing: { square: string; k: number } | null;
   camera: CameraState;
@@ -1081,6 +1083,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     arrows: markings ? arrows : arrows.filter((a) => a.colour),
     marks: markings ? marks : [],
     lastMove: markings ? lastMove : null,
+    landingRing: markings,
     landing,
     camera: cameraAt(timeline, index, local, project.video.introFly),
     title: { text: spell(s.title), age: (clock - titleStart) / (titleStart === c.start ? quick : 1), alpha: titleAlpha },
