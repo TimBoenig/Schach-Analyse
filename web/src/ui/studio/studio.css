@@ -6555,3 +6555,65 @@
 .outro-btn { width: auto; padding: 0 8px; font-size: 12px; }
 .fx-spots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
 .fx-spots .btn { padding: 4px 2px; font-size: 11px; }
+
+/* Timeline in the bottom dock (2026-12-09): the transport bar stays put and only the rows scroll, so every track (the free audio
+   tracks at the bottom too) can be reached. Before, the whole timeline grew past the dock and was cut off. */
+.nle-dock-body .studio-timeline {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.nle-dock-body .studio-timeline > .etl {
+  flex: 1;
+  min-height: 0;
+}
+.nle-dock-body .studio-timeline .etl-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+
+/* Clip trim panel (Clip tab for photos, films and sound clips) */
+.fx-trim {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.fx-trim h4 {
+  margin: 8px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim, #98a2b3);
+}
+.fx-trim-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-trim .fx-num {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.fx-trim .fx-num .studio-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+.fx-trim .fx-num input {
+  width: 96px;
+  min-height: 40px;
+  text-align: right;
+}
+.fx-trim .fx-num .studio-label {
+  white-space: nowrap;
+}

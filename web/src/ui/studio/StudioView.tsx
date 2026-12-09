@@ -1699,7 +1699,15 @@ export function StudioView() {
     const base: StudioAction = { ...a, enabled: undefined };
     if (!own || !["copy", "cut", "paste", "duplicate", "deleteItem"].includes(a.id)) return base;
     const onTimeline = () => (a.id === "paste" ? tlApi.canPaste() : tlApi.hasSelection());
-    return { ...own, run: () => (onTimeline() ? a.run() : own.run()) };
+    // `enabled` is read when a key or menu is used (a getter), so a clip picked on the timeline can be deleted or cut even where
+    // the shell's version says no (a single scene cannot be deleted, but a clip on the timeline can).
+    return {
+      ...own,
+      get enabled() {
+        return onTimeline() || own.enabled !== false;
+      },
+      run: () => (onTimeline() ? a.run() : own.run()),
+    } as StudioAction;
   });
   const clipArgs = { project, timeline, sel, overlay: ovSel, clip: clipSel, library: mediaLib, size: [W, H] as [number, number], time, onProject: update, onSeek: seekTo };
   const actions: StudioAction[] = mergeActions(

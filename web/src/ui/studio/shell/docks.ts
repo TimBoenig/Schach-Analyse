@@ -63,7 +63,7 @@ export function simpleLayout(defs: DockDef[] = DOCKS): DockLayout {
     open: defs.filter((d) => !d.advanced).map((d) => d.id),
     moved: {},
     front: { left: "scenes", right: "properties", bottom: "timeline" },
-    size: { left: 264, right: 372, bottom: 260 },
+    size: { left: 264, right: 372, bottom: 300 },
     toolbar: true,
     statusbar: true,
   };

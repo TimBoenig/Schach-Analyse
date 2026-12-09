@@ -402,6 +402,16 @@ export function drawClip(ctx: CanvasRenderingContext2D, source: Drawable, fxRaw:
   if (P.alpha <= 0.001 || Math.abs(P.w) < 0.5 || Math.abs(P.h) < 0.5) return;
   const effects = (fx?.effects ?? []).filter(on);
   let layer: Drawable = source;
+  if (fx?.crop) {
+    // The cut-off edges are taken from the source itself, so the rest is fitted and moved like a picture of its own.
+    const [c0, c1, c2, c3] = fx.crop;
+    const cw = Math.max(1, Math.round(nw * (1 - c0 - c2)));
+    const ch = Math.max(1, Math.round(nh * (1 - c1 - c3)));
+    const cc = scratch("crop", cw, ch);
+    cc.getContext("2d")!.drawImage(source as CanvasImageSource, nw * c0, nh * c1, nw * (1 - c0 - c2), nh * (1 - c1 - c3), 0, 0, cw, ch);
+    source = cc;
+    layer = cc;
+  }
   let pad = 0;
   if (effects.length) {
     // The layer is the clip at its drawn size (capped, so a clip zoomed to 600 % does not allocate a giant canvas).
