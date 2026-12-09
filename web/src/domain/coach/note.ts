@@ -11,7 +11,7 @@ import { OCCASION, REACTION, STREAK } from "./lines/reactions";
 import { OPENING_IDEAS } from "./lines/reactions2";
 import { BETTER, LEFT_BOOK, OPENING_NAME, QUIET } from "./lines/reasons";
 import { THEME_NAME } from "./lines/review";
-import { HINT, OWN_HURT, OWN_MOVE, STATUS, TAKEBACK } from "./lines/moments";
+import { HINT, HINT_IDEA, OWN_HURT, OWN_MOVE, STATUS, TAKEBACK } from "./lines/moments";
 import { TIPS } from "./lines/tips";
 import type { Pool } from "./pair";
 import { Picker } from "./pick";
@@ -289,4 +289,19 @@ export function composeHintNote(session: CoachSession, picker: Picker, lang: Lan
   const note = infoNote(session, "hint", picker.line("hint:given", HINT.given, lang) ?? "", "think", ply);
   note.better = best;
   return note;
+}
+
+/**
+ * The first step of a hint: what kind of move to look for, without naming it.
+ * The second step ({@link composeHintNote}) shows the move itself.
+ */
+export function composeIdeaHint(session: CoachSession, picker: Picker, lang: Lang, fenBefore: string, uci: string, threatened: boolean, ply: number): CoachNote {
+  let key = "quiet";
+  try {
+    key = threatened ? "defend" : (OWN_KEY[describeIdea(new Board(fenBefore), moveFromUci(uci)).kind] ?? "quiet");
+  } catch {
+    // an unreadable move is a quiet one
+  }
+  const pool = HINT_IDEA[key] ?? HINT_IDEA.quiet;
+  return infoNote(session, "hint", picker.line(`hintidea:${key}`, pool, lang) ?? "", "think", ply);
 }

@@ -244,7 +244,7 @@ export function CoachPanel({ fen, history, myColor, gameOver, onHint, onTakeback
       </div>
       <div class="cp-actions">
         <button class="btn small" disabled={!myTurn || gameOver || asking} onClick={() => void askHint()}>
-          <IconSpark /> {asking ? t("Denkt nach") : t("Hinweis")}
+          <IconSpark /> {asking ? t("Denkt nach") : coachStore.hintStage(fen) === 1 ? t("Zug zeigen") : t("Hinweis")}
           {c.hints > 0 && <span class="cp-count tnum">{c.hints}</span>}
         </button>
         {onTakeback && (

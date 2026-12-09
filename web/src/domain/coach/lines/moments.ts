@@ -223,3 +223,63 @@ export const REMATCH: Pool = [
   ["Noch eine Partie? Ich bin bereit.", "Another game? I am ready."],
   ["Spielen wir noch einmal. Diesmal wendest du an, was wir besprochen haben.", "Let us play again. This time you apply what we discussed."],
 ];
+
+/** First step of a hint: what kind of move to look for, without naming it. Key = the idea of the best move. */
+export const HINT_IDEA: Record<string, Pool> = {
+  develop: [
+    ["Denk an die Entwicklung: Eine Figur steht noch nicht dort, wo sie hingehört.", "Think development: a piece is not yet where it belongs."],
+    ["Such einen Zug, der eine Figur ins Spiel bringt.", "Look for a move that brings a piece into the game."],
+    ["Hier zählt der Aufbau, nicht der Angriff.", "Building up counts here, not attacking."],
+  ],
+  castle: [
+    ["Dein König wäre an einem sichereren Ort besser aufgehoben.", "Your king would be better off somewhere safer."],
+    ["Es gibt einen Zug, der König und Turm gleichzeitig verbessert.", "There is a move that improves king and rook at once."],
+  ],
+  centerPawn: [
+    ["Schau auf die Mitte: Ein Bauer könnte dort Raum gewinnen.", "Look at the centre: a pawn could gain space there."],
+    ["Hier hilft ein Bauernzug, der das Zentrum besetzt oder angreift.", "A pawn move that occupies or attacks the centre helps here."],
+  ],
+  capture: [
+    ["Hier lohnt sich ein Schlag. Prüfe, welche Figur du nehmen kannst.", "A capture pays off here. Check which piece you can take."],
+    ["Schau, was der Gegner ungedeckt gelassen hat.", "Look at what the opponent left undefended."],
+    ["Es gibt Material zu gewinnen, wenn du genau hinsiehst.", "There is material to win if you look closely."],
+  ],
+  check: [
+    ["Prüfe alle Schachs. Eines davon ist stark.", "Check all the checks. One of them is strong."],
+    ["Der gegnerische König ist verwundbarer, als er aussieht.", "The enemy king is more vulnerable than he looks."],
+  ],
+  attack: [
+    ["Such einen Zug, der etwas bedroht. Der Gegner muss dann reagieren.", "Look for a move that threatens something. The opponent then has to react."],
+    ["Es gibt einen Zug, der zwei Dinge gleichzeitig will.", "There is a move that wants two things at once."],
+    ["Frag dich: Welche gegnerische Figur kann ich unter Druck setzen?", "Ask yourself: which enemy piece can I put under pressure?"],
+  ],
+  retreat: [
+    ["Eine deiner Figuren steht gefährdet. Ein Rückzug könnte die Lösung sein.", "One of your pieces is in danger. A retreat could be the solution."],
+    ["Manchmal ist der beste Zug ein Schritt zurück.", "Sometimes the best move is a step back."],
+  ],
+  rookFile: [
+    ["Ein Turm sucht eine Linie. Welche ist frei?", "A rook is looking for a file. Which one is open?"],
+    ["Denk an die Türme: Sie lieben offene Linien.", "Think about the rooks: they love open files."],
+  ],
+  centralPiece: [
+    ["Eine Figur würde im Zentrum viel stärker stehen.", "A piece would stand much stronger in the centre."],
+    ["Such das beste Feld für deinen Springer oder Läufer.", "Look for the best square for your knight or bishop."],
+  ],
+  king: [
+    ["Im Endspiel ist dein König eine Kampffigur. Wohin sollte er?", "In the endgame your king is a fighting piece. Where should he go?"],
+    ["Zieh den König dorthin, wo er gebraucht wird.", "Bring the king to where he is needed."],
+  ],
+  promote: [
+    ["Dein Bauer ist kurz vor dem Ziel.", "Your pawn is close to its goal."],
+    ["Eine Umwandlung entscheidet die Partie.", "A promotion decides the game."],
+  ],
+  quiet: [
+    ["Kein Schlag, kein Schach: Hier gewinnt der stille, genaue Zug.", "No capture, no check: here the quiet, precise move wins."],
+    ["Verbessere deine schlechteste Figur.", "Improve your worst piece."],
+    ["Die Stellung verlangt einen Plan, keine Taktik. Wo steht deine passivste Figur?", "The position asks for a plan, not a tactic. Where is your most passive piece?"],
+  ],
+  defend: [
+    ["Zuerst die Frage: Was droht der Gegner? Dein nächster Zug sollte das lösen.", "First the question: what does the opponent threaten? Your next move should deal with that."],
+    ["Prüfe, ob eine deiner Figuren angegriffen wird.", "Check whether one of your pieces is under attack."],
+  ],
+};

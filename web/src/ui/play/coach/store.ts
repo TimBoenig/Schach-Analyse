@@ -9,6 +9,7 @@ import { bookKey, loadBookData, type BookData } from "../../../domain/book";
 import {
   CoachSession,
   composeHintNote,
+  composeIdeaHint,
   composeOwnNote,
   composeVerdictNote,
   GREETING,
@@ -84,6 +85,7 @@ class CoachStore {
   private listeners = new Set<() => void>();
   private book: BookData | null = null;
   private lastLength = 0;
+  private hintAt: { fen: string } | null = null;
   private history: PlayedMove[] = [];
 
   subscribe = (fn: () => void): (() => void) => {
@@ -129,6 +131,7 @@ class CoachStore {
     this.review = null;
     this.thinking = false;
     this.lastLength = 0;
+    this.hintAt = null;
     this.history = [];
     this.myColor = myColor;
     const greet = this.picker.line(`greet:${myColor}`, GREETING[myColor], lang());
@@ -252,22 +255,50 @@ class CoachStore {
     this.emit();
   }
 
-  /** The best move for the person to play, as a note; returns its uci for the arrow. */
+  /** Which step of the hint the next press gives (0 = what to look for, 1 = the move itself). */
+  hintStage(fen: string): 0 | 1 {
+    return this.hintAt?.fen === fen ? 1 : 0;
+  }
+
+  /**
+   * A hint in two steps, so the person still has to think: first what kind of
+   * move to look for, then (on the next press, same position) the move itself.
+   * Returns the move to draw as an arrow, or null while only the idea was given.
+   */
   async hint(fen: string, ply: number): Promise<string | null> {
     const lines = await coachPort.lines(fen, 3);
     const best = lines[0]?.pv[0] ?? null;
     if (!best) return null;
+    this.session.hints += 1;
+    if (this.hintStage(fen) === 0) {
+      // A quiet position with an attacked piece asks for a defence rather than a plan.
+      this.notes.push(composeIdeaHint(this.session, this.picker, lang(), fen, best, this.underThreat(fen), ply));
+      this.hintAt = { fen };
+      this.emit();
+      return null;
+    }
     let san = best;
     try {
       san = new Chess(fen).move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] }).san;
     } catch {
       // keep the raw move
     }
-    this.session.hints += 1;
-    const note = composeHintNote(this.session, this.picker, lang(), { san, uci: best }, ply);
-    this.notes.push(note);
+    this.notes.push(composeHintNote(this.session, this.picker, lang(), { san, uci: best }, ply));
     this.emit();
     return best;
+  }
+
+  /** The side to move has a piece the opponent could take for free (a null move shows what they threaten). */
+  private underThreat(fen: string): boolean {
+    try {
+      const parts = fen.split(" ");
+      parts[1] = parts[1] === "w" ? "b" : "w";
+      parts[3] = "-";
+      const flipped = new Chess(parts.join(" "));
+      return flipped.moves({ verbose: true }).some((m) => m.captured && m.captured !== "p" && !flipped.isAttacked(m.to, parts[1] === "w" ? "b" : "w"));
+    } catch {
+      return false;
+    }
   }
 
   /** The game is over: sum it up. */

@@ -8559,4 +8559,5 @@ export const EN: Record<string, string> = {
   "Zurücknehmen": "Take back",
   "Bisheriger Verlauf": "Earlier comments",
   "Spielt mit dir, bewertet jeden Zug, erklärt das Warum und gibt dir Tipps.": "Plays with you, rates every move, explains the why and gives you tips.",
+  "Zug zeigen": "Show the move",
 };

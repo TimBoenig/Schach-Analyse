@@ -84,6 +84,21 @@ describe.skipIf(!existsSync(ENGINE_JS))("coach store", () => {
     expect(Object.values(coachStore.counts).reduce((a, b) => a + (b ?? 0), 0)).toBe(1);
   }, 60_000);
 
+  it("gives a hint in two steps: what to look for, then the move", async () => {
+    coachStore.begin("white");
+    const fen = new Chess().fen();
+    expect(coachStore.hintStage(fen)).toBe(0);
+    expect(await coachStore.hint(fen, 0)).toBeNull();
+    expect(coachStore.hintStage(fen)).toBe(1);
+    const best = await coachStore.hint(fen, 0);
+    expect(best).toMatch(/^[a-h][1-8][a-h][1-8]/);
+    expect(coachStore.hints).toBe(2);
+    expect(coachStore.notes.filter((n) => n.kind === "hint")).toHaveLength(2);
+    expect(coachStore.notes.filter((n) => n.kind === "hint").every((n) => n.headline.length > 5)).toBe(true);
+    // The arrow note names the move; the first one does not.
+    expect(coachStore.notes.filter((n) => n.kind === "hint").map((n) => n.better !== null)).toEqual([false, true]);
+  }, 60_000);
+
   it("rates the final move and sums the game up when it ends", async () => {
     coachStore.begin("white");
     let history = play([], "f3", "me");
