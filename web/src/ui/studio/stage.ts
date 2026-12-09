@@ -19,6 +19,7 @@ import { paintBeatPulse, paintImpact } from "./impact";
 import { frameAt, type Frame, type Timeline } from "./timeline";
 import { boardRoom, boardSlot } from "./flat";
 import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
+import { paintPhoneOutro } from "./phoneOutro";
 import { paintOverlays } from "./overlays";
 import { paintClipOutline } from "./clipLayer";
 import { resetBadgeBox, setBadgeSelected } from "./badgeLook";
@@ -204,6 +205,11 @@ export class StudioStage {
   private paintScene(timeline: Timeline, project: StudioProject, tk: number, opts: ComposeOptions, quiet: boolean): Frame | null {
     const frame = frameAt(timeline, project, tk);
     if (!frame) return null;
+    // The phone outro keeps the board clean behind the phone: no move tag, no subtitle line.
+    if (frame.scene.phone) {
+      project = { ...project, video: { ...project.video, movePill: false } };
+      frame.text = { ...frame.text, text: "" };
+    }
     if (!project.video.lastMove) frame.lastMove = null;
     this.ensureOrb(project.video.lucena);
     if (this.orb && !quiet) {
@@ -262,6 +268,8 @@ export class StudioStage {
     if (frame.plates) paintNameplates(this.ctx, frame, project, board ?? boardBox(view, W, H), tag);
     // Hook line, word boxes, versus card, laser, close-up, light leak and reaction emoji: the same over every look.
     paintViral(this.ctx, frame, project, this.assets, view);
+    // The phone outro: the phone spins in over the dimmed board and leaves the address behind.
+    if (frame.scene.phone) paintPhoneOutro(this.ctx, frame.local, project.style.accent, this.assets);
     // Whip blur, RGB split, invert flash and the stamped word go over every look.
     paintImpact(this.ctx, frame, project.style.view === "reel" && project.style.reelLook === "close");
     // Beat sync: the picture kicks on every beat of the own song. Over the impact effects: under an inverted flash its light would turn black.

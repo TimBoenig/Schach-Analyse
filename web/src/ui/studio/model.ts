@@ -88,6 +88,8 @@ export interface Scene {
   squeeze: boolean;
   /** Part of the closing clip (endClip.ts): swapped or removed as a whole, the video before it stays. */
   endClip?: boolean;
+  /** The phone outro (phoneOutro.ts) is painted over this board scene. */
+  phone?: boolean;
   /**
    * Elements of an off-board card moved by hand in the preview (offboard.ts CARD_PARTS): element id -> offset in fractions of the
    * picture width / height. Missing = the element's own place.
@@ -1064,6 +1066,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       countdown: num(s.countdown, 0, 10, 0),
       squeeze: s.squeeze === true,
       ...(s.endClip === true ? { endClip: true } : {}),
+      ...(s.phone === true ? { phone: true } : {}),
       ...cleanShift(s.shift),
       mood: pick(s.mood, ["happy", "think", "wow", "sad"] as const, "happy"),
       effects: [...new Set((Array.isArray(s.effects) ? s.effects : []).filter((e): e is Effect => typeof e === "string" && e in EFFECT_LABEL))],
