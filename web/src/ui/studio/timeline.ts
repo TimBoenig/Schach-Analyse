@@ -216,6 +216,8 @@ export interface Frame {
   lastMove: { from: string; to: string; alpha: number } | null;
   /** The green/accent ring under a landing piece; off with the markings switch. */
   landingRing: boolean;
+  /** "Brettgröße" of the 2D board, 1 = as laid out. */
+  boardScale: number;
   /** Ring around the square a piece just landed on (0..1 animation). */
   landing: { square: string; k: number } | null;
   camera: CameraState;
@@ -1084,6 +1086,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     marks: markings ? marks : [],
     lastMove: markings ? lastMove : null,
     landingRing: markings,
+    boardScale: project.video.boardSize ?? 1,
     landing,
     camera: cameraAt(timeline, index, local, project.video.introFly),
     title: { text: spell(s.title), age: (clock - titleStart) / (titleStart === c.start ? quick : 1), alpha: titleAlpha },

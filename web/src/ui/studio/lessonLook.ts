@@ -143,7 +143,7 @@ function lessonPage(ctx: CanvasRenderingContext2D, frame: Frame, project: Studio
  * strength), so the video advertises the site without shouting.
  */
 function studioChrome(ctx: CanvasRenderingContext2D, frame: Frame, project: StudioProject, assets: Assets, W: number, H: number, u: number, base: number) {
-  const P = lessonGeom(W, H, frame.lessonKind).panel;
+  const P = lessonGeom(W, H, frame.lessonKind, false, frame.boardScale).panel;
   const pad = 44 * u;
   const x0 = P.x + pad;
   const maxW = P.w - 2 * pad;
@@ -217,7 +217,7 @@ export function paintLessonStage(ctx: CanvasRenderingContext2D, frame: Frame, pr
   ctx.fillStyle = STAGE;
   ctx.fillRect(0, 0, W, H);
   if (frame.lessonKind === "page" || project.video.lessonBackdrop !== "soft") return;
-  const b = lessonGeom(W, H, frame.lessonKind).board;
+  const b = lessonGeom(W, H, frame.lessonKind, false, frame.boardScale).board;
   const g = ctx.createRadialGradient(b.cx, b.cy, b.size * 0.2, b.cx, b.cy, b.size * 1.05);
   g.addColorStop(0, rgba(project.style.accent, 0.1));
   g.addColorStop(1, rgba(project.style.accent, 0));

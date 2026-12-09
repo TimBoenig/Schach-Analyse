@@ -241,7 +241,7 @@ export class StudioStage {
         const room = boardRoom(project);
         this.flat.render(frame, project.style, this.assets.pieces, project.video.safeZone, room);
         vp = this.flat.viewProj;
-        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, project.video.safeZone, room);
+        const slot = boardSlot(W, H, frame.lesson && frame.lessonKind, frame.plates, project.video.safeZone, room, frame.boardScale);
         board = { x: slot.cx - slot.size / 2, y: slot.cy - slot.size / 2, w: slot.size, h: slot.size };
         compose(this.ctx, frame, project, this.flat.canvas, vp, this.assets, opts);
       } else {
