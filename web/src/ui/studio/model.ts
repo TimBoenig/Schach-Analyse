@@ -10,6 +10,7 @@ import { normalizeTracks, type LaneState, type Marker, type Track, type TrackCli
 import type { BeatMap } from "./beatDetect";
 import { MOVE_FLIGHTS, type BeatEvery, type MoveFlight } from "./beatGrid";
 import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
+import { BADGE_LOOK_DEFAULT, normalizeBadgeLook, type BadgeLook } from "./badgeLook";
 import { Chess, type Move } from "chess.js";
 
 import { BRAND_DOMAIN } from "../../brand";
@@ -266,6 +267,8 @@ export interface StudioVideo {
   platform: Platform;
   /** Which app's buttons and captions the text and board keep clear of in a phone video ("all" = clear in every one). */
   safeZone: SafeTarget;
+  /** Look and place of the move rating badge (badgeLook.ts); the default is the analysis page's badge. */
+  badgeLook: BadgeLook;
   brand: boolean;
   watermark: boolean;
   /** No EndGameKing branding anywhere: no logo, name, address, intro tape or end-card button. Some platforms hold a brand mark against a video. */
@@ -631,6 +634,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   speed: 1,
   platform: "tiktok",
   safeZone: "all",
+  badgeLook: BADGE_LOOK_DEFAULT,
   brand: false,
   watermark: false,
   brandless: true,
@@ -952,6 +956,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     speed: num(vi.speed, 0.5, 2.5, 1),
     platform: pick(vi.platform, Object.keys(PLATFORM_LABEL) as Platform[], "tiktok"),
     safeZone: pick(vi.safeZone, SAFE_TARGETS, "all"),
+    badgeLook: normalizeBadgeLook(vi.badgeLook),
     brand: bool(vi.brand, false),
     watermark: bool(vi.watermark, false),
     brandless: bool(vi.brandless, true),
