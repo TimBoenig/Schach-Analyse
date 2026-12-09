@@ -31,10 +31,11 @@ export const QUIET: Record<string, Pool> = {
 
 /** Said when the game is still in the opening book. */
 export const OPENING_NAME: Pool = [
-  ["Das ist die {name}.", "This is the {name}."],
-  ["Wir spielen gerade die {name}.", "We are playing the {name} right now."],
+  ["Eröffnung: {name}.", "Opening: {name}."],
+  ["Das nennt man {name}.", "This is called the {name}."],
   ["Die Stellung kennt man als {name}.", "This position is known as the {name}."],
-  ["Klingt bekannt? Das ist die {name}.", "Sounds familiar? This is the {name}."],
+  ["Klingt bekannt? Das ist {name}.", "Sounds familiar? This is the {name}."],
+  ["Wir sind mittendrin in: {name}.", "We are right in the middle of the {name}."],
 ];
 
 export const LEFT_BOOK: Pool = [

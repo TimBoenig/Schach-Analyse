@@ -69,7 +69,10 @@ export type NoteKind = "verdict" | "own" | "hint" | "info" | "start" | "end";
 export interface CoachNote {
   id: number;
   kind: NoteKind;
+  /** Index of the move in the game's move list this note belongs to. */
   ply: number;
+  /** The move the note is about (verdicts only). */
+  san: string | null;
   classification: Classification;
   mood: Mood;
   /** Lucena's reaction, one sentence. */

@@ -388,7 +388,7 @@ function shiftNote(input: ExplainInput): Note | null {
   const a = standingWords(input.winBefore);
   const b = standingWords(input.winAfter);
   if (a !== b) return note(t("Die Stellung war {a}, jetzt ist sie {b}.", { a, b }));
-  return note(t("Die Stellung bleibt zwar {a}, aber der Zug war nicht der genaueste."));
+  return note(t("Die Stellung bleibt zwar {a}, aber der Zug war nicht der genaueste.", { a }));
 }
 
 /** The idea of a move as a clause that follows "Mit Nf3 …" / "Damit …" (verb first, "du" as subject). */
