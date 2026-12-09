@@ -519,7 +519,7 @@ export class StudioRenderer {
         if (k > 0 && k < 1) this.drawFlat(quad(x, z, 4 + k * 14, 0.007), red, 0.9 * (1 - k), 3, 0.3 + k * 0.62);
       }
     }
-    if (frame.landing) {
+    if (frame.landing && frame.landingRing) {
       const [x, z] = squareXZ(frame.landing.square);
       this.drawFlat(quad(x, z, 1.5, 0.006), accent, 0.9 * (1 - frame.landing.k), 3, 0.35 + frame.landing.k * 0.6);
     }

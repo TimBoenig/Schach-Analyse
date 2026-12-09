@@ -45,3 +45,13 @@ describe("phone animation speed", () => {
     expect(normalizeProject(JSON.parse(JSON.stringify(q))).scenes[0].phoneRate).toBe(2.2);
   });
 });
+
+describe("landing ring", () => {
+  it("is drawn only while the markings are on", () => {
+    const p = busy();
+    const landed = frameAt(compile(p), p, 1.9);
+    const off = { ...p, video: { ...p.video, markings: false } };
+    expect(frameAt(compile(off), off, 1.9)?.landingRing).toBe(false);
+    expect(landed?.landingRing).toBe(true);
+  });
+});
