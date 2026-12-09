@@ -64,6 +64,7 @@ export const AREAS: Area[] = [
         match: (r) => r.view === "games" || r.view === "analysis",
       },
       { label: t("Analysebrett"), about: t("Stellungen frei ausprobieren, mit {ENGINE_NAME}.", { ENGINE_NAME }), route: { view: "board" }, match: is("board") },
+      { label: t("Spielen"), about: t("Gegen Bots mit ganz eigenem Charakter spielen, oder gegen den Coach, der dabei mit dir lernt."), route: { view: "play" }, match: is("play") },
     ],
   },
   {
