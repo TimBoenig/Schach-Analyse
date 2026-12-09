@@ -13,6 +13,7 @@ import { INSERT_STYLES, paintInsert } from "./insertStyles";
 import { newId, type Overlay, type StudioProject, type TextStyle } from "./model";
 import { safeArea, type SafeTarget } from "./safeZones";
 import type { Timeline } from "./timeline";
+import { paintHandle } from "./badgeLook";
 import { isNeutral } from "./fx/clipFx";
 import { drawClip } from "./fx/clipRender";
 
@@ -329,6 +330,15 @@ function outline(ctx: CanvasRenderingContext2D, r: { x: number; y: number; w: nu
   ctx.strokeStyle = "#8d9aff";
   ctx.strokeRect(r.x - 6 * u, r.y - 6 * u, r.w + 12 * u, r.h + 12 * u);
   ctx.restore();
+  // The corner handle: dragged, it scales the layer around its centre.
+  paintHandle(ctx, r.x + r.w + 6 * u, r.y + r.h + 6 * u, u);
+}
+
+/** Where the scale handle of a selected layer sits, in picture pixels. */
+export function overlayHandle(o: Overlay, W: number, H: number): { x: number; y: number } {
+  const r = overlayRect(o, aspectOf(o), W, H);
+  const u = Math.min(W, H) / 1080;
+  return { x: r.x + r.w + 6 * u, y: r.y + r.h + 6 * u };
 }
 
 /** A text layer in its box (centre at 0,0). `k` is the entry progress: the name bar wipes in with it. */

@@ -18,7 +18,8 @@ import { drawCard, fitText, layout, tokens, type Assets } from "./compose";
 import { roundRect } from "./draw2d";
 import { pieceKey } from "./flat";
 import { CLOSE_BADGE, CLOSE_BOARD, CLOSE_RED, CLOSE_SAND, drawDust, drawGlass, drawHand, greyPiece, rgb as rgbOf, wireFlash } from "./closeLook";
-import { isStageCard, powerOf, viralCaption, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
+import { drawBadge } from "./badgeLook";
+import { BADGE_LABEL, isStageCard, powerOf, viralCaption, type Badge, type ReelCameraMode, type ReelLook, type Tone, type StudioProject } from "./model";
 import { grammarFor, modeOf, moveCuts, OVERVIEW_HOLD, sampleTrack, sway, trackOf, visibleHeight } from "./reelRig";
 import { burstSign, cinemaWindow, drawBoardExtras, drawNeonTrail, drawSpeedLines, drawStyleLight, drawStyleText, inkedPiece, isStyled, LIFT, NEON, sideGlow, STYLE_BOARD, STYLE_VIGNETTE, type Hit } from "./reelStyles";
 import { animDur, squareXZ, xzSquare, type Frame, type FramePiece, type ReelShot } from "./timeline";
@@ -797,17 +798,12 @@ export function paintReel(ctx: CanvasRenderingContext2D, frame: Frame, project: 
   });
 
   // ---- rating badge on the corner of the square, like on the analysis page (the comic look shouts it in a burst instead)
-  if (frame.badge && styled !== "comic") {
+  if (frame.badge && styled !== "comic" && project.video.badgeLook.show) {
     const img = assets.badges[frame.badge.kind];
-    const k = backOut(frame.badge.age / 0.4);
-    if (img && k > 0) {
+    if (img) {
       const [bx, bz] = squareXZ(frame.badge.square);
-      const size = 0.5 * k;
-      ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.5)";
-      ctx.shadowBlur = 0.2 * S;
-      ctx.drawImage(img, dir * bx + 0.5 - size * 0.72, dir * bz - 0.5 - size * 0.28, size, size);
-      ctx.restore();
+      const size = 0.5;
+      drawBadge(ctx, img, dir * bx + 0.5 - size * 0.22, dir * bz - 0.5 + size * 0.22, size, project.video.badgeLook, BADGE_LABEL[frame.badge.kind], frame.badge.age, project.style.accent);
     }
   }
   ctx.restore();
