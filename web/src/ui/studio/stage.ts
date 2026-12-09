@@ -20,6 +20,7 @@ import { boardRoom, boardSlot } from "./flat";
 import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
 import { paintOverlays } from "./overlays";
 import { paintClipOutline } from "./clipLayer";
+import { resetBadgeBox, setBadgeSelected } from "./badgeLook";
 import type { MediaFrames } from "./media/mediaFrames";
 import { paintTransition, transitionAt, TWO_FRAME } from "./transitions";
 import { paintLook } from "./looks";
@@ -148,6 +149,8 @@ export class StudioStage {
 
   paint(timeline: Timeline, project: StudioProject, tk: number, opts: ComposeOptions = {}): Frame | null {
     project = applyLanes(project);
+    resetBadgeBox();
+    setBadgeSelected(!!opts.badgeSelected);
     const tr = transitionAt(timeline, tk);
     let frame: Frame | null;
     if (tr && TWO_FRAME.has(tr.kind)) {

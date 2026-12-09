@@ -104,7 +104,8 @@ import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
 import { clipLength } from "./tracks";
 import { boxHandle, clipAt, clipBox, layerFx, moveFx, scaleFx, type ClipSpot } from "./clipLayer";
 import { fxOf } from "./fx/clipRender";
-import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, rememberImage, spotPlace } from "./overlays";
+import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, overlayHandle, rememberImage, spotPlace } from "./overlays";
+import { BADGE_ANIMS, BADGE_RINGS, BADGE_SIZE_MAX, BADGE_SIZE_MIN, badgeBox, BADGE_LOOK_DEFAULT, handleOf, isBadgeLookDefault, type BadgeAnim, type BadgeRing } from "./badgeLook";
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
 import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
@@ -758,7 +759,7 @@ export function StudioView() {
       stage.media = frames();
       frames().live(project, tk, playing);
     }
-    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null, clipBox: selectedClipBox(tk) });
+    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null, badgeSelected: badgeSel, clipBox: selectedClipBox(tk) });
   };
   /** Contact sheet for the AI review: each scene just after its start and at its middle, labelled with second and scene. */
   const renderSheet = async (): Promise<ContactSheet | null> => {
@@ -924,7 +925,10 @@ export function StudioView() {
   };
 
   // ---- pictures over the video: dragged in the preview while the layers tab is open
-  const dragRef = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  // A grab is a move (keeps the offset to the layer's centre) or a scale (the handle in the corner; the layer grows with the distance
+  // of the mouse from its centre). The move badge is dragged the same way, with id "badge".
+  const dragRef = useRef<{ id: string; mode: "move" | "size"; dx: number; dy: number; d0: number; size0: number; homeX: number; homeY: number } | null>(null);
+  const [badgeSel, setBadgeSel] = useState(false);
   const pointIn = (e: PointerEvent): [number, number] | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
@@ -984,25 +988,82 @@ export function StudioView() {
     return clipBox(d.fx0, d.kt, sw, sh, W, H);
   };
   const onOverlayDown = (e: PointerEvent) => {
-    if (onClipDown(e)) return;
-    if (tab !== "layers" || tool !== "none") return;
+    if (tool !== "none") return;
     const pt = pointIn(e);
     if (!pt) return;
-    const hit = overlayAt(project, timeline, time, pt[0], pt[1], W, H);
-    setOvSel(hit?.id ?? null);
-    if (!hit) return;
-    e.preventDefault();
-    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    dragRef.current = { id: hit.id, dx: hit.x - pt[0], dy: hit.y - pt[1] };
+    const [px, py] = [pt[0] * W, pt[1] * H];
+    const u = Math.min(W, H) / 1080;
+    const grab = (d: NonNullable<typeof dragRef.current>) => {
+      e.preventDefault();
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      dragRef.current = d;
+    };
+    const layersOpen = tab === "layers" || tab === "clip";
+    // Scale handles of the selected layer and of the selected badge come first.
+    const sel = layersOpen && ovSel ? (project.overlays ?? []).find((o) => o.id === ovSel) : undefined;
+    if (sel) {
+      const h = overlayHandle(sel, W, H);
+      if (Math.hypot(px - h.x, py - h.y) < 22 * u) return grab({ id: sel.id, mode: "size", dx: 0, dy: 0, d0: Math.max(1, Math.hypot(px - sel.x * W, py - sel.y * H)), size0: sel.size, homeX: 0, homeY: 0 });
+    }
+    // The badge is measured in the preview canvas' own pixels (where it was painted).
+    const cv = canvasRef.current!;
+    const [cw, ch] = [cv.width, cv.height];
+    const [qx, qy, cu] = [pt[0] * cw, pt[1] * ch, Math.min(cw, ch) / 1080];
+    const bb = badgeBox();
+    if (badgeSel && bb) {
+      const h = handleOf(bb.cx, bb.cy, bb.r + 8 * cu);
+      if (Math.hypot(qx - h.x, qy - h.y) < Math.max(22 * cu, 14)) return grab({ id: "badge", mode: "size", dx: 0, dy: 0, d0: Math.max(1, Math.hypot(qx - bb.cx, qy - bb.cy)), size0: project.video.badgeLook.size, homeX: bb.homeX, homeY: bb.homeY });
+    }
+    const hit = layersOpen ? overlayAt(project, timeline, time, pt[0], pt[1], W, H) : null;
+    if (layersOpen) setOvSel(hit?.id ?? null);
+    if (hit) {
+      setBadgeSel(false);
+      return grab({ id: hit.id, mode: "move", dx: hit.x - pt[0], dy: hit.y - pt[1], d0: 1, size0: hit.size, homeX: 0, homeY: 0 });
+    }
+    // The move badge: grabbed anywhere on its symbol.
+    if (bb && Math.hypot(qx - bb.cx, qy - bb.cy) <= Math.max(bb.r, 18 * cu, 10) * 1.15) {
+      setBadgeSel(true);
+      return grab({ id: "badge", mode: "move", dx: bb.cx / cw - pt[0], dy: bb.cy / ch - pt[1], d0: 1, size0: project.video.badgeLook.size, homeX: bb.homeX, homeY: bb.homeY });
+    }
+    // Then a photo or film under the mouse (or the handle of the selected one).
+    if (onClipDown(e)) {
+      setBadgeSel(false);
+      return;
+    }
+    setBadgeSel(false);
   };
   const onOverlayMove = (e: PointerEvent) => {
     if (onClipMove(e)) return;
     const d = dragRef.current;
     const pt = d && pointIn(e);
     if (!d || !pt) return;
+    const round = (n: number) => Math.round(n * 1000) / 1000;
+    if (d.id === "badge") {
+      const bb = badgeBox();
+      const cv = canvasRef.current;
+      if (!cv) return;
+      const [cw, ch] = [cv.width, cv.height];
+      if (d.mode === "size") {
+        if (!bb) return;
+        const size = Math.min(BADGE_SIZE_MAX, Math.max(BADGE_SIZE_MIN, (d.size0 * Math.hypot(pt[0] * cw - bb.cx, pt[1] * ch - bb.cy)) / d.d0));
+        update((p) => ({ ...p, video: { ...p.video, badgeLook: { ...p.video.badgeLook, size: round(size) } } }));
+        return;
+      }
+      const dx = Math.min(1, Math.max(-1, ((pt[0] + d.dx) * cw - d.homeX) / cw));
+      const dy = Math.min(1, Math.max(-1, ((pt[1] + d.dy) * ch - d.homeY) / ch));
+      update((p) => ({ ...p, video: { ...p.video, badgeLook: { ...p.video.badgeLook, dx: round(dx), dy: round(dy) } } }));
+      return;
+    }
+    if (d.mode === "size") {
+      const o = (project.overlays ?? []).find((x) => x.id === d.id);
+      if (!o) return;
+      const size = Math.min(1.5, Math.max(0.04, (d.size0 * Math.hypot(pt[0] * W - o.x * W, pt[1] * H - o.y * H)) / d.d0));
+      update((p) => ({ ...p, overlays: (p.overlays ?? []).map((x) => (x.id === d.id ? { ...x, size: round(size) } : x)) }));
+      return;
+    }
     const x = Math.min(1, Math.max(0, pt[0] + d.dx));
     const y = Math.min(1, Math.max(0, pt[1] + d.dy));
-    update((p) => ({ ...p, overlays: (p.overlays ?? []).map((o) => (o.id === d.id ? { ...o, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } : o)) }));
+    update((p) => ({ ...p, overlays: (p.overlays ?? []).map((o) => (o.id === d.id ? { ...o, x: round(x), y: round(y) } : o)) }));
   };
   const addImage = async (file: File) => {
     try {
@@ -2865,6 +2926,9 @@ function StyleEditor({ style, onChange }: { style: StudioStyle; onChange: (p: Pa
 
 // ---------- video ----------
 
+const BADGE_RING_LABEL: Record<BadgeRing, () => string> = { none: () => t("Ohne"), white: () => t("Weiß"), dark: () => t("Dunkel"), accent: () => t("Akzent") };
+const BADGE_ANIM_LABEL: Record<BadgeAnim, () => string> = { pop: () => t("Aufploppen"), fade: () => t("Einblenden"), none: () => t("Sofort") };
+
 function VideoEditor({
   project,
   type,
@@ -3066,6 +3130,28 @@ function VideoEditor({
           <p class="studio-hint">{t("Textgröße, Brettfarben und Schrift stellst du unter „Stil“ ein, den Merksatz pro Szene unter „Szene“.")}</p>
         </Section>
       )}
+
+      <Section id="v-badge" title={t("Zug-Bewertung")} summary={!v.badgeLook.show ? t("aus") : isBadgeLookDefault(v.badgeLook) ? t("wie in der Analyse") : t("angepasst")}>
+        <Toggle label={t("Bewertungszeichen im Video zeigen")} checked={v.badgeLook.show} onChange={(show) => onVideo({ badgeLook: { ...v.badgeLook, show } })} />
+        {v.badgeLook.show && (
+          <>
+            <Slider label={t("Größe")} value={v.badgeLook.size} min={BADGE_SIZE_MIN} max={BADGE_SIZE_MAX} step={0.05} unit="×" onChange={(size) => onVideo({ badgeLook: { ...v.badgeLook, size } })} />
+            <Field label={t("Ring")} hint={t("Ohne Ring sieht das Zeichen aus wie in der Partie-Analyse.")}>
+              <Seg<BadgeRing> value={v.badgeLook.ring} options={BADGE_RINGS.map((r) => [r, BADGE_RING_LABEL[r]()] as [BadgeRing, string])} onChange={(ring) => onVideo({ badgeLook: { ...v.badgeLook, ring } })} />
+            </Field>
+            <Field label={t("Auftritt")}>
+              <Seg<BadgeAnim> value={v.badgeLook.anim} options={BADGE_ANIMS.map((a) => [a, BADGE_ANIM_LABEL[a]()] as [BadgeAnim, string])} onChange={(anim) => onVideo({ badgeLook: { ...v.badgeLook, anim } })} />
+            </Field>
+            <Toggle label={t("Name der Bewertung darunter")} checked={v.badgeLook.label} onChange={(label) => onVideo({ badgeLook: { ...v.badgeLook, label } })} />
+          </>
+        )}
+        <p class="studio-hint">{t("Im Bild anklicken, mit der Maus verschieben und an der Ecke größer oder kleiner ziehen. Welche Bewertung ein Zug bekommt, stellst du unter „Szene“ ein.")}</p>
+        {!isBadgeLookDefault(v.badgeLook) && (
+          <button class="btn" onClick={() => onVideo({ badgeLook: BADGE_LOOK_DEFAULT })}>
+            {t("Wie in der Analyse")}
+          </button>
+        )}
+      </Section>
 
       <Section id="v-tempo" title={t("Tempo")} summary={`${t("Video")} ${String(v.speed).replace(".", dec())}× · ${t("Figuren")} ${String(v.tempo).replace(".", dec())}×`}>
         <Slider label={t("Tempo des ganzen Videos")} value={v.speed} min={0.5} max={2.5} step={0.05} unit="×" onChange={(speed) => onVideo({ speed })} />

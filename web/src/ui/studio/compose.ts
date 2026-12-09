@@ -3,7 +3,8 @@
 // Sizes are in "units" of a 1080-pixel-wide video, so every format scales.
 import { BRAND, BRAND_DOMAIN } from "../../brand";
 import { toScreen, type Mat4 } from "./math3d";
-import { isStageCard, POLL_COLOURS, type StudioProject } from "./model";
+import { BADGE_LABEL, isStageCard, POLL_COLOURS, type StudioProject } from "./model";
+import { drawBadge } from "./badgeLook";
 import { safeArea, type SafeArea, type SafeTarget } from "./safeZones";
 
 import type { Frame } from "./timeline";
@@ -38,6 +39,8 @@ export interface ComposeOptions {
   overlay?: string | null;
   /** The photo or film clip being edited gets an outline and a scale handle (editor only; clipLayer.ts). */
   clipBox?: import("./clipLayer").ClipBox | null;
+  /** The move badge is selected: outline and corner handle around it (editor only). */
+  badgeSelected?: boolean;
 }
 
 export interface Layout {
@@ -187,11 +190,16 @@ export function compose(
     ctx.fillRect(0, 0, W, H);
   }
 
-  // ---- move badge (!!, ??) floating over the square the move landed on
-  if (frame.badge) {
-    const p = squareOnScreen(frame.badge.square, 1.25);
+  // ---- move badge (!!, ??): the analysis page's symbol on the top right corner of the square the move landed on
+  if (frame.badge && project.video.badgeLook.show) {
     const img = assets.badges[frame.badge.kind];
-    if (p && img) drawBadge(ctx, p.x, p.y, img, frame.badge.age, u);
+    const c = squareOnScreen(frame.badge.square, 0.25);
+    const r = squareOnScreen(frame.badge.square[0] === "h" ? "g" + frame.badge.square[1] : String.fromCharCode(frame.badge.square.charCodeAt(0) + 1) + frame.badge.square[1], 0.25);
+    if (c && r && img) {
+      const sq = Math.hypot(r.x - c.x, r.y - c.y);
+      const size = Math.min(Math.max(sq * 0.5, 52 * u), 200 * u);
+      drawBadge(ctx, img, c.x + sq / 2 - size * 0.22, c.y - sq / 2 + size * 0.22, size, project.video.badgeLook, BADGE_LABEL[frame.badge.kind], frame.badge.age, project.style.accent);
+    }
   }
 
   // ---- poll answers: a letter bubble at the end of each coloured arrow
@@ -496,25 +504,6 @@ export function drawCard(ctx: CanvasRenderingContext2D, frame: Frame, project: S
     ctx.fillText(label, cx, by + bh / 2 + 2 * u);
     ctx.restore();
   }
-}
-
-function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, img: HTMLImageElement, age: number, u: number): void {
-  const k = backOut(age / 0.45);
-  if (k <= 0) return;
-  const size = 118 * u;
-  ctx.save();
-  ctx.translate(x, y - (1 - clamp01(age / 0.45)) * 30 * u);
-  ctx.scale(k, k);
-  ctx.shadowColor = "rgba(0,0,0,0.45)";
-  ctx.shadowBlur = 24 * u;
-  // A white ring keeps the badge readable on light and wooden boards.
-  ctx.beginPath();
-  ctx.arc(0, 0, size * 0.5, 0, Math.PI * 2);
-  ctx.fillStyle = "#ffffff";
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.drawImage(img, -size * 0.45, -size * 0.45, size * 0.9, size * 0.9);
-  ctx.restore();
 }
 
 /** Deterministic confetti: the same age always draws the same picture, so preview and export match. */
