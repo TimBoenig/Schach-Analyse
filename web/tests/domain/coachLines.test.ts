@@ -4,6 +4,8 @@
 import { describe, expect, it } from "vitest";
 
 import { GAME_END, GREETING, HINT, REMATCH, STATUS, TAKEBACK, THINKING } from "../../src/domain/coach/lines/moments";
+import { SITUATION } from "../../src/domain/coach/lines/context";
+import { OPENING_IDEAS } from "../../src/domain/coach/lines/reactions2";
 import { OCCASION, REACTION, STREAK } from "../../src/domain/coach/lines/reactions";
 import { BETTER, LEFT_BOOK, OPENING_NAME, QUIET } from "../../src/domain/coach/lines/reasons";
 import { BAND, BEST_MOMENT, CLEAN, HOMEWORK_LEAD, THEME_NAME, WEAK_THEME, WORST_MOMENT } from "../../src/domain/coach/lines/review";
@@ -16,6 +18,7 @@ const POOLS: (readonly [string, Pool])[] = [
   ...record("REACTION", REACTION),
   ...record("OCCASION", OCCASION),
   ...record("STREAK", STREAK),
+  ...record("SITUATION", SITUATION),
   ...record("QUIET", QUIET),
   ...record("TIPS", TIPS),
   ...record("GREETING", GREETING),
@@ -26,6 +29,7 @@ const POOLS: (readonly [string, Pool])[] = [
   ...record("TAKEBACK", TAKEBACK),
   ...record("GAME_END", GAME_END),
   ...record("BAND", BAND),
+  ["OPENING_IDEAS", OPENING_IDEAS.map(([, p]) => p)],
   ["BETTER", BETTER],
   ["OPENING_NAME", OPENING_NAME],
   ["LEFT_BOOK", LEFT_BOOK],
@@ -68,13 +72,13 @@ describe("coach lines", () => {
 
   it("covers every rating, every tip theme and a library of several hundred lines", () => {
     for (const rating of ["brilliant", "great", "best", "excellent", "good", "book", "inaccuracy", "mistake", "miss", "blunder"]) {
-      expect(REACTION[rating].length).toBeGreaterThanOrEqual(8);
+      expect(REACTION[rating].length).toBeGreaterThanOrEqual(14);
     }
     for (const theme of TIP_THEMES) {
       expect(TIPS[theme].length).toBeGreaterThanOrEqual(3);
       expect(THEME_NAME[theme]).toBeDefined();
     }
     const total = POOLS.reduce((n, [, p]) => n + p.length, 0);
-    expect(total).toBeGreaterThanOrEqual(480);
+    expect(total).toBeGreaterThanOrEqual(600);
   });
 });

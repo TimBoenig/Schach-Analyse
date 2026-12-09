@@ -2,8 +2,9 @@
 // spoken, one sentence; the concrete reason (fork, hanging piece ...) is added
 // after it from the move explanation. {san} is the move the player played.
 import type { Pool } from "../pair";
+import { MORE_REACTION } from "./reactions2";
 
-export const REACTION: Record<string, Pool> = {
+const BASE_REACTION: Record<string, Pool> = {
   brilliant: [
     ["Das ist ein Zug, den man sich merkt. Brillant!", "That is a move you remember. Brilliant!"],
     ["Wow. {san} - das habe ich nicht kommen sehen.", "Wow. {san} - I did not see that coming."],
@@ -136,6 +137,9 @@ export const REACTION: Record<string, Pool> = {
     ["Das hat die Stellung zerstört. Kopf hoch, es gibt Wege zurück.", "That ruined the position. Chin up, there are ways back."],
   ],
 };
+
+/** Every reaction: the base set and the extra lines, one pool per rating. */
+export const REACTION: Record<string, Pool> = Object.fromEntries(Object.entries(BASE_REACTION).map(([k, v]) => [k, [...v, ...(MORE_REACTION[k] ?? [])]]));
 
 /** Special occasions that deserve their own remark, used instead of or before the rating reaction. */
 export const OCCASION: Record<string, Pool> = {

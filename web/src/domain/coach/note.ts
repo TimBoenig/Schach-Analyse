@@ -6,10 +6,12 @@ import type { Lang } from "../../i18n";
 import { describeIdea } from "../explainCauses";
 import { Board, moveFromUci } from "../tactics/board";
 import type { Classification } from "../types";
+import { SITUATION, standingOf } from "./lines/context";
 import { OCCASION, REACTION, STREAK } from "./lines/reactions";
+import { OPENING_IDEAS } from "./lines/reactions2";
 import { BETTER, LEFT_BOOK, OPENING_NAME, QUIET } from "./lines/reasons";
 import { THEME_NAME } from "./lines/review";
-import { HINT, OWN_HURT, OWN_MOVE, TAKEBACK } from "./lines/moments";
+import { HINT, OWN_HURT, OWN_MOVE, STATUS, TAKEBACK } from "./lines/moments";
 import { TIPS } from "./lines/tips";
 import type { Pool } from "./pair";
 import { Picker } from "./pick";
@@ -102,6 +104,28 @@ function headlineFor(v: Verdict, picker: Picker, lang: Lang): string {
   return say(`react:${rating}`, REACTION[rating]);
 }
 
+/** What the opening is about, when the name is one of the well-known ones. */
+export function openingIdea(name: string, lang: Lang): string | null {
+  const lower = name.toLowerCase();
+  const hit = OPENING_IDEAS.find(([m]) => lower.includes(m));
+  return hit ? (lang === "en" ? hit[1][1] : hit[1][0]) : null;
+}
+
+/** A remark on the standing of the game that this move created, or null when the move changed nothing worth saying. */
+function situationLine(v: Verdict, errorsBefore: number, picker: Picker, lang: Lang): string | null {
+  const say = (key: string) => picker.line(`situation:${key}`, SITUATION[key], lang);
+  const error = isError(v.classification);
+  if (error && v.winBefore >= 0.75 && v.winAfter < 0.55 && picker.chance(0.85)) return say("throwaway");
+  if (error && v.winBefore >= 0.75 && v.winAfter >= 0.7 && v.classification !== "Inaccuracy" && picker.chance(0.7)) return say("survived");
+  if (error && v.winBefore > 0.42 && v.winBefore < 0.58 && v.winAfter < 0.4 && picker.chance(0.6)) return say("tipped");
+  if (STRONG.has(v.classification)) {
+    if (v.winBefore <= 0.3 && v.winAfter >= 0.45 && picker.chance(0.9)) return say("swing");
+    if (v.winBefore <= 0.25 && picker.chance(0.45)) return say("grit");
+    if (v.winBefore >= 0.8 && errorsBefore === 0 && picker.chance(0.3)) return say("convert");
+  }
+  return null;
+}
+
 /** Whether a tip goes with this move, by how it was rated and how much the player wants to hear. */
 function wantsTip(v: Verdict, session: CoachSession, intensity: Intensity, picker: Picker, repeated: boolean): boolean {
   if (v.checkmate) return false;
@@ -149,11 +173,16 @@ export function composeVerdictNote(v: Verdict, session: CoachSession, picker: Pi
   else if (recovered && picker.chance(0.85)) extra = picker.line("streak:recover", STREAK.recover, lang);
   else if (hot && picker.chance(0.55)) extra = picker.line("streak:hot", STREAK.hot, lang, { n: before.good + 1 });
 
+  // How the game stands: a swing, a lead thrown away or kept, a stubborn defence.
+  if (!extra) extra = situationLine(v, before.errors, picker, lang);
+
   // The opening: named once it is known, and a word when the player leaves the book.
   const book = opts.book;
   if (book && !extra) {
     if (book.inBook && book.name && book.name !== session.openingName && picker.chance(0.9)) {
       extra = picker.line("opening:name", OPENING_NAME, lang, { name: book.name });
+      const idea = openingIdea(book.name, lang);
+      if (extra && idea) extra = `${extra} ${idea}`;
     } else if (!book.inBook && session.inBook && v.moveNumber >= 3 && picker.chance(0.8)) {
       extra = picker.line("opening:left", LEFT_BOOK, lang);
     }
@@ -162,6 +191,15 @@ export function composeVerdictNote(v: Verdict, session: CoachSession, picker: Pi
     if (book.inBook && book.name) session.openingName = book.name;
     session.inBook = book.inBook;
   }
+
+  // A check-in on the standing when it changed stage, or every few moves otherwise.
+  const stage = standingOf(v.winAfter);
+  if (!extra && !v.checkmate && v.moveNumber >= 5) {
+    const changed = session.lastStanding !== null && session.lastStanding !== stage;
+    if ((changed && picker.chance(0.8)) || session.sinceStanding >= 9) extra = picker.line(`status:${stage}`, STATUS[stage], lang);
+    if (extra) session.sinceStanding = 0;
+  }
+  session.lastStanding = stage;
 
   let tip: string | null = null;
   if (wantsTip(v, session, intensity, picker, repeated)) {

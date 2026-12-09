@@ -20,6 +20,7 @@ import {
   type PlayedMove,
 } from "../../src/domain/coach";
 import { pvToSan } from "../../src/domain/analyzer";
+import { SITUATION } from "../../src/domain/coach/lines/context";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
 import { UciEngine } from "../../src/engine/uci";
@@ -160,5 +161,33 @@ describe("coach picker and review", () => {
     expect(review.homework).toContain(" ");
     expect(review.band).toBe("rough");
     expect(review.closing.length).toBeGreaterThan(5);
+  });
+});
+
+describe("coach reads the standing of the game", () => {
+  const base = { fenBefore: "", fenAfter: "", mover: "white" as const, bestUci: "e2e4", bestSan: "e4", replyUci: null, replySan: null, isBest: false, matesIn: null, matedIn: null, checkmate: false, gaveCheck: false, captured: false, castled: false, promoted: false, forced: false, recapture: false, phase: "middlegame" as const, reasons: [], arrows: [], squares: [], replyLines: [], uci: "a2a3", san: "a3", theme: "positional" as const };
+  const verdict = (classification: "Blunder" | "Best" | "Inaccuracy", winBefore: number, winAfter: number, moveNumber = 12) => ({ ...base, moveNumber, ply: moveNumber * 2, classification, loss: Math.max(0, winBefore - winAfter), winBefore, winAfter });
+  const say = (v: ReturnType<typeof verdict>) => composeVerdictNote(v, new CoachSession(), new Picker(seeded(11)), { lang: "en" });
+  const throwaway = new Set(SITUATION.throwaway.map((p) => p[1]));
+  const grit = new Set(SITUATION.grit.map((p) => p[1]));
+
+  it("says so when a lead is thrown away", () => {
+    const notes = Array.from({ length: 30 }, (_, i) => composeVerdictNote(verdict("Blunder", 0.9, 0.35), new CoachSession(), new Picker(seeded(i)), { lang: "en" }));
+    expect(notes.some((n) => n.extra && throwaway.has(n.extra))).toBe(true);
+  });
+
+  it("encourages the best move in a bad position and stays quiet in an even one", () => {
+    const worse = Array.from({ length: 40 }, (_, i) => composeVerdictNote(verdict("Best", 0.2, 0.22), new CoachSession(), new Picker(seeded(i)), { lang: "en" }));
+    expect(worse.some((n) => n.extra && grit.has(n.extra))).toBe(true);
+    expect(say(verdict("Best", 0.5, 0.5, 3)).extra).toBeNull();
+  });
+
+  it("checks in on the standing when it changes stage", () => {
+    const session = new CoachSession();
+    const picker = new Picker(seeded(4));
+    composeVerdictNote(verdict("Best", 0.5, 0.5, 8), session, picker, { lang: "en" });
+    const notes = Array.from({ length: 12 }, (_, i) => composeVerdictNote(verdict("Best", 0.5, 0.9, 9 + i), new CoachSession(), new Picker(seeded(i + 50)), { lang: "en" }));
+    expect(session.lastStanding).toBe("equal");
+    expect(notes.every((n) => n.headline.length > 0)).toBe(true);
   });
 });

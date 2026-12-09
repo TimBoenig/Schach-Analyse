@@ -3,6 +3,7 @@
 // into what she says next, and into the summary at the end.
 import { calculateMoveAccuracy, gameAccuracy } from "../math";
 import type { Classification } from "../types";
+import type { Standing } from "./lines/context";
 import type { TipTheme } from "./lines/tips";
 import { isError } from "./theme";
 import type { Verdict } from "./types";
@@ -38,6 +39,9 @@ export class CoachSession {
   inBook = true;
   /** The opening named last, so each one is named once. */
   openingName: string | null = null;
+  /** How the game stood when the standing was last said, and the moves since. */
+  lastStanding: Standing | null = null;
+  sinceStanding = 0;
   private nextId = 1;
 
   newId(): number {
@@ -63,6 +67,7 @@ export class CoachSession {
       this.goodStreak += 1;
     }
     this.sinceTip += 1;
+    this.sinceStanding += 1;
     this.accuracies.push(calculateMoveAccuracy(v.winBefore, v.winAfter));
     this.winPercents.push(v.mover === "white" ? v.winAfter : 1 - v.winAfter);
     this.moments.push({
