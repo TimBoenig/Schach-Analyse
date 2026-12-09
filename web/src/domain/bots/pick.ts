@@ -57,8 +57,14 @@ export interface Selection {
   wild?: number;
   /** Always plays the n-th best move (0 = best, 1 = second best): the runner-up bot never plays the best. */
   rank?: number;
+  /**
+   * Character before calculation: whenever a move with at least `minFlavor` exists that costs at most
+   * `maxLoss` winning chance against the best move, the bot plays it (the best such one) instead of drawing
+   * by temperature. The brilliant bot sacrifices every time it can, the mirror bot always mirrors.
+   */
+  must?: { minFlavor: number; maxLoss: number };
   /** Moves the bot refuses to play whenever it has any other legal move (the pacifist never captures). */
-  forbid?: (move: Move, board: Chess) => boolean;
+  forbid?: (move: Move, board: Chess, last: { capture: boolean; to: string | null }) => boolean;
 }
 
 export function lineWp(line: PvLine): number {
@@ -106,13 +112,22 @@ export interface Choice {
 }
 
 /** Draws a move; `legal` is every legal move of the position (for wild moves). */
-export function choose(fen: string, allCands: Candidate[], sel: Selection, ply: number, lastUci: string | null, rng: () => number): Choice {
+export function choose(
+  fen: string,
+  allCands: Candidate[],
+  sel: Selection,
+  ply: number,
+  lastUci: string | null,
+  rng: () => number,
+  /** The opponent's last move: where it went and whether it took something. */
+  last: { capture: boolean; to: string | null } = { capture: false, to: null },
+): Choice {
   const board = new Chess(fen);
   const legal = board.moves({ verbose: true });
   let cands = allCands;
   let declined = false;
   if (sel.forbid) {
-    const allowed = legal.filter((m) => !sel.forbid!(m, board));
+    const allowed = legal.filter((m) => !sel.forbid!(m, board, last));
     if (allowed.length && allowed.length < legal.length) {
       const ok = new Set(allowed.map((m) => m.from + m.to + (m.promotion ?? "")));
       cands = allCands.filter((c) => ok.has(c.uci));
@@ -148,10 +163,18 @@ export function choose(fen: string, allCands: Candidate[], sel: Selection, ply: 
     const m = legal.find((x) => x.from + x.to + (x.promotion ?? "") === c.uci);
     return m ? Math.max(0, Math.min(1, sel.flavor(c, env, board, m))) : 0;
   });
+  if (sel.must) {
+    let pick = -1;
+    for (let k = 0; k < cands.length; k++) {
+      if (flavors[k] < sel.must.minFlavor || best.wp - cands[k].wp > sel.must.maxLoss) continue;
+      if (pick < 0 || flavors[k] > flavors[pick] + 1e-9 || (Math.abs(flavors[k] - flavors[pick]) < 1e-9 && cands[k].wp > cands[pick].wp)) pick = k;
+    }
+    if (pick >= 0) return { move: cands[pick], flavor: flavors[pick], slipped: false };
+  }
   const give = sel.give ?? 0;
   const scores = cands.map((c, k) => (-(best.wp - c.wp) + give * flavors[k]) / T);
   const k = sample(scores, rng);
-  return { move: cands[k], flavor: declined ? 0.8 : flavors[k], slipped: false };
+  return { move: cands[k], flavor: declined ? 0.8 : sel.forbid ? 0 : flavors[k], slipped: false };
 }
 
 // ---- what the flavors are made of ----
