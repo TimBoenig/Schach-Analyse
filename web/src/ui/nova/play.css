@@ -643,3 +643,268 @@
     transition: none;
   }
 }
+
+/* ---------- play lobby: hero, characters, engine mode ---------- */
+
+.pl-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 26px 28px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background:
+    radial-gradient(70% 140% at 100% 0%, hsl(262 80% 62% / 0.2), transparent 60%),
+    radial-gradient(60% 120% at 0% 100%, hsl(190 85% 52% / 0.14), transparent 62%),
+    var(--surface);
+  overflow: hidden;
+}
+.pl-hero-text {
+  min-width: 0;
+  max-width: 460px;
+}
+.pl-hero h1 {
+  margin: 4px 0 6px;
+  font-size: clamp(26px, 3.4vw, 38px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+.pl-hero p {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.pl-hero-faces {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 10px;
+  transform: rotate(-4deg);
+}
+.pl-hero-faces .pl-avatar {
+  animation: pl-bob 5s ease-in-out infinite;
+}
+.pl-hero-faces .pl-avatar:nth-child(2n) {
+  animation-delay: -1.7s;
+  margin-top: 12px;
+}
+.pl-hero-faces .pl-avatar:nth-child(3n) {
+  animation-delay: -3.1s;
+}
+@keyframes pl-bob {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* The characters: tall cards, each tinted with the character's own hue. */
+.pl-grid.special {
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+.pl-card.special {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 20px;
+  background:
+    radial-gradient(90% 70% at 0% 0%, hsl(var(--h) 80% 58% / 0.2), transparent 65%),
+    var(--surface);
+  overflow: hidden;
+}
+.pl-card.special::before {
+  top: auto;
+  right: -30px;
+  bottom: -30px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, hsl(var(--h) 85% 60% / 0.28), transparent 70%);
+}
+.pl-card.special .pl-avatar {
+  box-shadow:
+    inset 0 -6px 12px rgba(0, 0, 0, 0.28),
+    inset 0 2px 5px rgba(255, 255, 255, 0.4),
+    0 10px 26px -8px hsl(var(--h) 85% 55% / 0.7),
+    0 0 0 2px hsl(var(--h) 70% 70% / 0.45);
+}
+.pl-card.special:hover .pl-avatar {
+  transform: scale(1.05) rotate(-3deg);
+}
+.pl-card.special .pl-avatar {
+  transition: transform 0.25s var(--ease, ease);
+}
+.pl-card.special .pl-card-name strong {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+.pl-trait {
+  align-self: flex-start;
+  margin: 5px 0 2px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, hsl(var(--h) 75% 52%) 50%, var(--text));
+  background: hsl(var(--h) 70% 55% / 0.2);
+  border: 1px solid hsl(var(--h) 70% 65% / 0.35);
+}
+:root[data-theme="light"] .pl-trait {
+  color: hsl(var(--h) 60% 28%);
+}
+.pl-quote {
+  display: block;
+  margin-top: 8px;
+  padding-left: 11px;
+  border-left: 2px solid hsl(var(--h) 75% 62% / 0.7);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.45;
+  color: var(--text-2);
+  quotes: "„" "“";
+}
+.pl-quote.big {
+  margin-top: 0;
+  font-size: 14px;
+}
+
+/* The plain ladder: compact cards. */
+.pl-grid.standard {
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+}
+
+/* Engine mode */
+.pl-engine {
+  --h: 200;
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  padding: 20px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background:
+    radial-gradient(80% 120% at 100% 0%, hsl(var(--h) 85% 55% / 0.16), transparent 60%),
+    var(--surface);
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+.pl-engine.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 14px 30px -18px hsl(var(--h) 80% 55% / 0.55);
+}
+.pl-engine-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.pl-engine-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+}
+.pl-engine-head strong {
+  display: block;
+  font-size: 19px;
+  letter-spacing: -0.025em;
+  margin-bottom: 2px;
+}
+.pl-engine-elo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+.pl-engine-elo b {
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.pl-engine-elo span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, hsl(var(--h) 75% 52%) 50%, var(--text));
+}
+.pl-slider {
+  --p: 40%;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: pan-y;
+}
+.pl-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) var(--p), var(--surface-2) var(--p));
+}
+.pl-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) var(--p), var(--surface-2) var(--p));
+}
+.pl-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -9px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.pl-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.pl-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.pl-slider-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -6px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.pl-engine-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .pl-hero {
+    padding: 20px;
+  }
+  .pl-hero-faces {
+    display: none;
+  }
+  .pl-engine {
+    flex-direction: column;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-hero-faces .pl-avatar {
+    animation: none;
+  }
+  .pl-card.special .pl-avatar {
+    transition: none;
+  }
+}

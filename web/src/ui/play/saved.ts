@@ -1,6 +1,8 @@
 // The running game survives a reload: after every move it is kept on this device.
 export interface SavedGame {
   botId: string;
+  /** Strength of the engine mode this game started with. */
+  engineElo?: number;
   myColor: "white" | "black";
   tcKey: string | null;
   ucis: string[];

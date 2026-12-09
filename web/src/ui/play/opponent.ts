@@ -22,8 +22,8 @@ export interface OpponentPanelProps {
 
 export interface OpponentDef {
   id: string;
-  /** "standard" = graded by strength, "special" = a personality, "coach" = the teaching opponent. */
-  kind: "standard" | "special" | "coach";
+  /** "standard" = graded by strength, "special" = a personality, "coach" = the teaching opponent, "engine" = strength set with a slider. */
+  kind: "standard" | "special" | "coach" | "engine";
   name: string;
   /** Short title under the name ("Die Brillante"). */
   title?: string;
@@ -31,6 +31,10 @@ export interface OpponentDef {
   tagline: string;
   /** Rough playing strength for the picker; null when it adapts. */
   elo: number | null;
+  /** Short playing-style label shown as a badge on the card ("Schlägt nie"). */
+  trait?: string;
+  /** A line the character says when the game starts; the card shows it as its motto. */
+  quote?: string;
   /** Portrait: a chess piece letter and a hue (0-360) the card is tinted with. */
   glyph: "p" | "n" | "b" | "r" | "q" | "k";
   hue: number;

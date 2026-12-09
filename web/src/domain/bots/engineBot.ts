@@ -35,6 +35,7 @@ export function createBot(spec: BotSpec, deps: BotDeps): BotPlayer {
   let prevWp: number | null = null;
   let lastSayPly = -99;
   let gifts = 0;
+  let phase: number | null = null;
   const used = new Set<string>();
 
   const reset = () => {
@@ -42,6 +43,7 @@ export function createBot(spec: BotSpec, deps: BotDeps): BotPlayer {
     prevWp = null;
     lastSayPly = -99;
     gifts = 0;
+    phase = null;
     used.clear();
   };
   const line = (arr: string[] | undefined): string | undefined => {
@@ -147,11 +149,17 @@ export function createBot(spec: BotSpec, deps: BotDeps): BotPlayer {
       const depthOk = plan.depth >= 3;
       if (depthOk && delta >= 0.18 && quiet >= 2 && rng() < 0.7) say = line(spec.voice.blunder);
       else if (depthOk && delta <= -0.2 && quiet >= 4 && rng() < 0.35) say = line(spec.voice.strong);
-      else if (sel.flavor && choice.flavor >= 0.65 && quiet >= 4 && rng() < 0.55) say = line(spec.voice.flavor);
+      else if ((sel.flavor || sel.rank !== undefined || sel.forbid) && choice.flavor >= 0.65 && quiet >= 4 && rng() < 0.55) say = line(spec.voice.flavor);
       else if (bestWp <= 0.15 && quiet >= 8 && rng() < 0.3) say = line(spec.voice.losing);
       else if (bestWp >= 0.88 && quiet >= 8 && rng() < 0.25) say = line(spec.voice.winning);
       else if (m.san.includes("+") && quiet >= 6 && rng() < 0.2) say = line(spec.voice.check);
       else if (isCapture(m) && quiet >= 6 && rng() < 0.1) say = line(spec.voice.capture);
+      // A split personality announces every change of mood.
+      if (spec.phase) {
+        const now = spec.phase(ply);
+        if (phase !== null && now !== phase && spec.voice.shift?.length) say = line(spec.voice.shift);
+        phase = now;
+      }
       if (say) lastSayPly = ply;
 
       prevWp = choice.move.wp;

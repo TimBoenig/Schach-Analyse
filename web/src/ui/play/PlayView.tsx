@@ -9,12 +9,13 @@ import { GameScreen, type GameConfig } from "./GameScreen";
 import { Lobby, type Setup } from "./Lobby";
 import { opponents } from "./opponents";
 import type { OpponentDef, PlayColor } from "./opponent";
+import { setEngineElo } from "./engineElo";
 import { clearSaved, readSaved } from "./saved";
 import { setSoundOn, soundOn } from "./sounds";
 import { timeControlByKey } from "./timeControls";
 
 const SETUP_KEY = "schach.play.setup";
-const DEFAULT_SETUP: Setup = { botId: "paul", color: "white", tc: "none" };
+const DEFAULT_SETUP: Setup = { botId: "lena", color: "white", tc: "none" };
 
 function loadSetup(bot?: string): Setup {
   let s = DEFAULT_SETUP;
@@ -38,7 +39,16 @@ export function PlayView({ bot }: { bot?: string }) {
   const defs = useMemo(() => opponents(), []);
   const [setup, setSetup] = useState<Setup>(() => loadSetup(bot));
   const [running, setRunning] = useState<Running | null>(null);
-  const [saved, setSaved] = useState(() => readSaved());
+  // A game against a bot that no longer exists cannot be resumed.
+  const readKnown = () => {
+    const s = readSaved();
+    if (s && !defs.some((d) => d.id === s.botId)) {
+      clearSaved();
+      return null;
+    }
+    return s;
+  };
+  const [saved, setSaved] = useState(readKnown);
   const [sound, setSound] = useState(soundOn);
   useEffect(() => warmUpPlayEngine(), []);
   useEffect(() => {
@@ -50,8 +60,10 @@ export function PlayView({ bot }: { bot?: string }) {
   }, [setup]);
   useEffect(() => window.scrollTo(0, 0), [running?.id]);
 
-  const begin = (def: OpponentDef, color: PlayColor, resume?: GameConfig["resume"]) =>
+  const begin = (def: OpponentDef, color: PlayColor, resume?: GameConfig["resume"]) => {
+    if (resume?.engineElo) setEngineElo(resume.engineElo);
     setRunning({ def, id: Date.now(), config: { myColor: color, tc: timeControlByKey(resume ? (saved?.tcKey ?? null) : setup.tc === "none" ? null : setup.tc), resume } });
+  };
 
   const start = (def: OpponentDef) => {
     clearSaved();
@@ -82,7 +94,7 @@ export function PlayView({ bot }: { bot?: string }) {
           config={running.config}
           onExit={() => {
             setRunning(null);
-            setSaved(readSaved());
+            setSaved(readKnown());
             navigate({ view: "play" }, true);
           }}
           onRematch={(color) => begin(running.def, color)}

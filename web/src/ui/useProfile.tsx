@@ -7,7 +7,8 @@ import { dateWindow, extractGameTimestamp, filterGames, isRangeFilter, isValidDa
 import { PAGE_PERIODS, type PeriodPage, settleByCount } from "../domain/periods";
 import type { PlayerProfile } from "../domain/profile";
 import type { StoredGame } from "../domain/types";
-import { getSetting, listGames, onDataChanged, setSetting } from "../storage/db";
+import { listStatGames } from "../app/statGames";
+import { getSetting, onDataChanged, setSetting } from "../storage/db";
 import { IconChevron, IconFilter } from "./icons";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { useNarrow } from "./useNarrow";
@@ -108,7 +109,7 @@ export function useProfile({ page, compare = false, pickable = true }: { page: P
   // The period actually shown (the pick, or the settled default).
   const [period, setPeriod] = useState<string>(chosenPeriods[page] ?? PAGE_PERIODS[page]);
   const [version, setVersion] = useState(0);
-  const { excludeBullet, ready } = useBulletPrefs();
+  const { excludeBullet, excludeBots, ready } = useBulletPrefs();
 
   const filters: ProfileFilters = { ...shared, date: period };
   const setFilters = (f: ProfileFilters) => {
@@ -159,7 +160,7 @@ export function useProfile({ page, compare = false, pickable = true }: { page: P
         return;
       }
       try {
-        const all = await listGames();
+        const all = await listStatGames();
         const format = statsFormat(shared.format, excludeBullet);
         // A page without a period picker always starts from its default (an old pick would stay hidden).
         const date = pagePeriod(page, all, names, format, shared.color, pickable ? (chosen ?? undefined) : "");
@@ -192,7 +193,7 @@ export function useProfile({ page, compare = false, pickable = true }: { page: P
     return () => {
       alive = false;
     };
-  }, [shared, chosen, page, version, compare, pickable, excludeBullet, ready]);
+  }, [shared, chosen, page, version, compare, pickable, excludeBullet, excludeBots, ready]);
 
   return { profile, comparison, games, usernames, loading, error, filters, setFilters, excludeBullet };
 }

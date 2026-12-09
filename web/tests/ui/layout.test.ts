@@ -20,11 +20,12 @@ describe("information architecture", () => {
     expect(areaOf(parseHash("#/konto")).id).toBe("settings");
     // No separate "Analyse" entry: an opened game belongs to the game list.
     expect(subPageOf(parseHash("#/analyse/abc"))?.label).toBe("Alle Partien");
-    expect(AREAS.find((a) => a.id === "games")?.sub.map((s) => s.label)).toEqual(["Alle Partien", "Analysebrett", "Spielen"]);
+    expect(AREAS.find((a) => a.id === "games")?.sub.map((s) => s.label)).toEqual(["Alle Partien", "Analysebrett"]);
   });
 
-  it("keeps the phone tab bar to five areas", () => {
-    expect(MAIN_AREAS.map((a) => a.label)).toEqual(["Start", "Partien", "Statistik", "Training", "Spieler"]);
+  it("gives playing its own area right after Start, so it is one tap away on every screen", () => {
+    expect(MAIN_AREAS.map((a) => a.label)).toEqual(["Start", "Spielen", "Partien", "Statistik", "Training", "Spieler"]);
+    expect(areaOf(parseHash("#/spielen")).id).toBe("play");
   });
 
   it("opens the account page for every kind of e-mail link", () => {

@@ -11,6 +11,7 @@ import {
   IconGames,
   IconHome,
   IconInsights,
+  IconDuel,
   IconPlayers,
   IconSearch,
   IconSettings,
@@ -20,7 +21,7 @@ import { navigate, type Route } from "./router";
 import { ENGINE_NAME } from "../engine/info";
 import { t } from "../i18n";
 
-export type AreaId = "home" | "games" | "stats" | "training" | "players" | "settings";
+export type AreaId = "home" | "play" | "games" | "stats" | "training" | "players" | "settings";
 
 export interface SubPage {
   label: string;
@@ -51,6 +52,13 @@ export const AREAS: Area[] = [
     sub: [{ label: t("Start"), about: "", route: { view: "home" }, match: is("home") }],
   },
   {
+    id: "play",
+    label: t("Spielen"),
+    hint: t("Charaktere, Engine, Coach"),
+    icon: IconDuel,
+    sub: [{ label: t("Spielen"), about: t("Gegen Bots mit ganz eigenem Charakter spielen, gegen die Engine mit Regler oder gegen den Coach, der dabei mit dir lernt."), route: { view: "play" }, match: is("play") }],
+  },
+  {
     id: "games",
     label: t("Partien"),
     hint: t("Importieren, analysieren, nachspielen"),
@@ -64,7 +72,6 @@ export const AREAS: Area[] = [
         match: (r) => r.view === "games" || r.view === "analysis",
       },
       { label: t("Analysebrett"), about: t("Stellungen frei ausprobieren, mit {ENGINE_NAME}.", { ENGINE_NAME }), route: { view: "board" }, match: is("board") },
-      { label: t("Spielen"), about: t("Gegen Bots mit ganz eigenem Charakter spielen, oder gegen den Coach, der dabei mit dir lernt."), route: { view: "play" }, match: is("play") },
     ],
   },
   {
