@@ -1,7 +1,7 @@
 // The studio's own actions for the menu bar and the keyboard (OpenShot's File / Edit / View / Title menus, plus
 // the chess parts: scenes, arrows, marks). Timeline, effects and media add theirs on top (see mergeActions).
 // Pure: StudioView passes its state and callbacks in.
-import { t, LANG_NAMES, LANGS, type StudioLang } from "../../../i18n";
+import { t } from "../../../i18n";
 import { FORMAT_SIZE, type Format, type StudioProject, type TextStyle } from "../model";
 import type { Timeline } from "../timeline";
 import type { StudioAction } from "./actions";
@@ -27,7 +27,6 @@ export interface StudioActionApi {
   layout: DockLayout;
   docks: DockDef[];
   views: SavedView[];
-  lang: StudioLang;
   undo: () => void;
   redo: () => void;
   clearHistory: () => void;
@@ -75,7 +74,6 @@ export interface StudioActionApi {
   clearViews: () => void;
   toggleFullscreen: () => void;
   showShortcuts: () => void;
-  setLang: (l: StudioLang) => void;
 }
 
 const TEXT_ITEMS: [TextStyle, () => string][] = [
@@ -151,8 +149,6 @@ export function studioActions(a: StudioActionApi): StudioAction[] {
   add({ id: "deleteItem", menu: "edit", group: "clip", label: a.hasLayer ? t("Ebene löschen") : t("Szene löschen"), run: a.deleteItem, enabled: a.hasLayer || n > 1 });
   add({ id: "clearHistory", menu: "edit", group: "more", label: t("Verlauf leeren"), enabled: a.canUndo || a.canRedo, run: a.clearHistory });
   add({ id: "preferences", menu: "edit", group: "more", label: t("Tastenkürzel …"), icon: "keyboard", run: a.showShortcuts });
-  add({ id: "lang:auto", menu: "edit", group: "more", sub: sub(t("Sprache der Videos")), label: t("Wie die Website"), checked: a.lang === "auto", run: () => a.setLang("auto") });
-  for (const l of LANGS) add({ id: `lang:${l}`, menu: "edit", group: "more", sub: sub(t("Sprache der Videos")), label: LANG_NAMES[l], checked: a.lang === l, run: () => a.setLang(l) });
 
   // ---- Ansicht
   add({ id: "simpleView", menu: "view", group: "views", label: t("Einfache Ansicht"), run: a.simpleView });

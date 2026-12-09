@@ -13,9 +13,6 @@ export const LANG_NAMES: Record<Lang, string> = { de: "Deutsch", en: "English" }
 
 /** Chosen site language (absent = follow the browser). */
 export const LANG_KEY = "schach.lang";
-/** Language of the video studio: "auto" follows the site. */
-export const STUDIO_LANG_KEY = "schach.studio.lang";
-export type StudioLang = Lang | "auto";
 
 let current: Lang = "de";
 let dict: Record<string, string> | null = null;
@@ -57,14 +54,9 @@ export function siteLang(): Lang {
   return isLang(saved) ? saved : browserLang();
 }
 
-/** The studio's own setting ("auto" = same as the site). */
-export function studioSetting(): StudioLang {
-  const saved = read(STUDIO_LANG_KEY);
-  return isLang(saved) ? saved : "auto";
-}
+/** The video studio is English only, whatever the site's language. */
 export function studioLang(): Lang {
-  const s = studioSetting();
-  return s === "auto" ? siteLang() : s;
+  return "en";
 }
 
 /** Language a page needs: the studio has its own, everything else uses the site's. */
@@ -101,12 +93,6 @@ export function langSetting(): Lang | "auto" {
 /** Saves the site language ("auto" follows the browser) and reloads, so every label is rebuilt in it. */
 export function changeLang(l: Lang | "auto"): void {
   write(LANG_KEY, l === "auto" ? null : l);
-  if (typeof location !== "undefined") location.reload();
-}
-
-/** Saves the studio language ("auto" follows the site) and reloads. */
-export function changeStudioLang(l: StudioLang): void {
-  write(STUDIO_LANG_KEY, l === "auto" ? null : l);
   if (typeof location !== "undefined") location.reload();
 }
 

@@ -18,7 +18,7 @@ const COUNTS = [6, 12, 24, 36];
 
 export function PromoSeries() {
   const [count, setCount] = useState(12);
-  const [langs, setLangs] = useState<Langs>("en");
+  const langs = "en" as Langs;
   const [busy, setBusy] = useState<{ n: number; k: number } | null>(null);
   const [note, setNote] = useState("");
   const cancel = useRef(false);
@@ -63,18 +63,6 @@ export function PromoSeries() {
       <div class="pm-row">
         <span>{t("Anzahl")}</span>
         <Seg value={count} options={COUNTS.map((c) => [c, String(c)] as [number, string])} onChange={setCount} />
-      </div>
-      <div class="pm-row">
-        <span>{t("Sprache im Video")}</span>
-        <Seg
-          value={langs}
-          options={[
-            ["en", t("Englisch")],
-            ["de", t("Deutsch")],
-            ["both", t("Beide")],
-          ]}
-          onChange={setLangs}
-        />
       </div>
       <p class="pm-meta">{t("{n} Videos, zusammen etwa {s} Sekunden Material.", { n: items.length, s: seconds })}{count > max ? ` ${t("Mehr verschiedene gibt es mit dieser Auswahl nicht.")}` : ""}</p>
       <ol class="pm-series-list">
