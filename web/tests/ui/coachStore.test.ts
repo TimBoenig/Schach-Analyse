@@ -27,11 +27,12 @@ import type { PlayedMove } from "../../src/ui/play/opponent";
 
 describe("result to outcome", () => {
   it.each([
-    [{ winner: "white", reason: "Schachmatt", myColor: "white" }, "win"],
-    [{ winner: "black", reason: "Schachmatt", myColor: "white" }, "loss"],
-    [{ winner: "black", reason: "Aufgabe", myColor: "white" }, "resign"],
-    [{ winner: null, reason: "Patt", myColor: "white" }, "stalemate"],
-    [{ winner: null, reason: "Remis durch Wiederholung", myColor: "black" }, "draw"],
+    [{ winner: "white", reason: "checkmate", myColor: "white" }, "win"],
+    [{ winner: "black", reason: "checkmate", myColor: "white" }, "loss"],
+    [{ winner: "black", reason: "timeout", myColor: "white" }, "loss"],
+    [{ winner: "black", reason: "resign", myColor: "white" }, "resign"],
+    [{ winner: null, reason: "stalemate", myColor: "white" }, "stalemate"],
+    [{ winner: null, reason: "repetition", myColor: "black" }, "draw"],
   ] as const)("%j -> %s", (result, outcome) => {
     expect(outcomeOf({ ...result })).toBe(outcome);
   });
@@ -106,7 +107,8 @@ describe.skipIf(!existsSync(ENGINE_JS))("coach store", () => {
     history = play(history, "g4", "me");
     history = play(history, "Qh4#", "opp");
     coachStore.sync(history);
-    coachStore.finish({ winner: "black", reason: "Schachmatt", myColor: "white" });
+    coachStore.finish({ winner: "black", reason: "checkmate", myColor: "white" });
+    coachStore.settle(history);
     await vi.waitFor(() => expect(coachStore.review).not.toBeNull(), { timeout: 30_000 });
     expect(coachStore.review!.outcome).toBe("loss");
     // Two moves are too few for key moments, but both were rated: g4 allowed mate.

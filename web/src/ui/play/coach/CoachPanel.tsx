@@ -194,9 +194,10 @@ export function CoachPanel({ fen, history, myColor, gameOver, onHint, onTakeback
   useEffect(() => {
     coachStore.sync(history);
     void coachStore.judgeLast(history);
+    coachStore.settle(history);
     setShown(null);
     onHint?.(null);
-  }, [history.length]);
+  }, [history.length, gameOver]);
 
   const show = (uci: string | null) => {
     setShown(uci);
@@ -223,9 +224,9 @@ export function CoachPanel({ fen, history, myColor, gameOver, onHint, onTakeback
   return (
     <aside class="cp" aria-label={t("Coach {name}", { name: COACH_NAME })}>
       <header class="cp-head">
-        <CoachAvatar mood={mood} size={46} />
+        <CoachAvatar mood={mood} size={42} />
         <div class="cp-who">
-          <div class="cp-name">{COACH_NAME}</div>
+          <div class="cp-name">{t("Live-Coaching")}</div>
           <div class="cp-sub" aria-live="polite">
             {c.thinking ? <span class="cp-dots">{t("Denkt nach")}<i /><i /><i /></span> : LEVEL_NAME[c.settings.level]()}
           </div>

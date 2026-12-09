@@ -55,6 +55,8 @@ export interface PickResult {
   mercy: boolean;
   /** There was only one reasonable move. */
   onlyMove: boolean;
+  /** Lucena's own win chance (0..1) after the chosen move. */
+  winChance: number;
 }
 
 const wp = (l: PvLine) => getWinProbability(l.cp, l.mate);
@@ -67,15 +69,15 @@ export function pickCoachMove({ lines, level, rng, recentLoss = 0 }: PickInput):
   const bestWp = wp(best);
   const only = usable.length < 2 || bestWp - wp(usable[1]) > 0.25;
   // A mate she can deliver is always played; so is the only move that does not lose.
-  if ((best.mate !== null && best.mate > 0 && best.mate <= 3) || only) return { uci: best.pv[0], mercy: false, onlyMove: usable.length > 1 && only };
+  if ((best.mate !== null && best.mate > 0 && best.mate <= 3) || only) return { uci: best.pv[0], mercy: false, onlyMove: usable.length > 1 && only, winChance: bestWp };
 
   const tolerance = level.id === "adaptive" ? adaptiveTolerance(recentLoss) : level.tolerance;
-  if (tolerance <= 0) return { uci: best.pv[0], mercy: false, onlyMove: false };
+  if (tolerance <= 0) return { uci: best.pv[0], mercy: false, onlyMove: false, winChance: bestWp };
   const temperature = level.id === "adaptive" ? Math.max(0.02, tolerance * 0.6) : level.temperature;
 
   // Never walk into a forced mate or throw the game away when it was not lost.
   const accepted = usable.filter((l) => bestWp - wp(l) <= tolerance && !(l.mate !== null && l.mate < 0 && !(best.mate !== null && best.mate < 0)));
-  if (accepted.length < 2) return { uci: best.pv[0], mercy: false, onlyMove: false };
+  if (accepted.length < 2) return { uci: best.pv[0], mercy: false, onlyMove: false, winChance: bestWp };
   const weights = accepted.map((l) => Math.exp(-(bestWp - wp(l)) / Math.max(temperature, 0.001)));
   const total = weights.reduce((a, b) => a + b, 0);
   let r = rng() * total;
@@ -84,5 +86,5 @@ export function pickCoachMove({ lines, level, rng, recentLoss = 0 }: PickInput):
     r -= weights[k];
     if (r <= 0) break;
   }
-  return { uci: accepted[k].pv[0], mercy: k > 0 && bestWp - wp(accepted[k]) > 0.02, onlyMove: false };
+  return { uci: accepted[k].pv[0], mercy: k > 0 && bestWp - wp(accepted[k]) > 0.02, onlyMove: false, winChance: wp(accepted[k]) };
 }

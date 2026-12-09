@@ -12,6 +12,7 @@ import {
   composeIdeaHint,
   composeOwnNote,
   composeVerdictNote,
+  DRAW,
   GREETING,
   infoNote,
   judgePlayed,
@@ -29,6 +30,7 @@ import {
 } from "../../../domain/coach";
 import type { PvLine } from "../../../domain/types";
 import { lang } from "../../../i18n";
+import type { EndReason } from "../../../domain/play/game";
 import type { PlayColor, PlayedMove } from "../opponent";
 
 export interface CoachSettings {
@@ -59,11 +61,11 @@ function loadSettings(): CoachSettings {
 
 const keyOf = (m: Pick<PlayedMove, "fenBefore" | "uci">) => `${m.fenBefore}|${m.uci}`;
 
-/** Maps the play screen's result line onto the summary's outcome. */
-export function outcomeOf(result: { winner: PlayColor | null; reason: string; myColor: PlayColor }): Outcome {
+/** Maps the play screen's result (winner and the code of how it ended) onto the summary's outcome. */
+export function outcomeOf(result: { winner: PlayColor | null; reason: EndReason; myColor: PlayColor }): Outcome {
   if (result.winner === result.myColor) return "win";
-  if (result.winner === null) return /patt|stalemate/i.test(result.reason) ? "stalemate" : "draw";
-  return /aufgab|resign/i.test(result.reason) ? "resign" : "loss";
+  if (result.winner === null) return result.reason === "stalemate" ? "stalemate" : "draw";
+  return result.reason === "resign" ? "resign" : "loss";
 }
 
 class CoachStore {
@@ -86,7 +88,8 @@ class CoachStore {
   private book: BookData | null = null;
   private lastLength = 0;
   private hintAt: { fen: string } | null = null;
-  private history: PlayedMove[] = [];
+  private result: { winner: PlayColor | null; reason: EndReason; myColor: PlayColor } | null = null;
+  private reviewing = false;
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -129,10 +132,10 @@ class CoachStore {
     this.pendingOwn = null;
     this.takenBack = null;
     this.review = null;
+    this.reviewing = false;
     this.thinking = false;
-    this.lastLength = 0;
     this.hintAt = null;
-    this.history = [];
+    this.result = null;
     this.myColor = myColor;
     const greet = this.picker.line(`greet:${myColor}`, GREETING[myColor], lang());
     if (greet) this.notes.push(infoNote(this.session, "start", greet, "happy", 0));
@@ -164,7 +167,6 @@ class CoachStore {
       changed = true;
     }
     this.lastLength = history.length;
-    this.history = history;
     const p = this.pendingOwn;
     if (p && history[p.index]?.by === "opp" && history[p.index].uci === p.uci) {
       this.notes.push(p.note);
@@ -217,9 +219,11 @@ class CoachStore {
   }
 
   /** Lucena's reply to the position, from the lines of the search that rated the move before it. */
-  async reply(fen: string, history: PlayedMove[], verdict: Verdict | null): Promise<{ uci: string; thinkMs: number }> {
+  async reply(fen: string, history: PlayedMove[], verdict: Verdict | null, signal?: AbortSignal): Promise<{ uci: string; thinkMs: number; winChance?: number }> {
     let lines: PvLine[] = verdict?.replyLines ?? [];
     if (!lines.length) lines = await coachPort.lines(fen, 4);
+    // The person took the move back while she was thinking: nothing to say any more.
+    if (signal?.aborted) throw new DOMException("aborted", "AbortError");
     const level = levelById(this.settings.level);
     const picked = pickCoachMove({ lines, level, rng: this.picker.rng, recentLoss: this.session.recentLoss() });
     let uci = picked?.uci;
@@ -246,7 +250,7 @@ class CoachStore {
     } catch {
       // an illegal fallback is the play screen's problem, not a reason to stay silent
     }
-    return { uci, thinkMs: level.thinkMs + Math.round(this.picker.rng() * 350) };
+    return { uci, thinkMs: level.thinkMs + Math.round(this.picker.rng() * 350), winChance: picked?.winChance };
   }
 
   setThinking(on: boolean): void {
@@ -301,16 +305,38 @@ class CoachStore {
     }
   }
 
-  /** The game is over: sum it up. */
-  finish(result: { winner: PlayColor | null; reason: string; myColor: PlayColor }): void {
-    // A move may never have gone through pickMove (mate ends the game), so rate what is still missing, oldest first.
-    const history = this.history;
+  /** The game is over; the summary follows once the panel has seen the last move (see settle). */
+  finish(result: { winner: PlayColor | null; reason: EndReason; myColor: PlayColor }): void {
+    this.result = result;
+    this.reviewing = false;
+    this.emit();
+  }
+
+  /**
+   * Sums the game up once it has ended and the panel's moves are complete: rates
+   * every move of the person that went by unrated (a mate ends the game before the
+   * opponent's turn comes), then writes the summary.
+   */
+  settle(history: PlayedMove[]): void {
+    if (!this.result || this.review || this.reviewing) return;
+    this.reviewing = true;
+    const result = this.result;
     const missing = history.map((_, i) => i).filter((i) => history[i].by === "me" && !this.composed.has(keyOf(history[i])));
-    void missing.reduce<Promise<unknown>>((p, i) => p.then(() => this.judgeAt(history, i)), Promise.resolve()).then(() => {
-      this.review = reviewGame(this.session, outcomeOf(result), this.picker, lang());
-      this.thinking = false;
-      this.emit();
-    });
+    void missing
+      .reduce<Promise<unknown>>((p, i) => p.then(() => this.judgeAt(history, i)), Promise.resolve())
+      .catch(() => undefined)
+      .then(() => {
+        this.review = reviewGame(this.session, outcomeOf(result), this.picker, lang());
+        this.thinking = false;
+        this.emit();
+      });
+  }
+
+  /** Answer to a draw offer: she accepts when she is not better, and says why she declines otherwise. */
+  answerDraw(info: { ply: number; lastWinChance: number | null }): { accept: boolean; say: string } {
+    const accept = info.ply >= 24 && info.lastWinChance !== null && info.lastWinChance <= 0.5;
+    const say = this.picker.line(accept ? "draw:accept" : "draw:decline", DRAW[accept ? "accept" : "decline"], lang()) ?? "";
+    return { accept, say };
   }
 }
 

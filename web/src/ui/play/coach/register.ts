@@ -1,6 +1,5 @@
 // Registers Lucena as an opponent: the one who rates every move, explains it and
 // plays at the strength the person picks (or adapts to them).
-import { levelById } from "../../../domain/coach";
 import { t } from "../../../i18n";
 import { COACH_NAME } from "../../Coach";
 import { registerOpponent, type OpponentDef } from "../opponent";
@@ -22,12 +21,15 @@ export const coachOpponent: OpponentDef = {
     try {
       coachStore.sync(ctx.history);
       const verdict = await coachStore.judgeLast(ctx.history);
-      const { uci, thinkMs } = await coachStore.reply(ctx.fen, ctx.history, verdict);
-      return { uci, thinkMs: Math.max(thinkMs, levelById(coachStore.settings.level).thinkMs) };
+      const { uci, thinkMs, winChance } = await coachStore.reply(ctx.fen, ctx.history, verdict, ctx.signal);
+      // In a timed game she does not spend more than a small slice of what she has left.
+      const slice = ctx.clockMs ? Math.max(250, ctx.clockMs.opp / 25) : Infinity;
+      return { uci, thinkMs: Math.min(thinkMs, slice), winChance };
     } finally {
       coachStore.setThinking(false);
     }
   },
+  answerDraw: (info) => coachStore.answerDraw(info),
   start: ({ myColor }) => {
     coachStore.begin(myColor);
   },

@@ -9083,4 +9083,5 @@ export const EN: Record<string, string> = {
   "Die Partie landet danach in deiner Bibliothek und wird wie jede andere analysiert. In Ranglisten und Vergleichen zählt sie nicht.": "The game then goes into your library and is analysed like any other. It does not count in rankings or comparisons.",
   "Spielgeräusche": "Game sounds",
   "ca. {elo}": "about {elo}",
+  "Live-Coaching": "Live coaching",
 };

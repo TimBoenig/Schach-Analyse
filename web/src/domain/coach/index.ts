@@ -12,4 +12,4 @@ export { CoachSession } from "./session";
 export { isError, themeOf } from "./theme";
 export type { CoachNote, EnginePort, Intensity, Mood, NoteKind, PlayedMove, Verdict } from "./types";
 export { judgePlayed } from "./verdict";
-export { GAME_END, GREETING, HINT, REMATCH, STATUS, TAKEBACK, THINKING } from "./lines/moments";
+export { DRAW, GAME_END, GREETING, HINT, REMATCH, STATUS, TAKEBACK, THINKING } from "./lines/moments";

@@ -283,3 +283,18 @@ export const HINT_IDEA: Record<string, Pool> = {
     ["Prüfe, ob eine deiner Figuren angegriffen wird.", "Check whether one of your pieces is under attack."],
   ],
 };
+
+/** Lucena's answer when the person offers a draw. */
+export const DRAW: Record<string, Pool> = {
+  accept: [
+    ["Einverstanden, Remis. Die Stellung gibt tatsächlich nicht mehr her.", "Agreed, a draw. The position really does not offer more."],
+    ["Okay, ein faires Remis. Wir schauen es uns danach gemeinsam an.", "Okay, a fair draw. We will look at it together afterwards."],
+    ["Remis, gern. Das war ein ordentlicher Kampf.", "A draw, gladly. That was a proper fight."],
+  ],
+  decline: [
+    ["Noch nicht. Ich glaube, hier steckt für mich noch mehr drin.", "Not yet. I think there is more in this for me."],
+    ["Danke, aber ich spiele weiter. Mach es mir schwer.", "Thanks, but I will play on. Make it hard for me."],
+    ["Kein Remis. Ich würde gern sehen, wie du weiterspielst.", "No draw. I would like to see how you play on."],
+    ["Zu früh für ein Remis. Zeig mir, was du hast.", "Too early for a draw. Show me what you have got."],
+  ],
+};

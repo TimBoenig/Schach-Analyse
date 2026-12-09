@@ -3,7 +3,7 @@
 // (no emoji) and that the library stays as rich as promised.
 import { describe, expect, it } from "vitest";
 
-import { GAME_END, GREETING, HINT, HINT_IDEA, REMATCH, STATUS, TAKEBACK, THINKING } from "../../src/domain/coach/lines/moments";
+import { DRAW, GAME_END, GREETING, HINT, HINT_IDEA, REMATCH, STATUS, TAKEBACK, THINKING } from "../../src/domain/coach/lines/moments";
 import { SITUATION } from "../../src/domain/coach/lines/context";
 import { OPENING_IDEAS } from "../../src/domain/coach/lines/reactions2";
 import { OCCASION, REACTION, STREAK } from "../../src/domain/coach/lines/reactions";
@@ -28,6 +28,7 @@ const POOLS: (readonly [string, Pool])[] = [
   ...record("HINT", HINT),
   ...record("HINT_IDEA", HINT_IDEA),
   ...record("TAKEBACK", TAKEBACK),
+  ...record("DRAW", DRAW),
   ...record("GAME_END", GAME_END),
   ...record("BAND", BAND),
   ["OPENING_IDEAS", OPENING_IDEAS.map(([, p]) => p)],
