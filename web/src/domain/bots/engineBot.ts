@@ -28,6 +28,58 @@ export interface BotPlayer {
 const uciOf = (m: { from: string; to: string; promotion?: string }) => m.from + m.to + (m.promotion ?? "");
 const between = (rng: () => number, a: number, b: number) => a + rng() * (b - a);
 
+const reachCache = new WeakMap<BookData, Map<string, Map<string, boolean>>>();
+
+/**
+ * Does the opening tree lead to a named opening that matches within `depth` half-moves of this position?
+ * A repertoire is chosen by where a line leads, not by what the next move is called ("1.e4" is not yet the
+ * King's Gambit). Answers are remembered per book and pattern, so the tree is walked only once.
+ */
+export function reaches(data: BookData, fen: string, match: RegExp, depth = 6): boolean {
+  let perData = reachCache.get(data);
+  if (!perData) reachCache.set(data, (perData = new Map()));
+  let memo = perData.get(match.source);
+  if (!memo) perData.set(match.source, (memo = new Map()));
+  const walk = (at: string, left: number): boolean => {
+    const key = bookKey(at);
+    const memoKey = `${key}|${left}`;
+    const known = memo.get(memoKey);
+    if (known !== undefined) return known;
+    const node = data[key];
+    if (!node) return false;
+    let found = match.test(node[1]);
+    if (!found && left > 0) {
+      for (const san of node[2]) {
+        try {
+          const b = new Chess(at);
+          b.move(san);
+          if (walk(b.fen(), left - 1)) {
+            found = true;
+            break;
+          }
+        } catch {
+          // A move the tree lists but the board refuses: skip it.
+        }
+      }
+    }
+    memo.set(memoKey, found);
+    return found;
+  };
+  return walk(fen, depth);
+}
+
+/** SANs of the legal moves whose resulting position the book knows (for a position the book has no entry for). */
+function rootMoves(data: BookData, fen: string): string[] {
+  const board = new Chess(fen);
+  const out: string[] = [];
+  for (const m of board.moves({ verbose: true })) {
+    board.move(m);
+    if (data[bookKey(board.fen())]) out.push(m.san);
+    board.undo();
+  }
+  return out;
+}
+
 export function createBot(spec: BotSpec, deps: BotDeps): BotPlayer {
   const rng = deps.rng ?? Math.random;
   // Per game: what the bot remembers.
@@ -61,25 +113,40 @@ export function createBot(spec: BotSpec, deps: BotDeps): BotPlayer {
     const wantsRepertoire = Boolean(spec.repertoire) && ply < 18;
     if (!wantsRepertoire && !(spec.bookPlies && ply < spec.bookPlies)) return null;
     const data = await deps.book();
-    const node = data[bookKey(ctx.fen)];
-    if (!node || !node[2].length) return null;
-    const moves = node[2]
+    // The start position itself is no named opening, so the tree has no entry for it: its children are the first moves that lead into the tree.
+    const children = data[bookKey(ctx.fen)]?.[2] ?? rootMoves(data, ctx.fen);
+    if (!children.length) return null;
+    const all = children
       .map((san) => {
         try {
           const b = new Chess(ctx.fen);
           const m = b.move(san);
-          return { uci: uciOf(m), name: data[bookKey(b.fen())]?.[1] ?? "" };
+          return { uci: uciOf(m), name: data[bookKey(b.fen())]?.[1] ?? "", fen: b.fen() };
         } catch {
           return null;
         }
       })
-      .filter((x): x is { uci: string; name: string } => x !== null);
+      .filter((x): x is { uci: string; name: string; fen: string } => x !== null);
+    // A bot that refuses some moves (the pacifist's captures) refuses them in the book too.
+    const forbid = typeof spec.selection === "function" ? undefined : spec.selection.forbid;
+    let moves = all;
+    if (forbid) {
+      const board = new Chess(ctx.fen);
+      const legalMoves = board.moves({ verbose: true });
+      const lastMove = ctx.history[ctx.history.length - 1];
+      const last = { capture: Boolean(lastMove?.san.includes("x")), to: lastMove ? lastMove.uci.slice(2, 4) : null };
+      moves = all.filter((x) => !legalMoves.some((m) => uciOf(m) === x.uci && forbid(m, board, last)));
+    }
     if (!moves.length) return null;
     if (spec.repertoire) {
       const families = spec.repertoire[botColor];
+      if (!families.length) return null;
       family ??= families[Math.floor(rng() * families.length)];
-      const fits = moves.filter((m) => family!.match.test(m.name));
-      return fits.length ? fits[Math.floor(rng() * fits.length)].uci : null;
+      const fits = moves.filter((m) => reaches(data, m.fen, family!.match));
+      // Moves already inside the opening come first, so the bot follows its line instead of wandering off.
+      const inside = fits.filter((m) => family!.match.test(m.name));
+      const pool = inside.length ? inside : fits;
+      return pool.length ? pool[Math.floor(rng() * pool.length)].uci : null;
     }
     return moves[Math.floor(rng() * moves.length)].uci;
   }
@@ -139,7 +206,8 @@ export function createBot(spec: BotSpec, deps: BotDeps): BotPlayer {
       const cands = toCandidates(ctx.fen, lines);
       const bestWp = cands[0]?.wp ?? 0.5;
       const sel = typeof spec.selection === "function" ? spec.selection({ bestWp, ply }) : spec.selection;
-      const choice = choose(ctx.fen, cands, sel, ply, lastMine, rng);
+      const lastMove = ctx.history[ctx.history.length - 1];
+      const choice = choose(ctx.fen, cands, sel, ply, lastMine, rng, { capture: Boolean(lastMove?.san.includes("x")), to: lastMove ? lastMove.uci.slice(2, 4) : null });
       const m = legal.find((x) => uciOf(x) === choice.move.uci)!;
 
       // 4. something to say

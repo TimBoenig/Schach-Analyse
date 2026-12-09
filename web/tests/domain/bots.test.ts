@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createBot } from "../../src/domain/bots/engineBot";
+import { createBot, reaches } from "../../src/domain/bots/engineBot";
 import { clampEngineElo, ENGINE_ELO_DEFAULT, ENGINE_ELO_MAX, ENGINE_ELO_MIN, engineSettings, engineSpec } from "../../src/domain/bots/engineMode";
 import { choose, mirrorUci, toCandidates } from "../../src/domain/bots/pick";
 import { botById, roster } from "../../src/domain/bots/roster";
@@ -69,11 +69,24 @@ describe("choosing a move", () => {
     const fen = "rnbqkbnr/pppp1ppp/8/4p3/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2";
     const cands = toCandidates(fen, [line("d4e5", 80), line("g1f3", 20), line("c2c4", -10)]);
     const rng = seeded();
-    for (let i = 0; i < 100; i++) expect(choose(fen, cands, { temperature: 0.01, forbid: (m) => m.isCapture() }, 2, null, rng).move.uci).not.toBe("d4e5");
+    for (let i = 0; i < 100; i++) expect(choose(fen, cands, { temperature: 0.01, forbid: (m, _b, last) => m.isCapture() && !last.capture }, 2, null, rng).move.uci).not.toBe("d4e5");
+    // Taking back is allowed: the opponent just took on e5, so d4xe5 is a recapture.
+    expect(choose(fen, cands, { temperature: 0.01, forbid: (m, _b, last) => m.isCapture() && !(last.capture && last.to === m.to) }, 2, null, rng, { capture: true, to: "e5" }).move.uci).toBe("d4e5");
     // Only captures are legal: it has to take.
     const forced = "7k/8/8/8/8/8/1q6/K7 w - - 0 1";
     const kd = toCandidates(forced, [line("a1b2", 0)]);
-    expect(choose(forced, kd, { temperature: 0.01, forbid: (m) => m.isCapture() }, 2, null, rng).move.uci).toBe("a1b2");
+    expect(choose(forced, kd, { temperature: 0.01, forbid: (m, _b, last) => m.isCapture() && !last.capture }, 2, null, rng).move.uci).toBe("a1b2");
+  });
+
+  it("plays the in-character move whenever one is affordable, even when it is not the best", () => {
+    // d2d4 is the character move (cost 8 points); a2a4 is also in character but costs 22.
+    const flavor = (c: { uci: string }) => (c.uci === "d2d4" ? 1 : c.uci === "a2a4" ? 0.8 : 0);
+    const cands = toCandidates(START, LINES);
+    const rng = seeded();
+    const must = { temperature: 0.01, flavor, must: { minFlavor: 0.7, maxLoss: 0.5 } };
+    for (let i = 0; i < 50; i++) expect(choose(START, cands, must, 0, null, rng).move.uci).toBe("d2d4");
+    // Too expensive: with a lower limit the best move stays.
+    expect(choose(START, cands, { ...must, must: { minFlavor: 0.7, maxLoss: 0.02 } }, 0, null, rng).move.uci).toBe("e2e4");
   });
 
   it("mirrors a move across the middle of the board", () => {
@@ -100,6 +113,34 @@ describe("roster", () => {
     for (const b of all.filter((x) => x.kind === "special")) {
       const distinct = Boolean(b.repertoire) || Boolean(b.gifts) || Boolean(b.phase) || typeof b.plan === "function" || typeof b.selection === "function" || Boolean((b.selection as { flavor?: unknown }).flavor) || (b.selection as { rank?: number }).rank !== undefined || Boolean((b.selection as { forbid?: unknown }).forbid) || b.pace.maxMs < 500 || b.pace.maxMs > 5000;
       expect(distinct, b.id).toBe(true);
+    }
+  });
+});
+
+describe("repertoires", () => {
+  it("find a named opening a few moves ahead, so the first move already belongs to the line", () => {
+    const key = (fen: string) => fen.split(" ").slice(0, 3).join(" ");
+    const after = (...sans: string[]) => {
+      const b = new Chess();
+      for (const m of sans) b.move(m);
+      return b.fen();
+    };
+    const book: Record<string, [string, string, string[]]> = {
+      [key(START)]: ["", "", ["e4", "d4"]],
+      [key(after("e4"))]: ["B00", "King's Pawn Game", ["e5"]],
+      [key(after("e4", "e5"))]: ["C20", "King's Pawn Game", ["f4"]],
+      [key(after("e4", "e5", "f4"))]: ["C30", "King's Gambit", []],
+      [key(after("d4"))]: ["A40", "Queen's Pawn Game", []],
+    };
+    const gambit = /King's Gambit/;
+    expect(reaches(book, after("e4"), gambit)).toBe(true);
+    expect(reaches(book, after("d4"), gambit)).toBe(false);
+  });
+
+  it("every special bot with a repertoire has lines for both colours", () => {
+    for (const b of roster().filter((x) => x.repertoire)) {
+      expect(b.repertoire!.white.length, b.id).toBeGreaterThan(0);
+      expect(b.repertoire!.black.length, b.id).toBeGreaterThan(0);
     }
   });
 });

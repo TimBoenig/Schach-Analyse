@@ -6,7 +6,7 @@
 // The Elo values are rough: a bot's strength comes from a shallow search plus
 // deliberate slips, so they are labelled "about" everywhere and sorted by how
 // the bots score against each other (tests/domain/bots.test.ts plays them out).
-import { Chess } from "chess.js";
+import { Chess, type Move } from "chess.js";
 
 import { t } from "../../i18n";
 import {
@@ -52,12 +52,12 @@ const FLAVORS: Record<string, Flavor> = {
     return (m.san.includes("+") ? 0.55 : 0) + (m.isCapture() ? 0.2 : 0) + near + thrown;
   },
   cleo: (c, env) => (env.lastUci && c.uci === mirrorUci(env.lastUci) ? 1 : 0),
-  // Squeeze: the fewer moves the opponent has left after the move, the better.
-  zora: (_c, _env, board, m) => {
-    const b = new Chess(board.fen());
-    b.move(m.san);
-    const replies = b.moves().length;
-    return Math.max(0, Math.min(1, (30 - replies) / 24)) + (m.san.includes("+") ? 0.1 : 0);
+  // The draw bot: the nearer the line stays to equal, the better, and even trades are welcome.
+  // Being better is no reason to leave the drawn path, so winning chances above 50% are not rewarded.
+  remy: (c, _env, _board, m) => {
+    const equal = 1 - Math.min(1, Math.abs(c.wp - 0.5) * 2.2);
+    const evenTrade = m.isCapture() && m.captured && PIECE_CP[m.captured] >= PIECE_CP[m.piece] - 60 ? 0.35 : 0;
+    return Math.min(1, equal * 0.75 + evenTrade);
   },
   frieda: (c, _env, board, m) => {
     if (c.wp < 0.45) return 0;
@@ -74,12 +74,20 @@ const FLAVORS: Record<string, Flavor> = {
   },
 };
 
+/** The pacifist never starts a capture; only taking back on the square where his piece was just taken is allowed. */
+const paxForbids = (m: Move, _board: Chess, last: { capture: boolean; to: string | null }): boolean => m.isCapture() && !(last.capture && last.to === m.to);
+
+/** A repertoire: the book lines (matched on the English opening names) a bot plays as White and as Black. */
+function repertoire(label: { white: string; black: string }, white: RegExp[], black: RegExp[]): BotSpec["repertoire"] {
+  return { white: white.map((match) => ({ match, label: label.white })), black: black.map((match) => ({ match, label: label.black })) };
+}
+
 const TRAITS: Record<string, () => string> = {
   selma: () => t("Nie der beste Zug"),
   brilla: () => t("Opfert für die Schönheit"),
   attila: () => t("Jagt deinen König"),
-  zora: () => t("Nimmt dir die Luft"),
-  pax: () => t("Schlägt nie"),
+  remy: () => t("Spielt auf Remis"),
+  pax: () => t("Schlägt nie zuerst"),
   hyde: () => t("Zwei Gesichter"),
   cleo: () => t("Spiegelt dich"),
   frieda: () => t("Stellt Fallen"),
@@ -114,10 +122,80 @@ export function roster(): BotSpec[] {
     std("caissa", "Caissa", t("Die Engine"), t("Die Engine in voller Stärke. Kein Mensch kann sie schlagen."), null, "k", 320, "strong", [t("Ich bin die Engine. Keine Gnade."), t("Viel Erfolg. Ernsthaft.")], { depth: 40, movetimeMs: 1500, multiPv: 1 }, { temperature: 0.004 }, { pace: { minMs: 900, maxMs: 2500 } }),
 
     special("selma", "Selma", t("Die Zweite Wahl"), t("Spielt immer den zweitbesten Zug. Niemals den besten."), 1900, "b", 215, { depth: 12, movetimeMs: 800, multiPv: 3 }, { temperature: 0.01, rank: 1 }),
-    special("brilla", "Brilla", t("Die Brillante"), t("Opfert, wann immer es schön ist: Dame, Turm, alles für den einen glänzenden Zug."), 2000, "q", 45, { depth: 10, movetimeMs: 700, multiPv: 8 }, { temperature: 0.02, give: 0.22, flavor: FLAVORS.brilla }),
-    special("attila", "Attila", t("Der Königsjäger"), t("Gibt Schach, wirft Figuren auf deinen König und fragt nie nach den Kosten."), 1700, "r", 5, { depth: 8, movetimeMs: 450, multiPv: 8 }, { temperature: 0.025, give: 0.3, flavor: FLAVORS.attila }),
-    special("zora", "Zora", t("Die Würgerin"), t("Nimmt dir Zug für Zug den Raum, bis du kaum noch einen legalen Zug hast."), 1800, "r", 275, { depth: 9, movetimeMs: 500, multiPv: 8 }, { temperature: 0.02, give: 0.16, flavor: FLAVORS.zora }),
-    special("pax", "Pax", t("Der Pazifist"), t("Schlägt niemals. Keine Figur, kein Bauer, außer es geht gar nicht anders."), 1500, "p", 130, { depth: 9, movetimeMs: 500, multiPv: 8 }, { temperature: 0.02, forbid: (m) => m.isCapture() }, { draw: { fromPly: 4, maxWp: 0.85 } }),
+    special(
+      "brilla",
+      "Brilla",
+      t("Die Brillante"),
+      t("Opfert, sobald es nur geht: Wo ein glänzender Zug möglich ist, spielt sie ihn, auch wenn er nicht der beste ist."),
+      2000,
+      "q",
+      45,
+      { depth: 9, movetimeMs: 800, multiPv: 16 },
+      { temperature: 0.02, give: 0.3, flavor: FLAVORS.brilla, must: { minFlavor: 0.7, maxLoss: 0.5 } },
+      {
+        repertoire: repertoire(
+          { white: t("Ich eröffne mit einem Gambit. Ohne Opfer kein Spiel."), black: t("Ich verteidige mich mit einem Gegengambit. Mut wird belohnt.") },
+          [/King's Gambit/, /Danish Gambit/, /Evans Gambit/, /Smith-Morra/, /Vienna Gambit/, /Scotch Gambit/, /Blackmar-Diemer/, /Fried Liver/],
+          [/Latvian/, /Englund/, /Albin Countergambit/, /Budapest/, /Benko/, /Schliemann/, /Elephant/],
+        ),
+      },
+    ),
+    special(
+      "attila",
+      "Attila",
+      t("Der Königsjäger"),
+      t("Gibt Schach, wo er kann, wirft Figuren auf deinen König und fragt nie nach den Kosten."),
+      1700,
+      "r",
+      5,
+      { depth: 8, movetimeMs: 450, multiPv: 10 },
+      { temperature: 0.025, give: 0.3, flavor: FLAVORS.attila, must: { minFlavor: 0.55, maxLoss: 0.25 } },
+      {
+        repertoire: repertoire(
+          { white: t("Ich greife direkt an. Dein König hat keine Zeit."), black: t("Ich verteidige mich scharf und greife von der Seite an.") },
+          [/King's Gambit/, /Danish Gambit/, /Vienna Gambit/, /Grand Prix/, /Scotch Gambit/, /Bishop's Opening/],
+          [/Sicilian Defense: (Accelerated )?Dragon/, /Latvian/, /Alekhine Defense: Four Pawns/, /King's Indian Defense: (Four Pawns|Sämisch)/, /Benko/],
+        ),
+      },
+    ),
+    special(
+      "remy",
+      "Remy",
+      t("Der Remiskönig"),
+      t("Will nur eines: Remis. Wählt die drögsten Eröffnungen, tauscht alles ab und nimmt jedes Remisangebot an."),
+      1900,
+      "k",
+      200,
+      { depth: 10, movetimeMs: 600, multiPv: 8 },
+      { temperature: 0.012, give: 0.55, flavor: FLAVORS.remy },
+      {
+        draw: { fromPly: 2, maxWp: 1 },
+        repertoire: repertoire(
+          { white: t("Heute wird es ruhig. Ich spiele auf ein sicheres Remis."), black: t("Ich verteidige mich bombenfest. Mehr als Remis brauche ich nicht.") },
+          [/Exchange Variation/, /Giuoco Pianissimo/, /London System/, /Catalan/, /Four Knights/, /Petrov/, /Berlin/],
+          [/Petrov/, /Berlin Defense/, /Exchange Variation/, /Caro-Kann/, /Slav Defense/, /Queen's Gambit Declined/, /Four Knights/],
+        ),
+      },
+    ),
+    special(
+      "pax",
+      "Pax",
+      t("Der Pazifist"),
+      t("Schlägt nie zuerst. Er nimmt nur zurück, wenn du ihm etwas genommen hast, und dann ohne Gnade."),
+      1700,
+      "p",
+      130,
+      { depth: 12, movetimeMs: 900, multiPv: 14 },
+      { temperature: 0.008, forbid: paxForbids },
+      {
+        draw: { fromPly: 4, maxWp: 0.85 },
+        repertoire: repertoire(
+          { white: t("Ich baue eine geschlossene Stellung auf. Hier wird nichts geschlagen."), black: t("Ich mache die Stellung dicht. Geschlagen wird bei mir nicht.") },
+          [/London System/, /Colle System/, /Stonewall/, /Torre Attack/, /King's Indian Attack/, /Réti/, /Bird/],
+          [/Slav Defense/, /Caro-Kann/, /French Defense/, /Queen's Gambit Declined/, /Philidor/, /Stonewall/, /Old Indian/],
+        ),
+      },
+    ),
     special(
       "hyde",
       "Dr. Hyde",
@@ -130,8 +208,26 @@ export function roster(): BotSpec[] {
       ({ ply }) => (hydePhase(ply) === 0 ? { temperature: 0.01 } : { temperature: 0.3, slip: 0.45, wild: 0.2 }),
       { phase: hydePhase },
     ),
-    special("cleo", "Cleo", t("Der Spiegel"), t("Spiegelt jeden deiner Züge, solange es nicht zu teuer wird."), 1500, "b", 190, { depth: 7, movetimeMs: 350, multiPv: 12 }, { temperature: 0.02, give: 0.25, flavor: FLAVORS.cleo }),
-    special("frieda", "Frieda", t("Die Fallenstellerin"), t("Lässt Bauern und Figuren hängen, die du lieber nicht nehmen solltest."), 1800, "q", 10, { depth: 9, movetimeMs: 500, multiPv: 6 }, { temperature: 0.015, give: 0.14, flavor: FLAVORS.frieda }, { gifts: { max: 2, fromPly: 14, chance: 0.1 } }),
+    special("cleo", "Cleo", t("Der Spiegel"), t("Spiegelt jeden deiner Züge, wenn es irgendwie geht."), 1500, "b", 190, { depth: 7, movetimeMs: 350, multiPv: 14 }, { temperature: 0.02, give: 0.3, flavor: FLAVORS.cleo, must: { minFlavor: 1, maxLoss: 0.3 } }),
+    special(
+      "frieda",
+      "Frieda",
+      t("Die Fallenstellerin"),
+      t("Spielt Fallen-Eröffnungen und lässt Bauern und Figuren hängen, die du lieber nicht nehmen solltest."),
+      1800,
+      "q",
+      10,
+      { depth: 9, movetimeMs: 500, multiPv: 8 },
+      { temperature: 0.015, give: 0.14, flavor: FLAVORS.frieda, must: { minFlavor: 1, maxLoss: 0.2 } },
+      {
+        gifts: { max: 2, fromPly: 14, chance: 0.1 },
+        repertoire: repertoire(
+          { white: t("Heute stelle ich dir gleich in der Eröffnung eine Falle."), black: t("Ich spiele eine Eröffnung mit vielen Fallen. Pass gut auf.") },
+          [/Blackmar-Diemer/, /Fried Liver/, /Danish Gambit/, /Vienna Gambit/, /Halloween/, /Wayward Queen/, /Légal|Legal/],
+          [/Englund/, /Budapest/, /Elephant/, /Latvian/, /Albin Countergambit/, /Fajarowicz/, /Traxler/],
+        ),
+      },
+    ),
   ];
   return cache;
 }
