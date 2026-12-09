@@ -1,9 +1,12 @@
 // The inspector's "Clip" group: what is selected (the scene under the playhead
 // or the selected picture/text layer) as a clip with properties, keyframes,
 // animations and effects, plus the scene's incoming transition.
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { t } from "../../../i18n";
 import type { Overlay, Scene, StudioProject } from "../model";
+import { clipLength } from "../tracks";
+import type { MediaItem } from "../media/mediaLibrary";
+import { fxOf } from "./clipRender";
 import { overlayWindow } from "../overlays";
 import type { Timeline } from "../timeline";
 import { Seg } from "../studioUi";
@@ -16,14 +19,38 @@ export interface ClipTabProps {
   timeline: Timeline;
   sel: number;
   overlay: string | null;
+  /** The selected free media clip (a photo or film from the library) and the library, for its size and sound. */
+  clip?: string | null;
+  library?: MediaItem[];
+  /** Size of the video picture. */
+  size?: [number, number];
   time: number;
   onProject: (fn: (p: StudioProject) => StudioProject) => void;
   onSeek: (tk: number) => void;
 }
 
 /** The selected scene or layer as a clip target for the properties panel and the clip actions; null when nothing fits. */
-export function clipTarget(p: Omit<ClipTabProps, "overlay"> & { overlay?: string | null }, which: "scene" | "layer" = p.overlay ? "layer" : "scene"): ClipTarget | null {
+export function clipTarget(p: Omit<ClipTabProps, "overlay"> & { overlay?: string | null }, which: "scene" | "layer" | "clip" = p.clip ? "clip" : p.overlay ? "layer" : "scene"): ClipTarget | null {
   const { project, timeline, sel, time, onProject, onSeek } = p;
+  if (which === "clip" && p.clip) {
+    const c = project.clips?.find((x) => x.id === p.clip);
+    const item = c && p.library?.find((m) => m.id === c.media && !m.source);
+    if (c) {
+      const len = clipLength(c);
+      const setFx = (fx: ClipFx | undefined) => onProject((pr) => ({ ...pr, clips: (pr.clips ?? []).map((x) => (x.id === c.id ? withProps(x, fx) : x)) }));
+      return {
+        title: t("Foto oder Film: {name}", { name: c.name || item?.name || t("Clip") }),
+        fx: fxOf(c.props),
+        onChange: setFx,
+        kt: c.start + Math.max(0, Math.min(len, time - c.position)),
+        span: { inPoint: c.start, length: len },
+        audio: !!item?.hasAudio,
+        media: true,
+        place: item ? { sw: item.width, sh: item.height, W: p.size?.[0] ?? 1080, H: p.size?.[1] ?? 1920, clip: c } : undefined,
+        onSeek: (kt) => onSeek(c.position + (kt - c.start)),
+      };
+    }
+  }
   if (which === "layer" && p.overlay) {
     const o = project.overlays?.find((x) => x.id === p.overlay);
     const w = o && overlayWindow(o, project, timeline);
@@ -52,6 +79,12 @@ export function clipTarget(p: Omit<ClipTabProps, "overlay"> & { overlay?: string
   };
 }
 
+function withProps<T extends { props?: Record<string, unknown> }>(x: T, fx: ClipFx | undefined): T {
+  const { props: _old, ...rest } = x;
+  void _old;
+  return (fx && Object.keys(fx).length ? { ...rest, props: fx as Record<string, unknown> } : rest) as T;
+}
+
 function withFx<T extends { fx?: ClipFx }>(x: T, fx: ClipFx | undefined): T {
   const { fx: _old, ...rest } = x;
   void _old;
@@ -59,15 +92,19 @@ function withFx<T extends { fx?: ClipFx }>(x: T, fx: ClipFx | undefined): T {
 }
 
 export function ClipTab(props: ClipTabProps) {
-  const [which, setWhich] = useState<"scene" | "layer" | "transition">(props.overlay ? "layer" : "scene");
-  const mode = which === "layer" && !props.overlay ? "scene" : which;
+  const [which, setWhich] = useState<"scene" | "layer" | "clip" | "transition">(props.clip ? "clip" : props.overlay ? "layer" : "scene");
+  // A photo or film picked in the timeline or in the preview takes the panel over.
+  useEffect(() => {
+    if (props.clip) setWhich("clip");
+  }, [props.clip]);
+  const mode = which === "layer" && !props.overlay ? "scene" : which === "clip" && !props.clip ? (props.overlay ? "layer" : "scene") : which;
   const target = mode === "transition" ? null : clipTarget(props, mode);
   const scene = props.project.scenes[props.sel];
   return (
     <div class="fx-tab">
       <Seg
         value={mode}
-        options={[["scene", t("Szene als Clip")], ...(props.overlay ? ([["layer", t("Ausgewählte Ebene")]] as ["layer", string][]) : []), ["transition", t("Übergang")]]}
+        options={[["scene", t("Szene als Clip")], ...(props.clip ? ([["clip", t("Foto oder Film")]] as ["clip", string][]) : []), ...(props.overlay ? ([["layer", t("Ausgewählte Ebene")]] as ["layer", string][]) : []), ["transition", t("Übergang")]]}
         onChange={setWhich}
       />
       {mode === "transition" && scene && (

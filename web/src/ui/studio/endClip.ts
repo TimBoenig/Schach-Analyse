@@ -36,6 +36,20 @@ export const END_CLIP_IDS = [
   "book",
   "backrank",
   "fool",
+  "progress",
+  "report",
+  "training",
+  "patterns",
+  "askopening",
+  "askpoints",
+  "sources",
+  "modes",
+  "nosignup",
+  "handwork",
+  "guess",
+  "follow",
+  "smothered",
+  "gift",
 ] as const;
 export type EndClipId = (typeof END_CLIP_IDS)[number];
 
@@ -70,6 +84,20 @@ export const END_CLIP_LABEL: Record<EndClipId, () => string> = {
   book: () => t("Brett: Eröffnung"),
   backrank: () => t("Brett: Grundreihe"),
   fool: () => t("Brett: Narrenmatt"),
+  progress: () => t("30 Tage Entwicklung"),
+  report: () => t("Spielerbericht"),
+  training: () => t("Training heute"),
+  patterns: () => t("Stärkste Muster"),
+  askopening: () => t("Coach: Eröffnung"),
+  askpoints: () => t("Coach: Punkte"),
+  sources: () => t("Quellen"),
+  modes: () => t("Drei Bereiche"),
+  nosignup: () => t("Ohne Anmeldung"),
+  handwork: () => t("Von Hand durchgestrichen"),
+  guess: () => t("Raten oder wissen"),
+  follow: () => t("Folgen"),
+  smothered: () => t("Brett: Erstickungsmatt"),
+  gift: () => t("Brett: Geschenk"),
 };
 
 const MIN_LEAD = 1.9;
@@ -177,6 +205,58 @@ export function endClipScenes(id: EndClipId, l: Lang): Scene[] {
       return [
         board({ fen: "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2", moves: "2... Qh4#", title: tr(l, "Zwei Züge, Partie vorbei"), badge: "brilliant", arrows: [{ from: "g8", to: "h4", tone: "good" }] }),
         address(l, tr(l, "Wo geht deine verloren?")),
+      ];
+    case "progress":
+      return [card("stat", { title: tr(l, "*30 Tage*"), text: tr(l, "Dein Fortschritt, Woche für Woche."), label: tr(l, "Entwicklung") }), address(l, tr(l, "Sieh, wohin es geht"))];
+    case "report":
+      return [card("stat", { title: tr(l, "*Dein Bericht*"), text: tr(l, "Stärken, Schwächen und dein Profi-Zwilling."), label: tr(l, "Spielerbericht") }), address(l, tr(l, "Lass dich überraschen"))];
+    case "training":
+      return [
+        card("list", { title: tr(l, "Dein Training heute"), options: [tr(l, "Aufwärmen"), tr(l, "Hauptübung"), tr(l, "Gemischte Runde")] }),
+        address(l, tr(l, "Jeden Tag ein Schritt")),
+      ];
+    case "patterns":
+      return [
+        card("bars", { title: tr(l, "Deine stärksten *Muster*"), options: [tr(l, "!Springergabel | 71%"), tr(l, "Grundreihe | 64%"), tr(l, "Spieß | 22%")], mood: "think" }),
+        address(l, tr(l, "Finde deine Stärken")),
+      ];
+    case "askopening":
+      return [
+        card("chat", { title: tr(l, "Lucena"), options: [tr(l, "> Welche Eröffnung passt zu mir?"), tr(l, "Dir liegt der Italiener. Ich zeige dir deine Partien damit.")], mood: "think" }),
+        address(l, tr(l, "Frag deine eigenen Partien")),
+      ];
+    case "askpoints":
+      return [
+        card("chat", { title: tr(l, "Lucena"), options: [tr(l, "> Wo verliere ich Punkte?"), tr(l, "Im Mittelspiel. Ich markiere dir die Züge.")], mood: "think" }),
+        address(l, tr(l, "Sieh, wo es passiert")),
+      ];
+    case "sources":
+      return [card("ticker", { title: "", options: [tr(l, "chess.com"), tr(l, "Lichess"), tr(l, "Im Browser")], effects: ["flash"] }), address(l, tr(l, "Hol deine Partien rein"))];
+    case "modes":
+      return [card("ticker", { title: "", options: [tr(l, "Analyse"), tr(l, "Training"), tr(l, "Liga")], effects: ["flash"] }), address(l, tr(l, "Alles an einem Ort"))];
+    case "nosignup":
+      return [card("stat", { title: tr(l, "*Ohne Anmeldung*"), text: tr(l, "Name eingeben, fertig."), label: tr(l, "Start") }), address(l, tr(l, "Probier es aus"))];
+    case "handwork":
+      return [card("strike", { title: tr(l, "Partien von Hand durchgehen"), text: tr(l, "Lass den *Coach* rechnen."), mood: "sad" }), address(l, tr(l, "Das geht auch gratis"))];
+    case "guess":
+      return [
+        card("split", { title: tr(l, "Raten oder wissen"), label: tr(l, "Raten|Wissen"), options: [tr(l, "Bauchgefühl | Zahlen"), tr(l, "Eine Partie | Alle Partien")], mood: "think" }),
+        address(l, tr(l, "Wechsle jetzt")),
+      ];
+    case "follow":
+      return [
+        card("list", { title: tr(l, "Folge für mehr"), options: [tr(l, "Jeden Tag eine Falle"), tr(l, "Neue Tricks"), tr(l, "Analyse gratis")] }),
+        address(l, tr(l, "Alles an einem Ort")),
+      ];
+    case "smothered":
+      return [
+        board({ fen: "6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1", moves: "1. Nf7#", title: tr(l, "Der König erstickt"), badge: "brilliant", arrows: [{ from: "g5", to: "f7", tone: "good" }], marks: [{ square: "h8", tone: "bad" }] }),
+        address(l, tr(l, "Lerne aus deinen Partien")),
+      ];
+    case "gift":
+      return [
+        board({ fen: LEGAL, moves: "4. Qxf7#", title: tr(l, "Dieses Geschenk nimmt jeder"), badge: "blunder", effects: ["spotlight"], marks: [{ square: "f7", tone: "bad" }] }),
+        address(l, tr(l, "Sieh deine eigenen")),
       ];
   }
 }

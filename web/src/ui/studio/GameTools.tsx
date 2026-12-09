@@ -229,6 +229,8 @@ export function LayersPanel(p: {
   onVideo: (patch: Partial<StudioVideo>) => void;
   onSeek: (t: number) => void;
   onAddImage: (file: File) => void;
+  /** Photos and films as free layers of the timeline (moved, resized and faded like a text layer). */
+  onAddMedia?: (files: File[]) => void;
   onAddText: (style: TextStyle) => void;
   onRemoveOverlay: (o: Overlay) => void;
 }) {
@@ -344,6 +346,16 @@ export function LayersPanel(p: {
             e.currentTarget.value = "";
           }} />
         </label>
+        {p.onAddMedia && (
+          <label class="btn layers-add" title={t("Foto oder Film aus deinen Dateien: im Bild verschieben, an der Ecke größer ziehen, Dauer in der Zeitleiste")}>
+            {t("+ Foto oder Film einfügen")}
+            <input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => {
+              const files = [...(e.currentTarget.files ?? [])];
+              if (files.length) p.onAddMedia?.(files);
+              e.currentTarget.value = "";
+            }} />
+          </label>
+        )}
         <div class="text-add">
           {TEXT_STYLES.map((st) => (
             <button key={st} class={`text-add-btn ts-${st}`} onClick={() => p.onAddText(st)}>

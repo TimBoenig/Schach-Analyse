@@ -37,6 +37,8 @@ export interface ComposeOptions {
   hover?: { square: string; from?: string } | null;
   /** The picture being edited gets an outline (editor only). */
   overlay?: string | null;
+  /** The photo or film clip being edited gets an outline and a scale handle (editor only; clipLayer.ts). */
+  clipBox?: import("./clipLayer").ClipBox | null;
   /** The move badge is selected: outline and corner handle around it (editor only). */
   badgeSelected?: boolean;
 }

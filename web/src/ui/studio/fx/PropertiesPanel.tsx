@@ -7,7 +7,8 @@
 import { useState } from "preact/hooks";
 import { t } from "../../../i18n";
 import { Section, Seg, Toggle } from "../studioUi";
-import { FIT_LABEL, FITS, FX_KEYS, FX_SPECS, GRAVITIES, GRAVITY_LABEL, addFreeze, allKeyTimes, clampSpeed, resetTransform, setSpeed, toggleReverse, type ClipFx, type Fit, type FxKey, type Gravity } from "./clipFx";
+import { BLEND_LABEL, BLENDS, FIT_LABEL, FITS, FX_KEYS, FX_SPECS, GRAVITIES, GRAVITY_LABEL, addFreeze, allKeyTimes, clampSpeed, resetTransform, setSpeed, toggleReverse, type ClipFx, type Blend, type Fit, type FxKey, type Gravity } from "./clipFx";
+import { CLIP_SPOTS, hasFades, spotFx, withFades, withoutFades, type ClipSpot } from "../clipLayer";
 import { neighbourKey } from "./keyframes";
 import { applyMotion, clearMotion, MOTION_GROUPS, MOTION_PRESETS, type ClipSpan } from "./motionPresets";
 import { EffectStack } from "./EffectStack";
@@ -24,9 +25,22 @@ export interface ClipTarget {
   /** Rows to show: volume only for clips with sound; fit and speed only for media clips. */
   audio?: boolean;
   media?: boolean;
+  /** Free media clips: source size, picture size and trim, for the ready-made places and fades. */
+  place?: { sw: number; sh: number; W: number; H: number; clip: { start: number; end: number; props?: Record<string, unknown> } };
   /** Moves the playhead to a key time of this clip. */
   onSeek?: (kt: number) => void;
 }
+
+const SPOT_LABEL: Record<ClipSpot, () => string> = {
+  full: () => t("Ganzes Bild"),
+  tl: () => t("Oben links"),
+  tr: () => t("Oben rechts"),
+  bl: () => t("Unten links"),
+  br: () => t("Unten rechts"),
+  left: () => t("Linke Hälfte"),
+  right: () => t("Rechte Hälfte"),
+  center: () => t("Mitte"),
+};
 
 const AUTO_KEY = "schach.studio.autokey";
 function readAuto(): boolean {
@@ -81,6 +95,35 @@ export function PropertiesPanel({ target }: { target: ClipTarget }) {
           }
         }}
       />
+      {target.place && (
+        <Section id="fx-place" title={t("Platzieren und einblenden")} defaultOpen>
+          <div class="fx-spots" role="group" aria-label={t("Platz im Bild")}>
+            {CLIP_SPOTS.map((sp) => (
+              <button key={sp} class="btn btn-ghost" onClick={() => onChange({ ...spotFx(sp, target.place!.sw || target.place!.W, target.place!.sh || target.place!.H, target.place!.W, target.place!.H, fx), ...(sp === "full" ? { corner: undefined } : { corner: fx.corner ?? 0.05 }) })}>
+                {SPOT_LABEL[sp]()}
+              </button>
+            ))}
+          </div>
+          <Toggle label={t("Weich ein- und ausblenden")} checked={hasFades(fx)} onChange={(on) => onChange(on ? withFades(fx, target.place!.clip) : withoutFades(fx))} />
+          <label class="studio-field">
+            <span class="studio-label">{t("Mischen mit dem Bild darunter")}</span>
+            <select value={fx.blend ?? "normal"} onChange={(e) => patch({ blend: e.currentTarget.value === "normal" ? undefined : (e.currentTarget.value as Blend) })}>
+              {BLENDS.map((b) => (
+                <option key={b} value={b}>
+                  {BLEND_LABEL[b]()}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="studio-field">
+            <span class="studio-label">
+              {t("Runde Ecken")} <b>{`${Math.round((fx.corner ?? 0) * 200)} %`}</b>
+            </span>
+            <input type="range" min={0} max={0.5} step={0.01} value={fx.corner ?? 0} onInput={(e) => patch({ corner: Number(e.currentTarget.value) || undefined })} />
+          </label>
+          <p class="studio-hint">{t("Im Vorschaubild ziehst du das Foto oder den Film mit der Maus und änderst die Größe am runden Griff in der Ecke.")}</p>
+        </Section>
+      )}
       <Section id="fx-props" title={t("Eigenschaften")} defaultOpen>
         <Toggle label={t("Breite und Höhe gekoppelt")} checked={!!fx.linked} onChange={(v) => patch({ linked: v || undefined })} />
         {rows.map((k) => {

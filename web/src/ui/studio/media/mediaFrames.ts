@@ -150,6 +150,12 @@ export class MediaFrames {
     return new Map([...this.items].map(([k, v]) => [k, v.kind]));
   }
 
+  /** Natural size of a library file the project's clips use (the drawn size when it is not known yet). */
+  sizeOf(media: string): [number, number] {
+    const it = this.items.get(media);
+    return [it?.width || 0, it?.height || 0];
+  }
+
   /** Opens what the project's clips need (object URLs, pictures, one video element per film clip) and closes the rest. */
   async sync(project: Pick<StudioProject, "clips">, library: MediaItem[]): Promise<void> {
     const byFile = new Map(library.filter((m) => !m.source).map((m) => [m.id, m]));

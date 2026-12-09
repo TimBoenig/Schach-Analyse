@@ -19,6 +19,7 @@ import { frameAt, type Frame, type Timeline } from "./timeline";
 import { boardRoom, boardSlot } from "./flat";
 import { paintNameplates, paintSubtitleTrack, type BoardRect } from "./gameChrome";
 import { paintOverlays } from "./overlays";
+import { paintClipOutline } from "./clipLayer";
 import { resetBadgeBox, setBadgeSelected } from "./badgeLook";
 import type { MediaFrames } from "./media/mediaFrames";
 import { paintTransition, transitionAt, TWO_FRAME } from "./transitions";
@@ -176,6 +177,7 @@ export class StudioStage {
     if (project.clips?.length) this.media?.paint(this.ctx, project, tk);
     // Pictures and the free subtitle track stay as they are, outside the colour grade and the seams.
     paintOverlays(this.ctx, project, timeline, tk, opts.overlay, this.assets.logo);
+    if (opts.clipBox) paintClipOutline(this.ctx, opts.clipBox);
     paintSubtitleTrack(this.ctx, frame, project, tk);
     // Calls to like, comment, save and follow go over everything (engage.ts).
     paintEngage(this.ctx, project, tk, project.lang ?? lang());
