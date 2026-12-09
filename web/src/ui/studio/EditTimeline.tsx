@@ -121,6 +121,8 @@ export interface EditTimelineProps {
   onClipSelect?: (ids: string[]) => void;
   /** A free clip was double-clicked (open its properties). */
   onClipOpen?: (id: string) => void;
+  /** Puts the music bed on an audio track as a clip (offered in the music lane's menu), so it can be cut. */
+  onMusicToClip?: () => void;
 }
 
 type Row = { key: string; kind: "track"; track: Track; h: number } | { key: LaneId; kind: "lane"; h: number };
@@ -756,6 +758,7 @@ export function EditTimeline(p: EditTimelineProps) {
       const lane = row.key;
       const items: MenuItem[] = LANE_FLAGS[lane].map((f) => ({ label: flagLabel(f, laneFlag(project, lane, f)), checked: laneFlag(project, lane, f), onClick: () => commit((x) => toggleFlag(x, lane, f)) }));
       if (lane === "caps" || lane === "sfx" || lane === "engage") items.push({ sep: true }, { label: t("Alle Lücken entfernen"), onClick: () => commit((x) => removeAllGaps(x, lane)) });
+      if (lane === "music" && p.onMusicToClip) items.push({ sep: true }, { label: t("Musik schneiden (auf Audiospur legen)"), onClick: p.onMusicToClip });
       items.push({ sep: true }, { label: t("Videospur hinzufügen"), onClick: () => doAddTrack("video") }, { label: t("Audiospur hinzufügen"), onClick: () => doAddTrack("audio") });
       return items;
     }

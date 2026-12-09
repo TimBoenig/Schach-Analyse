@@ -6,6 +6,8 @@ import { clipLength, type TrackClip } from "../tracks";
 import { Slider } from "../studioUi";
 import { cleanCrop, clampSpeed, setSpeed, type ClipFx } from "./clipFx";
 import { fxOf } from "./clipRender";
+import { scaleFx } from "../clipLayer";
+import { propAt } from "./clipFx";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 export const SPEED_CHOICES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -30,7 +32,7 @@ function Num({ label, value, min, max, step = 0.05, onChange }: { label: string;
   );
 }
 
-export function ClipTrimPanel({ clip, item, onClip }: { clip: TrackClip; item?: MediaItem; onClip: (fn: (c: TrackClip) => TrackClip) => void }) {
+export function ClipTrimPanel({ clip, item, kt, onClip }: { clip: TrackClip; item?: MediaItem; /** The clip's own time now (source seconds), where a size change is keyed if the size is animated. */ kt: number; onClip: (fn: (c: TrackClip) => TrackClip) => void }) {
   const fx = fxOf(clip.props) ?? {};
   const kind = item?.kind ?? "video";
   const setFx = (patch: Partial<ClipFx>) =>
@@ -52,8 +54,33 @@ export function ClipTrimPanel({ clip, item, onClip }: { clip: TrackClip; item?: 
   const vol: number | null = Array.isArray(vc) ? (vc.length > 1 ? null : (vc[0]?.v ?? 1)) : (vc ?? 1);
   const sound = kind === "audio" || item?.hasAudio;
   const speed = clampSpeed(fx.speed);
+  const size = Math.round(propAt(fx, "scaleX", kt) * 100);
+  // One number for the size: the picture scales around its own centre, shape kept. Steps of 10 % for fingers on a tablet.
+  const setSize = (pct: number) =>
+    onClip((c) => {
+      const cur = fxOf(c.props) ?? {};
+      const now = propAt(cur, "scaleX", kt) || 1;
+      const next = scaleFx(cur, kt, Math.max(0.05, Math.min(6, pct / 100)) / now);
+      return { ...c, props: next as Record<string, unknown> };
+    });
   return (
     <section class="studio-section fx-trim">
+      {kind !== "audio" && (
+        <>
+          <h4>{t("Größe")}</h4>
+          <div class="fx-size">
+            <button class="btn ghost" onClick={() => setSize(size - 10)} aria-label={t("Kleiner")}>
+              −
+            </button>
+            <input type="range" min={5} max={400} step={1} value={Math.min(400, Math.max(5, size))} aria-label={t("Größe")} onInput={(e) => setSize(Number(e.currentTarget.value))} />
+            <button class="btn ghost" onClick={() => setSize(size + 10)} aria-label={t("Größer")}>
+              +
+            </button>
+            <b>{size}%</b>
+          </div>
+          <p class="studio-hint">{t("Im Vorschaubild: Mausrad drehen oder mit zwei Fingern ziehen. Verschieben: das Bild anfassen.")}</p>
+        </>
+      )}
       <h4>{t("Zuschneiden")}</h4>
       <div class="fx-trim-grid">
         <Num label={t("Beginnt bei (s)")} value={clip.position} min={0} onChange={(v) => onClip((c) => trimNumbers(c, item, { position: v }))} />
