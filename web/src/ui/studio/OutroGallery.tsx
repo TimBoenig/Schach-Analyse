@@ -5,9 +5,10 @@ import { t } from "../../i18n";
 import { currentEndClip, END_CLIP_IDS, END_CLIP_LABEL, endClipScenes, hasEndClip, removeEndClip, withEndClip, type EndClipId } from "./endClip";
 import type { StudioProject } from "./model";
 
-type Group = "numbers" | "lists" | "chat" | "words" | "board";
-const GROUPS: Group[] = ["numbers", "lists", "chat", "words", "board"];
+type Group = "pitch" | "numbers" | "lists" | "chat" | "words" | "board";
+const GROUPS: Group[] = ["pitch", "numbers", "lists", "chat", "words", "board"];
 const GROUP_LABEL: Record<Group, () => string> = {
+  pitch: () => t("Suchleiste, eine Szene"),
   numbers: () => t("Zahlen"),
   lists: () => t("Listen und Tabellen"),
   chat: () => t("Gespräch und Suche"),
@@ -18,6 +19,7 @@ const GROUP_LABEL: Record<Group, () => string> = {
 /** Which group an outro belongs to, from what its lead scene shows. */
 export function outroGroup(id: EndClipId): Group {
   const lead = endClipScenes(id, "en")[0];
+  if (lead.card === "pitch") return "pitch";
   switch (lead.card) {
     case "ring":
     case "stat":
@@ -42,14 +44,14 @@ export function outroGroup(id: EndClipId): Group {
 const seconds = (id: EndClipId) => Math.round(endClipScenes(id, "en").reduce((a, s) => a + s.duration, 0) * 10) / 10;
 
 export function OutroGallery({ project, onChange, onClose }: { project: StudioProject; onChange: (p: StudioProject) => void; onClose: () => void }) {
-  const [group, setGroup] = useState<Group | "all">("all");
+  const [group, setGroup] = useState<Group | "all">("pitch");
   const now = currentEndClip(project);
   const shown = END_CLIP_IDS.filter((id) => group === "all" || outroGroup(id) === group);
   return (
     <div class="studio-modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class="studio-modal-card wide outros">
         <h3>{t("Outros zum Einfügen")}</h3>
-        <p class="studio-hint">{t("Ein Klick hängt den Outro ans Ende des Videos: ein Beispiel aus der App, danach die Adresse. Ein vorheriger Outro wird ersetzt. Rückgängig geht mit Strg+Z.")}</p>
+        <p class="studio-hint">{t("Ein Klick hängt den Outro ans Ende des Videos: ein Beispiel aus der App, danach die Adresse. Ein vorheriger Outro wird ersetzt. Rückgängig geht mit Strg+Z. Die Outros „Suchleiste“ sind eine einzige Szene ohne Schnitt, die anderen zeigen erst eine Karte und dann die Adresse.")}</p>
         <div class="outro-groups" role="tablist">
           {(["all", ...GROUPS] as (Group | "all")[]).map((g) => (
             <button key={g} role="tab" aria-selected={group === g} class={`btn ${group === g ? "primary" : "ghost"}`} onClick={() => setGroup(g)}>

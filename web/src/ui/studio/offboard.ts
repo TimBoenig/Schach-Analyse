@@ -14,6 +14,8 @@
 //   - "ring":   one big figure counting up inside a ring (the label, e.g. "74%"), the title above and the subtitle below say what it is, the first option is a chip.
 //   - "table":  a league table, one "Name | 1530" row per option; a row that starts with ">" is yours and climbs to its place.
 //               All three show a small "example data" tag: they illustrate how the app presents a number, they are not real players.
+//   - "pitch":  one continuous scene for the end of a video: a search bar types the address, a statistic panel builds up under it
+//               (the label picks it: ring | bars | stat | table | chips | graph; the options fill it) and the subtitle pops in as the call.
 //   - "graph":  an evaluation curve that drifts along level and collapses at a blunder; the label names the moment. The curve is
 //               drawn from a fixed shape, it stands for "a game", it is not any real game's data.
 import { backOut, clamp01, easeOut, fitLine, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
@@ -51,6 +53,17 @@ export const STRIKE_ANSWER_AT = 0.85;
 /** The graph's curve runs for 1.5 s from 0.15 s; the blunder is where it has covered this share of the width. */
 export const GRAPH_DROP = 0.68;
 export const GRAPH_DROP_AT = 0.15 + 1.5 * GRAPH_DROP;
+/** The pitch card (closing clip): typing speed, when the panel builds, when the call pops, and the whole length. */
+export const PITCH_START = 0.2;
+export const PITCH_CPS = 22;
+export const PITCH_PANEL_AT = (chars: number): number => PITCH_START + chars / PITCH_CPS + 0.15;
+export const PITCH_CALL_AT = (chars: number): number => PITCH_PANEL_AT(chars) + 1.25;
+export const PITCH_SECONDS = 3.6;
+export const PITCH_PANELS = ["ring", "bars", "stat", "table", "chips", "graph"] as const;
+export type PitchPanel = (typeof PITCH_PANELS)[number];
+/** Which panel a pitch scene shows, from its label (unknown = bars). */
+export const pitchPanel = (label: string): PitchPanel => (PITCH_PANELS as readonly string[]).includes(label.trim().toLowerCase()) ? (label.trim().toLowerCase() as PitchPanel) : "bars";
+
 /** Seconds the search bar needs to type `chars` letters, and where the answer shows. */
 export const searchTyped = (chars: number): number => SEARCH_START + chars / SEARCH_CPS;
 
@@ -104,8 +117,9 @@ export function drawOffBoard(ctx: CanvasRenderingContext2D, frame: Frame, projec
   const label = frame.label.trim();
   const title = frame.title.text.trim();
   const sub = frame.text.text.replace(/\|/g, " ").trim();
-  if (label && kind !== "graph" && kind !== "split" && kind !== "ring") kicker(ctx, label, lane, H * 0.24, accent, u, age);
-  if (kind === "stat") stat(ctx, title, sub, W, H, u, k, accent, age, lane);
+  if (kind === "pitch") pitch(ctx, title, label, frame.scene.options, frame.text.text.trim(), W, H, u, k, accent, age, lane, (project.lang ?? lang()) as "de" | "en");
+  else if (label && kind !== "graph" && kind !== "split" && kind !== "ring") kicker(ctx, label, lane, H * 0.24, accent, u, age);
+  else if (kind === "stat") stat(ctx, title, sub, W, H, u, k, accent, age, lane);
   else if (kind === "strike") strike(ctx, title, sub, W, H, u, k, accent, age, lane);
   else if (kind === "chat") chat(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
   else if (kind === "list") list(ctx, title, frame.scene.options, H, u, k, accent, age, lane);
@@ -529,6 +543,7 @@ export function cardSeconds(kind: string, options: string[], title = ""): number
   if (kind === "ticker") return TICKER_AT(n) + 0.3;
   if (kind === "split") return SPLIT_AT(Math.max(0, n - 1)) + 1;
   if (kind === "search") return searchTyped(title.length) + 1.4;
+  if (kind === "pitch") return PITCH_SECONDS;
   if (kind === "graph") return GRAPH_DROP_AT + 1.2;
   if (kind === "bars") return BARS_AT(Math.max(0, n - 1)) + BARS_FILL + 0.9;
   if (kind === "ring") return RING_FROM + RING_RUN + 1;
@@ -874,4 +889,281 @@ function table(ctx: CanvasRenderingContext2D, title: string, options: string[], 
     ctx.fillText(r.text, x + w - 34 * u, y + (rowH - 14 * u) / 2 + size * 0.35, w * 0.3);
     ctx.restore();
   }
+}
+
+/**
+ * The closing pitch, one scene without a cut: the search bar pops in and types the address, the panel under it builds up (the same
+ * way as the stat cards, only smaller), then the call to action pops and pulses until the scene ends.
+ */
+function pitch(ctx: CanvasRenderingContext2D, title: string, label: string, options: string[], call: string, W: number, H: number, u: number, k: number, accent: string, age: number, lane: Lane, l: "de" | "en"): void {
+  const portrait = H / W > 1.2;
+  const text = title.replace(/[*~]/g, "");
+  const typed = PITCH_PANEL_AT(text.length) - 0.15;
+  const panelAt = PITCH_PANEL_AT(text.length);
+  const bh = (portrait ? 118 : 100) * u;
+  const y = H * (portrait ? 0.24 : 0.17);
+  const at = lane(y, bh, 0.9);
+  const bw = at.max * 0.94;
+  const x = at.cx - bw / 2;
+  // The bar: a pill with a magnifier, the typed address and a caret.
+  const pop = backOut(age / 0.22);
+  ctx.save();
+  ctx.translate(at.cx, y + bh / 2);
+  ctx.scale(0.88 + 0.12 * pop, 0.88 + 0.12 * pop);
+  ctx.translate(-at.cx, -(y + bh / 2));
+  ctx.globalAlpha *= clamp01(age / 0.1);
+  ctx.fillStyle = "#f4f6fb";
+  ctx.shadowColor = `rgba(${rgb(accent)},0.5)`;
+  ctx.shadowBlur = 44 * u;
+  roundRect(ctx, x, y, bw, bh, bh / 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  const mx = x + 56 * u;
+  const my = y + bh / 2 - 4 * u;
+  ctx.strokeStyle = "#6b7488";
+  ctx.lineWidth = 7 * u;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(mx, my, 19 * u, 0, Math.PI * 2);
+  ctx.moveTo(mx + 13 * u, my + 13 * u);
+  ctx.lineTo(mx + 28 * u, my + 28 * u);
+  ctx.stroke();
+  const shown = text.slice(0, Math.max(0, Math.floor((age - PITCH_START) * PITCH_CPS)));
+  const size = Math.min(58 * u * k, ((bw - 170 * u) / Math.max(8, text.length)) * 1.9);
+  ctx.font = `800 ${size}px ${SANS}`;
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#10131c";
+  ctx.fillText(shown, x + 106 * u, y + bh / 2 + size * 0.34);
+  if (age < typed + 0.5 || Math.floor(age * 2.4) % 2 === 0) {
+    const cx = x + 106 * u + ctx.measureText(shown).width + 4 * u;
+    ctx.fillStyle = accent;
+    ctx.fillRect(cx, y + bh / 2 - size * 0.6, 4 * u, size * 1.2);
+  }
+  ctx.restore();
+
+  // The panel region lies between the bar and the call.
+  const top = y + bh + (portrait ? 80 : 44) * u;
+  const bottom = H * (portrait ? 0.76 : 0.7);
+  const t = age - panelAt;
+  if (t > 0) {
+    const kind = pitchPanel(label);
+    ctx.save();
+    ctx.globalAlpha *= clamp01(t / 0.15);
+    ctx.translate(0, (1 - easeOut(t / 0.3)) * 26 * u);
+    pitchPanelDraw(ctx, kind, options, top, bottom, u, k * (portrait ? 1.35 : 1), accent, t, lane);
+    ctx.restore();
+    if (kind !== "chips" && kind !== "stat") exampleTag(ctx, l, (H * (portrait ? 0.94 : 0.93)) / 0.9, u, t + 0.4, lane);
+  }
+
+  // The call to action: a green pill that pops, then pulses softly.
+  const ct = age - PITCH_CALL_AT(text.length);
+  if (call && ct > 0) {
+    const cy = H * (portrait ? 0.84 : 0.8);
+    const cl = lane(cy, 100 * u, 0.9);
+    const s = backOut(ct / 0.3) * (1 + 0.035 * Math.sin(ct * 7));
+    const fit = fitLine(ctx, call.replace(/[*~]/g, ""), cl.max * 0.86 - 90 * u, 56 * u * k, (sz) => `900 ${sz}px ${SANS}`);
+    ctx.font = `900 ${fit}px ${SANS}`;
+    const w = Math.min(cl.max * 0.96, ctx.measureText(call.replace(/[*~]/g, "")).width + 90 * u);
+    ctx.save();
+    ctx.translate(cl.cx, cy);
+    ctx.scale(s, s);
+    ctx.shadowColor = `rgba(${rgb(GOOD)},0.55)`;
+    ctx.shadowBlur = 36 * u;
+    ctx.fillStyle = GOOD;
+    roundRect(ctx, -w / 2, -fit * 0.95, w, fit * 1.9, fit * 0.95);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#04120d";
+    ctx.textAlign = "center";
+    ctx.fillText(call.replace(/[*~]/g, ""), 0, fit * 0.34, w - 40 * u);
+    ctx.restore();
+  }
+}
+
+/** The panel of a pitch: `t` = seconds since it began to build. */
+function pitchPanelDraw(ctx: CanvasRenderingContext2D, kind: PitchPanel, options: string[], top: number, bottom: number, u: number, k: number, accent: string, t: number, lane: Lane): void {
+  const h = bottom - top;
+  const mid = top + h / 2;
+  const items = options.map((o) => o.trim()).filter(Boolean);
+  if (kind === "ring" || kind === "stat") {
+    const figure = items[0] ?? "";
+    const cap = items[1] ?? "";
+    const l = lane(mid, 0, 0.9);
+    if (kind === "ring") {
+      const R = Math.min(l.max * 0.3, h * 0.38);
+      const cy = top + R + 20 * u;
+      const run = easeOut(t / 1.0);
+      const fig = ringFigure(figure);
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineWidth = 36 * u;
+      ctx.strokeStyle = "rgba(255,255,255,0.1)";
+      ctx.beginPath();
+      ctx.arc(l.cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = accent;
+      ctx.shadowColor = `rgba(${rgb(accent)},0.7)`;
+      ctx.shadowBlur = 26 * u;
+      ctx.beginPath();
+      ctx.arc(l.cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (fig ? clamp01(fig.value / 100) : 1) * run);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      const shown = fig ? `${fig.prefix}${Math.round(fig.value * run * 10) / 10}${fig.suffix}` : figure.replace(/[*~]/g, "");
+      const size = fitLine(ctx, shown, R * 1.45, 120 * u * k, (sz) => `900 ${sz}px ${SANS}`);
+      ctx.font = `900 ${size}px ${SANS}`;
+      ctx.fillStyle = INK;
+      ctx.textAlign = "center";
+      ctx.fillText(shown, l.cx, cy + size * 0.35);
+      ctx.restore();
+      if (cap) {
+        ctx.save();
+        ctx.globalAlpha *= clamp01((t - 0.4) / 0.25);
+        ctx.font = `800 ${46 * u * k}px ${SANS}`;
+        ctx.textAlign = "center";
+        ctx.fillStyle = INK;
+        ctx.fillText(cap.replace(/[*~]/g, ""), l.cx, cy + R + 66 * u, l.max);
+        ctx.restore();
+      }
+      return;
+    }
+    // stat: a huge figure that slams in, the line under it fades up.
+    const s = 1 + 0.4 * (1 - backOut(t / 0.26));
+    const size = fitLine(ctx, figure.replace(/[*~]/g, ""), l.max * 0.9, 190 * u * k, (sz) => `900 ${sz}px ${SANS}`);
+    const cy = mid - (cap ? 30 * u : 0);
+    ctx.save();
+    ctx.translate(l.cx, cy);
+    ctx.scale(s, s);
+    ctx.font = `900 ${size}px ${SANS}`;
+    ctx.textAlign = "center";
+    ctx.fillStyle = accent;
+    ctx.shadowColor = `rgba(${rgb(accent)},0.6)`;
+    ctx.shadowBlur = 50 * u;
+    ctx.fillText(figure.replace(/[*~]/g, ""), 0, size * 0.35);
+    ctx.restore();
+    if (cap) {
+      ctx.save();
+      ctx.globalAlpha *= clamp01((t - 0.35) / 0.25);
+      const b = block(ctx, cap, lane, cy + size * 0.6, 2, 52 * u * k, 800, 0.84);
+      drawLines(ctx, b.lines, b.cx, cy + size * 0.6, b.size, 800, INK, accent);
+      ctx.restore();
+    }
+    return;
+  }
+  if (kind === "chips") {
+    const colours = [accent, GOOD, INK];
+    const size = 50 * u * k;
+    const rowH = Math.min(120 * u * k, h / Math.max(1, items.length));
+    items.slice(0, 4).forEach((it, i) => {
+      const ti = t - i * 0.22;
+      if (ti <= 0) return;
+      const y = top + i * rowH + rowH / 2;
+      const l = lane(y, rowH, 0.8);
+      ctx.save();
+      ctx.font = `900 ${size}px ${SANS}`;
+      const w = Math.min(l.max * 0.9, ctx.measureText(it.replace(/[*~]/g, "")).width + 110 * u);
+      const s = backOut(ti / 0.28);
+      ctx.translate(l.cx, y);
+      ctx.scale(s, s);
+      ctx.fillStyle = `rgba(${rgb(colours[i % colours.length])},0.16)`;
+      roundRect(ctx, -w / 2, -rowH * 0.36, w, rowH * 0.72, rowH * 0.36);
+      ctx.fill();
+      ctx.strokeStyle = colours[i % colours.length];
+      ctx.lineWidth = 4 * u;
+      ctx.stroke();
+      ctx.fillStyle = INK;
+      ctx.textAlign = "center";
+      ctx.fillText(it.replace(/[*~]/g, ""), 0, size * 0.34, w - 40 * u);
+      ctx.restore();
+    });
+    return;
+  }
+  if (kind === "graph") {
+    const l = lane(mid, 0, 0.9);
+    const w = l.max * 0.9;
+    const x0 = l.cx - w / 2;
+    const run = clamp01(t / 1.1);
+    const pts = evalCurve(GRAPH_DROP);
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    roundRect(ctx, x0, top, w, h * 0.86, 28 * u);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.rect(x0, top, w * run, h * 0.86);
+    ctx.clip();
+    ctx.lineWidth = 8 * u;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = run > GRAPH_DROP ? BAD : accent;
+    ctx.shadowColor = `rgba(${rgb(run > GRAPH_DROP ? BAD : accent)},0.6)`;
+    ctx.shadowBlur = 22 * u;
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => {
+      const gx = x0 + 24 * u + px * (w - 48 * u);
+      const gy = top + 24 * u + (1 - py) * (h * 0.86 - 48 * u);
+      if (i) ctx.lineTo(gx, gy);
+      else ctx.moveTo(gx, gy);
+    });
+    ctx.stroke();
+    ctx.restore();
+    const cap = items[0];
+    if (cap && run >= 1) {
+      ctx.save();
+      ctx.globalAlpha *= clamp01((t - 1.1) / 0.2);
+      ctx.font = `900 ${44 * u * k}px ${SANS}`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = BAD;
+      ctx.fillText(cap.replace(/[*~]/g, "").toUpperCase(), l.cx, top + h * 0.86 + 50 * u, l.max);
+      ctx.restore();
+    }
+    return;
+  }
+  // bars and table: compact rows that build in one after the other.
+  const rows = statRows(items).slice(0, kind === "table" ? 5 : 3);
+  const rowH = Math.min((kind === "table" ? 96 : 150) * u * k, h / Math.max(1, rows.length));
+  const size = Math.min(44 * u * k, rowH * (kind === "table" ? 0.4 : 0.3));
+  rows.forEach((r, i) => {
+    const ti = t - i * 0.18;
+    if (ti <= 0) return;
+    const y = top + i * rowH;
+    const l = lane(y, rowH, 0.92);
+    const w = l.max * 0.92;
+    const x = l.cx - w / 2;
+    ctx.save();
+    ctx.globalAlpha *= clamp01(ti / 0.15);
+    if (kind === "table") {
+      ctx.translate((1 - easeOut(ti / 0.3)) * 90 * u, 0);
+      ctx.fillStyle = r.you ? accent : "rgba(255,255,255,0.07)";
+      roundRect(ctx, x, y, w, rowH - 12 * u, 22 * u);
+      ctx.fill();
+      const ink = r.you ? "#06080d" : INK;
+      ctx.fillStyle = r.you ? ink : SOFT;
+      ctx.font = `900 ${size}px ${SANS}`;
+      ctx.textAlign = "left";
+      ctx.fillText(String(i + 1), x + 28 * u, y + (rowH - 12 * u) / 2 + size * 0.35);
+      ctx.fillStyle = ink;
+      ctx.font = `800 ${size}px ${SANS}`;
+      ctx.fillText(r.label, x + 28 * u + size * 1.5, y + (rowH - 12 * u) / 2 + size * 0.35, w * 0.5);
+      ctx.textAlign = "right";
+      ctx.font = `900 ${size}px ${SANS}`;
+      ctx.fillText(r.text, x + w - 28 * u, y + (rowH - 12 * u) / 2 + size * 0.35, w * 0.3);
+    } else {
+      const colour = r.bad ? BAD : accent;
+      ctx.textAlign = "left";
+      ctx.font = `800 ${size}px ${SANS}`;
+      ctx.fillStyle = INK;
+      ctx.fillText(r.label, x, y + size, w * 0.7);
+      const fill = easeOut(ti / 0.7);
+      ctx.textAlign = "right";
+      ctx.fillStyle = colour;
+      ctx.fillText(r.text.replace(/[\d.,]+/, (n) => String(Math.round(parseFloat(n.replace(",", ".")) * fill * 10) / 10)), x + w, y + size, w * 0.3);
+      const by = y + size + 16 * u;
+      const bh = 26 * u;
+      ctx.fillStyle = "rgba(255,255,255,0.1)";
+      roundRect(ctx, x, by, w, bh, bh / 2);
+      ctx.fill();
+      ctx.fillStyle = colour;
+      roundRect(ctx, x, by, Math.max(bh, w * r.share * fill), bh, bh / 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
 }

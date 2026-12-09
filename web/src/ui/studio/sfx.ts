@@ -3,7 +3,7 @@
 // effect, a clip from any website: kept in the browser, laid on the timeline like the built-in ones).
 import { loadSfxClip } from "./audioStore";
 import type { EffectKind } from "./audio";
-import { CHAT_AT, chatLines, GRAPH_DROP_AT, LIST_AT, SEARCH_CPS, SEARCH_START, SPLIT_AT, splitRows, STRIKE_ANSWER_AT, STRIKE_LINE_AT, BARS_AT, RING_FROM, RING_RUN, TABLE_AT, TABLE_CLIMB_AT, statRows, TICKER_AT, tickerWords, searchTyped } from "./offboard";
+import { CHAT_AT, chatLines, GRAPH_DROP_AT, LIST_AT, SEARCH_CPS, SEARCH_START, SPLIT_AT, splitRows, STRIKE_ANSWER_AT, STRIKE_LINE_AT, BARS_AT, RING_FROM, RING_RUN, TABLE_AT, TABLE_CLIMB_AT, statRows, TICKER_AT, tickerWords, searchTyped, PITCH_CALL_AT, PITCH_CPS, PITCH_PANEL_AT, PITCH_START } from "./offboard";
 import type { Card, StudioProject } from "./model";
 import { t } from "../../i18n";
 
@@ -84,6 +84,11 @@ export function cardSounds(card: Card, options: string[], title = ""): { t: numb
       const typed = searchTyped(chars);
       const n = options.filter((o) => o.trim()).length;
       return [...keys, ...Array.from({ length: n }, (_, i) => ({ t: typed - 0.4 + i * 0.18, kind: "pop" as EffectKind })), { t: typed + 0.5 + n * 0.18, kind: "success" }];
+    }
+    case "pitch": {
+      const chars = Math.min(40, title.replace(/[*~]/g, "").length);
+      const keys = Array.from({ length: chars }, (_, j) => ({ t: PITCH_START + j / PITCH_CPS, kind: "click" as EffectKind }));
+      return [...keys, { t: PITCH_PANEL_AT(chars), kind: "pop" }, { t: PITCH_CALL_AT(chars), kind: "success" }];
     }
     default:
       return [];

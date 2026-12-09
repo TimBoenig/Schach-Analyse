@@ -202,7 +202,9 @@ export function paintClipOutline(ctx: CanvasRenderingContext2D, b: ClipBox): voi
   ctx.setLineDash([]);
   const h = boxHandle(b);
   ctx.beginPath();
-  ctx.arc(h.x, h.y, 11 * u, 0, Math.PI * 2);
+  // At least 12 screen pixels across on a small preview, so the handle can be seen and hit with a finger.
+  const shown = ctx.canvas.clientWidth > 0 ? ctx.canvas.clientWidth / ctx.canvas.width : 1;
+  ctx.arc(h.x, h.y, Math.max(11 * u, 12 / shown), 0, Math.PI * 2);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.stroke();

@@ -100,9 +100,9 @@ describe("blend and rounded corners", () => {
 
 describe("outro gallery", () => {
   it("offers many outros, each sorted into a group and all with legal board positions", () => {
-    expect(END_CLIP_IDS.length).toBeGreaterThanOrEqual(36);
+    expect(END_CLIP_IDS.length).toBeGreaterThanOrEqual(50);
     for (const id of END_CLIP_IDS) {
-      expect(["numbers", "lists", "chat", "words", "board"]).toContain(outroGroup(id));
+      expect(["pitch", "numbers", "lists", "chat", "words", "board"]).toContain(outroGroup(id));
       const lead = endClipScenes(id, "en")[0];
       if (lead.moves) {
         // The moves of every board outro can really be played from its position.
