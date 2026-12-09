@@ -988,6 +988,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
   }
   const landing = lastDone && local - lastDone.t1 < 0.7 ? { square: lastDone.to, k: (local - lastDone.t1) / 0.7 } : null;
 
+  const markings = project.video.markings;
   // ---- arrows and marks (kept on screen when the next scene shows the same one)
   const prevArrows = new Set((prev?.scene.arrows ?? []).map(arrowKey));
   const nextArrows = new Set((nextScene?.scene.arrows ?? []).map(arrowKey));
@@ -1077,9 +1078,9 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     local,
     scene: s,
     pieces,
-    arrows,
-    marks,
-    lastMove,
+    arrows: markings ? arrows : arrows.filter((a) => a.colour),
+    marks: markings ? marks : [],
+    lastMove: markings ? lastMove : null,
     landing,
     camera: cameraAt(timeline, index, local, project.video.introFly),
     title: { text: spell(s.title), age: (clock - titleStart) / (titleStart === c.start ? quick : 1), alpha: titleAlpha },
@@ -1107,7 +1108,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     moveList: lesson ? moveListAt(timeline, index, local) : [],
     badge: s.badge && c.fxSquare && local >= c.fxAt ? { kind: s.badge, square: lastDone?.to ?? c.fxSquare, age: local - c.fxAt } : null,
     pollMarks,
-    hints,
+    hints: markings ? hints : [],
     hand: project.style.view === "reel" && project.style.reelLook === "close" ? handAround(timeline, index, local) : null,
     react: s.react.trim() && local >= c.fxAt ? { emoji: s.react.trim(), age: local - c.fxAt } : null,
     beam: s.effects.includes("beam") && local >= c.fxAt ? beamOf(c, local - c.fxAt) : null,

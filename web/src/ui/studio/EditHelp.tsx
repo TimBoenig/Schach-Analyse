@@ -4,7 +4,7 @@
 // clip can be posted in both languages.
 import { useMemo, useState } from "preact/hooks";
 
-import { t, studioLang, LANG_NAMES, type Lang } from "../../i18n";
+import { t, studioLang, type Lang } from "../../i18n";
 import { currentEndClip, END_CLIP_IDS, END_CLIP_LABEL, hasEndClip, nextEndClip, removeEndClip, withEndClip, type EndClipId } from "./endClip";
 import { addResultFirst, canTighten, captionKit, EDIT_TARGET_SECONDS, endOnClimax, hasOutro, hasResultFirst, hookIdeas, hookStamps, keyMoveLabel, removeResultFirst, tightenEdit } from "./editTools";
 import type { StudioProject } from "./model";
@@ -20,7 +20,7 @@ async function copy(text: string): Promise<boolean> {
 }
 
 export function EditHelp({ project, onProject, onFirstTitle }: { project: StudioProject; onProject: (p: StudioProject) => void; onFirstTitle: (title: string) => void }) {
-  const [lang, setLang] = useState<Lang>(studioLang());
+  const lang: Lang = studioLang();
   const [done, setDone] = useState<string[]>([]);
   const [copied, setCopied] = useState("");
   const seconds = useMemo(() => Math.round(compile(project).total * 10) / 10, [project]);
@@ -41,14 +41,6 @@ export function EditHelp({ project, onProject, onFirstTitle }: { project: Studio
 
   return (
     <div class="studio-form edit-help">
-      <div class="segmented studio-seg" role="group" aria-label={t("Sprache der Vorschläge")}>
-        {(["de", "en"] as Lang[]).map((l) => (
-          <button key={l} class={l === lang ? "active" : ""} aria-pressed={l === lang} onClick={() => setLang(l)}>
-            {LANG_NAMES[l]}
-          </button>
-        ))}
-      </div>
-
       <section class="edit-help-mark">
         <div>
           <b>{t("Wasserzeichen")}</b>

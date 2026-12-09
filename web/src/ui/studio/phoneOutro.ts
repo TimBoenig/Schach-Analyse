@@ -18,6 +18,11 @@ const LEAVE_END = 5.6;
 // Closing clips are always English (Tim, 2026-12-09), like endClip.ts.
 const tr = (_l: "en", de: string): string => fill(EN[de] ?? de, {});
 
+/** Lengths of the phone animation the editor offers: the rate speeds the whole thing up (shorter fade-in and leave). */
+export const PHONE_RATES: readonly number[] = [1, 1.6, 2.2];
+/** Seconds a scene with this phone speed needs. */
+export const phoneSeconds = (rate = 1): number => Math.round((PHONE_SECONDS / Math.max(1, rate)) * 10) / 10;
+
 /** Phone in its own units (a 300 x 620 body); the screen texture is drawn in these too. */
 const PW = 300;
 const PH = 620;

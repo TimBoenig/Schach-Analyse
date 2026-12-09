@@ -86,7 +86,7 @@ export function AiImport({
   const [point, setPoint] = useState<Point>("auto");
   const [music, setMusic] = useState<StyleId | "auto">("auto");
   // The videos are English unless asked otherwise (Tim, 2026-11-29), whatever the page's language.
-  const [language, setLanguage] = useState<"de" | "en">("en");
+  const language: "de" | "en" = "en";
   // The example of the prompt is written in the language of the video, so the English texts are needed even on a German page.
   const [dictReady, setDictReady] = useState(0);
   useEffect(() => {
@@ -234,7 +234,6 @@ export function AiImport({
             <Ask<Ending> label={t("Wie soll es enden?")} value={ending} onChange={setEnding} options={[["auto", t("KI entscheidet")], ["follow", t("Folgen-Aufruf")], ["question", t("Frage an die Zuschauer")], ["part2", t("Teil 2 ankündigen")], ["none", t("Ohne Aufruf")]]} />
             {!edit && <Ask<"yes" | "no"> label={t("Mit Sprechtext?")} value={voice ? "yes" : "no"} onChange={(v) => setVoice(v === "yes")} options={[["yes", t("Ja")], ["no", t("Nein, nur Untertitel")]]} />}
             {!edit && <Ask<"yes" | "no"> label={t("Mit Umfrage am Ende?")} value={poll ? "yes" : "no"} onChange={(v) => setPoll(v === "yes")} options={[["no", t("Nein")], ["yes", t("Ja")]]} />}
-            <Ask<"de" | "en"> label={t("Sprache der Texte im Video")} value={language} onChange={setLanguage} options={[["de", t("Deutsch")], ["en", t("Englisch")]]} />
             <label class="ai-field">
               <span>{t("Das soll die KI beachten (optional)")}</span>
               <textarea rows={3} value={notes} onInput={(e) => setNotes(e.currentTarget.value)} placeholder={t("z. B. Zeig die Variante 3… Sf6\nViel Spannung, am Ende eine Umfrage\nSprechtext locker und per Du")} />

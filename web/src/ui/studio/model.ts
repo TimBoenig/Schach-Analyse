@@ -90,6 +90,8 @@ export interface Scene {
   endClip?: boolean;
   /** The phone outro (phoneOutro.ts) is painted over this board scene. */
   phone?: boolean;
+  /** Speed of the phone animation, 1 = the full 6.6 s; higher = a shorter, snappier rise and leave (up to 3, about 2.2 s). Missing = 1. */
+  phoneRate?: number;
   /**
    * Elements of an off-board card moved by hand in the preview (offboard.ts CARD_PARTS): element id -> offset in fractions of the
    * picture width / height. Missing = the element's own place.
@@ -264,6 +266,8 @@ export interface StudioVideo {
   plainMoves: boolean;
   /** Squares named in the subtitle light up softly. */
   squareHints: boolean;
+  /** Arrows (the path of every move, scene arrows), square marks, glowing squares and the last-move highlight; off = a clean board. Poll answers stay. */
+  markings: boolean;
   /** Notation inside titles and subtitles is written out for beginners ("Sf3" → "Springer f3"). */
   spellMoves: boolean;
   fps: 30 | 60;
@@ -635,6 +639,7 @@ export const DEFAULT_VIDEO: StudioVideo = {
   perspective: "white",
   plainMoves: true,
   squareHints: true,
+  markings: true,
   spellMoves: true,
   fps: 30,
   tempo: 1,
@@ -970,6 +975,7 @@ export function normalizeProject(raw: unknown): StudioProject {
     perspective: vi.perspective === "black" ? "black" : "white",
     plainMoves: bool(vi.plainMoves, true),
     squareHints: bool(vi.squareHints, true),
+    markings: bool(vi.markings, true),
     spellMoves: bool(vi.spellMoves, true),
     fps: vi.fps === 60 ? 60 : 30,
     tempo: num(vi.tempo, 0.4, 2.5, 1),
@@ -1067,6 +1073,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       squeeze: s.squeeze === true,
       ...(s.endClip === true ? { endClip: true } : {}),
       ...(s.phone === true ? { phone: true } : {}),
+      ...(s.phone === true && num(s.phoneRate, 1, 3, 1) > 1 ? { phoneRate: num(s.phoneRate, 1, 3, 1) } : {}),
       ...cleanShift(s.shift),
       mood: pick(s.mood, ["happy", "think", "wow", "sad"] as const, "happy"),
       effects: [...new Set((Array.isArray(s.effects) ? s.effects : []).filter((e): e is Effect => typeof e === "string" && e in EFFECT_LABEL))],

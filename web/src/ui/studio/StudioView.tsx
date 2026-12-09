@@ -127,6 +127,8 @@ import { sceneAt } from "./trackMath";
 import { applyFromStart, fromStartState } from "./leadIn";
 import { EditHelp } from "./EditHelp";
 import { OutroGallery } from "./OutroGallery";
+import { clearEffects, hasEffects } from "./clearEffects";
+import { PHONE_RATES, phoneSeconds } from "./phoneOutro";
 import { EDIT_TARGET_SECONDS } from "./editTools";
 import { speechSheet } from "./aiScript";
 import { download, recordVideo, verifyPlayable, videoType } from "./record";
@@ -141,7 +143,7 @@ import { effectActions } from "./fx/effectActions";
 import { newEffect } from "./fx/clipEffects";
 import { currentId, loadProjects, mergeProjects, PROJECTS_KEY, saveProjects, setCurrentId, storedProjects } from "./store";
 import { compile, REEL_BEAT, type Timeline } from "./timeline";
-import { t, dec, lang, changeStudioLang, studioSetting } from "../../i18n";
+import { t, dec, lang } from "../../i18n";
 
 type Tab = "szene" | "game" | "layers" | "clip" | "stil" | "sound" | "video" | "edit" | "ki";
 type Tool = "none" | "arrow" | "mark";
@@ -1659,7 +1661,6 @@ export function StudioView() {
     layout,
     docks: dockDefs,
     views,
-    lang: studioSetting(),
     undo,
     redo,
     clearHistory,
@@ -1755,7 +1756,6 @@ export function StudioView() {
     },
     toggleFullscreen,
     showShortcuts: () => setKeysOpen(true),
-    setLang: changeStudioLang,
   });
   // Timeline, effects and media add their actions here; a later action with the same id takes over (mergeActions).
   // The timeline's own operations (razor, slicing, ripple, markers, clipboard of timeline items). The timeline fills apiRef while it
@@ -2084,6 +2084,7 @@ export function StudioView() {
                 project={project}
                 type={type?.ext ?? null}
                 onVideo={setVideo}
+                onClearEffects={() => update(clearEffects, t("Alle Effekte entfernen"))}
                 onStyle={setStyle}
                 onStart={(fen) => update((p) => ({ ...p, startFen: fen }))}
                 onFromStart={(on) => {
@@ -2902,6 +2903,24 @@ function SceneEditor({
         </button>
 
       </Section>
+      {scene.card === "none" && (
+        <Section id="phone" title={t("Handy-Animation")} summary={scene.phone ? `${String(phoneSeconds(scene.phoneRate)).replace(".", dec())} s` : t("aus")}>
+          <Toggle
+            label={t("Ein Handy mit der Seite dreht sich über diese Szene ein")}
+            checked={!!scene.phone}
+            onChange={(on) => onChange(on ? { phone: true, phoneRate: undefined, duration: Math.max(scene.duration, phoneSeconds(1)) } : { phone: undefined, phoneRate: undefined })}
+          />
+          {scene.phone && (
+            <Field label={t("Tempo")} hint={t("Schneller = das Handy kommt früher und geht früher, so passt es zwischen andere Szenen.")}>
+              <Seg<number>
+                value={scene.phoneRate ?? 1}
+                options={PHONE_RATES.map((r) => [r, `${String(phoneSeconds(r)).replace(".", dec())} s`] as [number, string])}
+                onChange={(r) => onChange({ phoneRate: r === 1 ? undefined : r, duration: phoneSeconds(r) })}
+              />
+            </Field>
+          )}
+        </Section>
+      )}
       <Section id="draw" title={t("Pfeile und Felder")} summary={t("{a} Pfeile · {m} Felder", { a: scene.arrows.length, m: scene.marks.length })}>
         <div class="studio-draw">
           <button class={tool === "arrow" ? "on" : ""} onClick={() => onTool(tool === "arrow" ? "none" : "arrow")}>
@@ -3055,6 +3074,7 @@ function VideoEditor({
   project,
   type,
   onVideo,
+  onClearEffects,
   onStyle,
   onStart,
   onFromStart,
@@ -3062,6 +3082,7 @@ function VideoEditor({
   project: StudioProject;
   type: string | null;
   onVideo: (p: Partial<StudioVideo>) => void;
+  onClearEffects: () => void;
   onStyle: (p: Partial<StudioStyle>) => void;
   onStart: (fen: string) => void;
   onFromStart: (on: boolean) => void;
@@ -3325,8 +3346,15 @@ function VideoEditor({
       {v.movePill && <Toggle label={t("Zug in Worten darunter („Weiß: Läufer von f1 nach b5“)")} checked={v.plainMoves} onChange={(plainMoves) => onVideo({ plainMoves })} />}
       <Toggle label={t("Notation in Titeln und Untertiteln ausschreiben („Sf3“ wird „Springer f3“)")} checked={v.spellMoves} onChange={(spellMoves) => onVideo({ spellMoves })} />
       <Toggle label={t("Felder aus dem Untertitel leuchten auf")} checked={v.squareHints} onChange={(squareHints) => onVideo({ squareHints })} />
+      <Toggle label={t("Pfeile und Markierungen auf dem Brett (bei jedem Zug)")} checked={v.markings} onChange={(markings) => onVideo({ markings })} />
       <Toggle label={t("Letzten Zug hervorheben")} checked={v.lastMove} onChange={(lastMove) => onVideo({ lastMove })} />
       <Toggle label={t("Fortschrittsbalken")} checked={v.progress} onChange={(progress) => onVideo({ progress })} />
+      </Section>
+      <Section id="v-clear" title={t("Alles entfernen")} summary={hasEffects(project) ? t("Effekte vorhanden") : t("keine Effekte")}>
+        <p class="studio-hint">{t("Entfernt in einem Schritt alle Effekte, Stempel, Reaktionen, Übergänge, Kamerawechsel, Pfeile, Markierungen, Untertitel, Aufrufe und Effekt-Töne aus dem ganzen Video. Die Züge, Karten, Bilder und deine Medien bleiben. Danach kannst du neue Effekte hinzufügen, und mit Rückgängig holst du alles zurück.")}</p>
+        <button class="btn" onClick={onClearEffects} disabled={!hasEffects(project)}>
+          {t("Alle Effekte entfernen")}
+        </button>
       </Section>
       <p class="studio-hint">
         
