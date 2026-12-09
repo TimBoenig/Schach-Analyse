@@ -8892,4 +8892,11 @@ export const EN: Record<string, string> = {
   "Charakter": "Character",
   "Stärkestufe": "Strength level",
   "Die Partie landet danach in deiner Bibliothek und wird wie jede andere analysiert. In Ranglisten und Vergleichen zählt sie nicht. Unter Einstellungen > Analyse kannst du Bot-Partien auch aus Partienliste und Statistik herausnehmen.": "The game then lands in your library and is analysed like any other. It does not count in rankings and comparisons. Under Settings > Analysis you can also take bot games out of the game list and statistics.",
+  "Plan": "Plan",
+  "Gefahren": "Threats",
+  "Wer steht besser?": "Who is better?",
+  "Was droht?": "What is threatened?",
+  "Frag Lucena": "Ask Lucena",
+  "Antwort schließen": "Close answer",
+  "Aufpassen": "Watch out",
 };

@@ -6,6 +6,8 @@ import { themeName } from "./note";
 import { BAND, BEST_MOMENT, CLEAN, HOMEWORK_LEAD, WEAK_THEME, WORST_MOMENT } from "./lines/review";
 import { GAME_END } from "./lines/moments";
 import { TIPS, type TipTheme } from "./lines/tips";
+import { REVIEW_OPENING } from "./lines/theory";
+import { listMoves } from "./openings";
 import { Picker } from "./pick";
 import type { CoachSession, MomentRecord } from "./session";
 
@@ -24,6 +26,8 @@ export interface GameReview {
   worst: { text: string; moment: MomentRecord } | null;
   weak: { theme: TipTheme; name: string; text: string; count: number } | null;
   homework: string | null;
+  /** How the opening went: the name, how long the player stayed in theory, where they left it. */
+  opening: { name: string; text: string } | null;
 }
 
 export function bandOf(accuracy: number): "superb" | "strong" | "fair" | "rough" {
@@ -66,5 +70,15 @@ export function reviewGame(session: CoachSession, outcome: Outcome, picker: Pick
     homework = clean;
   }
 
-  return { outcome, closing, accuracy, band, verdict, counts: { ...session.counts }, best, worst, weak, homework };
+  let opening: GameReview["opening"] = null;
+  const name = session.openingName;
+  if (name && session.bookMoves >= 2) {
+    const left = session.leftAt;
+    const params = { name, n: session.bookMoves, m: left?.moveNumber ?? 0, san: left?.san ?? "", book: left ? listMoves(left.expected, lang) : "" };
+    const kind = !left || !left.expected.length ? "stayed" : left.moveNumber <= 4 ? "early" : "left";
+    const text = picker.line(`review:opening:${kind}`, REVIEW_OPENING[kind], lang, params);
+    if (text) opening = { name, text };
+  }
+
+  return { outcome, closing, accuracy, band, verdict, counts: { ...session.counts }, best, worst, weak, homework, opening };
 }
