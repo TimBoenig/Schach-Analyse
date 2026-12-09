@@ -64,6 +64,7 @@ import {
   type Mood,
   type Overlay,
   type Scene,
+  isOffBoard,
   type Side,
   type StudioProject,
   type StudioStyle,
@@ -132,6 +133,7 @@ import { download, recordVideo, verifyPlayable, videoType } from "./record";
 import { autoScene, distributeScript, fitLength, movesLabel, variationScene, type Cursor, type GameTree } from "./wizard";
 import { Chess } from "chess.js";
 import { StudioStage } from "./stage";
+import { cardPartAt, cardPartBoxes, shiftPart } from "./offboard";
 import { ClipTab, clipTarget } from "./fx/ClipTab";
 import { EffectsDock } from "./fx/EffectStack";
 import { SceneTransitionPanel } from "./fx/TransitionsDock";
@@ -759,7 +761,7 @@ export function StudioView() {
       stage.media = frames();
       frames().live(project, tk, playing);
     }
-    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null, badgeSelected: badgeSel, clipBox: selectedClipBox(tk) });
+    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null, badgeSelected: badgeSel, clipBox: selectedClipBox(tk), cardPart: tool === "none" && partSel ? partSel.id : null });
   };
   /** Contact sheet for the AI review: each scene just after its start and at its middle, labelled with second and scene. */
   const renderSheet = async (): Promise<ContactSheet | null> => {
@@ -987,6 +989,34 @@ export function StudioView() {
     const [sw, sh] = frames().sizeOf(c.media);
     return clipBox(d.fx0, d.kt, sw, sh, W, H);
   };
+  // Elements of an off-board card (search bar, panel, call...): picked in the preview and moved by hand while the video is paused (Scene.shift).
+  const [partSel, setPartSel] = useState<{ scene: string; id: string } | null>(null);
+  const partDrag = useRef<{ scene: string; id: string; x0: number; y0: number; from: Scene } | null>(null);
+  const onPartDown = (e: PointerEvent): boolean => {
+    if (tool !== "none" || playing) return false;
+    const pt = pointIn(e);
+    const cur = timeline.scenes[sceneAt(timeline, time)]?.scene;
+    if (!pt || !cur) return false;
+    const hit = cardPartAt(cardPartBoxes(), cur.id, pt[0], pt[1]);
+    if (!hit) {
+      if (partSel) setPartSel(null);
+      return false;
+    }
+    e.preventDefault();
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    partDrag.current = { scene: cur.id, id: hit.id, x0: pt[0], y0: pt[1], from: cur };
+    setPartSel({ scene: cur.id, id: hit.id });
+    return true;
+  };
+  const onPartMove = (e: PointerEvent): boolean => {
+    const d = partDrag.current;
+    if (!d) return false;
+    const pt = pointIn(e);
+    if (!pt) return true;
+    const next = shiftPart(d.from, d.id, pt[0] - d.x0, pt[1] - d.y0);
+    update((p) => ({ ...p, scenes: p.scenes.map((c) => (c.id === d.scene ? next : c)) }), t("Element verschoben"));
+    return true;
+  };
   const onOverlayDown = (e: PointerEvent) => {
     if (tool !== "none") return;
     const pt = pointIn(e);
@@ -1028,12 +1058,14 @@ export function StudioView() {
     // Then a photo or film under the mouse (or the handle of the selected one).
     if (onClipDown(e)) {
       setBadgeSel(false);
+      setPartSel(null);
       return;
     }
     setBadgeSel(false);
+    onPartDown(e);
   };
   const onOverlayMove = (e: PointerEvent) => {
-    if (onClipMove(e)) return;
+    if (onClipMove(e) || onPartMove(e)) return;
     const d = dragRef.current;
     const pt = d && pointIn(e);
     if (!d || !pt) return;
@@ -2113,7 +2145,7 @@ export function StudioView() {
               onClick={onBoardClick}
               onPointerDown={onOverlayDown}
               onPointerMove={onOverlayMove}
-              onPointerUp={() => ((dragRef.current = null), (clipDrag.current = null))}
+              onPointerUp={() => ((dragRef.current = null), (clipDrag.current = null), (partDrag.current = null))}
               onMouseMove={(e) => tool !== "none" && setHover(squareFromEvent(e))}
               onMouseLeave={() => setHover(null)}
             />
@@ -2642,6 +2674,13 @@ function SceneEditor({
                 }}
               />
             ))}
+          </Field>
+        )}
+        {isOffBoard(scene.card) && (
+          <Field label={t("Elemente verschieben")} hint={t("Video anhalten, ein Element im Bild anklicken und ziehen. Die Position gilt für die ganze Szene.")}>
+            <button class="studio-link" disabled={!scene.shift} onClick={() => onChange({ shift: undefined })}>
+              {t("Positionen zurücksetzen")}
+            </button>
           </Field>
         )}
         {scene.card === "poll" && (

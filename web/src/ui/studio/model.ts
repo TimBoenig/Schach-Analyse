@@ -88,6 +88,11 @@ export interface Scene {
   squeeze: boolean;
   /** Part of the closing clip (endClip.ts): swapped or removed as a whole, the video before it stays. */
   endClip?: boolean;
+  /**
+   * Elements of an off-board card moved by hand in the preview (offboard.ts CARD_PARTS): element id -> offset in fractions of the
+   * picture width / height. Missing = the element's own place.
+   */
+  shift?: Record<string, [number, number]>;
   mood: Mood;
   effects: Effect[];
   badge: Badge;
@@ -725,6 +730,19 @@ export function newId(prefix = "s"): string {
   return `${prefix}${Date.now().toString(36)}${counter.toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 }
 
+/** The `shift` field of a stored scene: only known shapes, offsets kept within the picture. */
+function cleanShift(raw: unknown): { shift?: Record<string, [number, number]> } {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, [number, number]> = {};
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^[a-z]{1,12}$/.test(id) || !Array.isArray(v)) continue;
+    const [x, y] = [Number(v[0]), Number(v[1])];
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) continue;
+    out[id] = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+  }
+  return Object.keys(out).length ? { shift: out } : {};
+}
+
 export function scene(over: Partial<Scene> = {}): Scene {
   return {
     id: newId(),
@@ -1046,6 +1064,7 @@ export function normalizeProject(raw: unknown): StudioProject {
       countdown: num(s.countdown, 0, 10, 0),
       squeeze: s.squeeze === true,
       ...(s.endClip === true ? { endClip: true } : {}),
+      ...cleanShift(s.shift),
       mood: pick(s.mood, ["happy", "think", "wow", "sad"] as const, "happy"),
       effects: [...new Set((Array.isArray(s.effects) ? s.effects : []).filter((e): e is Effect => typeof e === "string" && e in EFFECT_LABEL))],
       badge: BADGE_FROM_SYMBOL[String(s.badge)] ?? pick(s.badge, Object.keys(BADGE_LABEL) as Badge[], ""),
