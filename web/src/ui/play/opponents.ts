@@ -6,7 +6,8 @@ import { loadBookData } from "../../domain/book";
 import { botSearch } from "../../app/playEngine";
 import { listOpponents, registerOpponent, type OpponentDef } from "./opponent";
 
-// The coach registers itself in ./coach/register.ts: add `import "./coach/register";` here once that file exists.
+// The coach registers itself from its own file.
+import "./coach/register";
 let done = false;
 
 /** Registers the bots once; returns every opponent in display order. */
