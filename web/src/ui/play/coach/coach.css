@@ -548,3 +548,27 @@
     transition: none !important;
   }
 }
+
+/* Questions to Lucena, the opening line and the answer card. */
+.cp-opening { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.cp-opening:hover { background: var(--surface-2); }
+.cp-opening.left { opacity: .7; }
+.cp-opening-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-opening-note { font-size: 11px; opacity: .75; }
+.cp-eco { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--surface-3); }
+.cp-ask { display: grid; gap: 6px; }
+.cp-ask-label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; opacity: .65; }
+.cp-ask-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-chip { padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+.cp-chip:hover:not(:disabled), .cp-chip.on { background: var(--surface-3); }
+.cp-chip:disabled { opacity: .6; cursor: default; }
+.cp-answer { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface-2); animation: cp-rise .28s ease both; }
+.cp-answer header { display: flex; align-items: center; gap: 8px; }
+.cp-answer h3 { flex: 1; margin: 0; font-size: 14.5px; }
+.cp-close { border: 0; background: transparent; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; opacity: .6; }
+.cp-answer p { margin: 0; font-size: 13px; line-height: 1.5; }
+.cp-ans-idea { opacity: .9; }
+.cp-ans-block.warn b { color: var(--accent); }
+.cp-ans-line { opacity: .95; }
+@keyframes cp-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cp-answer { animation: none; } }
