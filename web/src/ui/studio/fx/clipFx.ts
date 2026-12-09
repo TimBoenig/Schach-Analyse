@@ -25,6 +25,21 @@ export const FITS: Fit[] = ["fit", "crop", "stretch", "none"];
 export type Gravity = "tl" | "t" | "tr" | "l" | "c" | "r" | "bl" | "b" | "br";
 export const GRAVITIES: Gravity[] = ["tl", "t", "tr", "l", "c", "r", "bl", "b", "br"];
 
+/** How a clip's picture mixes with what lies under it: normal, or like the blend modes of a photo editor (screen lightens, multiply darkens, add glows). */
+export type Blend = "normal" | "screen" | "multiply" | "overlay" | "lighten" | "darken" | "add";
+export const BLENDS: Blend[] = ["normal", "screen", "multiply", "overlay", "lighten", "darken", "add"];
+export const BLEND_LABEL: Record<Blend, () => string> = {
+  normal: () => t("Normal"),
+  screen: () => t("Aufhellen (Screen)"),
+  multiply: () => t("Abdunkeln (Multiply)"),
+  overlay: () => t("Überlagern (Overlay)"),
+  lighten: () => t("Heller"),
+  darken: () => t("Dunkler"),
+  add: () => t("Leuchten (Add)"),
+};
+/** The canvas composite operation of a blend mode. */
+export const blendOp = (b: Blend | undefined): GlobalCompositeOperation => (!b || b === "normal" ? "source-over" : b === "add" ? "lighter" : b);
+
 export interface Freeze {
   /** Second since the clip's start (timeline seconds) where the picture stops. */
   at: number;
@@ -48,6 +63,10 @@ export interface ClipFx {
   linked?: boolean;
   fit?: Fit;
   gravity?: Gravity;
+  /** Mix with the picture below (default normal). */
+  blend?: Blend;
+  /** Rounded corners as a share of the clip's short side, 0..0.5 (0.5 = a circle for a square clip). */
+  corner?: number;
   /** Playback speed of the media, 1 = normal (0.1..8). */
   speed?: number;
   reverse?: boolean;
@@ -123,6 +142,7 @@ export function isNeutral(fx: ClipFx | null | undefined): boolean {
   }
   if (fx.effects?.some((e) => e.on !== false)) return false;
   if ((fx.speed ?? 1) !== 1 || fx.reverse || fx.freeze || isAnimated(fx.time)) return false;
+  if ((fx.blend && fx.blend !== "normal") || (fx.corner ?? 0) > 0) return false;
   return (fx.fit ?? "fit") === "fit" && (fx.gravity ?? "c") === "c";
 }
 
@@ -303,6 +323,8 @@ export function sanitizeFx(raw: unknown): ClipFx | undefined {
   if (typeof r.linked === "boolean") out.linked = r.linked;
   if (typeof r.fit === "string" && (FITS as string[]).includes(r.fit)) out.fit = r.fit as Fit;
   if (typeof r.gravity === "string" && (GRAVITIES as string[]).includes(r.gravity)) out.gravity = r.gravity as Gravity;
+  if (typeof r.blend === "string" && r.blend !== "normal" && (BLENDS as string[]).includes(r.blend)) out.blend = r.blend as Blend;
+  if (typeof r.corner === "number" && Number.isFinite(r.corner) && r.corner > 0) out.corner = Math.min(0.5, r.corner);
   if (typeof r.speed === "number" && Number.isFinite(r.speed) && r.speed !== 1) out.speed = clampSpeed(r.speed);
   if (r.reverse === true) out.reverse = true;
   const fr = r.freeze as Record<string, unknown> | undefined;

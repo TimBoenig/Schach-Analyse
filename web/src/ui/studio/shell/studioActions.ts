@@ -53,6 +53,8 @@ export interface StudioActionApi {
   duplicate: () => void;
   deleteItem: () => void;
   addScene: () => void;
+  /** The outro gallery (ready-made closing clips). */
+  openOutros: () => void;
   moveScene: (d: -1 | 1) => void;
   sceneLength: (d: number) => void;
   cameraToAll: () => void;
@@ -184,6 +186,7 @@ export function studioActions(a: StudioActionApi): StudioAction[] {
   add({ id: "editTitle", menu: "title", group: "edit", label: t("Ebene bearbeiten"), enabled: a.hasLayer, run: a.editLayer });
 
   // ---- Szene (chess)
+  add({ id: "outros", menu: "scene", group: "add", label: t("Outro einfügen …"), icon: "plus", run: a.openOutros, desc: t("Fertige Schlussclips, ein Klick hängt sie ans Ende") });
   add({ id: "newScene", menu: "scene", group: "add", label: t("Neue Szene danach"), icon: "plus", run: a.addScene });
   add({ id: "sceneEarlier", menu: "scene", group: "order", label: t("Szene nach vorn"), enabled: a.sel > 0, run: () => a.moveScene(-1) });
   add({ id: "sceneLater", menu: "scene", group: "order", label: t("Szene nach hinten"), enabled: a.sel < n - 1, run: () => a.moveScene(1) });

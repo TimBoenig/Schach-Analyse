@@ -101,6 +101,9 @@ import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
 import { PgnImport } from "./PgnImport";
 import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
+import { clipLength } from "./tracks";
+import { boxHandle, clipAt, clipBox, layerFx, moveFx, scaleFx, type ClipSpot } from "./clipLayer";
+import { fxOf } from "./fx/clipRender";
 import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, rememberImage, spotPlace } from "./overlays";
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
@@ -121,6 +124,7 @@ import { fitToSong, keySceneOf, type SongFit } from "./beatFit";
 import { sceneAt } from "./trackMath";
 import { applyFromStart, fromStartState } from "./leadIn";
 import { EditHelp } from "./EditHelp";
+import { OutroGallery } from "./OutroGallery";
 import { EDIT_TARGET_SECONDS } from "./editTools";
 import { speechSheet } from "./aiScript";
 import { download, recordVideo, verifyPlayable, videoType } from "./record";
@@ -277,9 +281,11 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | "outros" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
+  /** The selected photo or film clip (a free clip of the timeline), moved and resized in the preview like a layer. */
+  const [clipSel, setClipSel] = useState<string | null>(null);
   const [imagesTick, setImagesTick] = useState(0);
   const [session, setSession] = useState<{ mode: "record" | "tap"; first: number } | null>(null);
   const [exp, setExp] = useState<ExportState | null>(null);
@@ -737,6 +743,13 @@ export function StudioView() {
   // Sharp at the size it is shown, but never more than PREVIEW_MAX pixels on the long side: a 1080p canvas redrawn 30 times a second is what stalls a tablet.
   const previewScale = Math.min(1, (Math.min(window.devicePixelRatio || 1, 2) * view.w) / W, PREVIEW_MAX / Math.max(W, H));
 
+  /** Where the selected photo or film is in the preview at second `tk` (null when it is not on screen then). */
+  const selectedClipBox = (tk: number) => {
+    const c = clipSel ? project.clips?.find((x) => x.id === clipSel) : undefined;
+    if (!c || tk < c.position || tk >= c.position + clipLength(c)) return null;
+    const [sw, sh] = frames().sizeOf(c.media);
+    return clipBox(fxOf(c.props), c.start + Math.max(0, tk - c.position), sw, sh, W, H);
+  };
   const paint = (tk: number, quality = 1) => {
     const stage = stageRef.current;
     if (!stage || exp?.phase === "recording") return;
@@ -745,7 +758,7 @@ export function StudioView() {
       stage.media = frames();
       frames().live(project, tk, playing);
     }
-    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null });
+    stage.paint(timeline, project, tk, { safeZones: safe, hover: tool !== "none" && hover ? { square: hover, from: pending ?? undefined } : null, overlay: tab === "layers" || tab === "clip" ? ovSel : null, clipBox: selectedClipBox(tk) });
   };
   /** Contact sheet for the AI review: each scene just after its start and at its middle, labelled with second and scene. */
   const renderSheet = async (): Promise<ContactSheet | null> => {
@@ -918,7 +931,60 @@ export function StudioView() {
     const r = canvas.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
+  // Photos and films: the scale handle of the selected one, then any one under the mouse (a text or picture layer on top wins while the layers tab is open).
+  const clipDrag = useRef<{ id: string; mode: "move" | "size"; x0: number; y0: number; d0: number; fx0: ReturnType<typeof fxOf>; kt: number } | null>(null);
+  const onClipDown = (e: PointerEvent): boolean => {
+    if (tool !== "none" || !project.clips?.length) return false;
+    const pt = pointIn(e);
+    if (!pt) return false;
+    const [px, py] = [pt[0] * W, pt[1] * H];
+    const u = Math.min(W, H) / 1080;
+    const f = frames();
+    const grab = (c: NonNullable<typeof project.clips>[number], mode: "move" | "size") => {
+      const [sw, sh] = f.sizeOf(c.media);
+      const kt = c.start + Math.max(0, time - c.position);
+      const b = clipBox(fxOf(c.props), kt, sw, sh, W, H);
+      e.preventDefault();
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      clipDrag.current = { id: c.id, mode, x0: pt[0], y0: pt[1], d0: Math.max(1, Math.hypot(px - b.cx, py - b.cy)), fx0: fxOf(c.props), kt };
+      setClipSel(c.id);
+      setOvSel(null);
+      if (tab !== "layers" && tab !== "clip") setTab("clip");
+      return true;
+    };
+    const cur = clipSel ? project.clips.find((x) => x.id === clipSel) : undefined;
+    if (cur && time >= cur.position && time < cur.position + clipLength(cur)) {
+      const [sw, sh] = f.sizeOf(cur.media);
+      const h = boxHandle(clipBox(fxOf(cur.props), cur.start + Math.max(0, time - cur.position), sw, sh, W, H));
+      if (Math.hypot(px - h.x, py - h.y) < 22 * u) return grab(cur, "size");
+    }
+    if (tab === "layers" && overlayAt(project, timeline, time, pt[0], pt[1], W, H)) return false;
+    const hit = clipAt(project, f.kinds, (m) => f.sizeOf(m), time, pt[0], pt[1], W, H);
+    if (hit) return grab(hit, "move");
+    if (clipSel) setClipSel(null);
+    return false;
+  };
+  const onClipMove = (e: PointerEvent): boolean => {
+    const d = clipDrag.current;
+    if (!d) return false;
+    const pt = pointIn(e);
+    if (!pt) return true;
+    const next =
+      d.mode === "move"
+        ? moveFx(d.fx0, d.kt, pt[0] - d.x0, pt[1] - d.y0)
+        : scaleFx(d.fx0, d.kt, Math.hypot(pt[0] * W - (clipBoxNow(d)?.cx ?? 0), pt[1] * H - (clipBoxNow(d)?.cy ?? 0)) / d.d0);
+    update((p) => ({ ...p, clips: (p.clips ?? []).map((c) => (c.id === d.id ? { ...c, props: next as Record<string, unknown> } : c)) }));
+    return true;
+  };
+  /** The box the grab started on (kept from the properties at the start, so scaling is measured from a fixed centre). */
+  const clipBoxNow = (d: NonNullable<typeof clipDrag.current>) => {
+    const c = project.clips?.find((x) => x.id === d.id);
+    if (!c) return null;
+    const [sw, sh] = frames().sizeOf(c.media);
+    return clipBox(d.fx0, d.kt, sw, sh, W, H);
+  };
   const onOverlayDown = (e: PointerEvent) => {
+    if (onClipDown(e)) return;
     if (tab !== "layers" || tool !== "none") return;
     const pt = pointIn(e);
     if (!pt) return;
@@ -930,6 +996,7 @@ export function StudioView() {
     dragRef.current = { id: hit.id, dx: hit.x - pt[0], dy: hit.y - pt[1] };
   };
   const onOverlayMove = (e: PointerEvent) => {
+    if (onClipMove(e)) return;
     const d = dragRef.current;
     const pt = d && pointIn(e);
     if (!d || !pt) return;
@@ -965,6 +1032,34 @@ export function StudioView() {
     } catch {
       window.alert?.(t("Dieses Bild kann der Browser nicht lesen. Nimm JPG, PNG oder WebP."));
     }
+  };
+  /**
+   * Photos and films dropped into the video as free layers: imported into the media library, laid on a free track from the playhead
+   * and set as a rounded window with a soft fade, so they sit in the picture. They are then moved and resized in the preview
+   * and shaped in the "Clip" tab; their timing is the clip's bar on the timeline.
+   */
+  const addMediaLayer = async (files: File[]) => {
+    const r = await addMediaFiles(
+      files.map((file) => ({ file })),
+      probeFile,
+      () => newId("m"),
+    );
+    const m = r.added.find((x) => x.kind !== "audio");
+    if (!m) return;
+    setPlaying(false);
+    const len = lengthOf(m);
+    const at = Math.max(0, Math.min(time, timeline.total - Math.min(len, timeline.total)));
+    const spot: ClipSpot = H > W * 1.2 ? "center" : "tr";
+    let made = "";
+    update((p) => {
+      const { project: q, clip } = addToTimeline(p, m, at, newId);
+      made = clip.id;
+      return { ...q, clips: (q.clips ?? []).map((c) => (c.id === clip.id ? { ...c, props: layerFx(m, spot, W, H, c) as Record<string, unknown> } : c)) };
+    });
+    setClipSel(made);
+    setOvSel(null);
+    setTab("clip");
+    setTime(at);
   };
   const addText = (style: TextStyle) => {
     const info = project.players;
@@ -1440,6 +1535,7 @@ export function StudioView() {
     },
     deleteItem: () => (ovSel ? removeOverlay({ id: ovSel }) : removeScene(sel)),
     addScene,
+    openOutros: () => setDialog("outros"),
     moveScene: (d) => moveScene(sel, d),
     sceneLength: (d) => {
       const c = timeline.scenes[sel];
@@ -1512,7 +1608,7 @@ export function StudioView() {
     const onTimeline = () => (a.id === "paste" ? tlApi.canPaste() : tlApi.hasSelection());
     return { ...own, run: () => (onTimeline() ? a.run() : own.run()) };
   });
-  const clipArgs = { project, timeline, sel, overlay: ovSel, time, onProject: update, onSeek: seekTo };
+  const clipArgs = { project, timeline, sel, overlay: ovSel, clip: clipSel, library: mediaLib, size: [W, H] as [number, number], time, onProject: update, onSeek: seekTo };
   const actions: StudioAction[] = mergeActions(
     ownActions,
     timelineOwn,
@@ -1584,6 +1680,9 @@ export function StudioView() {
             <button class="studio-col-add" onClick={addScene} title={t("Neue Szene nach der gewählten")} aria-label={t("Neue Szene")}>
               <Icon name="plus" size={15} />
             </button>
+            <button class="studio-col-add outro-btn" onClick={() => setDialog("outros")} title={t("Fertige Schlussclips, ein Klick hängt sie ans Ende")}>
+              {t("Outro")}
+            </button>
           </div>
           {sceneList}
         </div>
@@ -1614,6 +1713,13 @@ export function StudioView() {
               if (id) setTab("layers");
             }}
             onProject={update}
+            onClipSelect={(ids) => {
+              if (ids.length === 1) {
+                setClipSel(ids[0]);
+                setOvSel(null);
+                setTab("clip");
+              } else if (!ids.length) setClipSel(null);
+            }}
             bindMenu={ctx.bind}
             menuFor={timelineMenu}
             apiRef={tlApiRef}
@@ -1723,6 +1829,7 @@ export function StudioView() {
                   if (i >= 0) setSel(i);
                 }}
                 onAddImage={(f) => void addImage(f)}
+                onAddMedia={(files) => void addMediaLayer(files)}
                 onAddText={addText}
                 onRemoveOverlay={removeOverlay}
               />
@@ -1945,7 +2052,7 @@ export function StudioView() {
               onClick={onBoardClick}
               onPointerDown={onOverlayDown}
               onPointerMove={onOverlayMove}
-              onPointerUp={() => (dragRef.current = null)}
+              onPointerUp={() => ((dragRef.current = null), (clipDrag.current = null))}
               onMouseMove={(e) => tool !== "none" && setHover(squareFromEvent(e))}
               onMouseLeave={() => setHover(null)}
             />
@@ -2074,6 +2181,7 @@ export function StudioView() {
           }
         />
       )}
+      {dialog === "outros" && <OutroGallery project={project} onChange={(p) => update(() => p)} onClose={() => setDialog(null)} />}
       {dialog === "promo" && (
         <PromoMaker
           onClose={() => setDialog(null)}

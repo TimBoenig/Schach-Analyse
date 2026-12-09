@@ -3,7 +3,7 @@
 // fast export and on phones the same way. Every effect is a pure function of
 // the key time, so a frame looks identical however often it is painted.
 import { EFFECT_SPECS, maskShape, paramAt, paramText, type ClipEffect } from "./clipEffects";
-import { placement, propAt, sanitizeFx, type ClipFx } from "./clipFx";
+import { blendOp, placement, propAt, sanitizeFx, type ClipFx } from "./clipFx";
 import { lumaAt, revealAt, transitionProgress, type TrackTransition, type WipeKind, isWipe } from "./clipTransitions";
 
 export type Drawable = HTMLCanvasElement | HTMLImageElement | HTMLVideoElement | ImageBitmap | OffscreenCanvas;
@@ -458,7 +458,30 @@ export function drawClip(ctx: CanvasRenderingContext2D, source: Drawable, fxRaw:
       }
     }
   }
-  ctx.drawImage(layer as CanvasImageSource, dx, dy, dw, dh);
+  // Rounded corners cut the picture only, so a shadow (drawn first from the plain rounded shape) still falls outside it.
+  const rad = Math.min(0.5, fx?.corner ?? 0) * Math.min(P.w, P.h);
+  const bx = -P.ox * P.w;
+  const by = -P.oy * P.h;
+  const roundBox = () => {
+    ctx.beginPath();
+    ctx.roundRect(bx, by, P.w, P.h, rad);
+  };
+  const keepOp = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = blendOp(fx?.blend);
+  if (rad > 0.5) {
+    if (ctx.shadowColor !== "transparent" && ctx.shadowColor !== "rgba(0, 0, 0, 0)") {
+      roundBox();
+      ctx.fillStyle = "#000";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+    }
+    ctx.save();
+    roundBox();
+    ctx.clip();
+    ctx.drawImage(layer as CanvasImageSource, dx, dy, dw, dh);
+    ctx.restore();
+  } else ctx.drawImage(layer as CanvasImageSource, dx, dy, dw, dh);
+  ctx.globalCompositeOperation = keepOp;
   ctx.shadowColor = "transparent";
   for (const e of effects) {
     if (e.kind !== "glow") continue;

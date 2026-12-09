@@ -6461,3 +6461,11 @@
     display: none;
   }
 }
+
+/* Outro gallery and photo/film layers (2026-12-09) */
+.outro-groups { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.outro-grid { max-height: 52vh; overflow: auto; }
+.outro-grid button.on { outline: 2px solid var(--accent, #8d9aff); }
+.outro-btn { width: auto; padding: 0 8px; font-size: 12px; }
+.fx-spots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+.fx-spots .btn { padding: 4px 2px; font-size: 11px; }

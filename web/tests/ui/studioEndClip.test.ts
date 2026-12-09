@@ -1,4 +1,4 @@
-// The closing clip: 3 to 4 s that show an app example and then the address, in 24 variants.
+// The closing clip: 3 to 4 s that show an app example and then the address, in 38 variants.
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { BRAND_DOMAIN } from "../../src/brand";
