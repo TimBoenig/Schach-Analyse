@@ -960,7 +960,7 @@ export function StudioView() {
     if (cur && time >= cur.position && time < cur.position + clipLength(cur)) {
       const [sw, sh] = f.sizeOf(cur.media);
       const h = boxHandle(clipBox(fxOf(cur.props), cur.start + Math.max(0, time - cur.position), sw, sh, W, H));
-      if (Math.hypot(px - h.x, py - h.y) < 22 * u) return grab(cur, "size");
+      if (Math.hypot(px - h.x, py - h.y) < Math.max(22 * u, 28 / Math.max(0.05, view.w / W))) return grab(cur, "size");
     }
     if (tab === "layers" && overlayAt(project, timeline, time, pt[0], pt[1], W, H)) return false;
     const hit = clipAt(project, f.kinds, (m) => f.sizeOf(m), time, pt[0], pt[1], W, H);
@@ -1003,7 +1003,7 @@ export function StudioView() {
     const sel = layersOpen && ovSel ? (project.overlays ?? []).find((o) => o.id === ovSel) : undefined;
     if (sel) {
       const h = overlayHandle(sel, W, H);
-      if (Math.hypot(px - h.x, py - h.y) < 22 * u) return grab({ id: sel.id, mode: "size", dx: 0, dy: 0, d0: Math.max(1, Math.hypot(px - sel.x * W, py - sel.y * H)), size0: sel.size, homeX: 0, homeY: 0 });
+      if (Math.hypot(px - h.x, py - h.y) < Math.max(22 * u, 28 / Math.max(0.05, view.w / W))) return grab({ id: sel.id, mode: "size", dx: 0, dy: 0, d0: Math.max(1, Math.hypot(px - sel.x * W, py - sel.y * H)), size0: sel.size, homeX: 0, homeY: 0 });
     }
     // The badge is measured in the preview canvas' own pixels (where it was painted).
     const cv = canvasRef.current!;
@@ -2626,10 +2626,10 @@ function SceneEditor({
             {t("+ Zu einer anderen Stellung springen")}
           </button>
         )}
-        {(scene.card === "chat" || scene.card === "list" || scene.card === "search" || scene.card === "split" || scene.card === "ticker" || scene.card === "bars" || scene.card === "ring" || scene.card === "table") && (
+        {(scene.card === "chat" || scene.card === "list" || scene.card === "search" || scene.card === "split" || scene.card === "ticker" || scene.card === "bars" || scene.card === "ring" || scene.card === "table" || scene.card === "pitch") && (
           <Field
-            label={scene.card === "chat" ? t("Nachrichten des Chats") : scene.card === "ticker" ? t("Wörter der Folge") : scene.card === "split" ? t("Zeilen der Spalten") : scene.card === "bars" || scene.card === "table" ? t("Zeilen der Statistik") : scene.card === "ring" ? t("Chip unter dem Ring") : scene.card === "search" ? t("Vorschläge der Suche") : t("Zeilen der Checkliste")}
-            hint={scene.card === "bars" ? t("Pro Zeile „Name | 62%“. Mit „!“ am Anfang wird die Zeile rot.") : scene.card === "table" ? t("Pro Zeile „Name | 1530“. Mit „>“ am Anfang ist es deine Zeile, sie klettert nach oben.") : scene.card === "ring" ? t("Die Zahl (z. B. 74%) steht in der kleinen Zeile über der Überschrift, die erste Zeile hier ist ein kleiner grüner Chip.") : scene.card === "chat" ? t("Mit „> “ am Anfang schreibst du, ohne schreibt die andere Seite.") : scene.card === "split" ? t("Pro Zeile „links | rechts“. Die Spaltennamen stehen in der kleinen Zeile über der Überschrift als „Links|Rechts“.") : t("Jede Zeile wird nacheinander gezeigt.")}
+            label={scene.card === "chat" ? t("Nachrichten des Chats") : scene.card === "ticker" ? t("Wörter der Folge") : scene.card === "split" ? t("Zeilen der Spalten") : scene.card === "bars" || scene.card === "table" ? t("Zeilen der Statistik") : scene.card === "ring" ? t("Chip unter dem Ring") : scene.card === "search" ? t("Vorschläge der Suche") : scene.card === "pitch" ? t("Inhalt des Feldes unter der Suchleiste") : t("Zeilen der Checkliste")}
+            hint={scene.card === "pitch" ? t("Die Art steht in der kleinen Zeile: ring, bars, stat, table, chips oder graph. Ring und Zahl: erste Zeile die Zahl, zweite die Beschriftung. Bars und Table: pro Zeile „Name | 62%“.") : scene.card === "bars" ? t("Pro Zeile „Name | 62%“. Mit „!“ am Anfang wird die Zeile rot.") : scene.card === "table" ? t("Pro Zeile „Name | 1530“. Mit „>“ am Anfang ist es deine Zeile, sie klettert nach oben.") : scene.card === "ring" ? t("Die Zahl (z. B. 74%) steht in der kleinen Zeile über der Überschrift, die erste Zeile hier ist ein kleiner grüner Chip.") : scene.card === "chat" ? t("Mit „> “ am Anfang schreibst du, ohne schreibt die andere Seite.") : scene.card === "split" ? t("Pro Zeile „links | rechts“. Die Spaltennamen stehen in der kleinen Zeile über der Überschrift als „Links|Rechts“.") : t("Jede Zeile wird nacheinander gezeigt.")}
           >
             {(scene.card === "bars" || scene.card === "table" ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).map((i) => (
               <input

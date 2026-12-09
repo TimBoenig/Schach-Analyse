@@ -6,12 +6,36 @@
 // 24 variants so a feed of videos does not end the same way every time. Pure: builds scenes, tested headless.
 import { BRAND_DOMAIN } from "../../brand";
 import { t, tr } from "../../i18n";
-import { cardSeconds } from "./offboard";
+import { cardSeconds, PITCH_SECONDS } from "./offboard";
 import { scene, type Scene, type StudioProject } from "./model";
 
 type Lang = "de" | "en";
 
+/**
+ * The pitch outros: ONE scene without a cut, about 3.6 s. A search bar types the address, a statistic panel builds under it and a
+ * call to action pops in ("free now, try it"). They are what "auto" and "random" choose from; the older clips below (a card, then an
+ * address card) stay selectable by hand.
+ */
+export const PITCH_END_IDS = [
+  "pitch_accuracy",
+  "pitch_bestmoves",
+  "pitch_mistakes",
+  "pitch_openings",
+  "pitch_phases",
+  "pitch_patterns",
+  "pitch_free",
+  "pitch_import",
+  "pitch_nosignup",
+  "pitch_league",
+  "pitch_friends",
+  "pitch_chips",
+  "pitch_modes",
+  "pitch_graph",
+  "pitch_endgame",
+] as const;
+
 export const END_CLIP_IDS = [
+  ...PITCH_END_IDS,
   "search",
   "ask",
   "accuracy",
@@ -51,7 +75,9 @@ export const END_CLIP_IDS = [
   "smothered",
   "gift",
 ] as const;
+export type PitchEndId = (typeof PITCH_END_IDS)[number];
 export type EndClipId = (typeof END_CLIP_IDS)[number];
+export const isPitchEnd = (id: EndClipId): id is PitchEndId => (PITCH_END_IDS as readonly string[]).includes(id);
 
 /** Seconds the closing clip aims for (the sum of its scenes varies by about a second around it). */
 export const END_CLIP_SECONDS = 4;
@@ -60,6 +86,21 @@ export const END_CLIP_SECONDS = 4;
 export type EndClipChoice = EndClipId | "auto" | "random" | "off";
 
 export const END_CLIP_LABEL: Record<EndClipId, () => string> = {
+  pitch_accuracy: () => t("Suchleiste: Genauigkeit"),
+  pitch_bestmoves: () => t("Suchleiste: Bestzüge"),
+  pitch_mistakes: () => t("Suchleiste: Häufige Fehler"),
+  pitch_openings: () => t("Suchleiste: Eröffnungen"),
+  pitch_phases: () => t("Suchleiste: Partiephasen"),
+  pitch_patterns: () => t("Suchleiste: Stärkste Muster"),
+  pitch_free: () => t("Suchleiste: Gratis"),
+  pitch_import: () => t("Suchleiste: Import"),
+  pitch_nosignup: () => t("Suchleiste: Ohne Anmeldung"),
+  pitch_league: () => t("Suchleiste: Rangliste"),
+  pitch_friends: () => t("Suchleiste: Freunde"),
+  pitch_chips: () => t("Suchleiste: Gratis, im Browser"),
+  pitch_modes: () => t("Suchleiste: Drei Bereiche"),
+  pitch_graph: () => t("Suchleiste: Bewertungskurve"),
+  pitch_endgame: () => t("Suchleiste: Endspiel"),
   search: () => t("Suchleiste"),
   ask: () => t("Suchleiste: Fortschritt"),
   accuracy: () => t("Genauigkeit"),
@@ -119,9 +160,47 @@ const board = (fields: Partial<Scene>): Scene => scene({ duration: 2.4, squeeze:
 
 const LEGAL = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4";
 
+/** The calls to action, rotated over the pitch outros so a feed does not end on the same words every time. */
+const call = (l: Lang, n: number): string => [tr(l, "Jetzt gratis ausprobieren"), tr(l, "Gratis starten"), tr(l, "Kostenlos testen")][n % 3];
+
+/** One pitch outro: a single scene, no cut. `panel` names the statistic under the search bar, `rows` fill it. */
+const pitch = (l: Lang, n: number, panel: "ring" | "bars" | "stat" | "table" | "chips" | "graph", rows: string[]): Scene[] => [
+  scene({ card: "pitch", title: BRAND_DOMAIN, label: panel, options: rows, text: call(l, n), duration: PITCH_SECONDS, mood: "wow", camera: "corner" }),
+];
+
 /** The scenes of one closing clip, 3 to 4.5 s long, in the language `l`. */
 export function endClipScenes(id: EndClipId, l: Lang): Scene[] {
   switch (id) {
+    case "pitch_accuracy":
+      return pitch(l, 0, "ring", ["74%", tr(l, "Deine Genauigkeit")]);
+    case "pitch_bestmoves":
+      return pitch(l, 1, "ring", ["61%", tr(l, "Deine Bestzüge")]);
+    case "pitch_endgame":
+      return pitch(l, 2, "ring", ["82%", tr(l, "Genauigkeit im Endspiel")]);
+    case "pitch_mistakes":
+      return pitch(l, 1, "bars", [tr(l, "!Gabeln übersehen | 38%"), tr(l, "Figuren einstellen | 27%"), tr(l, "Zu spät rochiert | 19%")]);
+    case "pitch_openings":
+      return pitch(l, 2, "bars", [tr(l, "Italienisch | 61%"), tr(l, "Sizilianisch | 48%"), tr(l, "!Damengambit | 33%")]);
+    case "pitch_phases":
+      return pitch(l, 0, "bars", [tr(l, "Eröffnung | 12%"), tr(l, "!Mittelspiel | 54%"), tr(l, "Endspiel | 34%")]);
+    case "pitch_patterns":
+      return pitch(l, 1, "bars", [tr(l, "!Springergabel | 71%"), tr(l, "Grundreihe | 64%"), tr(l, "Spieß | 22%")]);
+    case "pitch_free":
+      return pitch(l, 0, "stat", ["0 EUR", tr(l, "Jede Partie, jeder Zug, ohne Limit.")]);
+    case "pitch_import":
+      return pitch(l, 2, "stat", [tr(l, "1 Klick"), tr(l, "Deine Partien von chess.com und Lichess.")]);
+    case "pitch_nosignup":
+      return pitch(l, 1, "stat", [tr(l, "Ohne Anmeldung"), tr(l, "Name eingeben, fertig.")]);
+    case "pitch_league":
+      return pitch(l, 0, "table", [tr(l, "Alex | 1640"), tr(l, "Sam | 1585"), tr(l, "> Du | 1510"), tr(l, "Kim | 1475")]);
+    case "pitch_friends":
+      return pitch(l, 2, "table", [tr(l, "Mia | 78%"), tr(l, "Leo | 74%"), tr(l, "> Du | 71%"), tr(l, "Jan | 66%")]);
+    case "pitch_chips":
+      return pitch(l, 0, "chips", [tr(l, "Gratis"), tr(l, "Ohne Anmeldung"), tr(l, "Im Browser")]);
+    case "pitch_modes":
+      return pitch(l, 1, "chips", [tr(l, "Analyse"), tr(l, "Training"), tr(l, "Liga")]);
+    case "pitch_graph":
+      return pitch(l, 2, "graph", [tr(l, "Der Patzer")]);
     case "search":
       return [card("search", { title: tr(l, "schach genauigkeit"), options: [tr(l, "wie genau spiele ich"), tr(l, "partie analysieren gratis")], text: `*${BRAND_DOMAIN}*`, mood: "think" }), address(l, tr(l, "Finde es in deinen Partien"))];
     case "ask":
@@ -264,12 +343,12 @@ export function endClipScenes(id: EndClipId, l: Lang): Scene[] {
 /** The variant a project gets when it is left to chance: always the same for the same project, different between neighbours. */
 export function pickEndClip(seed: string): EndClipId {
   const n = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 11);
-  return END_CLIP_IDS[n % END_CLIP_IDS.length];
+  return PITCH_END_IDS[n % PITCH_END_IDS.length];
 }
 
 /** A variant by chance (`roll` 0..1, Math.random by default), different from `except` so a second roll really changes the clip. */
 export function randomEndClip(except?: EndClipId, roll: () => number = Math.random): EndClipId {
-  const pool = END_CLIP_IDS.filter((id) => id !== except);
+  const pool = PITCH_END_IDS.filter((id) => id !== except);
   return pool[Math.min(pool.length - 1, Math.floor(roll() * pool.length))];
 }
 
@@ -280,7 +359,7 @@ export const hasEndClip = (project: StudioProject): boolean => project.scenes.so
 export function currentEndClip(project: StudioProject): EndClipId | null {
   const now = project.scenes.find((s) => s.endClip);
   if (!now) return null;
-  const key = (s: Scene) => JSON.stringify([s.card, s.title, s.options, s.fen, s.moves]);
+  const key = (s: Scene) => JSON.stringify([s.card, s.title, s.label, s.options, s.fen, s.moves]);
   return END_CLIP_IDS.find((id) => key(endClipScenes(id, project.lang ?? "en")[0]) === key(now)) ?? null;
 }
 

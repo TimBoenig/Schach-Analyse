@@ -1074,7 +1074,7 @@ export function importAiScript(input: string, defaults: ImportDefaults = {}): Ai
         arrows: arrows.filter((a): a is StudioArrow => !!a).slice(0, 12),
         marks: marks.filter((m): m is StudioMark => !!m).slice(0, 16),
         card: card ?? "none",
-        options: card === "poll" ? options.slice(0, 3) : card === "chat" || card === "list" || card === "search" || card === "split" || card === "ticker" || card === "bars" || card === "ring" || card === "table" ? options : [],
+        options: card === "poll" ? options.slice(0, 3) : card === "chat" || card === "list" || card === "search" || card === "split" || card === "ticker" || card === "bars" || card === "ring" || card === "table" || card === "pitch" ? options : [],
         countdown: card === "question" || card === "poll" ? Math.min(10, Math.max(0, countdown ?? 3)) : 0,
         mood: MOODS[word(field(o, "stimmung", "mood"))] ?? (effects.includes("mate") ? "wow" : "happy"),
         effects: [...new Set(effects)],

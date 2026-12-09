@@ -6395,8 +6395,8 @@
   color: var(--accent);
 }
 
-/* ---- narrow screens: one column, docks under the preview, no grips */
-@media (max-width: 1100px) {
+/* ---- phones: one column, docks under the preview, no grips */
+@media (max-width: 700px) {
   .studio.nle,
   .studio.nle.no-left,
   .studio.nle.no-right,
@@ -6426,9 +6426,15 @@
   .nle-dock-body .studio-scenes ol {
     max-height: 60vh;
   }
+}
+
+/* ---- phones and tablets: the header wraps, the menu opens as a sheet, the tool bar scrolls sideways */
+@media (max-width: 1100px) {
   .nle-toolbar {
     flex: none;
     min-height: 44px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .nle-grip {
     display: none;
@@ -6459,6 +6465,86 @@
   .nle-status-hint,
   .nle-status span:nth-child(n + 4) {
     display: none;
+  }
+}
+
+/* ---- tablets, landscape (an iPad held wide): the three columns stay, only narrower, so the preview keeps its room */
+@media (min-width: 901px) and (max-width: 1280px) {
+  .studio.nle {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    grid-template-columns: 216px minmax(0, 1fr) 304px;
+    grid-template-rows: auto auto minmax(0, 1fr) 236px auto;
+  }
+  .studio.nle.no-left {
+    grid-template-columns: 0 minmax(0, 1fr) 304px;
+  }
+  .studio.nle.no-right {
+    grid-template-columns: 216px minmax(0, 1fr) 0;
+  }
+  .studio.nle.no-left.no-right {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+  }
+  .studio.nle.no-bottom {
+    grid-template-rows: auto auto minmax(0, 1fr) 0 auto;
+  }
+  .studio.nle .studio-top {
+    flex-wrap: nowrap;
+    height: 44px;
+    padding: 0 10px;
+  }
+  .nle-menubar {
+    order: 0;
+    flex: 0 1 auto;
+  }
+}
+
+/* ---- tablets, upright (an iPad held tall): the preview on top at full width, the timeline under it, the two side docks next to each other at the foot; nothing scrolls the page */
+@media (min-width: 701px) and (max-width: 900px) {
+  .studio.nle,
+  .studio.nle.no-left,
+  .studio.nle.no-right,
+  .studio.nle.no-bottom {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) 214px 34vh auto;
+    grid-template-areas: "top top" "tool tool" "stage stage" "bottom bottom" "left right" "status status";
+  }
+  .studio.nle.no-left {
+    grid-template-areas: "top top" "tool tool" "stage stage" "bottom bottom" "right right" "status status";
+  }
+  .studio.nle.no-right {
+    grid-template-areas: "top top" "tool tool" "stage stage" "bottom bottom" "left left" "status status";
+  }
+  .studio.nle.no-left.no-right {
+    grid-template-rows: auto auto minmax(0, 1fr) 214px 0 auto;
+  }
+  .studio.nle .studio-stage {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .studio.nle.no-bottom {
+    grid-template-rows: auto auto minmax(0, 1fr) 0 34vh auto;
+  }
+}
+
+/* The tool bar wraps on a tall tablet, so Export and the sound switch never slide out of sight */
+@media (min-width: 701px) and (max-width: 900px) {
+  .nle-toolbar {
+    flex-wrap: wrap;
+    overflow: visible;
+    row-gap: 6px;
+    padding-block: 6px;
+  }
+}
+
+/* ---- touch: the preview is dragged with a finger (layers, photos, films, the move badge), so it must not scroll the page */
+@media (min-width: 701px) and (pointer: coarse) {
+  .studio-canvas {
+    touch-action: none;
   }
 }
 
