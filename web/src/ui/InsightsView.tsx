@@ -1,5 +1,6 @@
 import {
   type DeepInsights,
+  type PlayerProfile,
   type GameTypeStat,
   type MoveBucket,
   type PrecisionStats,
@@ -14,12 +15,10 @@ import { CountUp, Foot, Hero, HeroStat, WdlBar } from "./kit";
 import { balanceText } from "./labels";
 import { navigate } from "./router";
 import { ConditionFinder } from "./stats/Lab";
-import { NeedNames } from "./Coach";
-import { PageHeader } from "./Layout";
-import { GuideButton, usePageGuide } from "./stage/PageGuide";
-import { type InsightsSection, Section, SectionHead, SectionJump, sectionOf, STAT_SECTIONS } from "./StatsLayout";
+import { ResultsBlock } from "./stats/Results";
+import { Tile } from "./stats/Tile";
+import { type InsightsSection, Section, SectionHead, sectionOf } from "./StatsLayout";
 import { useNarrow } from "./useNarrow";
-import { FilterBar, filtersActive, useProfile } from "./useProfile";
 import { t, tj, dec } from "../i18n";
 
 // Buckets below these sizes are drawn faint: the numbers are real but too thin
@@ -274,74 +273,11 @@ function errorRows(buckets: MoveBucket[]): BarRow[] {
     }));
 }
 
-function Tile({ title, sub, span, children }: { title: string; sub?: string; span: 4 | 6 | 8 | 12; children: preact.ComponentChildren }) {
-  return (
-    <section class={`card tile span-${span}`}>
-      <div class="tile-head">
-        <h3>{title}</h3>
-        {sub && <span class="tile-sub">{sub}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-export function InsightsView() {
-  const { profile, usernames, loading, error, filters, setFilters } = useProfile({ page: "insights" });
+/** Ergebnisse part of the Statistik page below the results block: opponents, game flow and habits, as grid children. */
+export function InsightsBody({ profile }: { profile: PlayerProfile }) {
   const narrow = useNarrow();
-  const ready = Boolean(profile && profile.total_games > 0);
-  usePageGuide("insights", ready);
-
-  const header = <PageHeader toolbar={<FilterBar filters={filters} onChange={setFilters} />} actions={ready ? <GuideButton id="insights" /> : undefined} />;
-
-  if (usernames && !usernames.length) {
-    return (
-      <div>
-        <PageHeader />
-        <NeedNames what={t("zeige ich dir hier Muster aus deinen Partien.")} />
-      </div>
-    );
-  }
-  if (loading && !profile) {
-    return (
-      <div>
-        {header}
-        <div class="dash">
-          <div class="skeleton span-12" style={{ height: "140px" }} />
-          {[0, 1, 2].map((k) => (
-            <div key={k} class="skeleton span-4" style={{ height: "320px" }} />
-          ))}
-        </div>
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div>
-        {header}
-        <p class="error">{error}</p>
-      </div>
-    );
-  }
-  const d = profile?.deep;
-  if (!profile || !d) {
-    return (
-      <div>
-        {header}
-        <div class="empty">
-          <p>
-            {profile && profile.total_games
-              ? t("Analysiere zuerst ein paar Partien, dann zeigt dir diese Seite, wann, wo und womit du Punkte verlierst.")
-              : t("Keine Partien gefunden{0}.", { 0: filtersActive(filters) ? t(" (mit diesen Filtern)") : "" })}
-          </p>
-          <button class="btn primary" onClick={() => navigate({ view: "games" })}>
-            
-            {t("Zu den Partien")}
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const d = profile.deep;
+  if (!d) return null;
 
   const overall = profile.overview.score_pct as number;
   const o = profile.overview;
@@ -378,10 +314,7 @@ export function InsightsView() {
     narrow ? <BarList rows={scoreRows(buckets, overall)} referenceLabel={t("Dein Schnitt")} /> : <ColumnChart columns={scoreColumns(buckets)} max={100} reference={scoreRef} />;
 
   return (
-    <div style={{ opacity: loading ? 0.6 : 1 }}>
-      {header}
-      <SectionJump sections={STAT_SECTIONS.insights} />
-      <div class="dash">
+    <>
         <SectionHead section={sec("blick")} quiet />
         <Hero
           kicker={t("Ergebnisse · {plural}", { plural: plural(o.games, t("Partie"), t("Partien")) })}
@@ -409,6 +342,9 @@ export function InsightsView() {
           <WdlBar wins={o.wins} draws={o.draws} losses={o.losses} />
           {profile.facts.length > 0 && <ConditionFinder facts={profile.facts} />}
         </Hero>
+        <Section section={sec("resultate")} defaultOpen>
+          <ResultsBlock profile={profile} />
+        </Section>
         {d.feedback.length > 0 && (
           <section class="card tile span-12 feedback-card">
             <div class="tile-head">
@@ -527,7 +463,6 @@ export function InsightsView() {
             )}
           </Tile>
         </Section>
-      </div>
-    </div>
+    </>
   );
 }

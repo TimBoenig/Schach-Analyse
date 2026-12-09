@@ -1,0 +1,106 @@
+/* ==========================================================================
+   Nova "Ergebnisse" block of the statistics page: form strip, endings,
+   balance per time control.
+   ========================================================================== */
+
+.rs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 16px;
+}
+.rs-pip {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s var(--ease);
+}
+.rs-pip:hover {
+  transform: translateY(-2px);
+}
+.rs-pip.win {
+  background: var(--win);
+}
+.rs-pip.draw {
+  background: var(--draw);
+}
+.rs-pip.loss {
+  background: var(--loss);
+}
+.rs-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 36px;
+}
+.rs-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rs-facts strong {
+  font-size: 20px;
+}
+
+.rs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.rs-table th,
+.rs-table td {
+  padding: 10px 12px 10px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+.rs-table thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.rs-table tbody tr + tr > * {
+  border-top: 1px solid var(--border);
+}
+.rs-table .tnum {
+  text-align: right;
+}
+.rs-table .rs-bar {
+  min-width: 160px;
+}
+.rs-table .rs-bar .ar-wdl {
+  margin-bottom: 4px;
+}
+.rs-table .ok {
+  color: var(--win);
+}
+.rs-table .bad {
+  color: var(--loss);
+}
+.rs-table tr.faint {
+  opacity: 0.6;
+}
+
+/* ---------- jump bar of the merged statistics page ---------- */
+
+.st-jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 8px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--bg);
+}
+.st-jump::-webkit-scrollbar {
+  display: none;
+}
+.st-jump .chip {
+  flex: none;
+}

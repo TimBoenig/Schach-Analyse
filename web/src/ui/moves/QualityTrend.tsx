@@ -37,7 +37,7 @@ export function QualityTrend({ full, loading }: { full: PlayerProfile | null; lo
 
   return (
     <>
-      <div class="span-12 sec-head" id="s-verlauf">
+      <div class="span-12 sec-head" id="s-zugverlauf">
         <div>
           <h2>{t("Verlauf")}</h2>
           <p>{t("Werden deine Züge besser? Pro Monat über deine ganze Geschichte, unabhängig vom Zeitraum oben.")}</p>

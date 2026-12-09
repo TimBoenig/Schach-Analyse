@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { enqueue, cancelCurrent, subscribeQueue, type QueueState } from "../app/analysisService";
 import { LiveDepth } from "./LiveDepth";
-import { DEPTH_PRESETS, deeperPreset, settingsLabel, type DepthPreset } from "../domain/analysisDepth";
+import { DEPTH_PRESETS, PRESET_ORDER, deeperPreset, settingsLabel, type DepthPreset } from "../domain/analysisDepth";
 import { lineScoreWhite, pvToSan } from "../domain/analyzer";
 import { explainStored } from "../domain/explainStored";
 import { getWinProbability } from "../domain/math";
@@ -21,7 +21,7 @@ import { BrilliantFx } from "./BrilliantFx";
 import { Board, type Arrow, type Promotion } from "./Board";
 import { IconArrow, IconBack, IconBolt, IconSpark, IconChevron, IconFreeBoard, IconFirst, IconFlip, IconInfo, IconLast, IconNext, IconPlay, IconPrev, IconSearch, IconStop, IconTrash } from "./icons";
 import { useHoldRepeat } from "./hold";
-import { MoreMenu } from "./MoreMenu";
+import { MoreMenu, type MenuItem } from "./MoreMenu";
 import { ClipLauncher, clipsAvailable } from "./studio/clipEntry";
 import { useNarrow } from "./useNarrow";
 import { PhoneReport, type SheetPart } from "./report/PhoneReport";
@@ -1076,6 +1076,16 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
   );
 
 
+  // The depth choice lives in the game's three-dot menu: every other preset re-runs this game from scratch.
+  const analysedDepth = Number(game.summary.analysis_depth) || DEPTH_PRESETS.normal.settings.depth;
+  const depthItems: MenuItem[] = PRESET_ORDER.map((p, k): MenuItem => ({
+    label: t("Neu analysieren: {name} (Tiefe {depth})", { name: DEPTH_PRESETS[p].name, depth: DEPTH_PRESETS[p].settings.depth }),
+    icon: <IconBolt />,
+    divider: k === 0,
+    disabled: Boolean(queued) || DEPTH_PRESETS[p].settings.depth === analysedDepth,
+    onSelect: () => void enqueue([row.id], { front: true, restart: true, settings: DEPTH_PRESETS[p].settings }),
+  }));
+
   return (
     <div class={`an-page${narrow ? " phone" : ""}${narrow && tab === "report" ? " sheet" : ""}`}>
       {narrow ? (
@@ -1103,6 +1113,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
               { label: t("Im Analysebrett"), icon: <IconFreeBoard />, divider: true, onSelect: () => navigate({ view: "board", fen }) },
               canClip && { label: t("TikTok-Clip erstellen"), icon: <IconPlay />, onSelect: () => setClipOpen(true) },
               { label: t("Seite erklären"), icon: <IconSpark />, onSelect: () => openStage({ kind: "page", subject: "analysis" }) },
+              ...depthItems,
               {
                 label: t("Partie löschen"),
                 icon: <IconTrash />,
@@ -1152,6 +1163,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
             label={t("Mehr zur Partie")}
             items={[
               { label: t("Seite erklären"), icon: <IconSpark />, onSelect: () => openStage({ kind: "page", subject: "analysis" }) },
+              ...depthItems,
               {
                 label: t("Partie löschen"),
                 icon: <IconTrash />,

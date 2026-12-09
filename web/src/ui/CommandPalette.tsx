@@ -8,7 +8,7 @@ import { IconSearch } from "./icons";
 import { MOD } from "./keys";
 import { formatDate, resultText, shortOpening } from "./labels";
 import { navigate, type Route } from "./router";
-import { openSection, STAT_SECTIONS, STATS_PAGES } from "./StatsLayout";
+import { openSection, STAT_SECTIONS } from "./StatsLayout";
 import { setTheme } from "./theme";
 import { ENGINE_NAME } from "../engine/info";
 import { t, tj } from "../i18n";
@@ -26,7 +26,7 @@ export const PAGES: { view: Route["view"]; label: string; key: string; keywords?
   { view: "home", label: t("Start"), key: "1" },
   { view: "games", label: t("Partien"), key: "2" },
   { view: "board", label: t("Partien › Analysebrett"), key: "9" },
-  { view: "profile", label: t("Statistik › Überblick"), key: "4", keywords: t("profil fähigkeiten stärken schwächen stil") },
+  { view: "profile", label: t("Statistik › Auswertung"), key: "4", keywords: t("profil fähigkeiten stärken schwächen stil") },
   { view: "insights", label: t("Statistik › Ergebnisse"), key: "5", keywords: t("einblicke entwicklung gegner bedenkzeit gewohnheiten") },
   { view: "moves", label: t("Statistik › Züge & Fehler"), key: "3", keywords: t("zugbilanz brillant großartig patzer fehler zugbewertungen") },
   { view: "openings", label: t("Statistik › Eröffnungen"), key: "6", keywords: t("repertoire eröffnungsbaum") },
@@ -114,7 +114,7 @@ export function CommandPalette({
       STAT_SECTIONS[view].map((sec) => ({
         id: `section-${view}-${sec.id}`,
         group: t("Statistiken"),
-        label: t("Statistik › {label} › {title}", { label: STATS_PAGES.find((p) => p.view === view)?.label, title: sec.title }),
+        label: t("Statistik › {label} › {title}", { label: view === "development" ? t("Entwicklung") : t("Auswertung"), title: sec.title }),
         hint: sec.cards.slice(0, 3).join(", "),
         keywords: `${sec.sub} ${sec.cards.join(" ")}`,
         run: () => openSection(view, sec.id),

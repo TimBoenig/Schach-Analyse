@@ -30,12 +30,10 @@ const AccountView = lazyView(() => import("./AccountView").then((m) => m.Account
 const AnalysisView = lazyView(() => import("./AnalysisView").then((m) => m.AnalysisView));
 const FreeBoardView = lazyView(() => import("./FreeBoardView").then((m) => m.FreeBoardView));
 const GamesView = lazyView(() => import("./GamesView").then((m) => m.GamesView));
-const InsightsView = lazyView(() => import("./InsightsView").then((m) => m.InsightsView));
 const LegalView = lazyView(() => import("./LegalView").then((m) => m.LegalView));
-const MovesView = lazyView(() => import("./MovesView").then((m) => m.MovesView));
 const OpeningsView = lazyView(() => import("./OpeningsView").then((m) => m.OpeningsView));
 const PlayersView = lazyView(() => import("./PlayersView").then((m) => m.PlayersView));
-const ProfileView = lazyView(() => import("./ProfileView").then((m) => m.ProfileView));
+const StatsPage = lazyView(() => import("./StatsPage").then((m) => m.StatsPage));
 const DevelopmentView = lazyView(() => import("./progress/DevelopmentView").then((m) => m.DevelopmentView));
 const SettingsView = lazyView(() => import("./SettingsView").then((m) => m.SettingsView));
 const TrainingView = lazyView(() => import("./TrainingView").then((m) => m.TrainingView));
@@ -223,18 +221,16 @@ export function App() {
         <Sidebar route={route} area={area} analysing={analysing} onNavigate={open} onSearch={() => setOverlay("palette")} onKeys={() => setOverlay("keys")} />
         <Dock area={area} analysing={analysing} onNavigate={open} />
         <main class="main" data-view={route.view}>
-          <ErrorBoundary key={route.view}>
+          <ErrorBoundary key={route.view === "insights" || route.view === "moves" ? "profile" : route.view}>
             {route.view === "home" && <HomeView />}
             {route.view === "games" && <GamesView openImport={Boolean(route.import)} />}
             {route.view === "analysis" && <AnalysisView gameId={route.gameId} ply={route.ply} />}
             {route.view === "board" && <FreeBoardView key={route.fen ?? ""} fen={route.fen} />}
-            {route.view === "profile" && <ProfileView />}
+            {(route.view === "profile" || route.view === "insights" || route.view === "moves") && <StatsPage />}
             {route.view === "development" && <DevelopmentView />}
             {route.view === "players" && <PlayersView key={route.playerId ?? route.tab ?? ""} playerId={route.playerId} tab={route.tab} />}
             {route.view === "trophies" && <TrophiesView key={route.playerId ?? ""} playerId={route.playerId} />}
-            {route.view === "insights" && <InsightsView />}
             {route.view === "openings" && <OpeningsView />}
-            {route.view === "moves" && <MovesView />}
             {route.view === "training" && (
               // A new tab or deep link starts fresh (and leaves a running session).
               <TrainingView key={`${route.tab ?? ""}/${route.category ?? ""}`} tab={route.tab} category={route.category} />
