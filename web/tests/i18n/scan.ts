@@ -72,6 +72,8 @@ export function scan(): Scan {
   for (const path of walk(SRC)) {
     const file = relative(SRC, path).replace(/\\/g, "/");
     if (file.startsWith("i18n/")) continue;
+    // The coach's lines are German/English pairs by design; tests/domain/coachLines.test.ts checks that each pair is complete.
+    if (file.startsWith("domain/coach/lines/")) continue;
     const code = readFileSync(path, "utf8");
     const sf = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const stored = STORED_GERMAN.some((s) => file.startsWith(s));

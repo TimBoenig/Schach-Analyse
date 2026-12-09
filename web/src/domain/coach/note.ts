@@ -1,0 +1,252 @@
+// Turns a verdict into what Lucena says: a reaction, the concrete reasons, a
+// remark about the run of moves, and a tip. Which parts appear depends on the
+// move (errors always teach, good moves only now and then), on what she said
+// lately (nothing repeats) and on how much the player wants to hear.
+import type { Lang } from "../../i18n";
+import { describeIdea } from "../explainCauses";
+import { Board, moveFromUci } from "../tactics/board";
+import type { Classification } from "../types";
+import { OCCASION, REACTION, STREAK } from "./lines/reactions";
+import { BETTER, LEFT_BOOK, OPENING_NAME, QUIET } from "./lines/reasons";
+import { THEME_NAME } from "./lines/review";
+import { HINT, OWN_HURT, OWN_MOVE, TAKEBACK } from "./lines/moments";
+import { TIPS } from "./lines/tips";
+import type { Pool } from "./pair";
+import { Picker } from "./pick";
+import type { CoachSession } from "./session";
+import { isError } from "./theme";
+import type { CoachNote, Intensity, Mood, Verdict } from "./types";
+
+export function moodFor(c: Classification | ""): Mood {
+  switch (c) {
+    case "Brilliant":
+    case "Great":
+      return "wow";
+    case "Inaccuracy":
+      return "think";
+    case "Mistake":
+    case "Miss":
+    case "Blunder":
+      return "sad";
+    default:
+      return "happy";
+  }
+}
+
+const POOL_OF: Partial<Record<Classification, string>> = {
+  Brilliant: "brilliant",
+  Great: "great",
+  Best: "best",
+  Excellent: "excellent",
+  Good: "good",
+  Book: "book",
+  Inaccuracy: "inaccuracy",
+  Mistake: "mistake",
+  Miss: "miss",
+  Blunder: "blunder",
+};
+
+export interface NoteOptions {
+  lang: Lang;
+  intensity?: Intensity;
+  /** Whether the position after the move is still in the opening book, and its name. */
+  book?: { inBook: boolean; name: string | null };
+  /** Take-backs are allowed in this game. */
+  takebackAllowed?: boolean;
+}
+
+/** The name of a tip theme in the language, for "that is the second time: forks". */
+export function themeName(theme: string, lang: Lang): string {
+  const n = THEME_NAME[theme];
+  return n ? (lang === "en" ? n[1] : n[0]) : theme;
+}
+
+const STRONG = new Set<Classification>(["Best", "Excellent", "Great", "Brilliant"]);
+
+/** A plain note with just a sentence, for greetings, hints and the end of the game. */
+export function infoNote(session: CoachSession, kind: CoachNote["kind"], headline: string, mood: Mood = "happy", ply = 0): CoachNote {
+  return {
+    id: session.newId(),
+    kind,
+    ply,
+    classification: "",
+    mood,
+    headline,
+    reasons: [],
+    extra: null,
+    tip: null,
+    theme: null,
+    arrows: [],
+    squares: [],
+    better: null,
+    takeback: null,
+  };
+}
+
+/** How a move sounds when Lucena reacts: the occasion beats the plain rating for the few that deserve it. */
+function headlineFor(v: Verdict, picker: Picker, lang: Lang): string {
+  const params = { san: v.san };
+  const say = (key: string, pool: Pool) => picker.line(key, pool, lang, params) ?? "";
+  if (v.checkmate) return say("occ:checkmate", OCCASION.checkmate);
+  const strongOrBad = isError(v.classification) || v.classification === "Brilliant" || v.classification === "Great";
+  if (!strongOrBad) {
+    if (v.promoted) return say("occ:promotion", OCCASION.promotion);
+    if (v.castled && picker.chance(0.85)) return say("occ:castle", OCCASION.castle);
+    if (v.forced && picker.chance(0.8)) return say("occ:forced", OCCASION.forced);
+    if (v.captured && v.winAfter - v.winBefore > 0.04 && picker.chance(0.45)) return say("occ:capture", OCCASION.capture);
+    if (v.recapture && picker.chance(0.25)) return say("occ:recapture", OCCASION.recapture);
+    if (v.gaveCheck && picker.chance(0.3)) return say("occ:check", OCCASION.check);
+  }
+  const rating = POOL_OF[v.classification] ?? "good";
+  return say(`react:${rating}`, REACTION[rating]);
+}
+
+/** Whether a tip goes with this move, by how it was rated and how much the player wants to hear. */
+function wantsTip(v: Verdict, session: CoachSession, intensity: Intensity, picker: Picker, repeated: boolean): boolean {
+  if (v.checkmate) return false;
+  if (repeated) return true;
+  const heavy = v.classification === "Mistake" || v.classification === "Blunder" || v.classification === "Miss";
+  if (heavy) return intensity !== "brief" || v.classification === "Blunder";
+  if (v.classification === "Inaccuracy") return intensity === "detailed" || (intensity === "normal" && picker.chance(0.55));
+  if (intensity === "brief") return false;
+  if (intensity === "detailed") return session.sinceTip >= 2;
+  return session.sinceTip >= 5 && picker.chance(0.6);
+}
+
+/**
+ * The note for one of the player's moves. Updates the session (streaks, theme
+ * counts, tips given), so call it exactly once per judged move.
+ */
+export function composeVerdictNote(v: Verdict, session: CoachSession, picker: Picker, opts: NoteOptions): CoachNote {
+  const lang = opts.lang;
+  const intensity = opts.intensity ?? "normal";
+  const error = isError(v.classification);
+  const before = { good: session.goodStreak, errors: session.errorStreak };
+  const { themeBefore } = session.record(v);
+
+  const headline = headlineFor(v, picker, lang);
+
+  // Concrete reasons: the explanation, cut to how much the player wants to hear.
+  const limit = intensity === "brief" ? 1 : intensity === "detailed" ? 3 : 2;
+  let reasons = v.reasons.slice(0, limit);
+  const namesBetter = (r: string) => !!v.bestSan && r.includes(v.bestSan);
+  if (error && v.bestSan && !v.isBest && !reasons.some(namesBetter)) {
+    const better = picker.line("reason:better", BETTER, lang, { best: v.bestSan });
+    if (better) reasons = [...reasons, better].slice(0, Math.max(limit, 1));
+  } else if (!error && !reasons.length && intensity !== "brief" && !v.checkmate && picker.chance(0.7)) {
+    const quiet = picker.line(`reason:quiet:${v.phase}`, QUIET[v.phase], lang);
+    if (quiet) reasons = [quiet];
+  }
+
+  // A run of moves, a recovery, a slump, a repeated kind of mistake: one remark at most.
+  const repeated = error && themeBefore >= 1 && v.theme !== "positional";
+  const recovered = STRONG.has(v.classification) && before.errors >= 1;
+  const hot = STRONG.has(v.classification) && before.good >= 2;
+  let extra: string | null = null;
+  if (repeated && picker.chance(0.9)) extra = picker.line("streak:repeat", STREAK.repeat, lang, { theme: themeName(v.theme, lang) });
+  else if (error && before.errors >= 1 && picker.chance(0.8)) extra = picker.line("streak:slump", STREAK.slump, lang);
+  else if (recovered && picker.chance(0.85)) extra = picker.line("streak:recover", STREAK.recover, lang);
+  else if (hot && picker.chance(0.55)) extra = picker.line("streak:hot", STREAK.hot, lang, { n: before.good + 1 });
+
+  // The opening: named once it is known, and a word when the player leaves the book.
+  const book = opts.book;
+  if (book && !extra) {
+    if (book.inBook && book.name && book.name !== session.openingName && picker.chance(0.9)) {
+      extra = picker.line("opening:name", OPENING_NAME, lang, { name: book.name });
+    } else if (!book.inBook && session.inBook && v.moveNumber >= 3 && picker.chance(0.8)) {
+      extra = picker.line("opening:left", LEFT_BOOK, lang);
+    }
+  }
+  if (book) {
+    if (book.inBook && book.name) session.openingName = book.name;
+    session.inBook = book.inBook;
+  }
+
+  let tip: string | null = null;
+  if (wantsTip(v, session, intensity, picker, repeated)) {
+    tip = picker.line(`tip:${v.theme}`, TIPS[v.theme], lang);
+    if (tip) session.tipGiven();
+  }
+
+  const heavy = v.classification === "Mistake" || v.classification === "Blunder" || v.classification === "Miss";
+  const takeback = heavy && opts.takebackAllowed ? picker.line("takeback:offer", TAKEBACK.offer, lang) : null;
+
+  return {
+    id: session.newId(),
+    kind: "verdict",
+    ply: v.ply,
+    classification: v.classification,
+    mood: moodFor(v.classification),
+    headline,
+    reasons,
+    extra,
+    tip,
+    theme: v.theme,
+    arrows: v.arrows,
+    squares: v.squares,
+    better: error && v.bestSan && v.bestUci && !v.isBest ? { san: v.bestSan, uci: v.bestUci } : null,
+    takeback,
+  };
+}
+
+export interface OwnMoveInfo {
+  uci: string;
+  san: string;
+  fenBefore: string;
+  /** Lucena chose a weaker move on purpose to give the player a chance. */
+  mercy: boolean;
+  /** The only good move there was. */
+  onlyMove: boolean;
+  /** Rating of the player's move before it, so a good one can be acknowledged. */
+  afterUser: Classification | "";
+  ply: number;
+}
+
+const OWN_KEY: Record<string, string> = {
+  develop: "develop",
+  castle: "castle",
+  "center-pawn": "centerPawn",
+  attack: "attack",
+  capture: "capture",
+  check: "check",
+  retreat: "retreat",
+  "rook-file": "rookFile",
+  "central-piece": "centralPiece",
+  king: "king",
+  promote: "promote",
+  move: "quiet",
+};
+
+/** How often each kind of own move is worth a remark; the rest she plays in silence. */
+const OWN_CHANCE: Record<string, number> = { castle: 1, promote: 1, check: 0.8, capture: 0.7, attack: 0.65, rookFile: 0.5, develop: 0.45, centerPawn: 0.5, centralPiece: 0.4, retreat: 0.5, king: 0.5, quiet: 0.3 };
+
+/** What Lucena says about her own move, or null when she just plays it. */
+export function composeOwnNote(info: OwnMoveInfo, session: CoachSession, picker: Picker, lang: Lang): CoachNote | null {
+  let key = "quiet";
+  try {
+    const idea = describeIdea(new Board(info.fenBefore), moveFromUci(info.uci));
+    key = OWN_KEY[idea.kind] ?? "quiet";
+  } catch {
+    // an unreadable move is just a quiet one
+  }
+  const params = { san: info.san };
+  let line: string | null = null;
+  if ((info.afterUser === "Brilliant" || info.afterUser === "Great") && picker.chance(0.6)) {
+    line = picker.line("own:hurt", OWN_HURT.bigLoss, lang, params);
+  } else if (info.mercy && picker.chance(0.45)) {
+    line = picker.line("own:mercy", OWN_MOVE.mercy, lang, params);
+  } else if (info.onlyMove && picker.chance(0.7)) {
+    line = picker.line("own:best", OWN_MOVE.best, lang, params);
+  } else if (picker.chance(OWN_CHANCE[key] ?? 0.3)) {
+    line = picker.line(`own:${key}`, OWN_MOVE[key], lang, params);
+  }
+  if (!line) return null;
+  return infoNote(session, "own", line, "happy", info.ply);
+}
+
+/** Lucena's words when a hint arrives, with the move it points at. */
+export function composeHintNote(session: CoachSession, picker: Picker, lang: Lang, best: { san: string; uci: string } | null, ply: number): CoachNote {
+  const note = infoNote(session, "hint", picker.line("hint:given", HINT.given, lang) ?? "", "think", ply);
+  note.better = best;
+  return note;
+}
