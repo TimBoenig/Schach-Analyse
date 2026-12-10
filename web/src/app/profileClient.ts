@@ -4,7 +4,9 @@ import type { PlayerProfile } from "../domain/profile";
 import type { StoredGame } from "../domain/types";
 import type { ProfileRequest } from "./profile.worker";
 import { lang, t } from "../i18n";
+import { localDay } from "../domain/training/progress";
 import { recoverFromChunkError } from "./chunkReload";
+import { readStoredProfile, writeStoredProfile } from "./profileStore";
 
 let worker: Worker | null = null;
 let seq = 0;
@@ -29,25 +31,39 @@ export interface ProfileInput {
 const sent = new Map<string, StoredGame>();
 
 function cacheKey(req: ProfileInput): string {
-  let newest = 0;
-  for (const g of req.games) newest = Math.max(newest, g.updated_at ?? 0);
-  return JSON.stringify([req.usernames, req.format, req.date, req.color, req.games.length, newest]);
+  // Every game's version goes in, not only the newest: a game that arrives by
+  // sync keeps its older time stamp, and the stored profile outlives the page.
+  let versions = 0;
+  for (const g of req.games) versions = (Math.imul(versions, 31) + ((g.updated_at ?? 0) % 1_000_000_007)) | 0;
+  return JSON.stringify([req.usernames, req.format, req.date, req.color, req.games.length, versions]);
 }
+
+// The stored copy also depends on the day (relative periods, "today"), the
+// language of the labels and the app build (the profile code may have changed).
+// `import.meta.url` names this file's chunk, whose hash changes with any build
+// that changes the worker, since the worker's file name is written into it.
+const storedKey = (key: string) => JSON.stringify([key, lang(), localDay(), import.meta.url]);
 
 export function buildProfileInWorker(req: ProfileInput): Promise<PlayerProfile> {
   const key = cacheKey(req);
   const hit = cache.get(key);
   if (hit) return hit;
-  const { games, ...rest } = req;
-  const upserts: StoredGame[] = [];
-  for (const g of games) {
-    if (sent.get(g.id) !== g) {
-      upserts.push(g);
-      sent.set(g.id, g);
+  const p = (async () => {
+    const stored = await readStoredProfile<PlayerProfile>(storedKey(key));
+    if (stored) return stored;
+    const { games, ...rest } = req;
+    const upserts: StoredGame[] = [];
+    for (const g of games) {
+      if (sent.get(g.id) !== g) {
+        upserts.push(g);
+        sent.set(g.id, g);
+      }
     }
-  }
-  const msg: Omit<ProfileRequest, "id"> = { ...rest, gameIds: games.map((g) => g.id), upserts };
-  const p = runInWorker<PlayerProfile>(msg);
+    const msg: Omit<ProfileRequest, "id"> = { ...rest, gameIds: games.map((g) => g.id), upserts };
+    const profile = await runInWorker<PlayerProfile>(msg);
+    void writeStoredProfile(storedKey(key), profile);
+    return profile;
+  })();
   cache.set(key, p);
   p.catch(() => cache.delete(key));
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);

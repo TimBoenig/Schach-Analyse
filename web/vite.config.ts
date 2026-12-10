@@ -1,14 +1,45 @@
 import preact from "@preact/preset-vite";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { VitePWA } from "vite-plugin-pwa";
 
 import { BRAND } from "./src/brand";
+
+// main.tsx imports the app (boot.tsx) only after the page language is known, so
+// the browser found out about the app's biggest file only after the entry had
+// run: one more round trip before anything shows, which costs most on a phone.
+// The links let it download the app and its libraries alongside the entry.
+function preloadBoot(): Plugin {
+  return {
+    name: "preload-boot",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        const bundle = ctx.bundle;
+        if (!bundle) return;
+        const boot = Object.values(bundle).find((c) => c.type === "chunk" && c.moduleIds.some((id) => id.endsWith("/src/boot.tsx")));
+        if (!boot || boot.type !== "chunk") return;
+        const js = new Set<string>([boot.fileName]);
+        for (const name of boot.imports) js.add(name);
+        // The entry and its own preloads are already on the page.
+        for (const f of js) if (html.includes(`/${f}"`)) js.delete(f);
+        const css = [...(boot.viteMetadata?.importedCss ?? [])];
+        return [
+          ...[...js].map((f) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `/${f}` }, injectTo: "head" as const })),
+          ...css.map((f) => ({ tag: "link", attrs: { rel: "preload", as: "style", crossorigin: true, href: `/${f}` }, injectTo: "head" as const })),
+        ];
+      },
+    },
+  };
+}
 
 export default defineConfig({
   // The profile worker loads the English texts on demand, which needs a module worker.
   worker: { format: "es" },
   plugins: [
     preact(),
+    preloadBoot(),
     VitePWA({
       // "prompt": a new version waits until src/app/appUpdate.ts swaps it in at a
       // safe moment. "autoUpdate" reloaded every open page the moment the new
