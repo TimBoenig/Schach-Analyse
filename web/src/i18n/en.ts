@@ -9069,4 +9069,13 @@ export const EN: Record<string, string> = {
   "Ton als Audiodatei speichern": "Save audio as file",
   "Ton wieder an": "Unmute clip",
   "{name} (Ton)": "{name} (audio)",
+  "Altes Radio": "Old radio",
+  "Bass": "Bass",
+  "Höhen": "Treble",
+  "Klang": "Tone",
+  "Rumpeln entfernen (unter 80 Hz)": "Remove rumble (below 80 Hz)",
+  "Stimme klarer": "Clearer voice",
+  "Telefon": "Phone",
+  "Wärmer": "Warmer",
+  "Brillanter": "Brighter",
 };
