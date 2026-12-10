@@ -27,11 +27,16 @@ setzen und den Inhalt der HTML-Datei in „Message body“ einfügen:
 
 | Vorlage | Betreff | Datei |
 |---|---|---|
-| Confirm signup | `Willkommen bei EndGameKing – bitte bestätigen` | `confirm-signup.html` |
-| Reset Password | `Neues Passwort für EndGameKing` | `reset-password.html` |
-| Magic Link | `Dein Anmeldelink für EndGameKing` | `magic-link.html` |
-| Change Email Address | `Neue E-Mail-Adresse bestätigen` | `change-email.html` |
+| Confirm signup | `Willkommen bei EndGameKing / Welcome to EndGameKing` | `confirm-signup.html` |
+| Reset Password | `Neues Passwort / New password – EndGameKing` | `reset-password.html` |
+| Magic Link | `Dein Anmeldelink / Your sign-in link – EndGameKing` | `magic-link.html` |
+| Change Email Address | `Neue E-Mail-Adresse / Confirm new email – EndGameKing` | `change-email.html` |
 
+
+**Sprache:** Jede Datei enthält Deutsch und Englisch. Gewählt wird nach
+`user_metadata.lang` (die App setzt es bei Registrierung und Anmeldung, siehe
+`sync.ts`); fehlt es, kommt Deutsch. Der Betreff ist ein einzelnes Feld und
+deshalb zweisprachig.
 
 **Wichtig für die Zustellung:** Die Links in den Vorlagen führen auf
 `{{ .SiteURL }}/#token_hash=…`, also auf die eigene Domain und nicht auf
