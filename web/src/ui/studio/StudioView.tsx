@@ -24,7 +24,8 @@ import { MediaLibraryPanel, importMedia, pickMediaFiles, useMediaLibrary } from 
 import { mediaActions } from "./media/mediaActions";
 import { ExportDialog } from "./media/ExportDialog";
 import { encodeWav, type ExportPlan } from "./media/exportProfiles";
-import { addMediaFiles, addToTimeline, lengthOf, loadMediaLibrary, sameMedia, type MediaItem } from "./media/mediaLibrary";
+import { addMediaFiles, addToTimeline, lengthOf, loadMediaLibrary, mediaFile, sameMedia, type MediaItem } from "./media/mediaLibrary";
+import { audioActions, detachAudio, extractAudioFile, isSoundOff, normalizeGain, setSoundOff, withFx as withClipFx } from "./media/audioEdit";
 import { probeFile } from "./media/probe";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
 import { MUSIC_LABEL, type MusicId } from "./music";
@@ -102,7 +103,7 @@ import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
 import { PgnImport } from "./PgnImport";
 import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
-import { clipLength } from "./tracks";
+import { clipLength, type TrackClip } from "./tracks";
 import { boxHandle, clipAt, clipBox, layerFx, moveFx, scaleFx, type ClipSpot } from "./clipLayer";
 import { fxOf } from "./fx/clipRender";
 import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, overlayHandle, rememberImage, spotPlace } from "./overlays";
@@ -1783,12 +1784,66 @@ export function StudioView() {
       run: () => (onTimeline() ? a.run() : own.run()),
     } as StudioAction;
   });
-  const clipArgs = { project, timeline, sel, overlay: ovSel, clip: clipSel, library: mediaLib, size: [W, H] as [number, number], time, onProject: update, onSeek: seekTo };
+  // Sound of the free clips (media/audioEdit.ts): detach a film's sound onto an audio track, save it as a WAV, mute, level.
+  const audioClip = (id: string | null = clipSel) => {
+    const c = id ? project.clips?.find((x) => x.id === id) : undefined;
+    return c ? { clip: c, item: mediaLib.find((m) => m.id === c.media && !m.source), project } : null;
+  };
+  const detachClipAudio = (id: string | null = clipSel) => {
+    const cur = audioClip(id);
+    if (!cur) return;
+    const out = detachAudio(project, cur.clip.id, cur.item, newId);
+    if (!out) return;
+    update(() => out.project, t("Ton abtrennen"));
+    setClipSel(out.clip.id);
+  };
+  const extractClipAudio = async (id: string | null = clipSel): Promise<string> => {
+    const cur = audioClip(id);
+    const blob = cur?.item ? await mediaFile(cur.item.id) : null;
+    if (!cur?.item || !blob) return t("Die Datei ist nicht mehr in der Bibliothek.");
+    try {
+      const file = await extractAudioFile(cur.item, blob, (d) => audio().decode(d));
+      const r = await addMediaFiles([{ file, folder: cur.item.folder }], probeFile, () => newId("m"));
+      return r.added.length ? t("Als „{name}“ in der Medienbibliothek gespeichert.", { name: file.name }) : t("Diese Audiodatei ist schon in der Medienbibliothek.");
+    } catch {
+      return t("Der Film hat keinen lesbaren Ton.");
+    }
+  };
+  const setClipById = (id: string, fn: (c: TrackClip) => TrackClip, label: string) => update((p) => ({ ...p, clips: (p.clips ?? []).map((x) => (x.id === id ? fn(x) : x)) }), label);
+  const toggleClipSound = (id: string | null = clipSel) => {
+    const cur = audioClip(id);
+    if (cur) setClipById(cur.clip.id, (c) => setSoundOff(c, !isSoundOff(c)), t("Clip stumm"));
+  };
+  const normalizeClip = (id: string | null = clipSel) => {
+    const cur = audioClip(id);
+    const g = cur?.item?.peaks ? normalizeGain(cur.item.peaks, cur.clip.start, cur.clip.end) : null;
+    if (cur && g !== null) setClipById(cur.clip.id, (c) => withClipFx(c, { volume: g === 1 ? undefined : g }), t("Lautstärke angleichen"));
+  };
+  /** Sound entries of a timeline clip's right-click menu. */
+  const clipAudioMenu = (id: string): MenuItem[] =>
+    audioActions({ clip: () => audioClip(id), detach: () => detachClipAudio(id), extract: () => void extractClipAudio(id), toggleSound: () => toggleClipSound(id), normalize: () => normalizeClip(id) })
+      .filter((a) => a.enabled !== false)
+      .map((a) => ({ label: a.label, onClick: a.run, ...(a.checked !== undefined ? { checked: a.checked } : {}) }));
+  const clipArgs = {
+    project,
+    timeline,
+    sel,
+    overlay: ovSel,
+    clip: clipSel,
+    library: mediaLib,
+    size: [W, H] as [number, number],
+    time,
+    onProject: update,
+    onSeek: seekTo,
+    onDetachAudio: (id: string) => detachClipAudio(id),
+    onExtractAudio: (id: string) => extractClipAudio(id),
+  };
   const actions: StudioAction[] = mergeActions(
     ownActions,
     timelineOwn,
     mediaActions({ importFiles: () => pickMediaFiles((f) => void importMedia(f, "")), openExport: () => setExportOpen(true), saveFrame, canExport: !!type && ready }),
     effectActions({ target: () => clipTarget(clipArgs) }) as StudioAction[],
+    audioActions({ clip: () => audioClip(), detach: () => detachClipAudio(), extract: () => void extractClipAudio(), toggleSound: () => toggleClipSound(), normalize: () => normalizeClip() }) as StudioAction[],
   );
   const actionMap = new Map(actions.map((a) => [a.id, a]));
   useShortcuts(actions, keymap, !session && !keysOpen);
@@ -1897,6 +1952,7 @@ export function StudioView() {
             }}
             bindMenu={ctx.bind}
             menuFor={timelineMenu}
+            clipMenu={clipAudioMenu}
             apiRef={tlApiRef}
             onMusicToClip={project.video.music === "file" && clipsLive && clips.music ? () => void musicToClip() : undefined}
             localKeys={false}

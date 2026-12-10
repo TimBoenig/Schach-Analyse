@@ -110,6 +110,8 @@ export interface EditTimelineProps {
   /** Right-click menus (ContextMenu.tsx): `bindMenu` makes the handlers, `menuFor` the entries for what was clicked. */
   bindMenu?: ReturnType<typeof useContextMenu>["bind"];
   menuFor?: (target: MenuTarget) => MenuItem[];
+  /** Extra right-click entries for one free clip (its sound: detach, mute, level ...). */
+  clipMenu?: (clipId: string) => MenuItem[];
   /** Filled by the timeline with its operations, for the editor's menus, tool bar and keymap (timelineActions.ts). */
   apiRef?: RefObject<TimelineApi | null>;
   /** The timeline answers its own default keys while it has the focus; switch off once the editor's keymap runs them. */
@@ -808,6 +810,10 @@ export function EditTimeline(p: EditTimelineProps) {
           ]
         : []),
       ...(r.kind === "clip" && p.onClipOpen ? [{ label: t("Eigenschaften"), onClick: () => p.onClipOpen!(r.id) }] : []),
+      ...(() => {
+        const extra = r.kind === "clip" && p.clipMenu && !locked ? p.clipMenu(r.id) : [];
+        return extra.length ? [{ sep: true as const }, ...extra] : [];
+      })(),
       { sep: true },
       { label: t("Löschen"), hint: t("Entf"), danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, false)), setItems([])) },
       { label: t("Ripple-Löschen"), hint: "Shift+Entf", danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, true)), setItems([])) },

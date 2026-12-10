@@ -14,6 +14,8 @@ import type { ClipFx } from "./clipFx";
 import { PropertiesPanel, type ClipTarget } from "./PropertiesPanel";
 import { SceneTransitionPanel } from "./TransitionsDock";
 import { ClipTrimPanel } from "./ClipTrimPanel";
+import { canDetach } from "../media/audioEdit";
+import { sourceTime } from "./clipFx";
 
 export interface ClipTabProps {
   project: StudioProject;
@@ -28,6 +30,10 @@ export interface ClipTabProps {
   time: number;
   onProject: (fn: (p: StudioProject) => StudioProject) => void;
   onSeek: (tk: number) => void;
+  /** Detaches the selected film's sound onto an audio track (media/audioEdit.ts). */
+  onDetachAudio?: (clipId: string) => void;
+  /** Saves the selected film's sound into the media library as a WAV file. */
+  onExtractAudio?: (clipId: string) => Promise<string>;
 }
 
 /** The selected scene or layer as a clip target for the properties panel and the clip actions; null when nothing fits. */
@@ -124,6 +130,10 @@ export function ClipTab(props: ClipTabProps) {
           item={clipItem}
           kt={clip.start + Math.max(0, Math.min(clipLength(clip), props.time - clip.position))}
           onClip={(fn) => props.onProject((pr) => ({ ...pr, clips: (pr.clips ?? []).map((x) => (x.id === clip.id ? fn(x) : x)) }))}
+          playhead={props.time >= clip.position && props.time < clip.position + clipLength(clip) ? sourceTime(fxOf(clip.props), props.time - clip.position, clip.start, clip.end) : null}
+          onSeek={(s) => props.onSeek(clip.position + Math.max(0, Math.min(clipLength(clip), (s - clip.start) / Math.max(0.01, fxOf(clip.props)?.speed ?? 1))))}
+          onDetach={props.onDetachAudio && canDetach(props.project, clip.id, clipItem) ? () => props.onDetachAudio!(clip.id) : undefined}
+          onExtract={props.onExtractAudio && clipItem?.kind === "video" && clipItem.hasAudio ? () => props.onExtractAudio!(clip.id) : undefined}
         />
       )}
       {target && !(mode === "clip" && clipItem?.kind === "audio") && <PropertiesPanel key={target.title} target={target} />}
