@@ -6643,6 +6643,11 @@
   align-items: center;
   gap: 6px;
 }
+.fx-eq-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .fx-db {
   font-variant-numeric: tabular-nums;
   font-size: 12px;

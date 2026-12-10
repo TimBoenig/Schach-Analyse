@@ -331,7 +331,17 @@ export class StudioAudio {
         g.gain.setValueAtTime(c.vol * volumeAtEnv(c.env, into), at0);
         for (const [s, v] of c.env) if (s > into) g.gain.linearRampToValueAtTime(c.vol * v, at0 + (s - into));
       } else g.gain.value = c.vol;
-      src.connect(g).connect(this.out);
+      // Tone controls (bass, voice, treble, rumble cut) sit between the file and its volume.
+      let head: AudioNode = src;
+      for (const f of c.eq ?? []) {
+        const bq = this.ctx.createBiquadFilter();
+        bq.type = f.type;
+        bq.frequency.value = f.frequency;
+        bq.gain.value = f.gain;
+        bq.Q.value = f.Q;
+        head = head.connect(bq);
+      }
+      head.connect(g).connect(this.out);
       // Offset and length are in file seconds: at 2x a timeline second uses two seconds of the file.
       src.start(now + Math.max(0, c.t - from), c.offset + into * rate, Math.max(0.01, (c.dur - into) * rate));
       this.live.push(src);
