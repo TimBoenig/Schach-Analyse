@@ -6954,6 +6954,8 @@
   .studio.nle .studio-viewbar .studio-top-gap {
     display: none;
   }
+}
+
 /* Sound of a clip: waveform with trim edges and fade handles (fx/AudioWaveEditor.tsx) */
 .fx-sound-row {
   display: flex;
