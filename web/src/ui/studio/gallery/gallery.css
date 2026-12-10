@@ -1,0 +1,257 @@
+/* Gallery dock (GalleryPanel.tsx): search, group chips, picture cards, a foot line with the last insert. */
+.studio-panel-body.gx {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 0;
+  overflow: hidden;
+  min-height: 0;
+}
+.gx-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-3);
+}
+.gx-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent);
+}
+.gx-search input,
+.gx-search input:focus {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.gx-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.gx-tabs button {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.gx-tabs button:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.gx-tabs button.on {
+  color: var(--bg);
+  background: var(--accent);
+}
+.gx-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.35;
+}
+.gx-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px 2px 10px;
+}
+.gx-section + .gx-section {
+  margin-top: 14px;
+}
+.gx-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.gx-more {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.gx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.gx-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow 0.12s, transform 0.12s;
+}
+.gx-card:hover,
+.gx-card:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  outline: none;
+}
+.gx-card:active {
+  transform: scale(0.97);
+}
+.gx-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: var(--gx-ratio, 9 / 16);
+  max-height: 190px;
+  background: #0b0d16;
+  overflow: hidden;
+}
+.gx-thumb img,
+.gx-live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.gx-wait {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.05) 50%, transparent 70%) 0 0 / 200% 100%;
+  animation: gx-shimmer 1.2s linear infinite;
+}
+.gx-wait.none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  animation: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-align: center;
+}
+@keyframes gx-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.gx-add {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.12s, transform 0.12s;
+}
+.gx-card:hover .gx-add,
+.gx-card:focus-visible .gx-add {
+  opacity: 1;
+  transform: none;
+}
+.gx-name {
+  padding: 5px 7px 0;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gx-desc {
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.gx-empty {
+  margin: 20px 4px;
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: center;
+}
+.gx-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin: 0 -10px;
+  padding: 0 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.gx-done {
+  flex: 1;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gx-undo {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gx-wait {
+    animation: none;
+  }
+  .gx-card,
+  .gx-add {
+    transition: none;
+  }
+}

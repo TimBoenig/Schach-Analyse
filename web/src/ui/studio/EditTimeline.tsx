@@ -5,6 +5,7 @@
 // Clips are selected (click, Ctrl/Shift+click, box), moved along and between tracks, trimmed at both ends, slipped
 // (Alt+drag), cut with the razor, and everything snaps to edges, markers and the playhead. The rules live in
 // trackOps.ts; this file turns pointer and keys into those operations.
+import { PRESET_DRAG_TYPE } from "./gallery/presets";
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -122,6 +123,8 @@ export interface EditTimelineProps {
   media?: (id: string) => MediaInfo | undefined;
   /** Files dropped from the computer onto a track (the media library imports them): second and track id. */
   onDropFiles?: (files: File[], at: number, track: string | null) => void;
+  /** A gallery preset (gallery/presets.ts) dropped at second `at`. */
+  onDropPreset?: (id: string, at: number) => void;
   /** The selection of free clips changed (properties panel of the effects part). */
   onClipSelect?: (ids: string[]) => void;
   /** A free clip was double-clicked (open its properties). */
@@ -734,7 +737,7 @@ export function EditTimeline(p: EditTimelineProps) {
   // ---- drag and drop from the media library (or files from the computer)
   const onDragOver = (e: DragEvent, row: Row) => {
     const types = e.dataTransfer?.types ?? [];
-    if (!types.includes(MEDIA_DRAG_TYPE) && !(types.includes("Files") && p.onDropFiles)) return;
+    if (!types.includes(MEDIA_DRAG_TYPE) && !(types.includes(PRESET_DRAG_TYPE) && p.onDropPreset) && !(types.includes("Files") && p.onDropFiles)) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
     setDropAt({ row: row.key, at: snapPoint(timeAt(e.clientX), []) });
@@ -744,6 +747,12 @@ export function EditTimeline(p: EditTimelineProps) {
     const dt = e.dataTransfer;
     if (!dt) return;
     const at = snapPoint(timeAt(e.clientX), []);
+    const preset = dt.getData(PRESET_DRAG_TYPE);
+    if (preset && p.onDropPreset) {
+      e.preventDefault();
+      p.onDropPreset(preset, at);
+      return;
+    }
     const raw = dt.getData(MEDIA_DRAG_TYPE);
     if (raw) {
       e.preventDefault();
@@ -1271,7 +1280,7 @@ export function EditTimeline(p: EditTimelineProps) {
               {row.kind === "track" ? trackLane(row) : laneRow(row)}
             </div>
           ))}
-          <div class="etl-row etl-newtrack" onDragOver={(e) => e.dataTransfer?.types.includes(MEDIA_DRAG_TYPE) && e.preventDefault()} onDrop={(e) => onDrop(e, null)}>
+          <div class="etl-row etl-newtrack" onDragOver={(e) => (e.dataTransfer?.types.includes(MEDIA_DRAG_TYPE) || e.dataTransfer?.types.includes(PRESET_DRAG_TYPE)) && e.preventDefault()} onDrop={(e) => onDrop(e, null)}>
             <div class="etl-h corner">
               <button class="etl-add" onClick={() => doAddTrack("video")}>
                 + {t("Spur")}

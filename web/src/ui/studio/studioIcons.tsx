@@ -45,6 +45,7 @@ const PATHS: Record<string, ComponentChildren> = {
   forward: <path d="m9 6 6 6-6 6" />,
   arrow: <path d="M5 19 19 5M10 5h9v9" />,
   dock: <path d="M3 4h18v16H3zM9 4v16M9 14h12" />,
+  gallery: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7" />,
 };
 
 export type IconName = keyof typeof PATHS;

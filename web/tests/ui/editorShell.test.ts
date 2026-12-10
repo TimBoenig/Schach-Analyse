@@ -126,7 +126,8 @@ describe("history", () => {
 describe("docks", () => {
   it("opens the simple view like OpenShot and the advanced view with everything", () => {
     const s = simpleLayout();
-    expect(docksIn(s, "left").map((d) => d.id)).toEqual(["scenes", "media", "effects", "transitions", "sounds"]);
+    expect(docksIn(s, "left").map((d) => d.id)).toEqual(["scenes", "gallery", "media", "effects", "transitions", "sounds"]);
+    expect(frontOf(s, "left")).toBe("gallery");
     expect(docksIn(s, "right").map((d) => d.id)).toEqual(["properties"]);
     expect(docksIn(s, "bottom").map((d) => d.id)).toEqual(["timeline"]);
     expect(docksIn(advancedLayout(), "right").map((d) => d.id)).toEqual(["properties", "history"]);
@@ -134,8 +135,8 @@ describe("docks", () => {
 
   it("closes, reopens, moves and resizes panels", () => {
     let l = simpleLayout();
-    l = toggleDock(l, "scenes");
-    expect(frontOf(l, "left")).toBe("media");
+    l = toggleDock(l, "gallery");
+    expect(frontOf(l, "left")).toBe("scenes");
     l = showDock(l, "scenes");
     expect(frontOf(l, "left")).toBe("scenes");
     l = moveDock(l, "effects", "right");
@@ -152,6 +153,10 @@ describe("docks", () => {
     const l = cleanLayout(JSON.parse(JSON.stringify(old)));
     expect(l.open).toEqual(expect.arrayContaining(["scenes", "properties", "timeline", "media", "effects", "transitions"]));
     expect(l.open).not.toContain("history");
+    // The first panel it never heard of comes to the front of its area once.
+    expect(frontOf(l, "left")).toBe("gallery");
+    const known = cleanLayout(JSON.parse(JSON.stringify({ ...storableLayout(simpleLayout()), front: { left: "media" } })));
+    expect(frontOf(known, "left")).toBe("media");
     expect(l.size.left).toBe(180);
     expect(l.size.right).toBe(simpleLayout().size.right);
     expect(cleanLayout("garbage")).toEqual(simpleLayout());
