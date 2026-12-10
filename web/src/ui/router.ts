@@ -9,9 +9,9 @@ export type TrainingTab = "heute" | "uebungen" | "fortschritt";
 export type SettingsTab = "analyse" | "daten";
 export type PlayersTab = "rangliste" | "alle";
 /** Pages of the admin area: usage numbers and the social media dashboard (the video studio is its own full-window view). */
-export type AdminSection = "usage" | "social" | "compare" | "posts" | "findings" | "feedback" | "export" | "connections";
-const SOCIAL_SLUGS: Record<string, AdminSection> = { vergleich: "compare", beitraege: "posts", erkenntnisse: "findings", feedback: "feedback", export: "export", verbindungen: "connections" };
-const SLUG_OF: Partial<Record<AdminSection, string>> = { compare: "vergleich", posts: "beitraege", findings: "erkenntnisse", feedback: "feedback", export: "export", connections: "verbindungen" };
+export type AdminSection = "usage" | "social" | "compare" | "posts" | "findings" | "feedback" | "export" | "connections" | "reddit";
+const SOCIAL_SLUGS: Record<string, AdminSection> = { vergleich: "compare", beitraege: "posts", erkenntnisse: "findings", feedback: "feedback", export: "export", verbindungen: "connections", reddit: "reddit" };
+const SLUG_OF: Partial<Record<AdminSection, string>> = { compare: "vergleich", posts: "beitraege", findings: "erkenntnisse", feedback: "feedback", export: "export", connections: "verbindungen", reddit: "reddit" };
 
 export type Route =
   | { view: "home" }
