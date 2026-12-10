@@ -206,3 +206,227 @@
     min-height: 36px;
   }
 }
+
+/* ==========================================================================
+   Narrow screens (phone, iPad held upright, phone held wide): one dock area at
+   a time under (or beside) the preview, picked in the pane bar at the foot.
+   Nothing scrolls the page; each panel scrolls inside. The selector repeats
+   .nle and names the pane class so it outranks every grid rule in studio.css.
+   ========================================================================== */
+.nle-panes {
+  display: none;
+}
+@media (max-width: 900px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .studio.nle.nle:is(.pane-left, .pane-bottom, .pane-right) {
+    --pane-h: 44dvh;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) var(--pane-h) auto;
+    grid-template-areas: "top" "stage" "pane" "panes";
+  }
+  .studio.nle .nle-rail,
+  .studio.nle .nle-status,
+  .studio.nle .nle-grip,
+  .studio.nle .nle-dock-head,
+  .studio.nle .studio-brand,
+  .studio.nle .studio-saved,
+  .studio.nle .nle-top > .nle-tool-sep,
+  .studio.nle .nle-top > .studio-top-gap {
+    display: none;
+  }
+  /* The three dock areas share one place; only the picked one shows. */
+  .studio.nle .nle-dock {
+    grid-area: pane;
+    display: none;
+    border: 0;
+    border-top: 1px solid var(--border);
+    min-height: 0;
+  }
+  .studio.nle.pane-left .nle-dock-left,
+  .studio.nle.pane-bottom .nle-dock-bottom,
+  .studio.nle.pane-right .nle-dock-right {
+    display: flex;
+  }
+  .studio.nle .nle-dock-left .nle-dock-tabs {
+    display: flex;
+  }
+  .studio.nle .nle-dock-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .studio.nle .nle-dock-body > * {
+    min-height: 0;
+  }
+  .studio.nle .nle-dock-body .studio-scenes ol {
+    max-height: none;
+  }
+  .studio.nle .nle-dock-body .studio-panel,
+  .studio.nle .nle-dock-body > .studio-scenes {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .studio.nle .studio-stage {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* ---- header in two rows: back, name, sound, export / menus (scroll sideways), quick tools, create */
+  .studio.nle .nle-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
+    grid-template-areas: "back file file file sound export" "menu menu quick quick create create";
+    align-items: center;
+    gap: 6px 8px;
+    height: auto;
+    padding: 6px 10px;
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+  .studio.nle .nle-top > .studio-back {
+    grid-area: back;
+  }
+  .studio.nle .nle-top > .studio-file {
+    grid-area: file;
+    min-width: 0;
+  }
+  .studio.nle .nle-top > .studio-soundbadge {
+    grid-area: sound;
+  }
+  .studio.nle .nle-top > .studio-export {
+    grid-area: export;
+  }
+  .studio.nle .nle-top > .nle-menubar {
+    grid-area: menu;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .studio.nle .nle-top > .nle-quick {
+    grid-area: quick;
+    display: flex;
+  }
+  .studio.nle .nle-top > .studio-create-btn,
+  .studio.nle .nle-top > .studio-pop:has(.studio-create-btn) {
+    grid-area: create;
+    justify-self: end;
+  }
+
+  /* ---- pane bar */
+  .nle-panes {
+    grid-area: panes;
+    display: flex;
+    border-top: 1px solid var(--border);
+    background: var(--bg-elev);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .nle-panes button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 54px;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nle-panes button.on {
+    color: var(--accent-2, var(--accent));
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+}
+
+/* iPad held upright: more room for the panel */
+@media (min-width: 701px) and (max-width: 900px) {
+  .studio.nle.nle:is(.pane-left, .pane-bottom, .pane-right) {
+    --pane-h: 46dvh;
+  }
+}
+
+/* Phones: undo and redo stay in the header, the other quick tools live in the menus; Create shows only its icon */
+@media (max-width: 700px) {
+  .studio.nle .nle-quick > :nth-child(n + 3) {
+    display: none;
+  }
+  .studio.nle .studio-export {
+    padding-inline: 12px;
+  }
+}
+
+/* A phone held wide: preview left, panel right, one header row */
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .studio.nle.nle:is(.pane-left, .pane-bottom, .pane-right) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 48%);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "top top" "stage pane" "stage panes";
+  }
+  .studio.nle .nle-top {
+    grid-template-columns: auto minmax(0, 1fr) minmax(120px, 200px) auto auto auto;
+    grid-template-areas: "back menu file create sound export";
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  .studio.nle .nle-top > .nle-quick {
+    display: none;
+  }
+  .nle-panes button {
+    min-height: 44px;
+    flex-direction: row;
+    gap: 6px;
+  }
+  .studio.nle .nle-dock {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+
+/* Narrow-screen details */
+@media (max-width: 900px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  /* A lone panel needs no tab row: the pane bar names it already. */
+  .studio.nle .nle-dock-bottom.single .nle-dock-tabs,
+  .studio.nle .nle-dock-right.single .nle-dock-tabs {
+    display: none;
+  }
+  /* The player bar and the timeline's tool row scroll sideways instead of growing. */
+  .studio.nle .studio-viewbar,
+  .studio.nle .etl-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    justify-content: flex-start;
+  }
+  .studio.nle .studio-viewbar > *,
+  .studio.nle .etl-bar > * {
+    flex: none;
+  }
+  .studio.nle .etl-bar .etl-tools {
+    flex-wrap: nowrap;
+  }
+  /* A soft edge shows that the row goes on to the side. */
+  .studio.nle .nle-top > .nle-menubar,
+  .studio.nle .studio-viewbar,
+  .studio.nle .etl-bar {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  }
+  /* A scene too short for a grip is lengthened after zooming in (two fingers). */
+  .etl.touch .etl-clip.tiny .etl-edge {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .studio.nle .etl,
+  .studio.nle .etl-scroll {
+    --etl-head: 110px;
+  }
+  .studio.nle .studio-create-btn {
+    font-size: 0;
+    gap: 2px;
+  }
+}
