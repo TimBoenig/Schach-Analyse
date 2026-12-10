@@ -13,6 +13,7 @@ import { MENUS, mergeActions, type StudioAction } from "./shell/actions";
 import { MenuBar, keysLabel } from "./shell/MenuBar";
 import { DockArea, DockRail, HistoryPanel, StatusBar } from "./shell/Docks";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog";
+import { PaneBar, paneLayout } from "./shell/PaneBar";
 import { useKeymap, useShortcuts } from "./shell/useShortcuts";
 import { BURST_MS, describeChange, jump as jumpHistory, newHistory, record as recordHistory, step as stepHistory, type History } from "./shell/history";
 import { advancedLayout, areaOf, docksIn, DOCKS, frontOf, loadLayout, loadViews, moveDock, resizeArea, saveLayout, saveViews, showDock, simpleLayout, toggleDock, type DockArea as Area, type DockLayout, type SavedView } from "./shell/docks";
@@ -301,6 +302,7 @@ export function StudioView() {
   const ctx = useContextMenu();
   const { keymap, overrides, setOverrides } = useKeymap();
   const [keysOpen, setKeysOpen] = useState(false);
+  const [pane, setPane] = useState<Area>("bottom");
   // Panels the editor can show (parts of the studio add theirs to DOCKS and to dockBody below).
   const dockDefs = DOCKS.filter((d) => DOCK_IDS.has(d.id));
   const [layout, setLayoutState] = useState<DockLayout>(() => loadLayout(dockDefs));
@@ -2169,11 +2171,16 @@ export function StudioView() {
     bindMenu: ctx.bind,
   });
   const areaOpen = (area: Area) => docksIn(layout, area, dockDefs).length > 0;
+  /** Narrow screens show one dock area under the preview; the pane bar picks it (opens a closed area with its first panel). */
+  const pickPane = (area: Area) => {
+    setPane(area);
+    setLayout((l) => paneLayout(l, area, dockDefs));
+  };
 
   return (
     <div
       ref={rootRef}
-      class={`studio nle ${areaOpen("left") ? "" : "no-left"} ${layout.fold ? "fold" : ""} ${areaOpen("right") ? "" : "no-right"} ${areaOpen("bottom") ? "" : "no-bottom"} ${layout.toolbar && !layout.focus ? "" : "no-toolbar"} ${layout.statusbar ? "" : "no-status"}`}
+      class={`studio nle pane-${pane} ${areaOpen("left") ? "" : "no-left"} ${layout.fold ? "fold" : ""} ${areaOpen("right") ? "" : "no-right"} ${areaOpen("bottom") ? "" : "no-bottom"} ${layout.toolbar && !layout.focus ? "" : "no-toolbar"} ${layout.statusbar ? "" : "no-status"}`}
       style={{ "--nle-left": `${layout.size.left}px`, "--nle-right": `${layout.size.right}px`, "--nle-bottom": `${layout.size.bottom}px` }}
       onDragOver={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
@@ -2401,6 +2408,7 @@ export function StudioView() {
 
       <DockArea area="bottom" docks={docksIn(layout, "bottom", dockDefs)} front={frontOf(layout, "bottom", dockDefs)} size={layout.size.bottom} {...dockProps("bottom")} />
       <DockArea area="right" docks={docksIn(layout, "right", dockDefs)} front={frontOf(layout, "right", dockDefs)} size={layout.size.right} {...dockProps("right")} />
+      <PaneBar pane={pane} onPick={pickPane} />
       {layout.statusbar && (
         <StatusBar
           items={[
