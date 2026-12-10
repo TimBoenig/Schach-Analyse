@@ -33,18 +33,42 @@ export function claimReloadSlot(key: string, now = Date.now()): boolean {
   }
 }
 
+/** Waits until `reg` has a downloaded new version, or gives up after `ms`. */
+function waitForWaiting(reg: ServiceWorkerRegistration, ms: number): Promise<ServiceWorker | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(reg.waiting), ms);
+    const check = () => {
+      const sw = reg.installing;
+      if (reg.waiting || !sw) {
+        clearTimeout(timer);
+        resolve(reg.waiting);
+        return;
+      }
+      sw.addEventListener("statechange", check, { once: true });
+    };
+    check();
+  });
+}
+
 /** Reloads into the current version, activating a downloaded update first. */
 async function reloadToCurrent(): Promise<void> {
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg?.waiting) {
-      // The old service worker would serve the old files again: let the new one take over first.
-      const done = new Promise<void>((resolve) => {
-        navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true });
-        setTimeout(resolve, 3000);
-      });
-      reg.waiting.postMessage({ type: "SKIP_WAITING" });
-      await done;
+    if (reg) {
+      // The page is older than the server. If the service worker has not even
+      // noticed the new version yet, a plain reload would bring back the same
+      // old page from its cache: ask the server first.
+      if (!reg.waiting && !reg.installing) await Promise.race([reg.update().catch(() => undefined), new Promise((r) => setTimeout(r, 5000))]);
+      const waiting = await waitForWaiting(reg, 20_000);
+      if (waiting) {
+        // The old service worker would serve the old files again: let the new one take over first.
+        const done = new Promise<void>((resolve) => {
+          navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true });
+          setTimeout(resolve, 3000);
+        });
+        waiting.postMessage({ type: "SKIP_WAITING" });
+        await done;
+      }
     }
   } catch {
     // No service worker: a plain reload fetches the new page.
@@ -52,11 +76,34 @@ async function reloadToCurrent(): Promise<void> {
   location.reload();
 }
 
+/**
+ * Last resort when a reload did not help within the guard time: the service
+ * worker's cache itself is broken (a phone evicted part of it). Without the
+ * worker the next load comes straight from the server, which registers a
+ * fresh one. Once per guard time, like the reload.
+ */
+async function resetServiceWorker(): Promise<void> {
+  try {
+    const regs = (await navigator.serviceWorker?.getRegistrations()) ?? [];
+    await Promise.all(regs.map((r) => r.unregister()));
+  } catch {
+    // Nothing to reset.
+  }
+  location.reload();
+}
+
 /** Handles a failed code download: true when the page reloads to fix it. */
 export function recoverFromChunkError(e: unknown): boolean {
-  if (!isChunkError(e) || !claimChunkReload()) return false;
-  void reloadToCurrent();
-  return true;
+  if (!isChunkError(e)) return false;
+  if (claimChunkReload()) {
+    void reloadToCurrent();
+    return true;
+  }
+  if (typeof navigator !== "undefined" && navigator.serviceWorker && claimReloadSlot("schach.chunkReset")) {
+    void resetServiceWorker();
+    return true;
+  }
+  return false;
 }
 
 /** Catches chunk errors that no caller handles (preloads, stray dynamic imports). */
