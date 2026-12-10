@@ -4,6 +4,7 @@ import type { PlayerProfile } from "../domain/profile";
 import type { StoredGame } from "../domain/types";
 import type { ProfileRequest } from "./profile.worker";
 import { lang, t } from "../i18n";
+import { recoverFromChunkError } from "./chunkReload";
 
 let worker: Worker | null = null;
 let seq = 0;
@@ -63,28 +64,57 @@ export function buildAiExportInWorker(input: AiExportInput): Promise<AiExportRes
   return runInWorker<AiExportResult>({ kind: "ai-export", input });
 }
 
+// The worker's code is in once it says "ready". Until then a failed download
+// (see profile.entry.ts) or a fetch that never ends would leave every waiting
+// page on its skeleton; past this time the requests fail instead.
+const READY_TIMEOUT_MS = 60_000;
+
+/** Ends the worker and fails what waits on it; the next request starts a fresh one. */
+function failWorker(message: string): void {
+  worker?.terminate();
+  worker = null;
+  sent.clear();
+  cache.clear();
+  for (const p of pending.values()) p.reject(new Error(message));
+  pending.clear();
+}
+
+function startWorker(): Worker {
+  const w = new Worker(new URL("./profile.entry.ts", import.meta.url), { type: "module" });
+  let readyTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+    if (worker === w) failWorker(t("Profil konnte nicht berechnet werden."));
+  }, READY_TIMEOUT_MS);
+  w.postMessage({ kind: "lang", lang: lang() });
+  w.onmessage = (e: MessageEvent<{ id?: number; kind?: string; result?: unknown; error?: string }>) => {
+    if (e.data.kind === "ready") {
+      clearTimeout(readyTimer);
+      readyTimer = undefined;
+      return;
+    }
+    if (e.data.kind === "fatal") {
+      clearTimeout(readyTimer);
+      if (worker === w) failWorker(t("Profil konnte nicht berechnet werden."));
+      // Code from an older version that the server no longer has: reload into the current one.
+      recoverFromChunkError(new Error(e.data.error ?? ""));
+      return;
+    }
+    const p = pending.get(e.data.id!);
+    if (!p) return;
+    pending.delete(e.data.id!);
+    if (e.data.result !== undefined) p.resolve(e.data.result);
+    else p.reject(new Error(e.data.error ?? t("Profil konnte nicht berechnet werden.")));
+  };
+  // A crashed worker (out of memory, say) or a missing entry file loses the games it held: start over.
+  w.onerror = (e) => {
+    e.preventDefault();
+    clearTimeout(readyTimer);
+    if (worker === w) failWorker(t("Profil konnte nicht berechnet werden."));
+  };
+  return w;
+}
+
 function runInWorker<T>(msg: object): Promise<T> {
-  if (!worker) {
-    worker = new Worker(new URL("./profile.entry.ts", import.meta.url), { type: "module" });
-    worker.postMessage({ kind: "lang", lang: lang() });
-    worker.onmessage = (e: MessageEvent<{ id: number; result?: unknown; error?: string }>) => {
-      const p = pending.get(e.data.id);
-      if (!p) return;
-      pending.delete(e.data.id);
-      if (e.data.result !== undefined) p.resolve(e.data.result);
-      else p.reject(new Error(e.data.error ?? t("Profil konnte nicht berechnet werden.")));
-    };
-    // A crashed worker (out of memory, say) loses the games it held: start over.
-    worker.onerror = (e) => {
-      e.preventDefault();
-      worker?.terminate();
-      worker = null;
-      sent.clear();
-      cache.clear();
-      for (const p of pending.values()) p.reject(new Error(t("Profil konnte nicht berechnet werden.")));
-      pending.clear();
-    };
-  }
+  worker ??= startWorker();
   const id = ++seq;
   return new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (r: unknown) => void, reject });
