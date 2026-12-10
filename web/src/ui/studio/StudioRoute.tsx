@@ -10,7 +10,7 @@ import "../admin/admin.css";
 import { t } from "../../i18n";
 
 let chunk: Promise<FunctionComponent> | null = null;
-const load = () => (chunk ??= Promise.all([import("./StudioView"), import("./studio.css")]).then(([m]) => m.StudioView));
+const load = () => (chunk ??= Promise.all([import("./StudioView"), import("./studio.css"), import("./touch.css")]).then(([m]) => m.StudioView));
 
 // The studio needs the admin password. A device that signed in recently is let
 // in at once (the server confirms the token; offline, the unexpired token counts).
