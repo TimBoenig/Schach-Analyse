@@ -57,12 +57,14 @@ export interface Selection {
   wild?: number;
   /** Always plays the n-th best move (0 = best, 1 = second best): the runner-up bot never plays the best. */
   rank?: number;
+  /** The runner-up bot only skips the best move when the next one costs at most this much winning chance (default 0.2). */
+  rankMaxLoss?: number;
   /**
    * Character before calculation: whenever a move with at least `minFlavor` exists that costs at most
    * `maxLoss` winning chance against the best move, the bot plays it (the best such one) instead of drawing
    * by temperature. The brilliant bot sacrifices every time it can, the mirror bot always mirrors.
    */
-  must?: { minFlavor: number; maxLoss: number };
+  must?: { minFlavor: number; maxLoss: number; minWp?: number };
   /** Moves the bot refuses to play whenever it has any other legal move (the pacifist never captures). */
   forbid?: (move: Move, board: Chess, last: { capture: boolean; to: string | null }) => boolean;
 }
@@ -154,7 +156,13 @@ export function choose(
   }
   if (cands.length === 1) return { move: cands[0], flavor: declined ? 0.8 : 0, slipped: false };
   const best = cands[0];
-  if (sel.rank !== undefined) return { move: cands[Math.min(sel.rank, cands.length - 1)], flavor: sel.rank > 0 && cands.length > sel.rank ? 1 : 0, slipped: false };
+  if (sel.rank !== undefined) {
+    // Never the best move, but also never a blunder: the first line from the wanted rank on that is still sound.
+    const from = Math.min(sel.rank, cands.length - 1);
+    const sound = cands.findIndex((c, k) => k >= from && best.wp - c.wp <= (sel.rankMaxLoss ?? 0.2));
+    const k = sound >= 0 ? sound : 0;
+    return { move: cands[k], flavor: k > 0 ? 1 : 0, slipped: false };
+  }
   if (sel.slip && rng() < sel.slip) return { move: cands[Math.floor(rng() * cands.length)], flavor: 0, slipped: true };
   const T = Math.max(0.004, sel.temperature);
   const env: FlavorEnv = { fen, ply, all: cands, bestWp: best.wp, lastUci, rng };
@@ -166,7 +174,7 @@ export function choose(
   if (sel.must) {
     let pick = -1;
     for (let k = 0; k < cands.length; k++) {
-      if (flavors[k] < sel.must.minFlavor || best.wp - cands[k].wp > sel.must.maxLoss) continue;
+      if (flavors[k] < sel.must.minFlavor || best.wp - cands[k].wp > sel.must.maxLoss || cands[k].wp < (sel.must.minWp ?? 0)) continue;
       if (pick < 0 || flavors[k] > flavors[pick] + 1e-9 || (Math.abs(flavors[k] - flavors[pick]) < 1e-9 && cands[k].wp > cands[pick].wp)) pick = k;
     }
     if (pick >= 0) return { move: cands[pick], flavor: flavors[pick], slipped: false };

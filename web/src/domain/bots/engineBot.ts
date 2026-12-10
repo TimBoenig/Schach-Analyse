@@ -191,7 +191,7 @@ export function createBot(spec: BotSpec, deps: BotDeps): BotPlayer {
       }
 
       // 2. a present for the opponent
-      if (spec.gifts && gifts < spec.gifts.max && ply >= spec.gifts.fromPly && rng() < spec.gifts.chance && (prevWp ?? 0.5) >= 0.4) {
+      if (spec.gifts && gifts < spec.gifts.max && ply >= spec.gifts.fromPly && rng() < spec.gifts.chance && (prevWp ?? 0.5) >= 0.6) {
         const hanging = legal.filter((m) => !isCapture(m) && (m.piece === "n" || m.piece === "b" || m.piece === "r") && PIECE_CP[m.piece] >= 300 && landsEnPrise(board, m));
         if (hanging.length) {
           gifts++;

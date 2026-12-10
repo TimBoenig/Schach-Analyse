@@ -65,6 +65,9 @@ describe("choosing a move", () => {
   it("the runner-up bot never plays the best move, and the pacifist never captures when it has a choice", () => {
     const silver = tally({ temperature: 0.01, rank: 1 });
     expect(silver).toEqual({ d2d4: 400 });
+    // The runner-up bot does not blunder either: when the second-best costs too much, he takes the best.
+    const lost = tally({ temperature: 0.01, rank: 1, rankMaxLoss: 0.02 });
+    expect(lost).toEqual({ e2e4: 400 });
     // White can take on e5 or play quietly; the engine prefers the capture.
     const fen = "rnbqkbnr/pppp1ppp/8/4p3/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2";
     const cands = toCandidates(fen, [line("d4e5", 80), line("g1f3", 20), line("c2c4", -10)]);
@@ -85,6 +88,8 @@ describe("choosing a move", () => {
     const rng = seeded();
     const must = { temperature: 0.01, flavor, must: { minFlavor: 0.7, maxLoss: 0.5 } };
     for (let i = 0; i < 50; i++) expect(choose(START, cands, must, 0, null, rng).move.uci).toBe("d2d4");
+    // Never into a lost position: below minWp the sacrifice stays unplayed.
+    expect(choose(START, cands, { ...must, must: { minFlavor: 0.7, maxLoss: 0.5, minWp: 0.9 } }, 0, null, rng).move.uci).toBe("e2e4");
     // Too expensive: with a lower limit the best move stays.
     expect(choose(START, cands, { ...must, must: { minFlavor: 0.7, maxLoss: 0.02 } }, 0, null, rng).move.uci).toBe("e2e4");
   });
@@ -194,7 +199,10 @@ describe("a bot player", () => {
     const history = (n: number) => Array.from({ length: n }, () => ({ uci: "a2a3", san: "a3", fenBefore: fen, fenAfter: fen, by: "me" as const }));
     const before = await early.pickMove(ctx({ fen, history: history(4), myColor: "black" }));
     expect(before.winChance).not.toBe(0.3);
-    const late = await bot(() => 0.01).pickMove(ctx({ fen, history: history(14), myColor: "black" }));
+    // Only a bot that is clearly winning can afford the present.
+    const winning = createBot(botById("frieda")!, { search: async () => [line("e2e4", 500), line("d2d4", 480)], book: async () => ({}), rng: () => 0.01 });
+    await winning.pickMove(ctx({ fen, history: history(13), myColor: "black" }));
+    const late = await winning.pickMove(ctx({ fen, history: history(14), myColor: "black" }));
     expect(late.winChance).toBe(0.3);
     const board = new Chess(fen);
     const m = board.move({ from: late.uci.slice(0, 2), to: late.uci.slice(2, 4) });
