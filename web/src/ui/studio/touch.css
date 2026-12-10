@@ -1,0 +1,208 @@
+/* ==========================================================================
+   Studio editor on touch screens (iPad, phone). Loaded after studio.css.
+   The desktop layout lives in studio.css; this file only makes it work under
+   a finger: targets of about 44 px, handles a fingertip can grab, a timeline
+   that scrolls with a swipe and moves only what was picked with a tap.
+   ========================================================================== */
+
+/* ---- timeline (EditTimeline adds .touch on a coarse pointer) */
+.etl.touch .etl-scroll {
+  touch-action: pan-x pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+/* Not picked yet: a swipe over a block scrolls the timeline. Picked: the block follows the finger. */
+.etl.touch .etl-item,
+.etl.touch .etl-layer,
+.etl.touch .etl-clip-main,
+.etl.touch .etl-lane {
+  touch-action: pan-x pan-y;
+}
+.etl.touch .etl-item.on,
+.etl.touch .etl-layer.on,
+.etl.touch .etl-clip.on .etl-clip-main,
+.etl.touch .etl-edge,
+.etl.touch .etl-ruler,
+.etl.touch .etl-marker {
+  touch-action: none;
+}
+.etl.touch .etl-layer {
+  height: 28px;
+  font-size: 12px;
+}
+.etl.touch .etl-cap,
+.etl.touch .etl-item {
+  font-size: 12px;
+}
+/* Trim handles: only on the picked block, wide enough for a fingertip, with a visible grip. */
+.etl.touch .etl-item:not(.on) .etl-edge,
+.etl.touch .etl-layer:not(.on) .etl-edge,
+.etl.touch .etl-clip:not(.on) .etl-edge {
+  display: none;
+}
+.etl.touch .etl-edge {
+  width: 22px;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.etl.touch .etl-edge::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: min(60%, 22px);
+  border-radius: 2px;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+.etl.touch .etl-edge.start {
+  border-radius: 6px 0 0 6px;
+}
+.etl.touch .etl-edge.end {
+  border-radius: 0 6px 6px 0;
+}
+.etl.touch .etl-clip .etl-edge.end {
+  width: 22px;
+  margin-left: -22px;
+}
+.etl.touch .etl-item.on,
+.etl.touch .etl-layer.on,
+.etl.touch .etl-clip.on {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+}
+/* The ruler is the scrub strip: tall enough to slide a finger along. */
+.etl.touch .etl-h.ruler,
+.etl.touch .etl-ruler {
+  height: 36px;
+}
+.etl.touch .etl-transport button {
+  width: 44px;
+  height: 40px;
+}
+.etl.touch .etl-transport .etl-play {
+  width: 52px;
+}
+.etl.touch .etl-tools button,
+.etl.touch .etl-zoom button {
+  min-width: 40px;
+  height: 40px;
+}
+.etl.touch .etl-zoom input[type="range"] {
+  width: 120px;
+  height: 40px;
+}
+.etl.touch .etl-h-flags button,
+.etl.touch .etl-flag {
+  min-width: 32px;
+  min-height: 32px;
+}
+.etl.touch .etl-add {
+  min-height: 36px;
+  padding-inline: 12px;
+}
+
+@media (pointer: coarse) {
+  /* ---- window: no hover-only affordances, no text selection on long press */
+  .studio.nle {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+  .studio.nle input,
+  .studio.nle textarea,
+  .studio.nle [contenteditable] {
+    -webkit-touch-callout: default;
+  }
+
+  /* ---- header: menus, tool bar */
+  .nle-menu > button {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+  .nle-menu-list button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .nle-tool {
+    width: 42px;
+    height: 42px;
+  }
+  .nle-toolbar .btn {
+    height: 42px;
+  }
+
+  /* ---- docks: tabs and close buttons a finger can hit, a resize grip that can be grabbed */
+  .nle-dock-tabs > button[role="tab"] {
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: 13.5px;
+  }
+  .nle-dock-close {
+    width: 40px;
+    height: 40px;
+  }
+  .nle-grip-left,
+  .nle-grip-right {
+    width: 22px;
+  }
+  .nle-grip-left {
+    right: -11px;
+  }
+  .nle-grip-right {
+    left: -11px;
+  }
+  .nle-grip-bottom {
+    top: -11px;
+    height: 22px;
+  }
+  .nle-grip::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-radius: 3px;
+    background: var(--border-strong, var(--border));
+    transform: translate(-50%, -50%);
+  }
+  .nle-grip-left::after,
+  .nle-grip-right::after {
+    width: 5px;
+    height: 44px;
+  }
+  .nle-grip-bottom::after {
+    width: 44px;
+    height: 5px;
+  }
+  .nle-grip:hover {
+    background: none;
+  }
+
+  /* ---- right-click menus open on a long press: rows of finger height */
+  .studio-ctx button,
+  .studio-pop-menu button,
+  .studio-pop-file {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  /* ---- inspector controls */
+  .studio.nle select,
+  .studio.nle input[type="text"],
+  .studio.nle input[type="number"],
+  .studio.nle input:not([type]) {
+    min-height: 40px;
+    font-size: 16px; /* under 16 px iOS zooms into the field on focus */
+  }
+  .studio.nle input[type="range"] {
+    min-height: 36px;
+  }
+  .studio.nle .segmented button,
+  .studio.nle .studio-sec-head {
+    min-height: 40px;
+  }
+  .studio-scenes li button {
+    min-height: 36px;
+  }
+}
