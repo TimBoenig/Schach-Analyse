@@ -6679,7 +6679,7 @@
   --bubble: #1d1e24;
   --shadow-lg: 0 0 0 1px var(--border-strong), 0 28px 70px -24px rgba(0, 0, 0, 0.75);
   --shadow-pop: 0 0 0 1px var(--border-strong), 0 14px 34px -14px rgba(0, 0, 0, 0.7);
-  --nle-rail: 76px;
+  --nle-rail: 82px;
   --nle-l: var(--nle-left);
   --nle-r: var(--nle-right);
   --nle-b: var(--nle-bottom);
