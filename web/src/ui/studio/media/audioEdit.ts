@@ -47,6 +47,7 @@ function soundFx(fx: ClipFx | null | undefined): ClipFx {
   if (fx.fadeIn) out.fadeIn = fx.fadeIn;
   if (fx.fadeOut) out.fadeOut = fx.fadeOut;
   if (fx.speed && fx.speed !== 1) out.speed = fx.speed;
+  if (fx.eq) out.eq = { ...fx.eq };
   return out;
 }
 

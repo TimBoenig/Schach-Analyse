@@ -13,6 +13,7 @@
 import { t } from "../../../i18n";
 import { curveAt, isAnimated, reverseCurve, sanitizeCurve, scaleTimes, shiftTimes, type Curve } from "./keyframes";
 import { sanitizeEffects, type ClipEffect } from "./clipEffects";
+import { sanitizeEq, type SoundEq } from "./soundEq";
 
 /** Animatable properties, in the order of the properties panel. */
 export type FxKey = "x" | "y" | "scaleX" | "scaleY" | "rotation" | "alpha" | "shearX" | "shearY" | "originX" | "originY" | "volume";
@@ -74,6 +75,8 @@ export interface ClipFx {
   fadeOut?: number;
   /** The clip's own sound is switched off (its sound was detached onto an audio track, or the user silenced it). */
   audioOff?: boolean;
+  /** Tone controls of the clip's sound (bass, voice, treble, rumble cut), soundEq.ts. */
+  eq?: SoundEq;
   /** Playback speed of the media, 1 = normal (0.1..8). */
   speed?: number;
   reverse?: boolean;
@@ -353,6 +356,8 @@ export function sanitizeFx(raw: unknown): ClipFx | undefined {
     if (typeof v === "number" && Number.isFinite(v) && v > 0) out[k] = Math.min(30, v);
   }
   if (r.audioOff === true) out.audioOff = true;
+  const eq = sanitizeEq(r.eq);
+  if (eq) out.eq = eq;
   if (typeof r.speed === "number" && Number.isFinite(r.speed) && r.speed !== 1) out.speed = clampSpeed(r.speed);
   if (r.reverse === true) out.reverse = true;
   const fr = r.freeze as Record<string, unknown> | undefined;

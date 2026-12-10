@@ -6,6 +6,7 @@ import { audioActions, canDetach, detachAudio, gainDb, isSoundOff, normalizeGain
 import { clipSounds, soundFiles } from "../../src/ui/studio/media/mediaFrames";
 import type { MediaItem } from "../../src/ui/studio/media/mediaLibrary";
 import { sanitizeFx } from "../../src/ui/studio/fx/clipFx";
+import { EQ_PRESETS, eqFilters, presetOf, sanitizeEq } from "../../src/ui/studio/fx/soundEq";
 import type { StudioProject } from "../../src/ui/studio/model";
 import type { TrackClip } from "../../src/ui/studio/tracks";
 
@@ -120,5 +121,29 @@ describe("menu entries", () => {
     const s = new Map(audioActions(ctx({ ...filmClip, track: "a1", media: "m2" }, song)).map((x) => [x.id, x]));
     expect(s.get("detachAudio")!.enabled).toBe(false);
     expect(s.get("extractAudio")!.enabled).toBe(false);
+  });
+});
+
+describe("tone controls", () => {
+  it("are cleaned on load: ±12 dB in half steps, flat bands dropped", () => {
+    expect(sanitizeEq({ low: 20, mid: 0, high: -3.3, rumble: "yes" })).toEqual({ low: 12, high: -3.5 });
+    expect(sanitizeEq({ mid: 0 })).toBeUndefined();
+    expect(sanitizeFx({ eq: { mid: 4, rumble: true } })).toEqual({ eq: { mid: 4, rumble: true } });
+  });
+  it("become a filter chain only for what is set, rumble cut first", () => {
+    expect(eqFilters(undefined)).toEqual([]);
+    expect(eqFilters({ rumble: true, high: 3 }).map((f) => `${f.type}@${f.frequency}:${f.gain}`)).toEqual(["highpass@80:0", "highshelf@8000:3"]);
+  });
+  it("reach the mix and travel with detached sound", () => {
+    const clip = { ...filmClip, props: { eq: { low: -4 } } };
+    const items = new Map([[film.id, film]]);
+    const [snd] = clipSounds(project({ clips: [clip] }), items, new Map([["m1", {} as AudioBuffer]]));
+    expect(snd.eq?.[0]).toMatchObject({ type: "lowshelf", gain: -4 });
+    expect(detachAudio(project({ clips: [clip] }), "k1", film, newId)!.clip.props?.eq).toEqual({ low: -4 });
+  });
+  it("name the preset a setting matches", () => {
+    expect(presetOf(undefined)).toBe("flat");
+    expect(presetOf(EQ_PRESETS.find((p) => p.id === "voice")!.eq)).toBe("voice");
+    expect(presetOf({ low: 1 })).toBeNull();
   });
 });
