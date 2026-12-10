@@ -80,6 +80,7 @@ export function clipSounds(project: Pick<StudioProject, "tracks" | "clips">, ite
     const buf = buffers.get(c.media);
     if (!tr || tr.muted || !item || !item.hasAudio || !buf) continue;
     const fx = fxOf(c.props);
+    if (fx?.audioOff) continue;
     // Backwards and time-remapped clips would need a reversed buffer: they are silent rather than wrong.
     if (fx?.reverse || (Array.isArray(fx?.time) && fx.time.length > 1)) continue;
     const dur = clipLength(c);
@@ -96,7 +97,7 @@ export function soundFiles(project: Pick<StudioProject, "tracks" | "clips">, ite
   const ids = new Set<string>();
   for (const c of project.clips ?? []) {
     const tr = trackOf(project, c);
-    if (tr && !tr.muted && items.get(c.media)?.hasAudio) ids.add(c.media);
+    if (tr && !tr.muted && items.get(c.media)?.hasAudio && !fxOf(c.props)?.audioOff) ids.add(c.media);
   }
   return [...ids];
 }

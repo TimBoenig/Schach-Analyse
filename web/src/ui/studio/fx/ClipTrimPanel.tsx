@@ -1,5 +1,6 @@
 // What a photo, film or sound clip needs first: cut it to length, cut off the edges of a picture, set the volume and fades.
 // Works on the TrackClip itself (position, start, end) and on its ClipFx (crop, fadeIn, fadeOut, volume, speed).
+import { useState } from "preact/hooks";
 import { t } from "../../../i18n";
 import type { MediaItem } from "../media/mediaLibrary";
 import { clipLength, type TrackClip } from "../tracks";
@@ -8,6 +9,8 @@ import { cleanCrop, clampSpeed, setSpeed, type ClipFx } from "./clipFx";
 import { fxOf } from "./clipRender";
 import { scaleFx } from "../clipLayer";
 import { propAt } from "./clipFx";
+import { AudioWaveEditor } from "./AudioWaveEditor";
+import { gainDb, isSoundOff, normalizeGain } from "../media/audioEdit";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 export const SPEED_CHOICES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -32,7 +35,31 @@ function Num({ label, value, min, max, step = 0.05, onChange }: { label: string;
   );
 }
 
-export function ClipTrimPanel({ clip, item, kt, onClip }: { clip: TrackClip; item?: MediaItem; /** The clip's own time now (source seconds), where a size change is keyed if the size is animated. */ kt: number; onClip: (fn: (c: TrackClip) => TrackClip) => void }) {
+export function ClipTrimPanel({
+  clip,
+  item,
+  kt,
+  onClip,
+  playhead,
+  onSeek,
+  onDetach,
+  onExtract,
+}: {
+  clip: TrackClip;
+  item?: MediaItem;
+  /** The clip's own time now (source seconds), where a size change is keyed if the size is animated. */
+  kt: number;
+  onClip: (fn: (c: TrackClip) => TrackClip) => void;
+  /** Second of the file under the playhead while the playhead is inside the clip. */
+  playhead?: number | null;
+  /** Moves the playhead to a second of the clip's file. */
+  onSeek?: (fileSecond: number) => void;
+  /** Detaches a film's sound onto an audio track (offered only where that is possible). */
+  onDetach?: () => void;
+  /** Saves the film's sound into the media library as a WAV file. */
+  onExtract?: () => Promise<string>;
+}) {
+  const [saved, setSaved] = useState("");
   const fx = fxOf(clip.props) ?? {};
   const kind = item?.kind ?? "video";
   const setFx = (patch: Partial<ClipFx>) =>
@@ -54,6 +81,8 @@ export function ClipTrimPanel({ clip, item, kt, onClip }: { clip: TrackClip; ite
   const vol: number | null = Array.isArray(vc) ? (vc.length > 1 ? null : (vc[0]?.v ?? 1)) : (vc ?? 1);
   const sound = kind === "audio" || item?.hasAudio;
   const speed = clampSpeed(fx.speed);
+  const off = isSoundOff(clip);
+  const norm = sound && item?.peaks ? normalizeGain(item.peaks, clip.start, clip.end) : null;
   const size = Math.round(propAt(fx, "scaleX", kt) * 100);
   // One number for the size: the picture scales around its own centre, shape kept. Steps of 10 % for fingers on a tablet.
   const setSize = (pct: number) =>
@@ -108,10 +137,53 @@ export function ClipTrimPanel({ clip, item, kt, onClip }: { clip: TrackClip; ite
       {sound && (
         <>
           <h4>{t("Ton")}</h4>
+          {item?.peaks && item.duration > 0 && (
+            <AudioWaveEditor
+              peaks={item.peaks}
+              duration={item.duration}
+              start={clip.start}
+              end={clip.end}
+              fadeIn={fx.fadeIn ?? 0}
+              fadeOut={fx.fadeOut ?? 0}
+              speed={speed}
+              playhead={playhead}
+              off={off}
+              onTrim={(patch) => onClip((c) => trimNumbers(c, item, patch))}
+              onFades={(patch) => setFx({ ...(patch.fadeIn !== undefined ? { fadeIn: patch.fadeIn > 0 ? patch.fadeIn : undefined } : {}), ...(patch.fadeOut !== undefined ? { fadeOut: patch.fadeOut > 0 ? patch.fadeOut : undefined } : {}) })}
+              onSeek={onSeek}
+            />
+          )}
+          <div class="fx-sound-row">
+            <button class={`btn small ${off ? "primary" : "ghost"}`} aria-pressed={off} onClick={() => setFx({ audioOff: off ? undefined : true })}>
+              {off ? t("Ton wieder an") : t("Clip stumm")}
+            </button>
+            {onDetach && (
+              <button class="btn ghost small" onClick={onDetach} title={t("Den Ton des Films als eigenen Clip auf eine Tonspur legen")}>
+                {t("Ton abtrennen")}
+              </button>
+            )}
+            {onExtract && (
+              <button class="btn ghost small" disabled={saved === "…"} onClick={() => (setSaved("…"), void onExtract().then(setSaved))} title={t("Den Ton des Films als WAV in die Medienbibliothek legen")}>
+                {t("Als Audiodatei speichern")}
+              </button>
+            )}
+          </div>
+          {saved && saved !== "…" && <p class="studio-hint">{saved}</p>}
+          {off && kind === "video" && <p class="studio-hint">{t("Der Ton dieses Films ist aus. Abgetrennter Ton liegt als eigener Clip auf einer Tonspur.")}</p>}
           {vol === null ? (
             <p class="studio-hint">{t("Die Lautstärke ist animiert (Keyframes in den Eigenschaften).")}</p>
           ) : (
-            <Slider label={t("Lautstärke")} value={Math.round(vol * 100)} min={0} max={200} step={1} unit="%" onChange={(v) => setFx({ volume: v === 100 ? undefined : v / 100 })} />
+            <>
+              <Slider label={t("Lautstärke")} value={Math.round(vol * 100)} min={0} max={200} step={1} unit="%" onChange={(v) => setFx({ volume: v === 100 ? undefined : v / 100 })} />
+              <div class="fx-sound-row">
+                <span class="fx-db">{gainDb(vol)}</span>
+                {norm !== null && Math.abs(norm - vol) > 0.01 && (
+                  <button class="btn ghost small" onClick={() => setFx({ volume: norm === 1 ? undefined : norm })} title={t("Den lautesten Punkt des Clips auf −1 dB bringen")}>
+                    {t("Lautstärke angleichen")}
+                  </button>
+                )}
+              </div>
+            </>
           )}
           <Slider label={t("Einblenden")} value={r2(fx.fadeIn ?? 0)} min={0} max={Math.max(1, Math.min(10, r2(len / 2)))} step={0.1} unit="s" onChange={(v) => setFx({ fadeIn: v > 0 ? v : undefined })} />
           <Slider label={t("Ausblenden")} value={r2(fx.fadeOut ?? 0)} min={0} max={Math.max(1, Math.min(10, r2(len / 2)))} step={0.1} unit="s" onChange={(v) => setFx({ fadeOut: v > 0 ? v : undefined })} />

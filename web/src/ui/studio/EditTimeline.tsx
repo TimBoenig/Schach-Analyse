@@ -64,6 +64,7 @@ import { clipEnd, type Track, type TrackKind } from "./tracks";
 import { keyMatches, TIMELINE_KEYS, timelineActions, type TimelineApi } from "./timelineActions";
 import type { MenuItem, useContextMenu } from "./ContextMenu";
 import { dec, t } from "../../i18n";
+import { anchoredScroll, isFinger, isTap, pinchZoom, useCoarse } from "./touch";
 
 const MIN_PPS = 2;
 const MAX_PPS = 400;
@@ -110,6 +111,8 @@ export interface EditTimelineProps {
   /** Right-click menus (ContextMenu.tsx): `bindMenu` makes the handlers, `menuFor` the entries for what was clicked. */
   bindMenu?: ReturnType<typeof useContextMenu>["bind"];
   menuFor?: (target: MenuTarget) => MenuItem[];
+  /** Extra right-click entries for one free clip (its sound: detach, mute, level ...). */
+  clipMenu?: (clipId: string) => MenuItem[];
   /** Filled by the timeline with its operations, for the editor's menus, tool bar and keymap (timelineActions.ts). */
   apiRef?: RefObject<TimelineApi | null>;
   /** The timeline answers its own default keys while it has the focus; switch off once the editor's keymap runs them. */
@@ -139,7 +142,9 @@ type Drag =
   | { kind: "layer"; id: string; part: DragPart; x0: number; t0: number; orig: Overlay; pps: number; moved: boolean }
   | { kind: "marker"; id: string; x0: number; at0: number; pps: number; moved: boolean; targets: number[] }
   | { kind: "box"; x0: number; y0: number; t0: number; moved: boolean; additive: boolean; base: ItemRef[] }
-  | { kind: "scrub" };
+  | { kind: "scrub" }
+  /** A finger went down on something not picked yet: a tap runs `run`, a swipe scrolls the timeline (the browser's pan cancels it). */
+  | { kind: "tap"; x0: number; y0: number; run: () => void };
 
 const fmtLen = (s: number) => `${s.toFixed(1).replace(".", dec())} s`;
 const tc = (s: number) => timecode(s).replace(".", dec());
@@ -215,6 +220,13 @@ export function EditTimeline(p: EditTimelineProps) {
   const pps = zoom ?? fit;
   const full = Math.max(width - 16, total * pps);
   const fps = Math.max(24, project.video.fps || 30);
+  // Finger use: taller rows and wider trim handles, so a fingertip hits them.
+  const coarse = useCoarse();
+  const LAYER_ROW = coarse ? 32 : 24;
+  const EDGE_MIN = coarse ? 56 : 24;
+  const rowH = (h: number) => (coarse ? Math.round(h * 1.3) : h);
+  const ppsRef = useRef(pps);
+  ppsRef.current = pps;
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -223,6 +235,44 @@ export function EditTimeline(p: EditTimelineProps) {
     ro.observe(el);
     setWidth(el.clientWidth - headWidth(el));
     return () => ro.disconnect();
+  }, []);
+
+  // Two fingers zoom the timeline around their midpoint (the page itself never zooms, see noZoom.ts).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let pinch: { d0: number; pps0: number; at: number } | null = null;
+    const span = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const mid = (e: TouchEvent) => (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    const viewX = (x: number) => x - el.getBoundingClientRect().left - headWidth(el);
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      // A one-finger drag that turned into a pinch stops where it is.
+      drag.current = null;
+      setLive(false);
+      pinch = { d0: span(e), pps0: ppsRef.current, at: (el.scrollLeft + viewX(mid(e))) / ppsRef.current };
+    };
+    const moveT = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const next = pinchZoom(pinch.pps0, pinch.d0, span(e), MIN_PPS, MAX_PPS);
+      const left = anchoredScroll(pinch.at, next, viewX(mid(e)));
+      setZoom(next);
+      requestAnimationFrame(() => (el.scrollLeft = left));
+    };
+    const stop = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null;
+    };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", moveT, { passive: false });
+    el.addEventListener("touchend", stop);
+    el.addEventListener("touchcancel", stop);
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", moveT);
+      el.removeEventListener("touchend", stop);
+      el.removeEventListener("touchcancel", stop);
+    };
   }, []);
 
   // Items that no longer exist drop out of the selection (undo, deleting in a panel).
@@ -278,17 +328,17 @@ export function EditTimeline(p: EditTimelineProps) {
   const tracks = project.tracks ?? [];
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
-    for (const tr of tracks) if (tr.kind === "video") out.push({ key: tr.id, kind: "track", track: tr, h: 44 });
-    out.push({ key: "scenes", kind: "lane", h: 46 });
-    if (showCaps) out.push({ key: "caps", kind: "lane", h: 30 });
-    out.push({ key: "layers", kind: "lane", h: layerRows * 24 + 8 });
-    if ((project.engage ?? []).length) out.push({ key: "engage", kind: "lane", h: 26 });
-    if ((project.sfx ?? []).length) out.push({ key: "sfx", kind: "lane", h: 26 });
-    if (p.voice) out.push({ key: "voice", kind: "lane", h: 36 });
-    if (p.music) out.push({ key: "music", kind: "lane", h: 36 });
-    for (const tr of tracks) if (tr.kind === "audio") out.push({ key: tr.id, kind: "track", track: tr, h: 38 });
+    for (const tr of tracks) if (tr.kind === "video") out.push({ key: tr.id, kind: "track", track: tr, h: rowH(44) });
+    out.push({ key: "scenes", kind: "lane", h: rowH(46) });
+    if (showCaps) out.push({ key: "caps", kind: "lane", h: rowH(30) });
+    out.push({ key: "layers", kind: "lane", h: layerRows * LAYER_ROW + 8 });
+    if ((project.engage ?? []).length) out.push({ key: "engage", kind: "lane", h: rowH(26) });
+    if ((project.sfx ?? []).length) out.push({ key: "sfx", kind: "lane", h: rowH(26) });
+    if (p.voice) out.push({ key: "voice", kind: "lane", h: rowH(36) });
+    if (p.music) out.push({ key: "music", kind: "lane", h: rowH(36) });
+    for (const tr of tracks) if (tr.kind === "audio") out.push({ key: tr.id, kind: "track", track: tr, h: rowH(38) });
     return out;
-  }, [tracks, showCaps, layerRows, project.engage, project.sfx, p.voice, p.music]);
+  }, [tracks, showCaps, layerRows, project.engage, project.sfx, p.voice, p.music, coarse]);
 
   /** The row under a screen point. */
   const rowAt = (clientY: number): Row | null => {
@@ -442,6 +492,11 @@ export function EditTimeline(p: EditTimelineProps) {
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setLive(true);
   };
+  /** A finger on something not picked yet: wait for a tap, let a swipe scroll. */
+  const tapFirst = (e: PointerEvent, run: () => void) => {
+    e.stopPropagation();
+    drag.current = { kind: "tap", x0: e.clientX, y0: e.clientY, run };
+  };
   /** Pointer down on a free clip, transition, subtitle line, call or sound: select, razor, move or trim. */
   const grab = (e: PointerEvent, r: ItemRef, part: DragPart) => {
     if (e.button !== 0) return;
@@ -452,6 +507,10 @@ export function EditTimeline(p: EditTimelineProps) {
       const at = snapPoint(timeAt(e.clientX), [r]);
       const mode: SliceMode = e.ctrlKey || e.metaKey ? "left" : e.shiftKey ? "right" : "both";
       doSlice(mode, false, e.altKey || (ripple && mode !== "both"), at, [r]);
+      return;
+    }
+    if (isFinger(e) && !hasRef(items, r)) {
+      tapFirst(e, () => select(r, false));
       return;
     }
     if (isLocked(project, r)) {
@@ -488,7 +547,7 @@ export function EditTimeline(p: EditTimelineProps) {
   const move = (e: PointerEvent) => {
     const d = drag.current;
     if (razor && !d) setHover(timeAt(e.clientX));
-    if (!d) return;
+    if (!d || d.kind === "tap") return;
     if (d.kind === "scrub") {
       p.onSeek(timeAt(e.clientX));
       return;
@@ -599,6 +658,10 @@ export function EditTimeline(p: EditTimelineProps) {
     setSnapLine(null);
     setBox(null);
     if (!d) return;
+    if (d.kind === "tap") {
+      if (isTap(d.x0, d.y0, e.clientX, e.clientY)) d.run();
+      return;
+    }
     if (d.kind === "sceneMove") {
       setSlot(null);
       if (d.moved && d.to !== d.i) {
@@ -631,13 +694,23 @@ export function EditTimeline(p: EditTimelineProps) {
       if (span) p.onSeek(Math.min(span.end - 0.05, span.start + Math.min(1, (span.end - span.start) / 2)));
     }
   };
-  const handlers = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
+  /** The browser took the touch over (it scrolls): a waiting tap is dropped, a drag keeps what it did. */
+  const cancel = (e: PointerEvent) => {
+    if (drag.current?.kind === "tap") drag.current = null;
+    else end(e);
+  };
+  const handlers = { onPointerMove: move, onPointerUp: end, onPointerCancel: cancel };
   /** Pointer down on an empty spot of a lane: playhead there on a click, box selection on a drag. */
   const laneDown = (e: PointerEvent) => {
     if (e.target !== e.currentTarget || e.button !== 0) return;
     if (razor) {
       // The razor on an empty spot of the scene lane cuts the scene there.
       return;
+    }
+    // A finger on an empty spot scrolls the timeline; a tap puts the playhead there and clears the selection.
+    if (isFinger(e)) {
+      const at = timeAt(e.clientX);
+      return tapFirst(e, () => (setItems([]), p.onSeek(at)));
     }
     begin(e, { kind: "box", x0: e.clientX, y0: e.clientY, t0: timeAt(e.clientX), moved: false, additive: e.ctrlKey || e.metaKey || e.shiftKey, base: items });
   };
@@ -744,6 +817,10 @@ export function EditTimeline(p: EditTimelineProps) {
           ]
         : []),
       ...(r.kind === "clip" && p.onClipOpen ? [{ label: t("Eigenschaften"), onClick: () => p.onClipOpen!(r.id) }] : []),
+      ...(() => {
+        const extra = r.kind === "clip" && p.clipMenu && !locked ? p.clipMenu(r.id) : [];
+        return extra.length ? [{ sep: true as const }, ...extra] : [];
+      })(),
       { sep: true },
       { label: t("Löschen"), hint: t("Entf"), danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, false)), setItems([])) },
       { label: t("Ripple-Löschen"), hint: "Shift+Entf", danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, true)), setItems([])) },
@@ -867,7 +944,7 @@ export function EditTimeline(p: EditTimelineProps) {
   /** A block on a lane: a free clip, transition, subtitle line, call or sound. */
   const block = (r: ItemRef, start: number, end: number, cls: string, label: ComponentChildren, title: string, extra?: ComponentChildren, top?: number) => {
     const w = Math.max(r.kind === "sfx" ? 12 : 4, (end - start) * pps);
-    const edges = r.kind !== "sfx" && w >= 24;
+    const edges = r.kind !== "sfx" && w >= EDGE_MIN;
     return (
       <div
         key={`${r.kind}${r.id}`}
@@ -949,6 +1026,7 @@ export function EditTimeline(p: EditTimelineProps) {
                         commit((x) => splitScene(x, timeline, i, at) ?? x);
                         return;
                       }
+                      if (isFinger(e) && i !== sel) return tapFirst(e, () => (setItems([]), p.onSelect(i)));
                       setItems([]);
                       if (sceneLocked) return p.onSelect(i);
                       begin(e, { kind: "sceneMove", i, x0: e.clientX, moved: false, to: i });
@@ -1005,18 +1083,20 @@ export function EditTimeline(p: EditTimelineProps) {
               if (!s) return null;
               const text = o.kind === "text";
               // Too short to grab an edge: the whole block moves (zoom in to trim it).
-              const wide = (s.end - s.start) * pps >= 24;
+              const wide = (s.end - s.start) * pps >= EDGE_MIN;
+              const picked = p.overlay === o.id || isSel("layer", o.id);
               const locked = laneFlag(project, "layers", "locked");
               const down = (part: DragPart) => (e: PointerEvent) => {
                 if (e.button !== 0) return;
+                if (isFinger(e) && !picked) return tapFirst(e, () => (p.onOverlay(o.id), setItems([{ kind: "layer", id: o.id }])));
                 if (locked) return (e.stopPropagation(), p.onOverlay(o.id));
                 begin(e, { kind: "layer", id: o.id, part, x0: e.clientX, t0: timeAt(e.clientX), orig: o, pps, moved: part !== "body" });
               };
               return (
                 <div
                   key={o.id}
-                  class={`etl-layer ${text ? "is-text" : "is-image"} ${p.overlay === o.id || isSel("layer", o.id) ? "on" : ""}`}
-                  style={{ left: `${s.start * pps}px`, width: `${Math.max(6, (s.end - s.start) * pps)}px`, top: `${4 + layerRowsOf[i] * 24}px` }}
+                  class={`etl-layer ${text ? "is-text" : "is-image"} ${picked ? "on" : ""}`}
+                  style={{ left: `${s.start * pps}px`, width: `${Math.max(6, (s.end - s.start) * pps)}px`, top: `${4 + layerRowsOf[i] * LAYER_ROW}px` }}
                   onContextMenu={p.bindMenu && p.menuFor ? p.bindMenu(() => p.menuFor!({ kind: "layer", id: o.id })).onContextMenu : undefined}
                   onPointerDown={down("body")}
                   {...handlers}
@@ -1059,7 +1139,7 @@ export function EditTimeline(p: EditTimelineProps) {
   };
 
   return (
-    <div class={`etl ${live ? "dragging" : ""} ${razor ? "razor" : ""}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div class={`etl ${live ? "dragging" : ""} ${razor ? "razor" : ""} ${coarse ? "touch" : ""}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
       <div class="etl-bar">
         <div class="etl-transport" role="group" aria-label={t("Wiedergabe")}>
           <button onClick={() => p.onSeek(0)} title={t("Zum Anfang (Pos1)")} aria-label={t("Zum Anfang (Pos1)")}>
