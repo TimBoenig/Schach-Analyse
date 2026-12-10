@@ -19,16 +19,18 @@ export interface DockDef {
   advanced?: boolean;
   /** Short line for the Docks menu. */
   desc?: () => string;
+  /** One-word label under the icon in the left rail (the title when missing). */
+  short?: () => string;
 }
 
 export const DOCKS: DockDef[] = [
-  { id: "scenes", title: () => t("Szenen"), icon: "scene", area: "left", desc: () => t("Alle Szenen des Videos in ihrer Reihenfolge") },
-  { id: "gallery", title: () => "Gallery", icon: "gallery", area: "left", desc: () => "Ready-made scenes, cards, text, graphics, effects and outros" },
-  { id: "media", title: () => t("Projektdateien"), icon: "layers", area: "left", desc: () => t("Eigene Videos, Bilder und Töne des Projekts") },
-  { id: "effects", title: () => t("Effekte"), icon: "spark", area: "left", desc: () => t("Effekte zum Ziehen auf Szenen und Ebenen") },
-  { id: "transitions", title: () => t("Übergänge"), icon: "bolt", area: "left", desc: () => t("Blenden zwischen den Szenen") },
-  { id: "sounds", title: () => t("Soundeffekte"), icon: "sound", area: "left", desc: () => t("Eigene Effekt-Töne auf die Zeitleiste legen") },
-  { id: "history", title: () => t("Verlauf"), icon: "undo", area: "left", advanced: true, desc: () => t("Jeder Schritt zum Zurückspringen") },
+  { id: "scenes", title: () => t("Szenen"), icon: "scene", area: "left", short: () => t("Szenen"), desc: () => t("Alle Szenen des Videos in ihrer Reihenfolge") },
+  { id: "gallery", title: () => "Gallery", icon: "gallery", area: "left", short: () => "Gallery", desc: () => "Ready-made scenes, cards, text, graphics, effects and outros" },
+  { id: "media", title: () => t("Projektdateien"), icon: "media", area: "left", short: () => t("Medien"), desc: () => t("Eigene Videos, Bilder und Töne des Projekts") },
+  { id: "effects", title: () => t("Effekte"), icon: "spark", area: "left", short: () => t("Effekte"), desc: () => t("Effekte zum Ziehen auf Szenen und Ebenen") },
+  { id: "transitions", title: () => t("Übergänge"), icon: "bolt", area: "left", short: () => t("Übergänge"), desc: () => t("Blenden zwischen den Szenen") },
+  { id: "sounds", title: () => t("Soundeffekte"), icon: "sound", area: "left", short: () => t("Töne"), desc: () => t("Eigene Effekt-Töne auf die Zeitleiste legen") },
+  { id: "history", title: () => t("Verlauf"), icon: "history", area: "left", advanced: true, short: () => t("Verlauf"), desc: () => t("Jeder Schritt zum Zurückspringen") },
   { id: "properties", title: () => t("Eigenschaften"), icon: "tools", area: "right", desc: () => t("Szene, Ebenen, Look, Ton und Werkzeuge") },
   { id: "timeline", title: () => t("Zeitleiste"), icon: "clock", area: "bottom", desc: () => t("Spuren, Schnitte und Abspielkopf") },
 ];
@@ -46,6 +48,8 @@ export interface DockLayout {
   statusbar: boolean;
   /** Preview-only view: all docks out of the way until the user leaves it. */
   focus?: boolean;
+  /** Left panel folded away: only its icon rail stays (a click on a rail icon opens it again). */
+  fold?: boolean;
 }
 
 export interface SavedView {
@@ -54,7 +58,9 @@ export interface SavedView {
   layout: DockLayout;
 }
 
-export const LAYOUT_STORAGE = "schach.studio.docks";
+// v2 (2026-12-10): the editor got a new arrangement (icon rail, one header row, full-width timeline), so older stored
+// layouts start fresh once instead of carrying sizes and toolbars of the old window.
+export const LAYOUT_STORAGE = "schach.studio.docks.v2";
 export const VIEWS_STORAGE = "schach.studio.views";
 
 export const SIZE_LIMITS = { left: [180, 520], right: [280, 560], bottom: [140, 560] } as const;
@@ -64,9 +70,9 @@ export function simpleLayout(defs: DockDef[] = DOCKS): DockLayout {
     open: defs.filter((d) => !d.advanced).map((d) => d.id),
     moved: {},
     front: { left: "gallery", right: "properties", bottom: "timeline" },
-    size: { left: 264, right: 372, bottom: 300 },
+    size: { left: 300, right: 360, bottom: 280 },
     toolbar: true,
-    statusbar: true,
+    statusbar: false,
   };
 }
 
@@ -107,7 +113,8 @@ export function toggleDock(layout: DockLayout, id: string, defs: DockDef[] = DOC
 /** Opens a panel and brings it to the front (Shift+1 and friends); leaves the preview-only view. */
 export function showDock(layout: DockLayout, id: string, defs: DockDef[] = DOCKS): DockLayout {
   const open = isOpen(layout, id) ? layout.open : [...layout.open, id];
-  return { ...layout, focus: false, open, front: { ...layout.front, [areaOf(layout, id, defs)]: id } };
+  const area = areaOf(layout, id, defs);
+  return { ...layout, focus: false, fold: area === "left" ? false : layout.fold, open, front: { ...layout.front, [area]: id } };
 }
 
 export function moveDock(layout: DockLayout, id: string, area: DockArea, defs: DockDef[] = DOCKS): DockLayout {
@@ -153,8 +160,9 @@ export function cleanLayout(raw: unknown, defs: DockDef[] = DOCKS): DockLayout {
     front: { ...(typeof r.front === "object" && r.front ? r.front : base.front), ...fresh },
     size,
     toolbar: r.toolbar !== false,
-    statusbar: r.statusbar !== false,
+    statusbar: r.statusbar === true,
     focus: false,
+    fold: r.fold === true,
   };
 }
 

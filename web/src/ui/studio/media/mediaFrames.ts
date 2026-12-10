@@ -12,6 +12,7 @@ import { clipEnd, clipLength, type Track, type TrackClip } from "../tracks";
 import { mediaFile, type MediaItem } from "./mediaLibrary";
 import { seekVideo } from "./probe";
 import { clampSpeed, sourceTime, volumeAt, volumeEnvelope } from "../fx/clipFx";
+import { eqFilters, type FilterSpec } from "../fx/soundEq";
 import { type Drawable, drawClip, fxOf, paintTrackTransition } from "../fx/clipRender";
 
 const snaps = new Map<string, HTMLCanvasElement>();
@@ -40,6 +41,8 @@ export interface ClipSound {
   rate?: number;
   /** Volume curve as [seconds since the clip's start, factor] points (fx/clipFx.ts volumeEnvelope); `vol` is then the level without it. */
   env?: [number, number][];
+  /** Tone filters of the clip (fx/soundEq.ts eqFilters), applied before its volume. */
+  eq?: FilterSpec[];
 }
 
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
@@ -88,6 +91,8 @@ export function clipSounds(project: Pick<StudioProject, "tracks" | "clips">, ite
     const vol = animated ? 1 : clipVolume(c);
     if (vol <= 0) continue;
     out.push({ buf, t: c.position, offset: c.start, dur, vol, ...(fx?.speed && fx.speed !== 1 ? { rate: clampSpeed(fx.speed) } : {}), ...(animated ? { env: volumeEnvelope(fx, c.start, dur) } : {}) });
+    const eq = eqFilters(fx?.eq);
+    if (eq.length) out[out.length - 1].eq = eq;
   }
   return out.sort((a, b) => a.t - b.t);
 }

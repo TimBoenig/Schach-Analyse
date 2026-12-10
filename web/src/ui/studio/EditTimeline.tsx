@@ -117,6 +117,8 @@ export interface EditTimelineProps {
   apiRef?: RefObject<TimelineApi | null>;
   /** The timeline answers its own default keys while it has the focus; switch off once the editor's keymap runs them. */
   localKeys?: boolean;
+  /** false: no play buttons, clock and scene count in the tool row (the editor's player bar under the preview has them). */
+  transport?: boolean;
   /** Facts about a media file of a free clip (length for trimming, name, picture, waveform). */
   media?: (id: string) => MediaInfo | undefined;
   /** Files dropped from the computer onto a track (the media library imports them): second and track id. */
@@ -1141,6 +1143,8 @@ export function EditTimeline(p: EditTimelineProps) {
   return (
     <div class={`etl ${live ? "dragging" : ""} ${razor ? "razor" : ""} ${coarse ? "touch" : ""}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
       <div class="etl-bar">
+        {p.transport !== false && (
+          <>
         <div class="etl-transport" role="group" aria-label={t("Wiedergabe")}>
           <button onClick={() => p.onSeek(0)} title={t("Zum Anfang (Pos1)")} aria-label={t("Zum Anfang (Pos1)")}>
             ⏮
@@ -1163,6 +1167,8 @@ export function EditTimeline(p: EditTimelineProps) {
           <span class="faint"> / {tc(total)}</span>
         </span>
         <span class="etl-scene faint">{t("Szene {a} von {b}", { a: sel + 1, b: project.scenes.length })}</span>
+          </>
+        )}
         <div class="etl-tools" role="group" aria-label={t("Werkzeuge")}>
           <button class={!razor ? "on" : ""} aria-pressed={!razor} onClick={() => setRazor(false)} title={t("Auswahl: Clips wählen, ziehen und zuschneiden")}>
             <ToolIcon name="pointer" />

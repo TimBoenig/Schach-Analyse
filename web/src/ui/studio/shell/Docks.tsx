@@ -26,6 +26,10 @@ export function DockArea(p: {
   bindMenu: Bind;
   /** Extra buttons in the tab row (right side), e.g. the scene count and "+" of the scene list. */
   extra?: (id: string) => ComponentChildren;
+  /** The area has an icon rail (DockRail) that picks the panel: a title row with a fold button sits on top instead of tabs
+   * (the tabs stay in the markup for narrow screens, where the rail is not shown). */
+  railed?: boolean;
+  onFold?: () => void;
 }) {
   const { area, docks, front } = p;
   const startRef = useRef<{ x: number; y: number; size: number } | null>(null);
@@ -49,7 +53,17 @@ export function DockArea(p: {
     p.onResize(s.size + d);
   };
   return (
-    <section class={`nle-dock nle-dock-${area}`} aria-label={docks.map((d) => d.title()).join(", ")}>
+    <section class={`nle-dock nle-dock-${area} ${p.railed ? "railed" : ""} ${docks.length === 1 ? "single" : ""}`} aria-label={docks.map((d) => d.title()).join(", ")}>
+      {p.railed && front && (
+        <div class="nle-dock-head">
+          <h2>{docks.find((d) => d.id === front)?.title()}</h2>
+          <span class="nle-dock-gap" />
+          {p.extra?.(front)}
+          <button class="nle-dock-close" onClick={p.onFold} title={t("Bereich einklappen")} aria-label={t("Bereich einklappen")}>
+            <Icon name="back" size={14} />
+          </button>
+        </div>
+      )}
       <div class="nle-dock-tabs" role="tablist">
         {docks.map((d) => (
           <button key={d.id} role="tab" aria-selected={d.id === front} class={d.id === front ? "on" : ""} onClick={() => p.onFront(d.id)} title={d.desc?.()} {...p.bindMenu(() => tabMenu(d))}>
@@ -79,6 +93,44 @@ export function DockArea(p: {
         onDblClick={() => p.onResize(area === "bottom" ? 260 : area === "left" ? 264 : 372)}
       />
     </section>
+  );
+}
+
+/**
+ * Vertical icon rail on the left edge, as modern editors have it: one button per panel of the left area (closed panels
+ * too, so nothing gets lost), the open one is lit; a click on the lit one folds the panel away, a click on any other
+ * opens it. Right-click moves a panel to another area.
+ */
+export function DockRail(p: {
+  docks: DockDef[];
+  front: string | null;
+  folded: boolean;
+  onPick: (id: string) => void;
+  onMove: (id: string, area: DockArea) => void;
+  bindMenu: Bind;
+}) {
+  if (!p.docks.length) return null;
+  return (
+    <nav class="nle-rail" aria-label={t("Bereiche")}>
+      {p.docks.map((d) => {
+        const on = !p.folded && d.id === p.front;
+        return (
+          <button
+            key={d.id}
+            class={`nle-rail-btn ${on ? "on" : ""}`}
+            aria-pressed={on}
+            title={d.desc ? `${d.title()}: ${d.desc()}` : d.title()}
+            onClick={() => p.onPick(d.id)}
+            {...p.bindMenu(() =>
+              (["right", "bottom"] as DockArea[]).map((a) => ({ label: t("Nach {area} verschieben", { area: AREA_LABEL[a]() }), onClick: () => p.onMove(d.id, a) })),
+            )}
+          >
+            <Icon name={d.icon} size={20} />
+            <span>{d.short?.() ?? d.title()}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 

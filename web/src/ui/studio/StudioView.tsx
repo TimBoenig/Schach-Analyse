@@ -13,11 +13,11 @@ import { MENUS, mergeActions, type StudioAction } from "./shell/actions";
 import { GalleryPanel } from "./gallery/GalleryPanel";
 import { applyPreset, presetById, PRESET_DRAG_TYPE, type Preset } from "./gallery/presets";
 import { MenuBar, keysLabel } from "./shell/MenuBar";
-import { DockArea, HistoryPanel, StatusBar } from "./shell/Docks";
+import { DockArea, DockRail, HistoryPanel, StatusBar } from "./shell/Docks";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog";
 import { useKeymap, useShortcuts } from "./shell/useShortcuts";
 import { BURST_MS, describeChange, jump as jumpHistory, newHistory, record as recordHistory, step as stepHistory, type History } from "./shell/history";
-import { advancedLayout, docksIn, DOCKS, frontOf, loadLayout, loadViews, moveDock, resizeArea, saveLayout, saveViews, showDock, simpleLayout, toggleDock, type DockArea as Area, type DockLayout, type SavedView } from "./shell/docks";
+import { advancedLayout, areaOf, docksIn, DOCKS, frontOf, loadLayout, loadViews, moveDock, resizeArea, saveLayout, saveViews, showDock, simpleLayout, toggleDock, type DockArea as Area, type DockLayout, type SavedView } from "./shell/docks";
 import { studioActions, type StudioDialog } from "./shell/studioActions";
 import { StudioAudio, mixHasSound, type AudioMix } from "./audio";
 import { canExportFast, exportFast, renderMix } from "./fastExport";
@@ -339,6 +339,8 @@ export function StudioView() {
   const playRef = useRef({ start: 0, from: 0 });
   const resumeRef = useRef<number | null>(null);
   const headRef = useRef<((tk: number) => void) | null>(null);
+  /** Timecode of the player bar, moved in the DOM while playing (the editor redraws only on scene changes). */
+  const tcRef = useRef<HTMLSpanElement>(null);
   const cancelRef = useRef(false);
 
   // ---- music and own voice (kept in IndexedDB, decoded once per project)
@@ -864,6 +866,7 @@ export function StudioView() {
         else if (cost < frameMs * 0.3 && quality < 1) quality = Math.min(1, quality * 1.15);
       }
       headRef.current?.(tk);
+      if (tcRef.current) tcRef.current.textContent = fmtFrame(tk, project.video.fps);
       // The scene list follows the playhead; the editor redraws only when the scene changes.
       const i = timeline.scenes.findIndex((c) => tk >= c.start && tk < c.start + c.dur);
       if (i >= 0 && i !== scene) {
@@ -1980,6 +1983,7 @@ export function StudioView() {
             apiRef={tlApiRef}
             onMusicToClip={project.video.music === "file" && clipsLive && clips.music ? () => void musicToClip() : undefined}
             localKeys={false}
+            transport={false}
           />
         </div>
       );
@@ -2196,7 +2200,7 @@ export function StudioView() {
   return (
     <div
       ref={rootRef}
-      class={`studio nle ${areaOpen("left") ? "" : "no-left"} ${areaOpen("right") ? "" : "no-right"} ${areaOpen("bottom") ? "" : "no-bottom"} ${layout.toolbar && !layout.focus ? "" : "no-toolbar"} ${layout.statusbar ? "" : "no-status"}`}
+      class={`studio nle ${areaOpen("left") ? "" : "no-left"} ${layout.fold ? "fold" : ""} ${areaOpen("right") ? "" : "no-right"} ${areaOpen("bottom") ? "" : "no-bottom"} ${layout.toolbar && !layout.focus ? "" : "no-toolbar"} ${layout.statusbar ? "" : "no-status"}`}
       style={{ "--nle-left": `${layout.size.left}px`, "--nle-right": `${layout.size.right}px`, "--nle-bottom": `${layout.size.bottom}px` }}
       onDragOver={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
@@ -2218,7 +2222,7 @@ export function StudioView() {
           <img src="/icons/logo.svg" alt="" width={22} height={22} />
         </div>
         <MenuBar actions={actions} keymap={keymap} menus={MENUS} />
-        <span class="studio-top-gap" />
+        <i class="nle-tool-sep" />
         <div class="studio-file">
           <input class="studio-name" value={project.name} onInput={(e) => update((p) => ({ ...p, name: e.currentTarget.value }))} aria-label={t("Name des Videos")} />
           <select class="studio-projects" value={project.id} onChange={(e) => setProjectId(e.currentTarget.value)} aria-label={t("Projekt wählen")} title={t("Anderes Projekt öffnen")}>
@@ -2236,68 +2240,71 @@ export function StudioView() {
         >
           {saved.state === "pending" ? t("Speichert …") : saved.state === "error" ? t("⚠ Nicht gespeichert") : t("✓ Gespeichert {time}", { time: new Date(saved.at).toLocaleTimeString(lang() === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }) })}
         </span>
-      </header>
-      {layout.toolbar && !layout.focus && (
-        <div class="nle-toolbar" role="toolbar" aria-label={t("Werkzeugleiste")}>
-          <ToolBtn id="newVideo" />
-          <ToolBtn id="openFile" />
-          <ToolBtn id="save" />
-          <i class="nle-tool-sep" />
-          <ToolBtn id="undo" />
-          <ToolBtn id="redo" />
-          <i class="nle-tool-sep" />
-          <ToolBtn id="openGallery" />
-          <ToolBtn id="importFiles" />
-          <ToolBtn id="addTitle" />
-          <ToolBtn id="arrowTool" />
-          <ToolBtn id="fullscreen" />
-          <i class="nle-tool-sep" />
-          <button class="btn studio-quick-btn" onClick={() => setDialog("quick")} title={t("Ein Lernvideo in wenigen Minuten: Thema wählen, die Stimme von ElevenLabs hochladen, die Züge kommen genau auf das gesprochene Wort")}>
-            <Icon name="bolt" size={15} />
-            {t("Schnellvideo")}
-          </button>
-          <button class="btn ghost" onClick={() => setDialog("ai")} title={t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen")}>
-            <Icon name="spark" size={15} />
-            {t("KI-Import")}
-          </button>
-      <PopMenu
-        class="btn ghost studio-create-btn"
-        label={
-          <>
-            <Icon name="plus" size={15} />
-            {t("Erstellen")}
-            <Icon name="chevron" size={13} />
-          </>
-        }
-        title={t("Ein neues Video beginnen")}
-        align="right"
-      >
-        {(close) => (
-          <PopItems
-            close={close}
-            items={[
-              { label: t("Neues Video"), desc: t("Leere Vorlage oder Assistent"), onClick: () => setDialog("new") },
-              { label: t("Mit KI"), desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), onClick: () => setDialog("ai") },
-              { label: t("Werbung"), desc: t("Werbeclips für endgameking.com: fertige Formen, Hook anpassen"), onClick: () => setDialog("promo") },
-              { label: t("PGN"), desc: t("Partie aus einer PGN-Datei Zug für Zug besprechen"), onClick: () => (setPgnText(""), setDialog("pgn")) },
-              { label: t("Skript einfügen"), desc: t("Text auf die Szenen verteilen"), onClick: () => setDialog("script") },
-            ]}
-          />
+        {layout.toolbar && !layout.focus && (
+          <div class="nle-quick" role="toolbar" aria-label={t("Werkzeugleiste")}>
+            <ToolBtn id="undo" />
+            <ToolBtn id="redo" />
+            <i class="nle-tool-sep" />
+            <ToolBtn id="openGallery" />
+            <ToolBtn id="importFiles" />
+            <ToolBtn id="addTitle" />
+            <ToolBtn id="arrowTool" />
+            <ToolBtn id="fullscreen" />
+          </div>
         )}
-      </PopMenu>
-          <span class="studio-top-gap" />
-        <span class={`studio-soundbadge ${hasSound ? "on" : "off"}`} title={hasSound ? t("Dieses Video wird mit Ton exportiert (Musik, Stimme, Zug- und Effekt-Töne).") : t("Dieses Video hätte keinen Ton: Musik, Stimme und Töne sind aus oder ganz leise.")}>
-          <Icon name="sound" size={15} />
-          {hasSound ? t("Ton an") : t("Kein Ton")}
+        <span class="studio-top-gap" />
+        <PopMenu
+          class="btn ghost studio-create-btn"
+          label={
+            <>
+              <Icon name="plus" size={15} />
+              {t("Erstellen")}
+              <Icon name="chevron" size={13} />
+            </>
+          }
+          title={t("Ein neues Video beginnen")}
+          align="right"
+        >
+          {(close) => (
+            <PopItems
+              close={close}
+              items={[
+                { label: t("Schnellvideo"), desc: t("Ein Lernvideo in wenigen Minuten: Thema wählen, die Stimme von ElevenLabs hochladen, die Züge kommen genau auf das gesprochene Wort"), onClick: () => setDialog("quick") },
+                { label: t("Mit KI"), desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), onClick: () => setDialog("ai") },
+                { label: t("Neues Video"), desc: t("Leere Vorlage oder Assistent"), onClick: () => setDialog("new") },
+                { label: t("PGN"), desc: t("Partie aus einer PGN-Datei Zug für Zug besprechen"), onClick: () => (setPgnText(""), setDialog("pgn")) },
+                { label: t("Werbung"), desc: t("Werbeclips für endgameking.com: fertige Formen, Hook anpassen"), onClick: () => setDialog("promo") },
+                { label: t("Skript einfügen"), desc: t("Text auf die Szenen verteilen"), onClick: () => setDialog("script") },
+              ]}
+            />
+          )}
+        </PopMenu>
+        <span
+          class={`studio-soundbadge ${hasSound ? "on" : "off"}`}
+          role="img"
+          aria-label={hasSound ? t("Ton an") : t("Kein Ton")}
+          title={hasSound ? t("Dieses Video wird mit Ton exportiert (Musik, Stimme, Zug- und Effekt-Töne).") : t("Dieses Video hätte keinen Ton: Musik, Stimme und Töne sind aus oder ganz leise.")}
+        >
+          <Icon name="sound" size={16} />
         </span>
-          <button class="btn primary studio-export" onClick={() => actionMap.get("exportVideo")?.run()} disabled={actionMap.get("exportVideo")?.enabled === false} title={t("Video exportieren")}>
-            <Icon name="export" size={15} />
-            {t("Exportieren")}
-          </button>
-        </div>
-      )}
+        <button class="btn primary studio-export" onClick={() => actionMap.get("exportVideo")?.run()} disabled={actionMap.get("exportVideo")?.enabled === false} title={t("Video exportieren")}>
+          <Icon name="export" size={15} />
+          {t("Exportieren")}
+        </button>
+      </header>
 
-      <DockArea area="left" docks={docksIn(layout, "left", dockDefs)} front={frontOf(layout, "left", dockDefs)} size={layout.size.left} {...dockProps("left")} />
+      <DockRail
+        docks={dockDefs.filter((d) => areaOf(layout, d.id, dockDefs) === "left")}
+        front={frontOf(layout, "left", dockDefs)}
+        folded={!!layout.fold || !areaOpen("left")}
+        onPick={(id) =>
+          setLayout((l) => (!l.fold && l.open.includes(id) && frontOf(l, "left", dockDefs) === id ? { ...l, fold: true } : showDock(l, id, dockDefs)))
+        }
+        onMove={(id, to) => setLayout((l) => moveDock(l, id, to, dockDefs))}
+        bindMenu={ctx.bind}
+      />
+
+      <DockArea area="left" docks={docksIn(layout, "left", dockDefs)} front={frontOf(layout, "left", dockDefs)} size={layout.size.left} railed onFold={() => setLayout((l) => ({ ...l, fold: true }))} {...dockProps("left")} />
 
       <main class="studio-stage">
         <div
@@ -2366,7 +2373,10 @@ export function StudioView() {
             <ToolBtn id="playToggle" />
             <ToolBtn id="nextFrame" />
             <ToolBtn id="jumpEnd" />
-            <span class="nle-timecode">{fmtFrame(time, project.video.fps)}</span>
+            <span class="nle-timecode">
+              <span ref={tcRef}>{fmtFrame(time, project.video.fps)}</span>
+              <span class="faint"> / {fmtFrame(timeline.total, project.video.fps)}</span>
+            </span>
           </div>
           {project.style.view === "reel" && (
             <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Ein Edit wirkt schnell am besten: 10 bis 18 Sekunden, in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
@@ -2374,14 +2384,24 @@ export function StudioView() {
               {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
             </span>
           )}
-          <div class="studio-speed" title={t("Tempo des ganzen Videos")} role="group" aria-label={t("Tempo des ganzen Videos")}>
-            <Icon name="speed" size={15} />
-            {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
-              <button key={sp} class={Math.abs(project.video.speed - sp) < 0.01 ? "on" : ""} onClick={() => setVideo({ speed: sp })}>
-                {String(sp).replace(".", dec())}×
-              </button>
-            ))}
-          </div>
+          <span class="studio-top-gap" />
+          <PopMenu
+            class="studio-viewbtn"
+            label={
+              <>
+                <Icon name="speed" size={15} />
+                {String(project.video.speed).replace(".", dec())}×<Icon name="chevron" size={12} />
+              </>
+            }
+            title={t("Tempo des ganzen Videos")}
+          >
+            {(close) => (
+              <PopItems
+                close={close}
+                items={[0.75, 1, 1.25, 1.5, 2].map((sp) => ({ label: `${String(sp).replace(".", dec())}×${Math.abs(project.video.speed - sp) < 0.01 ? "  ✓" : ""}`, onClick: () => setVideo({ speed: sp }) }))}
+              />
+            )}
+          </PopMenu>
           <PopMenu class="studio-viewbtn" label={<>{t("Länge")}<Icon name="chevron" size={12} /></>} title={t("Auf Länge kürzen")}>
             {(close) => (
               <PopItems close={close} items={[15, 30, 45, 60, 90].map((n) => ({ label: t("auf {n} s anpassen", { n }), onClick: () => update((p) => fitLength(p, n)) }))} />

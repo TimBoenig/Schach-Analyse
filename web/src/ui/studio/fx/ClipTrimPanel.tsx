@@ -4,7 +4,8 @@ import { useState } from "preact/hooks";
 import { t } from "../../../i18n";
 import type { MediaItem } from "../media/mediaLibrary";
 import { clipLength, type TrackClip } from "../tracks";
-import { Slider } from "../studioUi";
+import { Slider, Toggle } from "../studioUi";
+import { EQ_BANDS, EQ_LABEL, EQ_LIMIT, EQ_PRESETS, presetOf, sanitizeEq } from "./soundEq";
 import { cleanCrop, clampSpeed, setSpeed, type ClipFx } from "./clipFx";
 import { fxOf } from "./clipRender";
 import { scaleFx } from "../clipLayer";
@@ -187,6 +188,19 @@ export function ClipTrimPanel({
           )}
           <Slider label={t("Einblenden")} value={r2(fx.fadeIn ?? 0)} min={0} max={Math.max(1, Math.min(10, r2(len / 2)))} step={0.1} unit="s" onChange={(v) => setFx({ fadeIn: v > 0 ? v : undefined })} />
           <Slider label={t("Ausblenden")} value={r2(fx.fadeOut ?? 0)} min={0} max={Math.max(1, Math.min(10, r2(len / 2)))} step={0.1} unit="s" onChange={(v) => setFx({ fadeOut: v > 0 ? v : undefined })} />
+
+          <h4>{t("Klang")}</h4>
+          <div class="fx-eq-presets" role="group" aria-label={t("Klang")}>
+            {EQ_PRESETS.map((pr) => (
+              <button key={pr.id} class={`btn small ${presetOf(fx.eq) === pr.id ? "primary" : "ghost"}`} aria-pressed={presetOf(fx.eq) === pr.id} onClick={() => setFx({ eq: pr.eq ? { ...pr.eq } : undefined })}>
+                {pr.label()}
+              </button>
+            ))}
+          </div>
+          {EQ_BANDS.map((b) => (
+            <Slider key={b} label={EQ_LABEL[b]()} value={fx.eq?.[b] ?? 0} min={-EQ_LIMIT} max={EQ_LIMIT} step={0.5} unit=" dB" onChange={(v) => setFx({ eq: sanitizeEq({ ...fx.eq, [b]: v }) })} />
+          ))}
+          <Toggle label={t("Rumpeln entfernen (unter 80 Hz)")} checked={!!fx.eq?.rumble} onChange={(v) => setFx({ eq: sanitizeEq({ ...fx.eq, rumble: v }) })} />
         </>
       )}
 
