@@ -38,7 +38,7 @@ import {
   toCloudGame,
   type CloudGame,
 } from "./compact";
-import { t } from "../i18n";
+import { lang, t } from "../i18n";
 import { track } from "../app/siteStats";
 
 type Kind = "game" | "setting";
@@ -657,7 +657,7 @@ export async function signUp(email: string, password: string): Promise<boolean> 
   const { data, error } = await (await requireClient()).auth.signUp({
     email: email.trim(),
     password,
-    options: { emailRedirectTo: accountUrl() },
+    options: { emailRedirectTo: accountUrl(), data: { lang: lang() } },
   });
   if (error) throw new Error(translateAuthError(error.message));
   track("signup");
@@ -710,7 +710,7 @@ export async function deleteCloudData(): Promise<void> {
 export async function signInWithLink(email: string): Promise<void> {
   const { error } = await (await requireClient()).auth.signInWithOtp({
     email: email.trim(),
-    options: { emailRedirectTo: accountUrl(), shouldCreateUser: true },
+    options: { emailRedirectTo: accountUrl(), shouldCreateUser: true, data: { lang: lang() } },
   });
   if (error) throw new Error(translateAuthError(error.message));
 }
@@ -795,6 +795,9 @@ export async function onAuthEvent(cb: (event: AuthChangeEvent) => void): Promise
   const sb = await supabase();
   if (!sb) return () => undefined;
   const sub = sb.auth.onAuthStateChange((event, session) => {
+    // The mail templates pick their language from user_metadata.lang; keep it current. Deferred: no auth calls inside this callback.
+    if (event === "SIGNED_IN" && session?.user && session.user.user_metadata?.lang !== lang())
+      setTimeout(() => void sb.auth.updateUser({ data: { lang: lang() } }), 0);
     if (session?.user) setStatus({ email: session.user.email ?? null, phase: status.phase === "running" ? "running" : "idle" });
     else if (event === "SIGNED_OUT") setStatus({ phase: "signed-out", email: null });
     cb(event);
