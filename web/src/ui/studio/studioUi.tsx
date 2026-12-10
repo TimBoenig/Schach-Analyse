@@ -13,7 +13,20 @@ export function Field({ label, hint, children }: { label: string; hint?: Compone
   );
 }
 
+/** Choices up to this many show as a segmented row; longer lists become a drop-down, so a panel never turns into a cloud of 20 buttons. */
+const SEG_MAX = 6;
+
 export function Seg<T extends string | number>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  if (options.length > SEG_MAX)
+    return (
+      <select class="studio-select" value={String(value)} onChange={(e) => onChange(options[e.currentTarget.selectedIndex][0])}>
+        {options.map(([v, l]) => (
+          <option key={String(v)} value={String(v)}>
+            {l}
+          </option>
+        ))}
+      </select>
+    );
   return (
     <div class="segmented studio-seg">
       {options.map(([v, l]) => (
