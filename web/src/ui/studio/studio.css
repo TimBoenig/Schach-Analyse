@@ -6635,3 +6635,323 @@
   min-width: 52px;
   text-align: right;
 }
+
+/* ==========================================================================
+   Editor layout 2026-12-10: one header row (menus, project, quick tools,
+   Create, Export), an icon rail on the left that picks the left panel,
+   the timeline across the full width, one player bar under the preview,
+   and a dark editor look whatever the site theme is (editing programs are
+   dark so the picture is judged against a neutral surround).
+   Only from 901px up; narrower screens keep their own rules (touch.css).
+   ========================================================================== */
+.studio.nle {
+  color-scheme: dark;
+  --bg: #0b0c0f;
+  --bg-elev: #111216;
+  --surface: #16171c;
+  --surface-2: #1d1e24;
+  --surface-3: #282a31;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --text: #eff0f3;
+  --text-2: #a5a8b1;
+  --text-3: #71747e;
+  --accent: #9ea7e6;
+  --accent-2: #b9c0f0;
+  --accent-soft: rgba(158, 167, 230, 0.13);
+  --accent-text: #ffffff;
+  --cta: #5461d0;
+  --cta-hover: #6370dc;
+  --cta-edge: #4350b8;
+  --book: #8e9bb3;
+  --win: #34d3a1;
+  --good: #34d3a1;
+  --best: #34d3a1;
+  --loss: #ff6b6b;
+  --draw: #8f98aa;
+  --pos-soft: rgba(52, 211, 161, 0.13);
+  --neg-soft: rgba(255, 107, 107, 0.13);
+  --warn: #ff9d5c;
+  --warn-soft: rgba(255, 157, 92, 0.14);
+  --ai-a: #6f7fff;
+  --ai-b: #3fd2ea;
+  --ai-soft: linear-gradient(120deg, rgba(111, 127, 255, 0.16), rgba(63, 210, 234, 0.1));
+  --bubble: #1d1e24;
+  --shadow-lg: 0 0 0 1px var(--border-strong), 0 28px 70px -24px rgba(0, 0, 0, 0.75);
+  --shadow-pop: 0 0 0 1px var(--border-strong), 0 14px 34px -14px rgba(0, 0, 0, 0.7);
+  --nle-rail: 76px;
+  --nle-l: var(--nle-left);
+  --nle-r: var(--nle-right);
+  --nle-b: var(--nle-bottom);
+  background: var(--bg);
+  color: var(--text);
+}
+.studio.nle.no-left,
+.studio.nle.fold {
+  --nle-l: 0px;
+}
+.studio.nle.no-right {
+  --nle-r: 0px;
+}
+.studio.nle.no-bottom {
+  --nle-b: 0px;
+}
+
+/* ---- header: one row */
+.studio.nle .nle-top {
+  gap: 6px;
+  padding: 0 10px 0 6px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.studio.nle .nle-top > .nle-tool-sep {
+  margin: 0 2px;
+}
+.studio.nle .studio-file {
+  flex: 0 1 260px;
+  min-width: 120px;
+}
+.studio.nle .studio-file .studio-name {
+  min-width: 0;
+  height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.studio.nle .studio-saved {
+  flex: none;
+  font-size: 11.5px;
+}
+.nle-quick {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+.studio.nle .studio-create-btn,
+.studio.nle .studio-export {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.studio.nle .studio-soundbadge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+}
+.studio.nle .studio-soundbadge.off {
+  color: var(--text-3);
+  background: var(--surface-2);
+}
+
+/* ---- left icon rail */
+.nle-rail {
+  grid-area: rail;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 6px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elev);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.nle-rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 9px 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-2);
+  font-size: 10px;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.nle-rail-btn span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nle-rail-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.nle-rail-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent-2);
+}
+.nle-dock-head {
+  flex: none;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.nle-dock-head h2 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- player bar under the preview: the only transport */
+.studio.nle .studio-stage {
+  background: #08090b;
+}
+.studio.nle .studio-canvas-wrap {
+  margin: 12px 16px 0;
+}
+.studio.nle .studio-viewbar {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.studio.nle .studio-viewbar > * {
+  flex: none;
+}
+.studio.nle .studio-viewbar .nle-timecode .faint {
+  color: var(--text-3);
+}
+.studio.nle .studio-viewbar .studio-pop-menu {
+  bottom: auto;
+}
+
+/* ---- inspector: the six groups in one row */
+.studio.nle .nle-props .studio-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 6px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg-elev);
+  box-shadow: none;
+}
+.studio.nle .nle-props .studio-tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.studio.nle .nle-props .studio-tabs button span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.studio.nle .nle-props .studio-tabs button.on {
+  background: var(--accent-soft);
+  color: var(--accent-2);
+  box-shadow: none;
+}
+
+/* ---- the window from 901px: rail | left panel | preview | inspector, timeline across the foot */
+@media (min-width: 901px) {
+  .studio.nle,
+  .studio.nle.no-left,
+  .studio.nle.no-right,
+  .studio.nle.no-left.no-right,
+  .studio.nle.no-bottom {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    grid-template-columns: var(--nle-rail) var(--nle-l) minmax(0, 1fr) var(--nle-r);
+    grid-template-rows: 52px minmax(0, 1fr) var(--nle-b) auto;
+    grid-template-areas: "top top top top" "rail left stage right" "rail bottom bottom bottom" "status status status status";
+  }
+  .studio.nle .nle-top {
+    height: 52px;
+    flex-wrap: nowrap;
+  }
+  .studio.nle .nle-menubar {
+    order: 0;
+    flex: 0 1 auto;
+    overflow: visible;
+  }
+  .nle-rail {
+    display: flex;
+  }
+  .studio.nle.fold .nle-dock-left {
+    display: none;
+  }
+  .nle-dock-left.railed .nle-dock-tabs {
+    display: none;
+  }
+  .nle-dock-left.railed .nle-dock-head {
+    display: flex;
+  }
+  /* The panel's own title row says the name already. */
+  .nle-dock-left.railed .studio-col-head > span:first-child {
+    display: none;
+  }
+  .studio.nle .nle-dock-bottom {
+    border-left: 0;
+  }
+  /* A lone panel needs no tab row (the timeline and the inspector carry their own heads); it comes back as soon as a
+     second panel is moved into the area. */
+  .studio.nle .nle-dock-bottom.single .nle-dock-tabs,
+  .studio.nle .nle-dock-right.single .nle-dock-tabs {
+    display: none;
+  }
+}
+
+/* iPad held wide and small laptops: narrower side panels, fewer header extras */
+@media (min-width: 901px) and (max-width: 1280px) {
+  .studio.nle {
+    --nle-l: min(var(--nle-left), 250px);
+    --nle-r: min(var(--nle-right), 304px);
+  }
+  .studio.nle .studio-saved,
+  .nle-quick .nle-tool:nth-child(n + 4) {
+    display: none;
+  }
+  .studio.nle .nle-menu > button {
+    padding: 5px 7px;
+  }
+}
+.studio.nle .nle-dock-body > .studio-scenes {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+@media (min-width: 901px) and (max-width: 1280px) {
+  .nle-rail-btn {
+    font-size: 10px;
+  }
+  .studio.nle .studio-viewbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 6px;
+  }
+  .studio.nle .studio-viewbar .studio-top-gap {
+    display: none;
+  }
+}

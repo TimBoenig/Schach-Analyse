@@ -153,7 +153,7 @@ describe("docks", () => {
     expect(l.open).toEqual(expect.arrayContaining(["scenes", "properties", "timeline", "media", "effects", "transitions"]));
     expect(l.open).not.toContain("history");
     expect(l.size.left).toBe(180);
-    expect(l.size.right).toBe(372);
+    expect(l.size.right).toBe(simpleLayout().size.right);
     expect(cleanLayout("garbage")).toEqual(simpleLayout());
   });
 });
@@ -200,5 +200,21 @@ describe("studio actions", () => {
     for (const id of ["undo", "redo", "playToggle", "exportVideo", "saveFrame", "addTitle", "jumpStart", "prevEdit"]) expect(km[id]?.length).toBeGreaterThan(0);
     // ids are unique, so the keymap reaches each action
     expect(new Set(list.map((a) => a.id)).size).toBe(list.length);
+  });
+});
+
+describe("left rail (2026-12-10 layout)", () => {
+  it("folds the left panel and opens it again from any rail icon, remembered in storage", () => {
+    const folded = { ...simpleLayout(), fold: true };
+    // A rail click opens the picked panel in front and unfolds the area.
+    const open = showDock(folded, "effects");
+    expect(open.fold).toBe(false);
+    expect(frontOf(open, "left")).toBe("effects");
+    // Opening a panel of another area leaves the fold as it is.
+    expect(showDock(folded, "timeline").fold).toBe(true);
+    // The fold survives a reload; the status bar is off unless the user turned it on.
+    expect(cleanLayout(storableLayout(folded)).fold).toBe(true);
+    expect(cleanLayout({}).statusbar).toBe(false);
+    expect(cleanLayout({ statusbar: true }).statusbar).toBe(true);
   });
 });

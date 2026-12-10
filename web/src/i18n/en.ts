@@ -8370,7 +8370,6 @@ export const EN: Record<string, string> = {
   "Name der Ansicht": "Name of the view",
   "Meine Ansicht {n}": "My view {n}",
   "Werkzeugleiste": "Toolbar",
-  "KI-Import": "AI import",
   "Szene {n} von {all}": "Scene {n} of {all}",
   "Tempo {x}×": "Speed {x}×",
   "Werkzeug: Pfeil": "Tool: arrow",
@@ -9052,4 +9051,6 @@ export const EN: Record<string, string> = {
   "Ein Handy mit der Seite dreht sich über diese Szene ein": "A phone with the site spins in over this scene",
   "Schneller = das Handy kommt früher und geht früher, so passt es zwischen andere Szenen.": "Faster = the phone comes in and leaves sooner, so it fits between other scenes.",
   "Brettgröße (2D)": "Board size (2D)",
+  "Töne": "Sounds",
+  "Bereich einklappen": "Fold panel",
 };
