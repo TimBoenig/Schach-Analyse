@@ -1,0 +1,459 @@
+// The editor's gallery of ready-made pieces: whole scenes (hooks, board moments, short sequences), statistic cards, text layers,
+// animated graphics, calls to action, effects, transitions and outros, each inserted with one click at the playhead. The catalog is
+// data: every entry says what it adds and builds it fresh on each use (new ids), so the same preset can go in many times.
+//   - "scenes"     go in at the scene boundary nearest the playhead (the video before and after stays as it was),
+//   - "layer"      is a text or graphic layer on the scene under the playhead, coming in at the playhead's second,
+//   - "call"       is an engagement call (like, comment, follow ...) at the playhead's second of the video,
+//   - "look"       changes the scene under the playhead (an effect, a stamp, a transition into it),
+//   - "outro"      replaces the closing clip at the end of the video (endClip.ts), wherever the playhead is.
+// Video texts are English (Tim's default language for videos) and never carry emojis. The editor UI is English only, so the names
+// here are plain English. Pure: tested headless; the thumbnails are painted by thumbs.ts from `previewOf`.
+import { BRAND_DOMAIN } from "../../../brand";
+import { END_CLIP_IDS, END_CLIP_LABEL, endClipScenes, withEndClip, type EndClipId } from "../endClip";
+import { newEngage } from "../engage";
+import { cardSeconds } from "../offboard";
+import { newTextOverlay } from "../overlays";
+import { FORMAT_SIZE, scene, START_FEN, type EngageKind, type Effect, type Scene, type StudioProject, type TextStyle, type Transition } from "../model";
+import type { WipeKind } from "../fx/clipTransitions";
+
+/** Drag type of a gallery card: the preset id (dropped on the timeline at a second, or on the preview at the playhead). */
+export const PRESET_DRAG_TYPE = "application/x-endgameking-preset";
+
+export type GalleryGroup = "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "calls" | "effects" | "transitions" | "outros";
+
+export const GALLERY_GROUPS: { id: GalleryGroup; label: string; hint: string }[] = [
+  { id: "hooks", label: "Hooks", hint: "Opening scenes that make people stay: title, question, poll, duel" },
+  { id: "moments", label: "Board moments", hint: "One scene with a famous position, the move, its badge and arrows" },
+  { id: "sequences", label: "Sequences", hint: "Several ready-cut scenes in a row: a whole trap or a puzzle with its answer" },
+  { id: "cards", label: "Stat cards", hint: "Animated numbers, bars, tables, chats and lists without the board" },
+  { id: "text", label: "Text", hint: "Lower thirds, titles, notes and labels over the picture" },
+  { id: "graphics", label: "Graphics", hint: "Animated rings, bars, ratings, checks and stamps over the picture" },
+  { id: "calls", label: "Calls", hint: "Like, comment, save and follow moments at the playhead" },
+  { id: "effects", label: "Effects", hint: "Applied to the scene under the playhead" },
+  { id: "transitions", label: "Transitions", hint: "How the scene under the playhead comes in" },
+  { id: "outros", label: "Outros", hint: "Closing clip at the end of the video, an earlier one is replaced" },
+];
+
+interface Base {
+  id: string;
+  group: GalleryGroup;
+  name: string;
+  /** One line under the name. */
+  desc: string;
+  /** Extra words the search finds it by. */
+  tags?: string;
+}
+export interface ScenesPreset extends Base {
+  kind: "scenes";
+  make: () => Scene[];
+  /** The scene the thumbnail shows (default the first). */
+  key?: number;
+}
+export interface LayerPreset extends Base {
+  kind: "layer";
+  style: TextStyle;
+  text: string;
+  sub: string;
+}
+export interface CallPreset extends Base {
+  kind: "call";
+  call: EngageKind;
+  text?: string;
+  options?: string[];
+}
+export interface LookPreset extends Base {
+  kind: "look";
+  patch: (s: Scene) => Partial<Scene>;
+  /** A transition: the thumbnail shows the seam into a scene, not the scene's impact. */
+  seam?: boolean;
+}
+export interface OutroPreset extends Base {
+  kind: "outro";
+  outro: EndClipId;
+}
+export type Preset = ScenesPreset | LayerPreset | CallPreset | LookPreset | OutroPreset;
+
+// ---------------------------------------------------------------- building blocks
+
+const BACK_RANK = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1";
+const SCHOLAR = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4";
+const FORK = "r3k2r/ppp2ppp/8/3N4/8/8/PPP2PPP/R3K2R w KQkq - 0 1";
+const SMOTHERED = "6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1";
+const FOOL = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2";
+const GREEK = "rnbq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 2 7";
+const FREE_QUEEN = "rnb1kbnr/pppp1ppp/8/4p1q1/4P3/3P4/PPP2PPP/RNBQKBNR w KQkq - 1 3";
+const PROMOTE = "8/P7/8/8/8/8/k7/4K3 w - - 0 1";
+const PIN = "rn1qkbnr/ppp2ppp/3p4/4p3/2B1P1b1/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 4";
+const SKEWER = "8/8/2k5/8/8/8/1q6/4K2B w - - 0 1";
+
+/** A board scene that holds its result a moment (squeeze lets a short length speed the moves up instead of cutting them). */
+const board = (over: Partial<Scene>): Scene => scene({ duration: 3, squeeze: true, mood: "wow", camera: "white", ...over });
+
+/** A card scene long enough to show all it has. */
+const card = (kind: Scene["card"], over: Partial<Scene>): Scene => {
+  const need = cardSeconds(kind, over.options ?? [], over.title ?? "");
+  return scene({ card: kind, duration: Math.round(Math.max(2.4, Math.min(4.5, need + 0.6)) * 10) / 10, mood: "wow", camera: "corner", ...over });
+};
+
+const scenes = (id: string, group: GalleryGroup, name: string, desc: string, make: () => Scene[], extra: Partial<ScenesPreset> = {}): ScenesPreset => ({ id, group, name, desc, kind: "scenes", make, ...extra });
+const layer = (style: TextStyle, group: "text" | "graphics", name: string, desc: string, text: string, sub = "", tags = ""): LayerPreset => ({ id: `layer_${style}`, group, kind: "layer", style, name, desc, text, sub, tags });
+const call = (kind: EngageKind, name: string, desc: string, extra: Partial<CallPreset> = {}): CallPreset => ({ id: `call_${kind}`, group: "calls", kind: "call", call: kind, name, desc, ...extra });
+const effect = (fx: Effect, name: string, desc: string, more: Partial<Scene> = {}, tags = ""): LookPreset => ({
+  id: `fx_${fx}`,
+  group: "effects",
+  kind: "look",
+  name,
+  desc,
+  tags,
+  patch: (s) => ({ effects: s.effects.includes(fx) ? s.effects : [...s.effects, fx], ...more }),
+});
+const seam = (tr: Transition, name: string, desc: string, wipe?: WipeKind): LookPreset => ({
+  id: wipe ? `tr_wipe_${wipe}` : `tr_${tr}`,
+  group: "transitions",
+  kind: "look",
+  seam: true,
+  name,
+  desc,
+  tags: "transition seam",
+  patch: () => (wipe ? { transition: tr, transitionWipe: wipe } : { transition: tr }),
+});
+
+// ---------------------------------------------------------------- the catalog
+
+const HOOKS: Preset[] = [
+  scenes("hook_title", "hooks", "Title card", "Big title with a line under it", () => [scene({ card: "intro", title: "The trap *everyone* falls for", text: "Watch until the end", duration: 2.6, camera: "corner", orbit: 4 })], { tags: "intro start" }),
+  scenes("hook_question", "hooks", "Question with countdown", "Asks the viewer, a 3 second countdown", () => [board({ card: "question", fen: BACK_RANK, title: "White to move", text: "Find the mate in one", countdown: 3, duration: 3.6, squeeze: false, mood: "think" })], { tags: "puzzle quiz" }),
+  scenes("hook_poll", "hooks", "Poll A or B", "Two answers as arrows on the board", () => [board({ card: "poll", fen: SCHOLAR, title: "Which move wins?", options: ["A) Qxf7#", "B) Bxf7+"], countdown: 3, duration: 4, squeeze: false, mood: "think" })], { tags: "quiz vote" }),
+  scenes("hook_versus", "hooks", "Duel card", "Two sides, a VS slammed between them", () => [scene({ card: "versus", title: "Knight vs Queen", text: "Who wins?", label: "DUEL", duration: 2 })], { tags: "versus vs" }),
+  scenes("hook_strike", "hooks", "Crossed out claim", "A belief struck through, the truth under it", () => [card("strike", { title: "Castle as late as you can", text: "Castle *early*.", mood: "sad" })], { tags: "myth wrong" }),
+  scenes("hook_search", "hooks", "Search bar", "A search that types itself", () => [card("search", { title: "how to stop blundering", options: ["why do I lose at chess", "free game analysis"], text: "Here is how", mood: "think" })], { tags: "google type" }),
+];
+
+const MOMENTS: Preset[] = [
+  scenes("m_fork", "moments", "Knight fork", "Nxc7+ hits king and rook", () => [board({ fen: FORK, moves: "1. Nxc7+", title: "The fork", badge: "brilliant", effects: ["spotlight"], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }] })], { tags: "tactic double attack" }),
+  scenes("m_backrank", "moments", "Back rank mate", "Rd8#, the king boxed in by its pawns", () => [board({ fen: BACK_RANK, moves: "1. Rd8#", title: "Back rank mate", badge: "great", effects: ["mate"], arrows: [{ from: "d1", to: "d8", tone: "good" }] })], { tags: "checkmate" }),
+  scenes("m_smothered", "moments", "Smothered mate", "Nf7#, the king has no square", () => [board({ fen: SMOTHERED, moves: "1. Nf7#", title: "Smothered mate", badge: "brilliant", effects: ["mate"], arrows: [{ from: "g5", to: "f7", tone: "good" }], marks: [{ square: "h8", tone: "bad" }] })], { tags: "checkmate knight" }),
+  scenes("m_scholar", "moments", "Scholar's mate", "Qxf7# on move four", () => [board({ fen: SCHOLAR, moves: "4. Qxf7#", title: "Mate in four moves", badge: "best", effects: ["mate"], arrows: [{ from: "c4", to: "f7", tone: "idea" }], marks: [{ square: "f7", tone: "bad" }] })], { tags: "checkmate beginner trap" }),
+  scenes("m_fool", "moments", "Fool's mate", "Qh4#, the game is over in two moves", () => [board({ fen: FOOL, moves: "2... Qh4#", title: "Two moves, game over", badge: "brilliant", effects: ["mate"], arrows: [{ from: "d8", to: "h4", tone: "good" }] })], { tags: "checkmate fastest" }),
+  scenes("m_greek", "moments", "Greek gift", "Bxh7+ tears the king open", () => [board({ fen: GREEK, moves: "7. Bxh7+ Kxh7", title: "The Greek gift", badge: "brilliant", effects: ["hitstop", "flare"], arrows: [{ from: "f3", to: "g5", tone: "idea" }] })], { tags: "sacrifice attack bishop" }),
+  scenes("m_freequeen", "moments", "Free queen", "Bxg5 takes the queen left hanging", () => [board({ fen: FREE_QUEEN, moves: "3. Bxg5", title: "A free queen", badge: "best", effects: ["glitch"], marks: [{ square: "g5", tone: "bad" }] })], { tags: "blunder hanging" }),
+  scenes("m_pin", "moments", "Pin", "The knight cannot move without losing the queen", () => [board({ fen: PIN, moves: "4. h3", title: "Pinned", badge: "good", arrows: [{ from: "g4", to: "d1", tone: "bad" }], marks: [{ square: "f3", tone: "idea" }] })], { tags: "tactic" }),
+  scenes("m_skewer", "moments", "Skewer", "Check first, the queen behind falls", () => [board({ fen: SKEWER, moves: "1. Be4+", title: "The skewer", badge: "great", arrows: [{ from: "e4", to: "c6", tone: "good" }, { from: "c6", to: "b2", tone: "bad" }] })], { tags: "tactic x-ray" }),
+  scenes("m_promote", "moments", "Promotion", "The pawn becomes a queen", () => [board({ fen: PROMOTE, moves: "1. a8=Q", title: "A new queen", badge: "best", effects: ["flare"], marks: [{ square: "a8", tone: "good" }] })], { tags: "pawn endgame" }),
+  scenes("m_italian", "moments", "Italian opening", "1. e4 e5 2. Nf3 Nc6 3. Bc4", () => [board({ fen: START_FEN, moves: "1. e4 e5 2. Nf3 Nc6 3. Bc4", title: "The Italian", badge: "book", duration: 4, arrows: [{ from: "c4", to: "f7", tone: "idea" }] })], { tags: "opening book" }),
+  scenes("m_blunder", "moments", "Blunder", "The losing move with a glitch and stamp", () => [board({ fen: SCHOLAR, moves: "4. Qxf7#", title: "One move, game over", badge: "blunder", stamp: "BLUNDER", effects: ["hitstop", "glitch"], marks: [{ square: "f7", tone: "bad" }] })], { tags: "mistake" }),
+];
+
+const SEQUENCES: Preset[] = [
+  scenes(
+    "seq_legal",
+    "sequences",
+    "Legal's trap",
+    "Six cuts: the bait, the queen grab, the mate",
+    () => [
+      scene({ card: "versus", title: "Knight vs Queen", text: "Who wins?", label: "DUEL", duration: 2 }),
+      board({ fen: START_FEN, moves: "1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6", title: "Looks normal", duration: 2.4 }),
+      board({ moves: "5. Nxe5", badge: "great", effects: ["flare"], duration: 2 }),
+      board({ moves: "5... Bxd1", badge: "blunder", stamp: "??", effects: ["hitstop", "invert"], duration: 2 }),
+      board({ moves: "6. Bxf7+ Ke7", effects: ["shake"], power: { shake: 0.4 }, duration: 2.2 }),
+      board({ moves: "7. Nd5#", stamp: "#", effects: ["mate", "hitstop"], duration: 3 }),
+    ],
+    { key: 5, tags: "trap opening mate" },
+  ),
+  scenes(
+    "seq_puzzle",
+    "sequences",
+    "Puzzle and answer",
+    "The question with countdown, then the solution",
+    () => [
+      board({ card: "question", fen: BACK_RANK, title: "White to move", text: "Mate in one", countdown: 3, duration: 3.6, squeeze: false, mood: "think" }),
+      board({ fen: BACK_RANK, moves: "1. Rd8#", title: "Rd8 is mate", badge: "brilliant", effects: ["mate"], arrows: [{ from: "d1", to: "d8", tone: "good" }] }),
+    ],
+    { key: 1, tags: "quiz reveal" },
+  ),
+  scenes(
+    "seq_scholar",
+    "sequences",
+    "Scholar's mate in three cuts",
+    "The queen comes out, the bishop aims, mate",
+    () => [
+      board({ fen: START_FEN, moves: "1. e4 e5 2. Qh5 Nc6", title: "The queen comes out early", duration: 2.4 }),
+      board({ moves: "3. Bc4 Nf6", title: "Both aim at f7", arrows: [{ from: "c4", to: "f7", tone: "idea" }, { from: "h5", to: "f7", tone: "idea" }], duration: 2.4 }),
+      board({ moves: "4. Qxf7#", badge: "best", stamp: "#", effects: ["mate", "hitstop"], duration: 3 }),
+    ],
+    { key: 2, tags: "beginner trap" },
+  ),
+  scenes(
+    "seq_myth",
+    "sequences",
+    "Myth, then the truth",
+    "A crossed out claim and the move that proves it",
+    () => [card("strike", { title: "Never move your king", text: "Sometimes the king *must* walk.", mood: "sad" }), board({ fen: PROMOTE, moves: "1. a8=Q", title: "Push the pawn", badge: "best", marks: [{ square: "a8", tone: "good" }] })],
+    { key: 0, tags: "hook" },
+  ),
+];
+
+const CARDS: Preset[] = [
+  scenes("card_ring", "cards", "Accuracy ring", "A ring fills up to the number", () => [card("ring", { title: "Your *accuracy*", label: "74%", text: "Every game, move by move.", options: ["+6 this month"] })], { tags: "percent stat" }),
+  scenes("card_bars", "cards", "Bar chart", "Three bars grow one after another", () => [card("bars", { title: "Your most common *mistakes*", options: ["!Missed forks | 38%", "Hanging pieces | 27%", "Castling late | 19%"], mood: "think" })], { tags: "chart stat" }),
+  scenes("card_table", "cards", "League table", "A ranking, you climb into place", () => [card("table", { title: "Where do you stand?", options: ["Alex | 1640", "Sam | 1585", "> You | 1510", "Kim | 1475"] })], { tags: "ranking leaderboard" }),
+  scenes("card_stat", "cards", "Big number", "One figure, a line under it", () => [card("stat", { title: "*0 EUR*", text: "Every game, every move, no limit.", label: "Analysis" })], { tags: "number" }),
+  scenes("card_graph", "cards", "Eval graph", "The evaluation curve drops at the blunder", () => [card("graph", { title: "Where does your game tip over?", label: "The blunder", mood: "sad" })], { tags: "curve chart" }),
+  scenes("card_chat", "cards", "Coach chat", "A question and the coach's answer", () => [card("chat", { title: "Lucena", options: ["> Why do I lose?", "You miss forks. I will show you where."], mood: "think" })], { tags: "message conversation" }),
+  scenes("card_list", "cards", "Checklist", "Three points ticked one by one", () => [card("list", { title: "In three steps", options: ["Enter your name", "Analyse your games", "Train your mistakes"] })], { tags: "steps" }),
+  scenes("card_split", "cards", "Before and after", "Two columns side by side", () => [card("split", { title: "Guess or know", label: "Guess|Know", options: ["Gut feeling | Numbers", "One game | All games"], mood: "think" })], { tags: "compare" }),
+  scenes("card_ticker", "cards", "Word ticker", "Words slam in one after another", () => [card("ticker", { title: "", options: ["Free", "No limit", "In the browser"], effects: ["flash"] })], { tags: "keywords" }),
+  scenes("card_pitch", "cards", "Search with statistic", "The address types itself, a panel builds under it", () => [scene({ card: "pitch", title: BRAND_DOMAIN, label: "bars", options: ["!Missed forks | 38%", "Hanging pieces | 27%", "Castling late | 19%"], text: "Try it free", duration: 3.6, mood: "wow", camera: "corner" })], { tags: "site promo" }),
+];
+
+const TEXT: Preset[] = [
+  layer("lower", "text", "Lower third", "Name bar with an accent edge", "Magnus Carlsen", "World Champion", "name"),
+  layer("slab", "text", "Name slab", "Solid name plate", "Your name", "Chess coach", "name"),
+  layer("title", "text", "Title", "Big title over the picture", "The Opera Game", "", "heading"),
+  layer("headline", "text", "Headline banner", "A banner low in the picture", "The trap everyone falls for", "New", "heading"),
+  layer("note", "text", "Note", "A paper note", "Develop first, then attack.", "", "tip remember"),
+  layer("quote", "text", "Quote", "A quote with its source", "Tactics flow from a superior position.", "Bobby Fischer", "citation"),
+  layer("tag", "text", "Label", "A small tag", "Important", "", "chip"),
+  layer("comment", "text", "Comment bubble", "A viewer's comment", "How do I play against this opening?", "@viewer", "reply"),
+  layer("typed", "text", "Typed line", "Text that types itself", "What does Black play?", "", "typewriter"),
+  layer("marker", "text", "Highlighter", "A marker stroke behind the words", "This is the trick", "", "highlight"),
+  layer("ticker", "text", "News ticker", "Words running along the bottom", "Free  No signup  In the browser", "", "scroll"),
+  layer("logo", "text", "Logo", "The site's logo and address", "", "", "brand watermark"),
+  layer("follow", "text", "Follow banner", "Brand and a reason to follow", "EndGameKing", "A trap every day", "subscribe"),
+];
+
+const GRAPHICS: Preset[] = [
+  layer("ring", "graphics", "Percent ring", "A ring fills to the number", "74%", "Accuracy", "stat"),
+  layer("bars", "graphics", "Bars", "Bars grow to their share", "Mistakes | 42%; Time trouble | 31%; Opening | 12%", "", "chart"),
+  layer("versus", "graphics", "Versus bar", "Two names and ratings", "You | Opponent", "1520 | 1480", "duel"),
+  layer("eval", "graphics", "Eval bar", "Who stands better", "+2.4", "White is better", "evaluation"),
+  layer("rating", "graphics", "Rating", "Rating with its change", "1530", "+42", "elo"),
+  layer("counter", "graphics", "Counter", "A number counts up", "+350 Elo", "in 30 days", "count"),
+  layer("streak", "graphics", "Streak", "Wins in a row", "3/5", "wins in a row", "series"),
+  layer("check", "graphics", "Best move check", "A tick with the move", "Best move", "Qxf7#", "tick correct"),
+  layer("alert", "graphics", "Alert", "A warning with the reason", "Blunder", "The queen is undefended", "warning mistake"),
+  layer("countdown", "graphics", "Countdown", "3, 2, 1", "3", "Go", "timer"),
+  layer("badge", "graphics", "Badge", "A round award", "Top 1%", "Accuracy", "award"),
+  layer("burst", "graphics", "Impact word", "One word hits the screen", "Checkmate!", "", "stamp boom"),
+  layer("glitch", "graphics", "Glitch word", "A word that tears in RGB", "That was a mistake", "", "error"),
+  layer("engage", "graphics", "Engage banner", "Asks for a double tap", "Double-tap if this helped", "Comment your line, save it for later", "like"),
+];
+
+const CALLS: Preset[] = [
+  call("like", "Double-tap heart", "A fingertip double-taps a heart"),
+  call("comment", "Comment prompt", "A comment field types the question", { text: "Which move would you play?" }),
+  call("save", "Save bookmark", "A bookmark drops in and fills"),
+  call("quiz", "A or B quiz", "Two answers light up in turn", { options: ["A) Nf3", "B) Bc4"] }),
+  call("follow", "Follow button", "A follow button gets pressed"),
+  call("point", "Point at like", "An arrow points at the app's like button", { options: ["like"] }),
+  call("site", "Site address", "The browser types the address and taps it"),
+];
+
+const EFFECTS: Preset[] = [
+  effect("shake", "Shake", "The picture shakes at the impact", {}, "impact"),
+  effect("flash", "Flash", "A white flash at the impact"),
+  effect("zoom", "Punch zoom", "The camera punches in", {}, "push"),
+  effect("spotlight", "Spotlight", "Light on the move, the rest dark"),
+  effect("hitstop", "Freeze", "The picture stops for a beat", {}, "hitstop pause"),
+  effect("glitch", "Glitch", "RGB tears on a mistake"),
+  effect("invert", "Invert", "The colours flip for a flash"),
+  effect("flare", "Flare", "A lens flare sweeps over"),
+  effect("beam", "Laser beam", "A beam along the move"),
+  effect("confetti", "Confetti", "Confetti for a win", {}, "celebrate"),
+  effect("slowmo", "Slow motion", "The move in slow motion"),
+  effect("mate", "Mate hit", "The mated king falls"),
+  effect("threat", "Threat pulse", "Threatened squares pulse"),
+  effect("dutch", "Dutch angle", "The picture tilts"),
+  effect("whip", "Whip", "A fast smear sideways"),
+  effect("riser", "Riser", "Tension builds up to the move"),
+  { id: "stamp_blunder", group: "effects", kind: "look", name: "Stamp: BLUNDER", desc: "One loud word at the impact", tags: "text word", patch: () => ({ stamp: "BLUNDER" }) },
+  { id: "stamp_mate", group: "effects", kind: "look", name: "Stamp: #", desc: "The mate sign stamped over the picture", tags: "text checkmate", patch: () => ({ stamp: "#" }) },
+  { id: "stamp_brilliant", group: "effects", kind: "look", name: "Stamp: !!", desc: "Brilliant move sign", tags: "text", patch: () => ({ stamp: "!!" }) },
+  { id: "badge_brilliant", group: "effects", kind: "look", name: "Badge: brilliant", desc: "The brilliant badge on the move", tags: "rating", patch: () => ({ badge: "brilliant" }) },
+  { id: "badge_blunder", group: "effects", kind: "look", name: "Badge: blunder", desc: "The blunder badge on the move", tags: "rating", patch: () => ({ badge: "blunder" }) },
+];
+
+const TRANSITIONS: Preset[] = [
+  seam("cut", "Hard cut", "No transition"),
+  seam("flash", "Flash", "Through white, for a blow"),
+  seam("whip", "Whip", "A sideways smear, a jump in time"),
+  seam("zoom", "Zoom through", "Pushes into the picture"),
+  seam("iris", "Iris", "A circle opens from the move"),
+  seam("glitch", "Glitch", "RGB slices, for a mistake"),
+  seam("slide", "Slide", "The new scene pushes in"),
+  seam("blur", "Blur", "Through a soft focus"),
+  seam("flood", "Colour flood", "The accent colour washes over"),
+  seam("fade", "Cross fade", "One picture fades into the next"),
+  seam("dip", "Dip to black", "Dark for a moment"),
+  seam("wipe", "Wipe", "A soft edge wipes across", "wipe-left"),
+  seam("wipe", "Clock wipe", "Sweeps round like a clock hand", "clock"),
+  seam("wipe", "Checkerboard", "Squares flip like a chessboard", "checker"),
+  seam("wipe", "Circle", "A circle opens from the middle", "circle-out"),
+  seam("wipe", "Diamond", "A diamond grows over the picture", "diamond"),
+  seam("wipe", "Blinds", "Stripes turn like blinds", "blinds"),
+];
+
+const OUTROS: Preset[] = END_CLIP_IDS.map((id) => ({ id: `outro_${id}`, group: "outros" as const, kind: "outro" as const, outro: id, name: END_CLIP_LABEL[id](), desc: outroDesc(id), tags: "end closing" }));
+
+function outroDesc(id: EndClipId): string {
+  const s = endClipScenes(id, "en");
+  const secs = s.reduce((a, x) => a + x.duration, 0);
+  return `${s.length === 1 ? "One scene" : `${s.length} scenes`}, ${secs.toFixed(1)} s`;
+}
+
+export const PRESETS: Preset[] = [...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...TEXT, ...GRAPHICS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
+
+export const presetById = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id);
+
+/** Entries of a group (or all) that match the search words (name, line, tags, group name; every word must match). */
+export function findPresets(group: GalleryGroup | "all", query: string, list: Preset[] = PRESETS): Preset[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter((p) => {
+    if (group !== "all" && p.group !== group) return false;
+    if (!words.length) return true;
+    const hay = `${p.name} ${p.desc} ${p.tags ?? ""} ${GALLERY_GROUPS.find((g) => g.id === p.group)?.label ?? ""}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** Where a preset goes: "playhead" ones depend on the playhead, outros always go to the end. */
+export const presetTarget = (p: Preset): "boundary" | "scene" | "time" | "end" => (p.kind === "scenes" ? "boundary" : p.kind === "outro" ? "end" : p.kind === "call" ? "time" : "scene");
+
+// ---------------------------------------------------------------- inserting
+
+/** Start and length of each scene, from the compiled timeline. */
+export interface SceneSpan {
+  start: number;
+  dur: number;
+}
+
+export interface InsertContext {
+  /** Playhead in seconds of the video. */
+  time: number;
+  spans: SceneSpan[];
+  /** Picture size of the video (text layers are placed in it). */
+  size: [number, number];
+}
+
+export interface InsertResult {
+  project: StudioProject;
+  /** Scene to select afterwards. */
+  scene?: number;
+  /** Layer to select afterwards. */
+  overlay?: string;
+  /** Where to put the playhead so the new piece is in view. */
+  seek: number;
+}
+
+/** The scene under the playhead (the last one past the end). */
+export function sceneIndexAt(spans: SceneSpan[], time: number): number {
+  if (!spans.length) return 0;
+  for (let i = 0; i < spans.length; i++) if (time < spans[i].start + spans[i].dur) return i;
+  return spans.length - 1;
+}
+
+/** The scene boundary nearest the playhead, as an index to insert before (spans.length = after the last scene). */
+export function boundaryAt(spans: SceneSpan[], time: number): number {
+  if (!spans.length) return 0;
+  const i = sceneIndexAt(spans, time);
+  const s = spans[i];
+  return time - s.start < s.dur / 2 ? i : i + 1;
+}
+
+/** The project with the preset added at the playhead (see the header for where each kind goes). */
+export function applyPreset(project: StudioProject, preset: Preset, ctx: InsertContext): InsertResult {
+  const { spans, time } = ctx;
+  const [W, H] = ctx.size;
+  const at = sceneIndexAt(spans, time);
+  switch (preset.kind) {
+    case "scenes": {
+      // Never between the video and its closing clip's end: past the last body scene the new ones go before the outro.
+      let i = Math.min(boundaryAt(spans, time), project.scenes.length);
+      const firstEnd = project.scenes.findIndex((s) => s.endClip);
+      if (firstEnd >= 0 && i > firstEnd) i = firstEnd;
+      const fresh = preset.make();
+      const start = i < spans.length ? spans[i].start : spans.reduce((a, s) => Math.max(a, s.start + s.dur), 0);
+      return { project: { ...project, scenes: [...project.scenes.slice(0, i), ...fresh, ...project.scenes.slice(i)] }, scene: i, seek: start };
+    }
+    case "layer": {
+      const sc = project.scenes[at];
+      const span = spans[at] ?? { start: 0, dur: sc?.duration ?? 3 };
+      const o = newTextOverlay(preset.style, sc.id, W, H, preset.text, preset.sub, project.video.safeZone);
+      // It comes in at the playhead, but never so late in its scene that it is gone again before it can be read.
+      const delay = Math.round(Math.max(0, Math.min(time - span.start, span.dur - 1.2)) * 10) / 10;
+      const layered = { ...o, delay };
+      return { project: { ...project, overlays: [...(project.overlays ?? []), layered] }, overlay: layered.id, scene: at, seek: span.start + delay + 0.8 };
+    }
+    case "call": {
+      const e = newEngage(preset.call, time, { ...(preset.text ? { text: preset.text } : {}), ...(preset.options ? { options: [...preset.options] } : {}) });
+      return { project: { ...project, engage: [...(project.engage ?? []), e] }, seek: e.at + Math.min(1.2, e.dur / 2) };
+    }
+    case "look": {
+      const sc = project.scenes[at];
+      const patch = preset.patch(sc);
+      const span = spans[at] ?? { start: 0, dur: sc.duration };
+      return { project: { ...project, scenes: project.scenes.map((s, k) => (k === at ? { ...s, ...patch } : s)) }, scene: at, seek: preset.seam ? Math.max(0, span.start - 0.3) : span.start };
+    }
+    case "outro": {
+      const next = withEndClip(project, preset.outro);
+      const first = next.scenes.findIndex((s) => s.endClip);
+      const start = spans.slice(0, Math.max(0, first)).reduce((a, s) => a + s.dur, 0);
+      return { project: next, scene: first, seek: start };
+    }
+  }
+}
+
+// ---------------------------------------------------------------- thumbnails
+
+/** A small project that shows only the preset, in the style and format of the video being edited (painted by thumbs.ts). */
+export interface PreviewPlan {
+  project: StudioProject;
+  /** Which scene the still frame is taken from and how far into it (0..1); "fx" = just after its effects start, "seam" = across its transition. */
+  scene: number;
+  at: number | "fx" | "seam";
+}
+
+/** A plain board scene the layer, call, effect and transition previews sit on. */
+const stage = (): Scene => board({ fen: FORK, moves: "1. Nxc7+", arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }], duration: 3 });
+
+export function previewOf(preset: Preset, base: Pick<StudioProject, "style" | "video" | "players">): PreviewPlan {
+  const shell = (sc: Scene[]): StudioProject => ({
+    id: `gallery_${preset.id}`,
+    name: preset.name,
+    startFen: START_FEN,
+    scenes: sc,
+    style: base.style,
+    // Quiet and clean: no headline, intro flight or progress bar in a thumbnail; the board and the piece are what counts.
+    video: { ...base.video, headline: "", introFly: false, progress: false, sound: false, subtitles: "scenes" },
+    updatedAt: 0,
+    lang: "en",
+    ...(base.players ? { players: base.players } : {}),
+  });
+  switch (preset.kind) {
+    case "scenes": {
+      const sc = preset.make();
+      return { project: shell(sc), scene: Math.min(preset.key ?? 0, sc.length - 1), at: 0.85 };
+    }
+    case "outro":
+      return { project: shell(endClipScenes(preset.outro, "en")), scene: 0, at: 0.85 };
+    case "layer": {
+      const sc = stage();
+      const p = shell([sc]);
+      const [W, H] = FORMAT_SIZE[base.video.format];
+      return { project: { ...p, overlays: [newTextOverlay(preset.style, sc.id, W, H, preset.text, preset.sub, base.video.safeZone)] }, scene: 0, at: 0.75 };
+    }
+    case "call": {
+      const p = shell([stage()]);
+      return { project: { ...p, engage: [newEngage(preset.call, 0.6, { ...(preset.text ? { text: preset.text } : {}), ...(preset.options ? { options: [...preset.options] } : {}) })] }, scene: 0, at: 0.75 };
+    }
+    case "look": {
+      if (preset.seam) {
+        const a = board({ fen: SCHOLAR, moves: "4. Qxf7#", duration: 2 });
+        const b = stage();
+        return { project: shell([a, { ...b, ...preset.patch(b) }]), scene: 1, at: "seam" };
+      }
+      const sc = stage();
+      return { project: shell([{ ...sc, ...preset.patch(sc) }]), scene: 0, at: "fx" };
+    }
+  }
+}

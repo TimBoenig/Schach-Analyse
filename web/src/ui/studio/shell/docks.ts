@@ -23,6 +23,7 @@ export interface DockDef {
 
 export const DOCKS: DockDef[] = [
   { id: "scenes", title: () => t("Szenen"), icon: "scene", area: "left", desc: () => t("Alle Szenen des Videos in ihrer Reihenfolge") },
+  { id: "gallery", title: () => "Gallery", icon: "gallery", area: "left", desc: () => "Ready-made scenes, cards, text, graphics, effects and outros" },
   { id: "media", title: () => t("Projektdateien"), icon: "layers", area: "left", desc: () => t("Eigene Videos, Bilder und Töne des Projekts") },
   { id: "effects", title: () => t("Effekte"), icon: "spark", area: "left", desc: () => t("Effekte zum Ziehen auf Szenen und Ebenen") },
   { id: "transitions", title: () => t("Übergänge"), icon: "bolt", area: "left", desc: () => t("Blenden zwischen den Szenen") },
@@ -62,7 +63,7 @@ export function simpleLayout(defs: DockDef[] = DOCKS): DockLayout {
   return {
     open: defs.filter((d) => !d.advanced).map((d) => d.id),
     moved: {},
-    front: { left: "scenes", right: "properties", bottom: "timeline" },
+    front: { left: "gallery", right: "properties", bottom: "timeline" },
     size: { left: 264, right: 372, bottom: 300 },
     toolbar: true,
     statusbar: true,
@@ -132,7 +133,13 @@ export function cleanLayout(raw: unknown, defs: DockDef[] = DOCKS): DockLayout {
   // Panels the stored layout never heard of (added by a later version) open in their default place.
   const seen = Array.isArray((r as { known?: unknown }).known) ? new Set((r as { known: string[] }).known) : null;
   const open = Array.isArray(r.open) ? r.open.filter((id): id is string => typeof id === "string") : base.open;
-  for (const d of defs) if (seen && !seen.has(d.id) && !d.advanced && !open.includes(d.id)) open.push(d.id);
+  // A new panel also comes to the front of its area once, so an update shows what it brought.
+  const fresh: Partial<Record<DockArea, string>> = {};
+  for (const d of defs)
+    if (seen && !seen.has(d.id) && !d.advanced && !open.includes(d.id)) {
+      open.push(d.id);
+      fresh[d.area] ??= d.id;
+    }
   const moved: Record<string, DockArea> = {};
   for (const [id, a] of Object.entries(r.moved ?? {})) if (areas.includes(a as DockArea)) moved[id] = a as DockArea;
   const size = { ...base.size };
@@ -143,7 +150,7 @@ export function cleanLayout(raw: unknown, defs: DockDef[] = DOCKS): DockLayout {
   return {
     open: open.filter((id, i) => open.indexOf(id) === i),
     moved,
-    front: typeof r.front === "object" && r.front ? r.front : base.front,
+    front: { ...(typeof r.front === "object" && r.front ? r.front : base.front), ...fresh },
     size,
     toolbar: r.toolbar !== false,
     statusbar: r.statusbar !== false,

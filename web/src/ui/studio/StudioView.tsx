@@ -10,6 +10,8 @@ import { SAFE_TARGETS, type SafeTarget } from "./safeZones";
 import { PopItems, PopMenu, useContextMenu, type MenuItem } from "./ContextMenu";
 import { Icon, type IconName } from "./studioIcons";
 import { MENUS, mergeActions, type StudioAction } from "./shell/actions";
+import { GalleryPanel } from "./gallery/GalleryPanel";
+import { applyPreset, presetById, PRESET_DRAG_TYPE, type Preset } from "./gallery/presets";
 import { MenuBar, keysLabel } from "./shell/MenuBar";
 import { DockArea, HistoryPanel, StatusBar } from "./shell/Docks";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog";
@@ -194,7 +196,7 @@ const NO_MEDIA: MediaItem[] = [];
 /** Long side of the editor preview in pixels (the export always renders at full size). */
 const PREVIEW_MAX = 1280;
 /** Panels StudioView renders (see dockBody); a dock of the catalog without a body here is not offered. */
-const DOCK_IDS = new Set(["scenes", "media", "sounds", "history", "properties", "timeline", "effects", "transitions"]);
+const DOCK_IDS = new Set(["scenes", "gallery", "media", "sounds", "history", "properties", "timeline", "effects", "transitions"]);
 /** Timecode with frames, as editing programs show it: m:ss:ff. */
 const fmtFrame = (s: number, fps: number) => {
   const f = Math.max(24, fps || 30);
@@ -1266,6 +1268,25 @@ export function StudioView() {
     setOvSel(null);
   };
 
+  // ---- gallery: a ready-made piece at the playhead (or at the second it was dropped on), one undo step
+  const insertPreset = (preset: Preset, at = time) => {
+    const r = applyPreset(project, preset, { time: at, spans: timeline.scenes.map((c) => ({ start: c.start, dur: c.dur })), size: [W, H] });
+    update(() => r.project, `Insert ${preset.name}`);
+    setPlaying(false);
+    setPending(null);
+    setClipSel(null);
+    setOvSel(r.overlay ?? null);
+    if (r.scene !== undefined) setSel(r.scene);
+    setTime(Math.max(0, r.seek));
+  };
+  const dropPreset = (e: DragEvent, at?: number) => {
+    const id = e.dataTransfer?.getData(PRESET_DRAG_TYPE);
+    const preset = id ? presetById(id) : undefined;
+    if (!preset) return;
+    e.preventDefault();
+    insertPreset(preset, at ?? time);
+  };
+
   // ---- scenes
   const addScene = () => {
     const base = scene;
@@ -1786,6 +1807,7 @@ export function StudioView() {
     timelineOwn,
     mediaActions({ importFiles: () => pickMediaFiles((f) => void importMedia(f, "")), openExport: () => setExportOpen(true), saveFrame, canExport: !!type && ready }),
     effectActions({ target: () => clipTarget(clipArgs) }) as StudioAction[],
+    [{ id: "openGallery", label: "Gallery: insert presets", menu: "view", group: "gallery", icon: "gallery", run: () => setLayout((l) => showDock(l, "gallery", dockDefs)), desc: "Ready-made scenes, cards, text, graphics, effects and outros, one click at the playhead" }],
   );
   const actionMap = new Map(actions.map((a) => [a.id, a]));
   useShortcuts(actions, keymap, !session && !keysOpen);
@@ -1820,6 +1842,7 @@ export function StudioView() {
     });
   };
   const dockBody = (id: string): ComponentChildren => {
+    if (id === "gallery") return <GalleryPanel project={project} time={time} onInsert={(p) => insertPreset(p)} onUndo={undo} />;
     if (id === "effects")
       return (
         <div class="studio-panel-body nle-fx">
@@ -1865,6 +1888,10 @@ export function StudioView() {
           <EditTimeline
             media={mediaInfo}
             onDropFiles={dropFiles}
+            onDropPreset={(id, at) => {
+              const preset = presetById(id);
+              if (preset) insertPreset(preset, at);
+            }}
             project={project}
             timeline={timeline}
             time={time}
@@ -2163,6 +2190,7 @@ export function StudioView() {
           <ToolBtn id="undo" />
           <ToolBtn id="redo" />
           <i class="nle-tool-sep" />
+          <ToolBtn id="openGallery" />
           <ToolBtn id="importFiles" />
           <ToolBtn id="addTitle" />
           <ToolBtn id="arrowTool" />
@@ -2216,7 +2244,13 @@ export function StudioView() {
       <DockArea area="left" docks={docksIn(layout, "left", dockDefs)} front={frontOf(layout, "left", dockDefs)} size={layout.size.left} {...dockProps("left")} />
 
       <main class="studio-stage">
-        <div class="studio-canvas-wrap" ref={wrapRef} {...ctx.bind(stageMenu)}>
+        <div
+          class="studio-canvas-wrap"
+          ref={wrapRef}
+          {...ctx.bind(stageMenu)}
+          onDragOver={(e) => e.dataTransfer?.types.includes(PRESET_DRAG_TYPE) && (e.preventDefault(), (e.dataTransfer.dropEffect = "copy"))}
+          onDrop={(e) => dropPreset(e)}
+        >
           {glError ? (
             <p class="studio-gl-error">{t("3D geht auf diesem Gerät nicht: {glError}", { glError })}</p>
           ) : (
