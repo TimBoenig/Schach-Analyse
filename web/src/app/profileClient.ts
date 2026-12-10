@@ -4,9 +4,13 @@ import type { PlayerProfile } from "../domain/profile";
 import type { StoredGame } from "../domain/types";
 import type { ProfileRequest } from "./profile.worker";
 import { lang, t } from "../i18n";
+<<<<<<< HEAD
 import { localDay } from "../domain/training/progress";
 import { recoverFromChunkError } from "./chunkReload";
 import { readStoredProfile, writeStoredProfile } from "./profileStore";
+=======
+import { recoverFromChunkError } from "./chunkReload";
+>>>>>>> origin/master
 
 let worker: Worker | null = null;
 let seq = 0;
