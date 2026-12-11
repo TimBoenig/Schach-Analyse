@@ -1,6 +1,6 @@
 // Anonymous visitor count (privacy notice, "Anonyme Besuchszählung"): the app
 // tells its own server that a step happened: a visit, the front door, an
-// import started, the first finished analysis, a new account. No id, no
+// import started, the first finished analysis, a new account, an app area opened. No id, no
 // cookie, nothing stored on the device for it; the server makes a daily hash
 // that cannot be traced back after the day ends (api/_site.ts).
 // Not counted: Do-Not-Track / Global Privacy Control, the admin's own devices,
@@ -9,7 +9,8 @@
 import { BRAND_DOMAIN } from "../brand";
 import { hasAdminToken } from "./adminApi";
 
-export type SiteEvent = "visit" | "landing" | "import" | "analysed" | "signup";
+export type SiteArea = "home" | "play" | "games" | "stats" | "training" | "players" | "settings";
+export type SiteEvent = "visit" | "landing" | "import" | "analysed" | "signup" | `area-${SiteArea}`;
 
 const ENDPOINT = "/api/hit";
 /** Set by the visitor's own choice in the privacy notice. */

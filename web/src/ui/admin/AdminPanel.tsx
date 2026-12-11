@@ -6,6 +6,7 @@ import { adminFunnel, adminStats, clearAdmin, hasAdminToken, type AdminFunnel, t
 import { BarList } from "../charts";
 import { locale, t } from "../../i18n";
 import { AdminLogin } from "./AdminLogin";
+import { AREAS } from "../Layout";
 
 /** Supabase free plan: 500 MB database. */
 const FREE_DB_BYTES = 500 * 1024 * 1024;
@@ -132,6 +133,15 @@ function problemText(r: Exclude<StatsResult<unknown>, { ok: true }>, migration: 
 const PERIODS = [7, 30, 90, 365] as const;
 const periodLabel = (d: number) => (d === 365 ? t("1 Jahr") : t("{n} Tage", { n: d }));
 
+/** Change against the previous period of the same length, e.g. "+25 % ggü. davor"; empty without a base. */
+export function change(now: number, before: number | undefined): string {
+  if (!before) return "";
+  const d = Math.round(((now - before) / before) * 100);
+  return t("{d} % ggü. davor", { d: d > 0 ? `+${d}` : String(d) });
+}
+
+const areaName = (id: string) => AREAS.find((a) => a.id === id)?.label ?? id;
+
 /** What the visitor numbers suggest, only where enough visitors make a share meaningful. */
 export function visitorHints(f: AdminFunnel): string[] {
   const hints: string[] = [];
@@ -143,6 +153,17 @@ export function visitorHints(f: AdminFunnel): string[] {
   const best = f.sources.filter((s) => s.landing >= 10).sort((a, b) => b.converted / b.landing - a.converted / a.landing)[0];
   if (best && f.sources.filter((s) => s.landing >= 10).length > 1)
     hints.push(t("Beste Quelle: {src} mit {p} % Conversion.", { src: best.source, p: pct(best.converted, best.landing) }));
+  const phone = f.devices.find((d) => d.device === "phone");
+  const desk = f.devices.find((d) => d.device === "desktop");
+  if (phone?.landing && desk?.landing && phone.landing >= 10 && desk.landing >= 10) {
+    const p = pct(phone.converted ?? 0, phone.landing);
+    const q = pct(desk.converted ?? 0, desk.landing);
+    if (q - p >= 10) hints.push(t("Auf dem Handy werden {p} % der neuen Besucher zu Nutzern, am PC {q} %: Die Startseite auf dem Handy ist der Hebel.", { p, q }));
+  }
+  const bounced = f.devices.reduce((n, d) => n + (d.bounced ?? 0), 0);
+  const tracked = f.devices.reduce((n, d) => n + (d.tracked ?? 0), 0);
+  if (tracked >= 20 && pct(bounced, tracked) >= 50)
+    hints.push(t("{p} % der neuen Besucher verlassen die Seite, ohne die App zu öffnen oder einen Import zu starten.", { p: pct(bounced, tracked) }));
   return hints;
 }
 
@@ -188,9 +209,15 @@ function Visitors() {
       {f && l && (
         <>
           <div class="admin-tiles">
-            <Tile label={t("Besucher")} value={num(f.all.visitors)} sub={t("inkl. wiederkehrender Geräte")} />
-            <Tile label={t("Neue Besucher")} value={num(l.visitors)} sub={t("haben die Startseite gesehen")} />
-            <Tile label={t("Conversion")} value={`${pct(l.converted, l.visitors)} %`} sub={t("{n} analysieren oder legen ein Konto an", { n: num(l.converted) })} tone="admin-tile-accent" />
+            <Tile label={t("Besucher")} value={num(f.all.visitors)} sub={change(f.all.visitors, f.prev?.visitors) || t("inkl. wiederkehrender Geräte")} />
+            <Tile label={t("Neue Besucher")} value={num(l.visitors)} sub={change(l.visitors, f.prev?.landing) || t("haben die Startseite gesehen")} />
+            <Tile label={t("Wiederkehrend")} value={num(f.all.visitors - f.all.landing)} sub={t("Besuche ohne Startseite: Gerät kennt die App schon")} />
+            <Tile
+              label={t("Conversion")}
+              value={`${pct(l.converted, l.visitors)} %`}
+              sub={[t("{n} analysieren oder legen ein Konto an", { n: num(l.converted) }), f.prev?.landing ? t("davor {p} %", { p: pct(f.prev.converted, f.prev.landing) }) : ""].filter(Boolean).join(" · ")}
+              tone="admin-tile-accent"
+            />
             <Tile label={t("Neue Konten")} value={num(f.accounts)} sub={t("{p} % der neuen Besucher am selben Tag", { p: pct(l.signup, l.visitors) })} />
           </div>
           <div class="admin-grid">
@@ -231,6 +258,7 @@ function Visitors() {
                 <p class="small faint">{t("Noch keine Besuche in diesem Zeitraum.")}</p>
               )}
             </Card>
+            {f.depth && <Usage f={f} />}
             <Card wide title={t("Besucher pro Tag")} sub={t("Alle Besucher je Tag")}>
               <Bars
                 items={f.byDay.map((d) => ({ key: d.day, n: d.visitors }))}
@@ -260,6 +288,63 @@ function Visitors() {
         </>
       )}
     </section>
+  );
+}
+
+/** Which areas visitors open, how deep they go and how each device converts (from migration 20261211). */
+function Usage({ f }: { f: AdminFunnel }) {
+  const dp = f.depth!;
+  const opened = dp.one + dp.two + dp.more;
+  const late = f.areasSince && f.areasSince > f.from;
+  const since = late ? t("Bereiche werden erst seit {d} gezählt; Tage davor stehen unter „nur erster Bildschirm“.", { d: dayLabel(f.areasSince!) }) : undefined;
+  return (
+    <>
+      <Card title={t("Genutzte Bereiche")} sub={t("Anteil der Besucher, die die App geöffnet haben (ein Bereich zählt einmal pro Tag)")}>
+        {f.areas?.length ? (
+          <BarList
+            max={Math.max(1, opened)}
+            rows={f.areas.map((a) => ({ label: areaName(a.area), value: a.visitors, valueText: `${num(a.visitors)} · ${pct(a.visitors, opened)} %${a.landing ? ` · ${t("{n} neu", { n: num(a.landing) })}` : ""}` }))}
+          />
+        ) : (
+          <p class="small faint">{f.areasSince === null ? t("Noch keine Bereiche gezählt.") : t("Keine Bereiche in diesem Zeitraum.")}</p>
+        )}
+      </Card>
+      <Card title={t("Wie tief Besucher gehen")} sub={since ?? t("Geöffnete Bereiche pro Besucher und Tag")}>
+        <BarList
+          max={Math.max(1, f.all.visitors)}
+          rows={[
+            { label: t("nur erster Bildschirm"), n: dp.zero },
+            { label: t("1 Bereich"), n: dp.one },
+            { label: t("2 Bereiche"), n: dp.two },
+            { label: t("3 und mehr"), n: dp.more },
+          ].map((r) => ({ label: r.label, value: r.n, valueText: `${num(r.n)} · ${pct(r.n, f.all.visitors)} %` }))}
+        />
+      </Card>
+      <Card wide title={t("Geräte")} sub={t("Absprung: neue Besucher, die weder die App öffnen noch einen Import starten")}>
+        <table class="admin-table small">
+          <thead>
+            <tr>
+              <th>{t("Gerät")}</th>
+              <th class="tnum">{t("Besucher")}</th>
+              <th class="tnum">{t("Neu")}</th>
+              <th class="tnum">{t("Conversion")}</th>
+              <th class="tnum">{t("Absprung")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.devices.map((d) => (
+              <tr key={d.device}>
+                <td>{deviceName(d.device)}</td>
+                <td class="tnum">{num(d.visitors)}</td>
+                <td class="tnum">{num(d.landing ?? 0)}</td>
+                <td class="tnum">{d.landing ? `${pct(d.converted ?? 0, d.landing)} %` : "–"}</td>
+                <td class="tnum">{d.tracked ? `${pct(d.bounced ?? 0, d.tracked)} %` : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </>
   );
 }
 

@@ -136,7 +136,16 @@ export interface AdminFunnel {
   accounts: number;
   byDay: { day: string; visitors: number; landing: number; converted: number }[];
   sources: { source: string; visitors: number; landing: number; converted: number }[];
-  devices: { device: string; visitors: number }[];
+  /** landing/converted/tracked/bounced arrive from migration 20261211_site_areas.sql on; tracked = new visitors since areas are counted. */
+  devices: { device: string; visitors: number; landing?: number; converted?: number; tracked?: number; bounced?: number }[];
+  /** Fields below: migration 20261211_site_areas.sql; missing on the older SQL function. */
+  areas?: { area: string; visitors: number; landing: number }[];
+  /** Visitor-days by number of app areas opened; zero = left on the first screen. */
+  depth?: { zero: number; one: number; two: number; more: number };
+  /** First day with area counts (null: none yet). */
+  areasSince?: string | null;
+  /** The same number of days just before the period. */
+  prev?: { visitors: number; landing: number; converted: number; signup: number };
 }
 
 export type StatsResult<T = AdminStats> = { ok: true; stats: T } | { ok: false; reason: "unauthorized" | "unconfigured" | "migration" | "failed"; detail?: string };
