@@ -1,0 +1,54 @@
+# Social-Posts (X, Threads, Instagram, Bluesky)
+
+Jeden Morgen entstehen Entwürfe als GitHub-Issues (Label `social`) mit Bildern und Texten pro Plattform.
+**Nichts geht ohne Freigabe raus:** Erst wenn der Repo-Owner das Label `freigegeben` setzt, postet der nächste
+Zeitslot (12:00 und 18:30 deutscher Winterzeit) den ältesten freigegebenen Entwurf. Texte kann man vorher direkt im
+Issue bearbeiten. Ein geschlossenes Issue gilt als verworfen.
+
+- Formate: **Puzzle** (Lichess-Tagespuzzle, CC0, sonst das Finale einer berühmten Partie), **Fallen-Autopsie**
+  (`src/ui/studio/trapLibrary.ts`), **Stilkarte** einer historischen Legende (`src/domain/profile/lookalike.ts`, nur
+  verstorbene Spieler).
+- Bilder: das echte Brett, Badges, Bewertungsbalken und Meter der App (`social/render.tsx`), 1080 x 1350 JPEG,
+  Bewertungen von Caissa (`social/engine.ts`).
+- Kein Duplikat: Jeder Inhalt hat einen Schlüssel, und alle bisherigen Issues sind die Historie. Textvorlagen der
+  letzten Entwürfe werden übersprungen (`social/texts.ts`).
+- Fehler: Das Issue „Social-Pipeline: Fehler“ wird dir zugewiesen, also mailt GitHub dich. Schlägt eine Plattform
+  fehl, bleibt der Entwurf freigegeben, und der nächste Slot versucht nur die fehlgeschlagene Plattform erneut.
+  Label entfernen stoppt das.
+- Stau-Schutz: Warten 6 Entwürfe auf Prüfung, entstehen keine neuen.
+
+## Lokal ansehen (Dry Run)
+
+```bash
+cd web
+npm run social -- draft --dry        # Bilder + Texte nach social/out/<Datum>/index.html
+```
+
+`publish --dry` liest die echte Warteschlange und zeigt nur, was gepostet würde.
+
+## Secrets (GitHub → Settings → Secrets and variables → Actions)
+
+Nur Plattformen mit gesetzten Keys werden bespielt. Was fehlt, wird ohne Fehler übersprungen.
+
+| Secret | Wofür | Woher |
+|---|---|---|
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Bilder öffentlich hosten (Bucket `social`, legt sich selbst an) | wie in Vercel |
+| `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` | Bluesky (gratis) | bsky.app → Settings → Privacy and security → App passwords |
+| `THREADS_ACCESS_TOKEN` | Threads | Meta-App „EndGameKing Social“ → Use case „Access the Threads API“ (threads_basic, threads_content_publish), Threads-Konto als Tester, „User Token Generator“ |
+| `INSTAGRAM_USER_ID`, `INSTAGRAM_PAGE_TOKEN` | Instagram (Profi-Konto, mit Facebook-Seite verknüpft) | Graph API Explorer: User-Token mit instagram_basic, instagram_content_publish, pages_show_list, pages_read_engagement, business_management; dann lokal `INSTAGRAM_APP_ID=… INSTAGRAM_APP_SECRET=… npm run social -- meta-setup --user-token <token>`. Der Seiten-Token läuft nicht ab |
+| `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` | X (kostet Geld, siehe unten) | console.x.com → App mit „Read and write“ → Keys + Access Token für @endgamekingcom |
+| `GH_ADMIN_TOKEN` | erneuert den Threads-Token montags automatisch (sonst nach 60 Tagen tot) | Fine-grained PAT, nur dieses Repo, Berechtigung „Secrets: Read and write“ |
+
+Optional als Variable: `X_MONTHLY_BUDGET_USD` (Standard 8). X rechnet pro Post ab (2026: etwa 0,015 $, mit Link
+0,20 $). Die Pipeline schätzt 0,25 $ pro Post samt Link-Reply und setzt X aus, wenn das Budget erreicht ist.
+
+## Regeln, die der Code einhält
+
+- Marken-Konto: Texte sprechen als „wir“/EndGameKing, keine erfundenen Personen, Zahlen oder Erlebnisse.
+- Auf X das Konto als automatisiert kennzeichnen (Settings → Your account → Account information → Automation).
+- Ein Post pro Slot, offizielle APIs, kein Umgehen von Limits, keine automatischen DMs oder Kommentare.
+- Keine Partien von Nutzern: Datenschutz.
+
+Erweiterung Kurzvideos: `startRenderer()` rendert jede Folie aus denselben Komponenten. Für Reels die Folien als
+Frames aufnehmen (Playwright-Video oder WebCodecs-Export des Studios) und in `platforms.ts` den Video-Upload je
+Plattform ergänzen.
