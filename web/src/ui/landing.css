@@ -1771,3 +1771,77 @@
     width: 100%;
   }
 }
+
+/* ---------- phone overview (TikTok visitors land here) ---------- */
+
+.ld-cmp-more {
+  display: none;
+}
+@media (max-width: 760px) {
+  /* The section nav becomes a swipeable second row of the sticky top bar. */
+  .ld-top {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .ld-nav {
+    display: flex;
+    order: 9;
+    flex: 1 0 100%;
+    margin: 0 calc(-1 * var(--ld-pad));
+    padding: 0 var(--ld-pad);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ld-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .ld-nav button {
+    flex: none;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 13px;
+  }
+  .landing > section[id] {
+    scroll-margin-top: 110px;
+  }
+}
+@media (max-width: 560px) {
+  .landing {
+    --ld-gap: 56px;
+  }
+  /* Compare table: first rows only until opened. */
+  .ld-cmp-wrap:not(.all) tbody:nth-of-type(2) tr:nth-child(n + 4),
+  .ld-cmp-wrap:not(.all) tbody:nth-of-type(n + 3) {
+    display: none;
+  }
+  .ld-cmp-more {
+    display: block;
+    width: 100%;
+    margin: 10px 0 14px;
+    padding: 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  /* Steps as a tight list right under the hero. */
+  .ld-steps ol {
+    gap: 16px;
+  }
+  .ld-steps p {
+    margin-top: 4px;
+    font-size: 14px;
+  }
+  /* Decoration only: the drag-me king costs a WebGL context and a screen of space. */
+  .ld-get-king {
+    display: none;
+  }
+  .ld-league-cup {
+    min-height: 180px;
+  }
+}
