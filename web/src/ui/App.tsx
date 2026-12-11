@@ -1,4 +1,5 @@
-import { useEffect, useState } from "preact/hooks";
+import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { backgroundAnalyze, resumeQueue, subscribeQueue } from "../app/analysisService";
 import { repairOpeningNames } from "../app/openingNames";
@@ -19,9 +20,11 @@ import { StreamSetup } from "./stream/StreamSetup";
 import { AdminRoute } from "./admin/AdminRoute";
 import { startSeenSync } from "./stage/seenSync";
 import { currentShow, markSeen, onSeenChange, openStage, takeAuto, wasSeen } from "./stage/store";
+import { dropHidden, type Kept, type Slot, slotOf } from "./keptPages";
 import { lazyView, preloadViews } from "./lazyView";
 import { useRoute, navigate, type Route } from "./router";
 import { t } from "../i18n";
+import type { StoredGame } from "../domain/types";
 import { track } from "../app/siteStats";
 
 
@@ -88,6 +91,30 @@ function useBackgroundSync(): void {
   }, []);
 }
 
+function page(r: Route) {
+  return (
+    <>
+      {r.view === "home" && <HomeView />}
+      {r.view === "games" && <GamesView openImport={Boolean(r.import)} />}
+      {r.view === "analysis" && <AnalysisView gameId={r.gameId} ply={r.ply} />}
+      {r.view === "play" && <PlayView bot={r.bot} />}
+      {r.view === "board" && <FreeBoardView key={r.fen ?? ""} fen={r.fen} />}
+      {(r.view === "profile" || r.view === "insights" || r.view === "moves") && <StatsPage />}
+      {r.view === "development" && <DevelopmentView />}
+      {r.view === "players" && <PlayersView key={r.playerId ?? r.tab ?? ""} playerId={r.playerId} tab={r.tab} />}
+      {r.view === "trophies" && <TrophiesView key={r.playerId ?? ""} playerId={r.playerId} />}
+      {r.view === "openings" && <OpeningsView />}
+      {r.view === "training" && (
+        // A new tab or deep link starts fresh (and leaves a running session).
+        <TrainingView key={`${r.tab ?? ""}/${r.category ?? ""}`} tab={r.tab} category={r.category} />
+      )}
+      {r.view === "settings" && <SettingsView tab={r.tab} />}
+      {r.view === "account" && <AccountView />}
+      {r.view === "legal" && <LegalView tab={r.tab ?? "impressum"} />}
+    </>
+  );
+}
+
 function go(view: Route["view"]): void {
   navigate({ view } as Route);
 }
@@ -102,6 +129,30 @@ export function App() {
   const [frontDoor, setFrontDoor] = useState(() => route.view === "home" && !wasSeen("onboarding") && !wasSeen("landing"));
   useEffect(() => onSeenChange((seen) => seen.includes("landing") && setFrontDoor(false)), []);
   useBackgroundSync();
+  const [kept, setKept] = useState<Kept>({});
+  const shown = useRef<Slot | null>(null);
+  const slotEls = useRef(new Map<Slot, { r: Route; on: boolean; el: JSX.Element }>());
+  useEffect(() => {
+    const s = (shown.current = slotOf(route.view));
+    if (s) setKept((k) => (k[s] === route ? k : { ...k, [s]: route }));
+  }, [route]);
+  // Saved games drop the hidden pages: they never rebuild in the background
+  // during an analysis and are built fresh on the next visit. Settings (a
+  // page noting its visit, a filter) keep them: hidden pages follow those
+  // themselves. `listGames` hands out a new array only after a game write.
+  useEffect(() => {
+    let games: StoredGame[] | null = null;
+    void listGames().then((g) => (games = g));
+    return onDataChanged(
+      () =>
+        void listGames().then((g) => {
+          if (g === games) return;
+          games = g;
+          setKept((k) => dropHidden(k, shown.current));
+          for (const s of slotEls.current.keys()) if (s !== shown.current) slotEls.current.delete(s);
+        }),
+    );
+  }, []);
   // Anonymous visitor count (no id, no cookie; see app/siteStats.ts).
   useEffect(() => track("visit"), []);
   // Fetch the other pages quietly once the first screen is up.
@@ -211,36 +262,41 @@ export function App() {
     );
 
   const area = areaOf(route);
+  const slot = slotOf(route.view);
+  const pages = slot ? { ...kept, [slot]: route } : kept;
+  const openPalette = () => setOverlay("palette");
+  // The same element as last time lets Preact skip a kept page entirely, so a
+  // page change does not render every hidden page again.
+  const keptPage = (key: Slot, r: Route) => {
+    const on = key === slot;
+    const c = slotEls.current.get(key);
+    if (c && c.r === r && c.on === on) return c.el;
+    const el = (
+      <ShellContext.Provider value={{ route: r, openPalette, active: on }}>
+        <ErrorBoundary>{page(r)}</ErrorBoundary>
+      </ShellContext.Provider>
+    );
+    slotEls.current.set(key, { r, on, el });
+    return el;
+  };
   const open = (r: Route) => {
     setOverlay(null);
     navigate(r);
   };
 
   return (
-    <ShellContext.Provider value={{ route, openPalette: () => setOverlay("palette") }}>
+    <ShellContext.Provider value={{ route, openPalette, active: true }}>
       <div class="app">
         <Sidebar route={route} area={area} analysing={analysing} onNavigate={open} onSearch={() => setOverlay("palette")} onKeys={() => setOverlay("keys")} />
         <Dock area={area} analysing={analysing} onNavigate={open} />
         <main class="main" data-view={route.view}>
-          <ErrorBoundary key={route.view === "insights" || route.view === "moves" ? "profile" : route.view}>
-            {route.view === "home" && <HomeView />}
-            {route.view === "games" && <GamesView openImport={Boolean(route.import)} />}
-            {route.view === "analysis" && <AnalysisView gameId={route.gameId} ply={route.ply} />}
-            {route.view === "play" && <PlayView bot={route.bot} />}
-            {route.view === "board" && <FreeBoardView key={route.fen ?? ""} fen={route.fen} />}
-            {(route.view === "profile" || route.view === "insights" || route.view === "moves") && <StatsPage />}
-            {route.view === "development" && <DevelopmentView />}
-            {route.view === "players" && <PlayersView key={route.playerId ?? route.tab ?? ""} playerId={route.playerId} tab={route.tab} />}
-            {route.view === "trophies" && <TrophiesView key={route.playerId ?? ""} playerId={route.playerId} />}
-            {route.view === "openings" && <OpeningsView />}
-            {route.view === "training" && (
-              // A new tab or deep link starts fresh (and leaves a running session).
-              <TrainingView key={`${route.tab ?? ""}/${route.category ?? ""}`} tab={route.tab} category={route.category} />
-            )}
-            {route.view === "settings" && <SettingsView tab={route.tab} />}
-            {route.view === "account" && <AccountView />}
-            {route.view === "legal" && <LegalView tab={route.tab ?? "impressum"} />}
-          </ErrorBoundary>
+          {Object.entries(pages).map(([key, r]) => (
+            // A kept page that is not shown stays mounted but out of sight.
+            <div key={key} class="page-slot" style={key === slot ? undefined : { display: "none" }}>
+              {keptPage(key as Slot, r)}
+            </div>
+          ))}
+          {!slot && <ErrorBoundary key={route.view}>{page(route)}</ErrorBoundary>}
           {/* Where the sidebar shows no text, the legal links sit under every page. */}
           <footer class="page-legal faint small">
             <a href="#/rechtliches">{t("Impressum")}</a> · <a href="#/rechtliches/datenschutz">{t("Datenschutz")}</a>

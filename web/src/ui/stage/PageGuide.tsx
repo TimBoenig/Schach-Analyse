@@ -1,9 +1,10 @@
 // Lucena explains one page, fullscreen: what it shows, how to read it and
 // what to do with it. It opens by itself on the first visit and again from
 // the "Erklären" button in the page header.
-import { useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import { IconChevron } from "../icons";
+import { ShellContext } from "../Layout";
 import { type GuideId, PAGE_GUIDES } from "./guides";
 import { Illus } from "./Illus";
 import { Stage, StagePoint } from "./Stage";
@@ -71,8 +72,10 @@ export function PageGuide({ id, onClose }: { id: GuideId; onClose: () => void })
  * charts that are not there yet would only confuse.
  */
 export function usePageGuide(id: GuideId, ready: boolean): void {
+  // A hidden page that finishes loading must not explain itself over another one.
+  const { active } = useContext(ShellContext);
   useEffect(() => {
-    if (!ready || wasSeen(seenId(id)) || currentShow() || !autoFree()) return;
+    if (!ready || !active || wasSeen(seenId(id)) || currentShow() || !autoFree()) return;
     let alive = true;
     // A moment to see the page first; the guide then explains what is there.
     const tk = window.setTimeout(() => {
@@ -86,7 +89,7 @@ export function usePageGuide(id: GuideId, ready: boolean): void {
       alive = false;
       window.clearTimeout(tk);
     };
-  }, [id, ready]);
+  }, [id, ready, active]);
 }
 
 /** The button in a page header that brings the explanation back. */
