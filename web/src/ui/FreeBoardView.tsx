@@ -6,16 +6,17 @@ import { getWinProbability } from "../domain/math";
 import { PageHeader } from "./Layout";
 import { Board, type Arrow, type Promotion } from "./Board";
 import { EngineLines, EvalBar } from "./AnalysisView";
-import { IconArrow, IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconReset } from "./icons";
+import { IconArrow, IconFirst, IconFlip, IconLast, IconNext, IconPause, IconPlay, IconPrev, IconReset } from "./icons";
 import { isTyping } from "./keys";
 import { formatEval } from "./labels";
 import { LineMoves, VerdictCard } from "./LiveLine";
-import { navigate } from "./router";
+import { navigate, toHash } from "./router";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { PositionEditor } from "./board/PositionEditor";
+import { BOARD_TEMPLATES, lineFromPgn, lineToPgn } from "../domain/positionEditor";
 import { OpeningLine } from "./OpeningLine";
 import { useBook } from "./useBook";
-import { usePositionLines, useVerdicts } from "./useLive";
+import { useDeepLines, useVerdicts } from "./useLive";
 import { ENGINE_NAME } from "../engine/info";
 import { EngineWait } from "./EngineWait";
 import { t } from "../i18n";
@@ -23,6 +24,28 @@ import { t } from "../i18n";
 const START = new Chess().fen();
 // Per-viewer convenience: the last line on the free board survives a reload.
 const STORE_KEY = "schach.brett";
+const ENGINE_KEY = "schach.brett.engine";
+const DEPTHS = [0, 20, 25, 30, 35]; // 0 = no limit, search until paused
+
+interface EngineSettings {
+  on: boolean;
+  lines: number;
+  depth: number;
+}
+
+function loadEngine(): EngineSettings {
+  const fallback = { on: true, lines: 3, depth: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(ENGINE_KEY) ?? "null") as Partial<EngineSettings> | null;
+    return { ...fallback, ...saved };
+  } catch {
+    return fallback;
+  }
+}
+
+// Button and both selects share one row instead of the full-width form look.
+const SELECT = { flex: "1 1 120px", width: "auto", minWidth: 0 };
+const copy = (text: string) => void navigator.clipboard?.writeText(text).catch(() => undefined);
 
 interface Line {
   start: string;
@@ -78,6 +101,7 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
   const [fenInput, setFenInput] = useState("");
   const [fenError, setFenError] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [eng, setEng] = useState(loadEngine);
 
   useEffect(() => {
     try {
@@ -86,11 +110,19 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
       // Not persisted; the board still works.
     }
   }, [line]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(ENGINE_KEY, JSON.stringify(eng));
+    } catch {
+      // Not persisted; the board still works.
+    }
+  }, [eng]);
 
   const n = Math.min(cursor, ucis.length);
   const fen = fens[n];
-  const live = usePositionLines(fen, 3);
-  const verdicts = useVerdicts(ucis.map((uci, k) => ({ fenBefore: fens[k], uci, fenAfter: fens[k + 1] })));
+  const live = useDeepLines(fen, eng.lines, eng.depth || null, eng.on);
+  // Engine paused: just move pieces, no verdicts either.
+  const verdicts = useVerdicts(eng.on ? ucis.map((uci, k) => ({ fenBefore: fens[k], uci, fenAfter: fens[k + 1] })) : []);
   const board = useMemo(() => new Chess(fen), [fen]);
   const book = useBook();
 
@@ -115,11 +147,12 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
   };
   const playLine = (pv: string[]) => pv[0] && play(pv[0]);
   const go = (k: number) => setCursor(Math.max(0, Math.min(ucis.length, k)));
-  const reset = (start = START) => {
-    setLine({ start, ucis: [] });
-    setCursor(0);
+  const reset = (start = START, moves: string[] = []) => {
+    setLine({ start, ucis: moves });
+    setCursor(moves.length);
     setFlipped(start.split(" ")[1] === "b");
   };
+  const toggleEngine = () => setEng((e) => ({ ...e, on: !e.on }));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -130,6 +163,7 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
       else if (e.key === "End") go(ucis.length);
       else if (e.key === "f") setFlipped((f) => !f);
       else if (e.key === "a") setShowArrows((v) => !v);
+      else if (e.key === "e") toggleEngine();
       else return;
       e.preventDefault();
     };
@@ -142,7 +176,10 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
   const terminal = board.isCheckmate() ? (board.turn() === "w" ? 0 : 1) : board.isGameOver() ? 0.5 : null;
   const wc = terminal ?? (score ? getWinProbability(score.cp, score.mate) : null);
   const evalLabel = board.isCheckmate() ? "#" : board.isGameOver() ? "½" : score ? formatEval(score.cp, score.mate) : "…";
-  const arrows: Arrow[] = showArrows && best?.pv[0] ? [{ from: best.pv[0].slice(0, 2), to: best.pv[0].slice(2, 4), kind: "hint" }] : [];
+  // Best move strong, second best faint, like on the game analysis.
+  const arrows: Arrow[] = showArrows
+    ? live.lines.slice(0, 2).flatMap((l, k): Arrow[] => (l.pv[0] ? [{ from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4), kind: k ? "engine2" : "hint" }] : []))
+    : [];
   const last = n > 0 ? { from: ucis[n - 1].slice(0, 2), to: ucis[n - 1].slice(2, 4) } : null;
   const verdict = n > 0 ? verdicts[n - 1] : null;
   const status = board.isCheckmate()
@@ -235,7 +272,11 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
           <OpeningLine fens={fens.slice(0, n + 1)} book={book} />
           <div class="card">
             <h3>{t("Bewertung")}</h3>
-            {n > 0 ? (
+            {!eng.on ? (
+              <p class="muted small" style={{ margin: 0 }}>
+                {t("Engine pausiert: Züge werden nicht bewertet.")}
+              </p>
+            ) : n > 0 ? (
               <VerdictCard san={sans[n - 1]} verdict={verdict} />
             ) : (
               <p class="muted small" style={{ margin: 0 }}>
@@ -243,12 +284,46 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
                 {t("Ziehe eine Figur (antippen oder ziehen). Jeder Zug wird sofort von {ENGINE_NAME} bewertet, mit konkreter Begründung.", { ENGINE_NAME })}
               </p>
             )}
-            {live.busy && !live.lines.length ? (
+          </div>
+
+          <div class="card">
+            <div class="tile-head">
+              <h3>{ENGINE_NAME}</h3>
+              <span class="tile-sub">
+                {!eng.on
+                  ? t("pausiert")
+                  : best?.depth
+                    ? live.running
+                      ? t("Tiefe {0} · rechnet weiter", { 0: best.depth })
+                      : t("Tiefe {0} · fertig", { 0: best.depth })
+                    : t("startet …")}
+              </span>
+            </div>
+            <div class="row" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              <button class={`btn small${eng.on ? " on" : ""}`} onClick={toggleEngine} aria-pressed={eng.on} title={t("Engine starten oder pausieren (E)")}>
+                {eng.on ? <IconPause /> : <IconPlay />} {eng.on ? t("Pause") : t("Start")}
+              </button>
+              <select value={eng.lines} onChange={(e) => setEng({ ...eng, lines: Number(e.currentTarget.value) })} aria-label={t("Anzahl Varianten")} style={SELECT}>
+                {[1, 2, 3, 4, 5].map((k) => (
+                  <option key={k} value={k}>
+                    {t("{0} Varianten", { 0: k })}
+                  </option>
+                ))}
+              </select>
+              <select value={eng.depth} onChange={(e) => setEng({ ...eng, depth: Number(e.currentTarget.value) })} aria-label={t("Suchtiefe")} style={SELECT}>
+                {DEPTHS.map((d) => (
+                  <option key={d} value={d}>
+                    {d ? t("bis Tiefe {0}", { 0: d }) : t("Endlos")}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {eng.on && live.busy ? (
               <p class="muted small" style={{ marginBottom: 0 }}>
                 <span class="dot-wait" /> <EngineWait>{t("{ENGINE_NAME} rechnet …", { ENGINE_NAME })}</EngineWait>
               </p>
             ) : (
-              <EngineLines fen={fen} lines={live.lines} label={t("Beste Fortsetzungen")} onPlay={playLine} max={3} />
+              <EngineLines fen={fen} lines={live.lines} label={t("Beste Fortsetzungen")} onPlay={playLine} max={eng.lines} />
             )}
           </div>
 
@@ -274,37 +349,56 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = fenInput.trim();
-                if (!validFen(f)) {
+                const pgn = validFen(f) ? null : lineFromPgn(f);
+                if (!validFen(f) && !pgn) {
                   setFenError(true);
                   return;
                 }
                 setFenError(false);
                 setFenInput("");
-                reset(new Chess(f).fen());
+                if (pgn) reset(pgn.start, pgn.ucis);
+                else reset(new Chess(f).fen());
               }}
             >
               <input
                 type="text"
                 value={fenInput}
-                placeholder={t("FEN einfügen, z. B. aus Chess.com oder Lichess")}
+                placeholder={t("FEN oder PGN einfügen, z. B. aus Chess.com oder Lichess")}
                 onInput={(e) => setFenInput((e.target as HTMLInputElement).value)}
-                aria-label="FEN"
+                aria-label={t("FEN oder PGN")}
               />
               <button class="btn" type="submit">
                 
                 {t("Laden")}
               </button>
             </form>
-            {fenError && <p class="error small">{t("Diese FEN ist keine gültige Stellung.")}</p>}
+            {fenError && <p class="error small">{t("Das ist weder eine gültige FEN noch eine PGN mit Zügen.")}</p>}
+            <select
+              style={{ marginTop: "10px" }}
+              value=""
+              onChange={(e) => {
+                const id = e.currentTarget.value as keyof typeof BOARD_TEMPLATES;
+                if (BOARD_TEMPLATES[id]) reset(BOARD_TEMPLATES[id]);
+              }}
+              aria-label={t("Übungsstellung laden")}
+            >
+              <option value="">{t("Übungsstellung laden …")}</option>
+              <option value="lucena">{t("Lucena-Stellung (Turmendspiel, gewinnen)")}</option>
+              <option value="philidor">{t("Philidor-Stellung (Turmendspiel, halten)")}</option>
+              <option value="opposition">{t("Opposition (Bauernendspiel)")}</option>
+              <option value="queenMate">{t("Matt mit der Dame")}</option>
+              <option value="rookMate">{t("Matt mit dem Turm")}</option>
+              <option value="bishopKnightMate">{t("Matt mit Läufer und Springer")}</option>
+            </select>
             <div class="row" style={{ marginTop: "10px" }}>
-              <button
-                class="btn small"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(fen).catch(() => undefined);
-                }}
-              >
-                
+              <button class="btn small" onClick={() => copy(fen)}>
                 {t("FEN kopieren")}
+              </button>
+              <button class="btn small" onClick={() => copy(lineToPgn(line.start, sans))} disabled={!sans.length}>
+                {t("PGN kopieren")}
+              </button>
+              <button class="btn small" onClick={() => copy(location.href.split("#")[0] + toHash({ view: "board", fen }))}>
+                {t("Link kopieren")}
               </button>
               <button class="btn small" onClick={() => navigate({ view: "games" })}>
                 
