@@ -152,9 +152,11 @@ export function subPageOf(r: Route): SubPage | undefined {
 interface Shell {
   route: Route;
   openPalette: () => void;
+  /** False while the page is kept mounted but hidden (see App). */
+  active: boolean;
 }
 
-export const ShellContext = createContext<Shell>({ route: { view: "home" }, openPalette: () => undefined });
+export const ShellContext = createContext<Shell>({ route: { view: "home" }, openPalette: () => undefined, active: true });
 
 /** Tabs between the sub-pages of the current area. */
 export function AreaTabs() {

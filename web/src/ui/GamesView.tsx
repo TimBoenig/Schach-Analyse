@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { autoAnalyze, cancelAll, enqueue, subscribeQueue, type QueueState } from "../app/analysisService";
-import { PageHeader } from "./Layout";
+import { PageHeader, ShellContext } from "./Layout";
 import { LiveDepth } from "./LiveDepth";
 import { importPgnText, type ImportResult } from "../api/import";
 import { importAccount } from "../app/accountImport";
@@ -271,7 +271,9 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setShowImport((v) => v || openImport), [openImport]);
+  const { active } = useContext(ShellContext);
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || isTyping(e)) return;
       e.preventDefault();
@@ -279,7 +281,7 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
   const [filter, setFilter] = useState<Filter>("all");
   const [speed, setSpeed] = useState("all");
   const [search, setSearch] = useState("");
