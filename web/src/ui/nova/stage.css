@@ -1393,3 +1393,11 @@ html.stage-open {
     flex-basis: calc(100% - 48px);
   }
 }
+
+/* Lucena's account offer: e-mail and password one below the other. */
+.stage-account {
+  flex-direction: column;
+}
+.stage-note.error {
+  color: var(--loss);
+}

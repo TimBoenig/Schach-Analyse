@@ -1,11 +1,12 @@
-// One gentle hint at the top of the start page: first "secure your games with
-// an account", then "install the app". Each can be dismissed for good.
+// One gentle hint at the top of the start page: first Lucena asking to "secure
+// your games with an account", then "install the app". Each can be dismissed for good.
 import { useEffect, useState } from "preact/hooks";
 
 import { installMode, onInstallChange, promptInstall } from "../app/install";
 import { getSetting, setSetting } from "../storage/db";
 import { syncAvailable } from "../storage/sync";
 import { useSyncStatus } from "./AccountView";
+import { LucenaNote } from "./LucenaNote";
 import { navigate } from "./router";
 import { t } from "../i18n";
 
@@ -31,25 +32,21 @@ export function HomeNudge({ games }: { games: number }) {
   const signedOut = syncAvailable() && status.phase === "signed-out";
   if (signedOut && games >= ACCOUNT_NUDGE_MIN_GAMES && !dismissed.includes("account")) {
     return (
-      <div class="nudge card">
-        <div class="nudge-text">
-          <strong>{t("Sichere deine {games} Partien", { games })}</strong>
-          <span class="small muted">
-            
-            {t("Mit einem kostenlosen Konto gehen Analysen und Trainingsfortschritt nie verloren und sind auf jedem Gerät dabei.")}
-          </span>
-        </div>
-        <div class="nudge-actions">
-          <button class="btn primary" onClick={() => navigate({ view: "account" })}>
-            
-            {t("Konto erstellen")}
-          </button>
-          <button class="btn ghost" onClick={() => dismiss("account")} aria-label={t("Hinweis ausblenden")}>
-            
-            {t("Später")}
-          </button>
-        </div>
-      </div>
+      <LucenaNote
+        mood="think"
+        action={
+          <>
+            <button class="btn primary small" onClick={() => navigate({ view: "account" })}>
+              {t("Konto erstellen")}
+            </button>
+            <button class="btn ghost small" onClick={() => dismiss("account")} aria-label={t("Hinweis ausblenden")}>
+              {t("Jetzt nicht, danke")}
+            </button>
+          </>
+        }
+      >
+        {t("Deine {games} Partien liegen bisher nur auf diesem Gerät. Mit einem kostenlosen Konto sichere ich sie, und deine Analysen und dein Training sind auf jedem Gerät dabei.", { games })}
+      </LucenaNote>
     );
   }
   if (mode && !dismissed.includes("install")) {

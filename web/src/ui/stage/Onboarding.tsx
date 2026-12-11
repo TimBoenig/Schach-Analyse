@@ -13,16 +13,18 @@ import { type FirstLook, firstLook } from "../../domain/firstLook";
 import { type BatchProgress, batchProgress } from "../../domain/firstPass";
 import type { GameAnalysis } from "../../domain/types";
 import { getSetting, listGames } from "../../storage/db";
+import { syncAvailable } from "../../storage/sync";
 import { fromStoredGame } from "../../storage/rows";
 import type { Mood } from "../Coach";
 import { IconBolt, IconChevron, IconCpu, IconGames, IconInsights, IconTraining, IconUpload } from "../icons";
 import { CountUp } from "../kit";
 import { navigate } from "../router";
+import { AccountStep } from "./AccountStep";
 import { loadCoachProfile, saveCoachProfile } from "./coachStore";
 import { GoalPlan } from "./GoalPlan";
 import { Illus } from "./Illus";
 import { AskStage } from "./Questions";
-import { backStep, canAdvance, type ImportPhase, isAsk, onboardPath, onboardPhases, type SitePick, tourStop } from "./script";
+import { type AccountAsk, backStep, canAdvance, type ImportPhase, isAsk, onboardPath, onboardPhases, type SitePick, tourStop } from "./script";
 import { Stage, StagePoint } from "./Stage";
 import { markSeen, type Show } from "./store";
 import { t, tj, locale } from "../../i18n";
@@ -178,7 +180,9 @@ function FindingCard({ f, onOpen }: { f: FirstFinding; onOpen: (gameId: string, 
 
 export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?: Show["prefill"] }) {
   const [pick, setPick] = useState<SitePick | null>(prefill?.site ?? null);
-  const [index, setIndex] = useState(() => (prefill ? onboardPath(prefill.site).indexOf("import") : 0));
+  // Lucena offers an account at the start; coming from the landing form, after her questions.
+  const account: AccountAsk = syncAvailable() ? (prefill ? "late" : "start") : null;
+  const [index, setIndex] = useState(() => (prefill ? onboardPath(prefill.site, [], account).indexOf("import") : 0));
   const [name, setName] = useState(prefill?.name ?? "");
   const [load, setLoad] = useState<Load>({ phase: "idle" });
   // What Lucena can already say while games arrive, and the ids for her first finding.
@@ -198,7 +202,7 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
   }, []);
 
   // The tour puts the stops that belong to the goals first, so the path follows the goals.
-  const path = useMemo(() => onboardPath(pick, coach.goals), [pick, coach.goals]);
+  const path = useMemo(() => onboardPath(pick, coach.goals, account), [pick, coach.goals]);
   const step = path[Math.min(index, path.length - 1)];
   const phase: ImportPhase = load.phase;
 
@@ -345,8 +349,8 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
               onClick={() => {
                 setPick(s.key);
                 setLoad({ phase: "idle" });
-                // The path depends on the choice; "site" is always its second step.
-                window.setTimeout(() => alive.current && setIndex(2), 320);
+                // The path depends on the choice; the steps up to "site" do not.
+                window.setTimeout(() => alive.current && setIndex(path.indexOf("site") + 1), 320);
               }}
             >
               <span class="stage-choice-icon">{s.mark}</span>
@@ -533,6 +537,10 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
         )}
       </Stage>
     );
+  }
+
+  if (step === "account") {
+    return <AccountStep frame={common} onNext={next} onSignIn={() => finish(() => navigate({ view: "account" }))} />;
   }
 
   if (isAsk(step)) {
