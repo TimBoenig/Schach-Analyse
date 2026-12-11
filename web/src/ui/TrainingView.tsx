@@ -12,19 +12,25 @@ import type { GuideId } from "./stage/guides";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { LibraryPage } from "./training/Library";
 import { ProgressPage } from "./training/Progress";
+import { PuzzlesPage } from "./training/Puzzles";
 import { Session } from "./training/Session";
 import type { SessionSpec } from "./training/shared";
 import { TodayPage } from "./training/Today";
 import { useTraining } from "./training/useTraining";
 import { t } from "../i18n";
 
-const GUIDE: Record<TrainingTab, GuideId> = { heute: "training", uebungen: "exercises", fortschritt: "progress" };
+const GUIDE: Record<Exclude<TrainingTab, "puzzles">, GuideId> = { heute: "training", uebungen: "exercises", fortschritt: "progress" };
 // Route part of a link that practises one game: #/training/uebungen/partie-<game id>.
 const GAME_PREFIX = "partie-";
 // "Üben" next to an error pattern in the statistics: #/training/uebungen/muster-<pattern>.
 export const MOTIF_PREFIX = "muster-";
 
 export function TrainingView({ tab = "heute", category }: { tab?: TrainingTab; category?: string }) {
+  // Puzzles need no own games, so they work before the first import (and skip the profile build).
+  return tab === "puzzles" ? <PuzzlesPage header={<PageHeader />} /> : <OwnTraining tab={tab} category={category} />;
+}
+
+function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; category?: string }) {
   const tk = useTraining();
   const [session, setSession] = useState<SessionSpec | null>(null);
   const [autoStarted, setAutoStarted] = useState(false);

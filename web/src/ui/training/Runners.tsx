@@ -159,7 +159,8 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
   const steps = Math.ceil((positions.length - 1) / 2);
   // Index into `line` of the own move asked for now (always even).
   const [at, setAt] = useState(0);
-  const [fen, setFen] = useState(ex.fen);
+  // Lichess puzzles open on the position before the opponent's move, which then plays in.
+  const [fen, setFen] = useState(ex.intro?.fen ?? ex.fen);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [hint, setHint] = useState(false);
   const [reveal, setReveal] = useState(false);
@@ -184,7 +185,15 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
     alive.current = true;
     // Warm the engine for this position while the player thinks: a wrong try is then judged in about a second.
     void positionLines(ex.fen);
+    const intro = ex.intro?.uci;
+    const id = intro
+      ? window.setTimeout(() => {
+          setFen(ex.fen);
+          setHit({ from: intro.slice(0, 2), to: intro.slice(2, 4) });
+        }, 700)
+      : 0;
     return () => {
+      window.clearTimeout(id);
       alive.current = false;
     };
   }, [ex.id]);
@@ -293,7 +302,9 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
       setWrong((w) => [...w, { from, to }]);
       setHit({ from, to, cls: (v?.classification as Classification) || "Mistake" });
       // Show why on the board: the move and how the engine punishes it, instead of a paragraph.
-      setFeedback({ ok: false, text: v ? t("{san} – {classLabel}. Versuch es nochmal.", { san, classLabel: classLabel(v.classification) }) : t("{san} ist nicht der gesuchte Zug.", { san }) });
+      // Help grows with each miss (piece, then the move), so no puzzle takes five tries.
+      const help = wrong.length === 0 ? t("Die markierte Figur ist der Schlüssel.") : t("Der Pfeil zeigt dir den Zug.");
+      setFeedback({ ok: false, text: v ? t("{san} – {classLabel}.", { san, classLabel: classLabel(v.classification) }) : t("{san} ist nicht der gesuchte Zug.", { san }), detail: help });
       player.offer(refutationLine(here, uci, v?.reply_pv ?? []));
       window.setTimeout(() => {
         if (!alive.current) return;
@@ -325,7 +336,10 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
   const next = player.line && player.step + 1 < player.line.length ? player.line[player.step + 1] : null;
   const arrows: Arrow[] = [];
   if (shown && next) arrows.push({ from: next.from, to: next.to, kind: "wrong" });
-  if (!player.line && fen === here && !solved && !reveal) arrows.push(...wrong.map((w) => ({ ...w, kind: "wrong" as const })));
+  if (!player.line && fen === here && !solved && !reveal) {
+    arrows.push(...wrong.map((w) => ({ ...w, kind: "wrong" as const })));
+    if (wrong.length >= 2) arrows.push({ from: line[at].slice(0, 2), to: line[at].slice(2, 4), kind: "hint" });
+  }
   const lastMove = shown ? { from: shown.from, to: shown.to } : hit;
   const badge: Classification | undefined = shown ? (shown.tried ? "Mistake" : undefined) : hit?.cls;
   const ownStep = at / 2 + 1;
@@ -339,7 +353,7 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
           arrows={arrows}
           lastMove={lastMove}
           badge={badge}
-          highlight={hint && ready ? [line[at].slice(0, 2)] : []}
+          highlight={(hint || wrong.length > 0) && ready ? [line[at].slice(0, 2)] : []}
           onMove={tryMove}
           legalTargets={legalTargetsFor(board, ready)}
         />
@@ -347,7 +361,7 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
       </div>
       <div class="side-panel">
         <div class="card">
-          <div class="ex-cat">{CATEGORIES[ex.category].label}</div>
+          <div class="ex-cat">{ex.game_id ? CATEGORIES[ex.category].label : ex.title}</div>
           <div class="puzzle-turn">
             <span class={`turn-dot ${userWhite ? "w" : "b"}`} />
             <h3>{t("{n} am Zug", { n: userWhite ? t("Weiß") : t("Schwarz") })}</h3>
@@ -361,9 +375,9 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
           </div>
           <p style={{ marginTop: 0 }}>{ex.prompt}</p>
           {steps > 1 && at === 0 && !solved && <p class="small muted">{t("Diese Aufgabe hat {steps} Züge: Nach deinem Zug antwortet der Gegner.", { steps })}</p>}
-          <p class="small muted puzzle-source">
+          {ex.game_id && <p class="small muted puzzle-source">
             
-            {tj("Aus deiner Partie gegen {x}{n}. Gespielt: {played_san} ({trClassification}, {trPhase}, −{n2} %).", { x: <strong>{ex.opponent || "?"}</strong>, n: ex.date ? ` (${formatDate(ex.date)})` : "", played_san: <strong>{ex.played_san}</strong>, trClassification: trClassification(ex.classification), trPhase: trPhase(ex.phase), n2: (ex.wp_loss * 100).toFixed(0) })}</p>
+            {tj("Aus deiner Partie gegen {x}{n}. Gespielt: {played_san} ({trClassification}, {trPhase}, −{n2} %).", { x: <strong>{ex.opponent || "?"}</strong>, n: ex.date ? ` (${formatDate(ex.date)})` : "", played_san: <strong>{ex.played_san}</strong>, trClassification: trClassification(ex.classification), trPhase: trPhase(ex.phase), n2: (ex.wp_loss * 100).toFixed(0) })}</p>}
           {feedback && (
             <Coach mood={feedback.ok ? "wow" : "think"} tone={feedback.ok ? "var(--win)" : "var(--loss)"} title={feedback.text}>
               {feedback.detail}
@@ -432,10 +446,11 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
             {(solved || reveal) && <NextButton onNext={onNext} label={nextLabel} />}
           </div>
         </div>
-        <button class="btn" onClick={() => navigate({ view: "analysis", gameId: ex.game_id, ply: ex.ply_index })}>
-          
-          {t("Partie an dieser Stelle öffnen")}
-        </button>
+        {ex.game_id && (
+          <button class="btn" onClick={() => navigate({ view: "analysis", gameId: ex.game_id, ply: ex.ply_index })}>
+            {t("Partie an dieser Stelle öffnen")}
+          </button>
+        )}
       </div>
     </div>
   );

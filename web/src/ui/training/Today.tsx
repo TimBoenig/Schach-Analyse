@@ -28,6 +28,7 @@ import { skillCategory } from "../profile/SkillsCard";
 import { navigate } from "../router";
 import { Stat } from "../viz/Bars";
 import { dayLong, pct, plural, type StartSession, weekdayShort } from "./shared";
+import { PuzzleTeaser } from "./Puzzles";
 import type { TrainingState } from "./useTraining";
 import { t, tj } from "../../i18n";
 
@@ -343,6 +344,7 @@ export function TodayPage({ t: tk, start }: { t: TrainingState; start: StartSess
   return (
     <div class="dash tn">
       <SessionCard t={tk} start={start} />
+      <PuzzleTeaser />
       <WeekCard t={tk} />
       <RhythmCard t={tk} start={start} />
       <FocusCard t={tk} />

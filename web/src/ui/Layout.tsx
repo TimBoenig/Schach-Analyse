@@ -106,10 +106,11 @@ export const AREAS: Area[] = [
   {
     id: "training",
     label: "Training",
-    hint: t("Tagesplan, Übungen, Fortschritt"),
+    hint: t("Tagesplan, Puzzles, Übungen, Fortschritt"),
     icon: IconTraining,
     sub: [
       { label: t("Heute"), about: "", route: { view: "training" }, match: is("training", (r) => !r.tab || r.tab === "heute") },
+      { label: "Puzzles", about: "", route: { view: "training", tab: "puzzles" }, match: is("training", (r) => r.tab === "puzzles") },
       { label: t("Übungen"), about: "", route: { view: "training", tab: "uebungen" }, match: is("training", (r) => r.tab === "uebungen") },
       { label: t("Fortschritt"), about: "", route: { view: "training", tab: "fortschritt" }, match: is("training", (r) => r.tab === "fortschritt") },
     ],

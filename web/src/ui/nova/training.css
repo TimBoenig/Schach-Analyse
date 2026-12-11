@@ -1783,3 +1783,75 @@ html.focus-mode .main {
     padding: 6px;
   }
 }
+
+/* ---------- puzzles (Lichess) ---------- */
+
+.pz-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.pz-theme {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.12s;
+}
+.pz-theme:hover {
+  background: var(--surface-3);
+  transform: translateY(-1px);
+}
+.pz-rates {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pz-rate {
+  display: grid;
+  grid-template-columns: minmax(110px, 180px) 1fr 48px;
+  align-items: center;
+  gap: 12px;
+}
+.pz-delta {
+  margin-left: 8px;
+  font-weight: 700;
+  animation: pz-pop 0.4s ease-out;
+}
+.pz-delta.up {
+  color: var(--win);
+}
+.pz-delta.down {
+  color: var(--loss);
+}
+@keyframes pz-pop {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.pz-teaser {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.pz-teaser > div {
+  flex: 1;
+}
+.pz-teaser-rating {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--accent);
+}
+@media (max-width: 600px) {
+  .pz-teaser {
+    flex-wrap: wrap;
+  }
+}
