@@ -1,6 +1,6 @@
 // Server-side core of the anonymous visitor count (api/hit.ts). The browser
 // sends only which step happened (visit, front door, import, first analysis,
-// account) plus a coarse source and device class. The server turns IP address
+// account, an app area opened) plus a coarse source and device class. The server turns IP address
 // and browser string into a fingerprint that exists for this request only;
 // the database salts it with a value made per day and deleted at midnight
 // (migration 20261130_site_visits.sql). Nothing is stored on the device.
@@ -8,7 +8,21 @@ import { createHash } from "node:crypto";
 
 import { callRpc, type AdminEnv } from "./_admin.js";
 
-export const SITE_EVENTS = ["visit", "landing", "import", "analysed", "signup"] as const;
+export const SITE_EVENTS = [
+  "visit",
+  "landing",
+  "import",
+  "analysed",
+  "signup",
+  // App areas opened (migration 20261211_site_areas.sql).
+  "area-home",
+  "area-play",
+  "area-games",
+  "area-stats",
+  "area-training",
+  "area-players",
+  "area-settings",
+] as const;
 export type SiteEvent = (typeof SITE_EVENTS)[number];
 const DEVICES = ["phone", "tablet", "desktop"] as const;
 /** Bodies are a few dozen bytes; anything larger is not from the app. */

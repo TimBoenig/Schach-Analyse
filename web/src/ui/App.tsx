@@ -104,6 +104,9 @@ export function App() {
   useBackgroundSync();
   // Anonymous visitor count (no id, no cookie; see app/siteStats.ts).
   useEffect(() => track("visit"), []);
+  // Which areas get used (once per area and page load); not the front door or the hidden admin pages.
+  const shellArea = ["studio", "stream", "admin", "landing"].includes(route.view) || (frontDoor && route.view === "home") ? null : areaOf(route).id;
+  useEffect(() => shellArea ? track(`area-${shellArea}`) : undefined, [shellArea]);
   // Fetch the other pages quietly once the first screen is up.
   useEffect(() => preloadViews(), []);
 

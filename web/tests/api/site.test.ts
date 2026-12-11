@@ -26,6 +26,8 @@ describe("hit parsing", () => {
   it.each([
     ['{"e":"visit","src":"TikTok!","d":"phone"}', { event: "visit", source: "tiktok", device: "phone" }],
     ['{"e":"signup","d":"fridge"}', { event: "signup", source: null, device: null }],
+    ['{"e":"area-training","d":"phone"}', { event: "area-training", source: null, device: "phone" }],
+    ['{"e":"area-secret"}', null],
     ['{"e":"delete-all"}', null],
     ["not json", null],
     [`{"e":"visit","src":"${"x".repeat(600)}"}`, null],
