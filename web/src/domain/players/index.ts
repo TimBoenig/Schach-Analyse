@@ -33,3 +33,5 @@ export { advanceSnapshots, movements, SNAPSHOT_GAP_MS, snapshotOf } from "./move
 export type { Movement, Snapshot, SnapshotPair, SnapshotRow } from "./movement";
 export { buildPlayersFeed, FEED_DAYS, FEED_MIN_RATED, feedSince, nextVisit, QUIET_DAYS, STREAK_MIN, VISIT_GAP_S } from "./feed";
 export type { DuelTally, FeedGame, FeedMember, FriendNow, PlayersFeed, VisitPair } from "./feed";
+export { LEVEL_DAYS, LIGA_K, ligaGames, ligaTable, SEASON_MIN_GAMES, seasonOf, WEEK_MIN_GAMES, weekEndOf, weekStartOf } from "./liga";
+export type { LigaGame, LigaMember, LigaRow } from "./liga";

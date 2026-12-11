@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { backgroundAnalyze, resumeQueue, subscribeQueue } from "../app/analysisService";
+import { refreshFriends } from "../app/players";
 import { repairOpeningNames } from "../app/openingNames";
 import { repairGames } from "../app/repairGames";
 import { getSetting, listGames, onDataChanged } from "../storage/db";
@@ -144,6 +145,8 @@ export function App() {
           .then(() => repairOpeningNames())
           .catch(() => 0)
           .then(() => resumeQueue())
+          // Friends' new games first, so the background analysis below sees them.
+          .then(() => refreshFriends().catch(() => 0))
           .then(() => backgroundAnalyze())
           .catch(() => undefined),
       2500,

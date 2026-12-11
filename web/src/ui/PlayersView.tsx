@@ -52,7 +52,7 @@ import { CoachAvatar } from "./Coach";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { FORMATS, formatOptionLabel } from "./useProfile";
-import { AnalyzeFriends, Avatar, de, gamesOf, pct0, PlayerFilters, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
+import { AnalyzeFriends, Avatar, de, FriendsFresh, gamesOf, pct0, PlayerFilters, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
 import { LeaguePage } from "./players/League";
 import { PlayersNow } from "./players/PlayersNow";
 import { DuelStory, FaceOff, NextGameCard, TaleOfTape, TippingCard } from "./players/Rivalry";
@@ -1180,6 +1180,7 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: Player
   return (
     <div>
       <PageHeader actions={<GuideButton id={guide} />} />
+      <FriendsFresh players={players} />
       {!me.length && (
         <div class="notice" style={{ marginBottom: "14px" }}>
           

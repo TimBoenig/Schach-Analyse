@@ -136,6 +136,7 @@ function Datenschutz() {
       <p>
         
         {t("Wenn du Partien importierst oder Freunde hinzufügst, ruft dein Browser die öffentlichen Schnittstellen von chess.com (Chess.com, LLC, USA) bzw. Lichess (lichess.org, Frankreich) direkt auf. Dabei sehen diese Dienste deine IP-Adresse und den eingegebenen Benutzernamen; es gelten ihre Datenschutzbestimmungen. Die Abrufe startest du selbst (Art. 6 Abs. 1 lit. b DSGVO).")}{" "}
+        {t("Für Freunde, die du hinzugefügt hast, wiederholt die App diesen Abruf von selbst, wenn du sie öffnest (höchstens alle drei Stunden pro Person).")}{" "}
         {t("Für die Profilbilder von chess.com-Konten (deins, die deiner Freunde und Gegner) fragt die App die öffentliche Profilschnittstelle von chess.com ab und lädt das Bild von deren Bildserver; die Bildadresse bleibt eine Woche auf deinem Gerät gespeichert.")}
       </p>
 
