@@ -287,7 +287,7 @@ export function SettingsHead({ icon, title, sub }: { icon: ComponentChildren; ti
   );
 }
 
-function Toggle({ checked, onChange, title, children }: { checked: boolean; onChange: (v: boolean) => void; title: string; children: ComponentChildren }) {
+export function Toggle({ checked, onChange, title, children }: { checked: boolean; onChange: (v: boolean) => void; title: string; children: ComponentChildren }) {
   return (
     <label class="toggle-row">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.currentTarget.checked)} />

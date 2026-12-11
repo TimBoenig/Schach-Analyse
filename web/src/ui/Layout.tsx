@@ -56,7 +56,10 @@ export const AREAS: Area[] = [
     label: t("Spielen"),
     hint: t("Charaktere, Engine, Coach"),
     icon: IconDuel,
-    sub: [{ label: t("Spielen"), about: t("Gegen Bots mit ganz eigenem Charakter spielen, gegen die Engine mit Regler oder gegen den Coach, der dabei mit dir lernt."), route: { view: "play" }, match: is("play") }],
+    sub: [
+      { label: t("Spielen"), about: t("Gegen Bots mit ganz eigenem Charakter spielen, gegen die Engine mit Regler oder gegen den Coach, der dabei mit dir lernt."), route: { view: "play" }, match: is("play") },
+      { label: t("Echtes Brett"), about: t("Ein Bluetooth- oder USB-Schachbrett verbinden: gegen den Computer mit Lichtern auf dem Brett oder zu zweit mit Uhr, Bewertungsleiste und Zugbewertung."), route: { view: "eboard" }, match: is("eboard") },
+    ],
   },
   {
     id: "games",

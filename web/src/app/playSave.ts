@@ -23,15 +23,25 @@ export async function saveBotGame(g: FinishedGame): Promise<string | null> {
   const names = await getSetting<string[]>("usernames", []).catch(() => [] as string[]);
   const me = names[0]?.trim() || t("Du");
   const bot = `${g.botName} Bot`;
-  const pgn = toPgn(g.moves, {
-    white: g.myColor === "white" ? me : bot,
-    black: g.myColor === "white" ? bot : me,
-    event: "EndGameKing Computer Game",
-    botColor: g.myColor === "white" ? "black" : "white",
-    timeControl: g.tc,
-    clocks: g.clocks,
-    outcome: g.outcome,
-  });
+  return store(
+    toPgn(g.moves, {
+      white: g.myColor === "white" ? me : bot,
+      black: g.myColor === "white" ? bot : me,
+      event: "EndGameKing Computer Game",
+      botColor: g.myColor === "white" ? "black" : "white",
+      timeControl: g.tc,
+      clocks: g.clocks,
+      outcome: g.outcome,
+    }),
+  );
+}
+
+/** Saves a game two people played at the board (names as they typed them, no BOT title). */
+export function saveBoardGame(g: Omit<FinishedGame, "myColor" | "botName"> & { white: string; black: string }): Promise<string | null> {
+  return store(toPgn(g.moves, { white: g.white, black: g.black, event: "EndGameKing Board Game", timeControl: g.tc, clocks: g.clocks, outcome: g.outcome }));
+}
+
+async function store(pgn: string): Promise<string | null> {
   const batch = await importPgnText(pgn, gameExists, "file");
   if (!batch.games.length) return null;
   await storeImported(batch.games);
