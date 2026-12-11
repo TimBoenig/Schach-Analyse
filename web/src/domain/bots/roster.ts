@@ -113,25 +113,27 @@ let cache: BotSpec[] | null = null;
 /** All bots, standard ladder first, then the special ones. Built once (texts follow the page language). */
 export function roster(): BotSpec[] {
   cache ??= [
-    std("emil", "Emil", t("Der Neuling"), t("Hat gerade gelernt, wie die Figuren ziehen. Übersieht fast alles."), 400, "p", 150, "beginner", [t("Hallo! Ich bin Emil. Ich habe gerade erst angefangen."), t("Hi! Ich weiß noch nicht viel, aber ich gebe mir Mühe.")], { depth: 1, multiPv: 8 }, { temperature: 0.18, slip: 0.25, wild: 0.25 }, { pace: { minMs: 600, maxMs: 1800 } }),
-    std("mia", "Mia", t("Die Entdeckerin"), t("Spielt frei von der Leber weg und hängt gern mal eine Figur ein."), 750, "n", 170, "beginner", [t("Hallo, ich bin Mia! Wollen wir spielen?"), t("Los geht es, ich habe heute gute Laune.")], { depth: 2, multiPv: 7 }, { temperature: 0.1, slip: 0.12, wild: 0.07 }, { bookPlies: 4 }),
-    std("lena", "Lena", t("Die Solide"), t("Spielt ordentlich, sieht einfache Taktiken, übersieht aber die versteckten."), 1050, "b", 205, "club", [t("Hi, ich bin Lena. Viel Spaß!"), t("Schön, dass du da bist. Fangen wir an.")], { depth: 3, multiPv: 6 }, { temperature: 0.055, slip: 0.06 }, { bookPlies: 6 }),
-    std("max", "Max", t("Der Vereinsspieler"), t("Solides Vereinsniveau. Wer patzt, verliert."), 1650, "q", 250, "club", [t("Max hier. Zeig mal, was du kannst."), t("Eine Partie? Gerne.")], { depth: 6, movetimeMs: 300, multiPv: 4 }, { temperature: 0.02, slip: 0.012 }, { bookPlies: 10 }),
-    std("clara", "Clara", t("Die Turnierspielerin"), t("Sehr sauber. Bestraft jede Ungenauigkeit."), 1850, "r", 265, "strong", [t("Clara. Ich bin vorbereitet."), t("Fangen wir an. Fehler kosten.")], { depth: 8, movetimeMs: 400, multiPv: 3 }, { temperature: 0.012 }, { bookPlies: 12, pace: { minMs: 700, maxMs: 2200 } }),
-    std("ivana", "Ivana", t("Die Meisterin"), t("Meisterniveau. Macht kaum Fehler und nutzt jeden deiner aus."), 2300, "k", 295, "strong", [t("Ivana. Wir werden sehen, wie weit du kommst."), t("Du wolltest ein echtes Spiel. Hier ist es.")], { depth: 12, movetimeMs: 900, multiPv: 2 }, { temperature: 0.004 }, { bookPlies: 16, pace: { minMs: 900, maxMs: 2800 } }),
-    std("caissa", "Caissa", t("Die Engine"), t("Die Engine in voller Stärke. Kein Mensch kann sie schlagen."), null, "k", 320, "strong", [t("Ich bin die Engine. Keine Gnade."), t("Viel Erfolg. Ernsthaft.")], { depth: 40, movetimeMs: 1500, multiPv: 1 }, { temperature: 0.004 }, { pace: { minMs: 900, maxMs: 2500 } }),
+    std("emil", "Spark", t("Der Neuling"), t("Hat gerade gelernt, wie die Figuren ziehen. Übersieht fast alles."), 400, "p", 150, "beginner", [t("Hallo! Ich bin Spark. Ich habe gerade erst angefangen."), t("Hi! Ich weiß noch nicht viel, aber ich gebe mir Mühe.")], { depth: 1, multiPv: 8 }, { temperature: 0.18, slip: 0.25, wild: 0.25 }, { pace: { minMs: 600, maxMs: 1800 } }),
+    std("mia", "Wildcat", t("Die Entdeckerin"), t("Spielt frei von der Leber weg und hängt gern mal eine Figur ein."), 750, "n", 170, "beginner", [t("Ich bin Wildcat. Ich beiße, aber nicht immer richtig."), t("Los geht es, ich habe heute gute Laune.")], { depth: 2, multiPv: 7 }, { temperature: 0.1, slip: 0.12, wild: 0.07 }, { bookPlies: 4 }),
+    std("lena", "Blade", t("Die Solide"), t("Spielt ordentlich, sieht einfache Taktiken, übersieht aber die versteckten."), 1050, "b", 205, "club", [t("Blade. Scharf, sauber, ohne Schnörkel."), t("Schön, dass du da bist. Fangen wir an.")], { depth: 3, multiPv: 6 }, { temperature: 0.055, slip: 0.06 }, { bookPlies: 6 }),
+    std("max", "Raptor", t("Der Vereinsspieler"), t("Solides Vereinsniveau. Wer patzt, verliert."), 1650, "q", 250, "club", [t("Raptor hier. Zeig mal, was du kannst."), t("Eine Partie? Gerne.")], { depth: 6, movetimeMs: 300, multiPv: 4 }, { temperature: 0.02, slip: 0.012 }, { bookPlies: 10 }),
+    std("clara", "Valkyrie", t("Die Turnierspielerin"), t("Sehr sauber. Bestraft jede Ungenauigkeit."), 1850, "r", 265, "strong", [t("Valkyrie. Ich bin vorbereitet."), t("Fangen wir an. Fehler kosten.")], { depth: 8, movetimeMs: 400, multiPv: 3 }, { temperature: 0.012 }, { bookPlies: 12, pace: { minMs: 700, maxMs: 2200 } }),
+    std("ivana", "Tsarina", t("Die Meisterin"), t("Meisterniveau. Macht kaum Fehler und nutzt jeden deiner aus."), 2300, "k", 295, "strong", [t("Tsarina. Wir werden sehen, wie weit du kommst."), t("Du wolltest ein echtes Spiel. Hier ist es.")], { depth: 12, movetimeMs: 900, multiPv: 2 }, { temperature: 0.004 }, { bookPlies: 16, pace: { minMs: 900, maxMs: 2800 } }),
+    std("caissa", "Leviathan", t("Die Engine"), t("Die Engine in voller Stärke. Kein Mensch kann sie schlagen."), null, "k", 320, "strong", [t("Ich bin Leviathan. Keine Gnade."), t("Viel Erfolg. Ernsthaft.")], { depth: 40, movetimeMs: 1500, multiPv: 1 }, { temperature: 0.004 }, { pace: { minMs: 900, maxMs: 2500 } }),
 
-    special("selma", "Selma", t("Die Zweite Wahl"), t("Spielt immer den zweitbesten Zug. Niemals den besten."), 1900, "b", 215, { depth: 12, movetimeMs: 800, multiPv: 3 }, { temperature: 0.01, rank: 1 }),
+    special("selma", "Shadow", t("Die Zweite Wahl"), t("Spielt immer den zweitbesten Zug. Niemals den besten."), 1900, "b", 215, { depth: 12, movetimeMs: 800, multiPv: 3 }, { temperature: 0.01, rank: 1 }),
     special(
       "brilla",
-      "Brilla",
-      t("Die Brillante"),
-      t("Spielt auf glänzende Opfer, aber nur, wenn sie gut sind: Sie will gewinnen, nicht verlieren."),
+      "Mr. Brilliant",
+      t("Der Brillante"),
+      t("Opfert Figuren für echte Brillanz, aber nur, wenn das Opfer hält: Er will gewinnen, nicht verlieren."),
       2000,
       "q",
       45,
-      { depth: 9, movetimeMs: 800, multiPv: 16 },
-      { temperature: 0.02, give: 0.08, flavor: FLAVORS.brilla, must: { minFlavor: 0.7, maxLoss: 0.06, minWp: 0.45 } },
+      // Sound sacrifices only show up with depth; a wide but shallow search found plenty of sacrifices and no brilliant one.
+      { depth: 14, movetimeMs: 1400, multiPv: 6 },
+      // Only a move the classifier itself calls Brilliant is forced; lines heading for a sacrifice are preferred, plain sacrifices barely.
+      { temperature: 0.015, give: 0.05, flavor: FLAVORS.brilla, must: { minFlavor: 1, maxLoss: 0.05, minWp: 0.4 } },
       {
         repertoire: repertoire(
           { white: t("Ich eröffne mit einem Gambit. Ohne Opfer kein Spiel."), black: t("Ich verteidige mich mit einem Gegengambit. Mut wird belohnt.") },
@@ -142,7 +144,7 @@ export function roster(): BotSpec[] {
     ),
     special(
       "attila",
-      "Attila",
+      "Kingslayer",
       t("Der Königsjäger"),
       t("Gibt Schach, wo er kann, wirft Figuren auf deinen König und fragt nie nach den Kosten."),
       1700,
@@ -160,7 +162,7 @@ export function roster(): BotSpec[] {
     ),
     special(
       "remy",
-      "Remy",
+      "Iceman",
       t("Der Remiskönig"),
       t("Will nur eines: Remis. Wählt die drögsten Eröffnungen, tauscht alles ab und nimmt jedes Remisangebot an."),
       1900,
@@ -179,7 +181,7 @@ export function roster(): BotSpec[] {
     ),
     special(
       "pax",
-      "Pax",
+      "Monk",
       t("Der Pazifist"),
       t("Schlägt nie zuerst. Er nimmt nur zurück, wenn du ihm etwas genommen hast, und dann ohne Gnade."),
       1700,
@@ -208,10 +210,10 @@ export function roster(): BotSpec[] {
       ({ ply }) => (hydePhase(ply) === 0 ? { temperature: 0.01 } : { temperature: 0.3, slip: 0.45, wild: 0.2 }),
       { phase: hydePhase },
     ),
-    special("cleo", "Cleo", t("Der Spiegel"), t("Spiegelt jeden deiner Züge, wenn es irgendwie geht."), 1500, "b", 190, { depth: 7, movetimeMs: 350, multiPv: 14 }, { temperature: 0.02, give: 0.1, flavor: FLAVORS.cleo, must: { minFlavor: 1, maxLoss: 0.1, minWp: 0.4 } }),
+    special("cleo", "Mirage", t("Der Spiegel"), t("Spiegelt jeden deiner Züge, wenn es irgendwie geht."), 1500, "b", 190, { depth: 7, movetimeMs: 350, multiPv: 14 }, { temperature: 0.02, give: 0.1, flavor: FLAVORS.cleo, must: { minFlavor: 1, maxLoss: 0.1, minWp: 0.4 } }),
     special(
       "frieda",
-      "Frieda",
+      "Black Widow",
       t("Die Fallenstellerin"),
       t("Spielt Fallen-Eröffnungen und lässt Bauern und Figuren hängen, die du lieber nicht nehmen solltest."),
       1800,
