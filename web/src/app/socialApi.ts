@@ -32,3 +32,11 @@ export function takeCallbackResult(): { ok: boolean; platform: Platform | null; 
 }
 
 export const redditScan = (subs: string[]): Promise<StatsResult<{ mode: "oauth" | "public"; posts: RedditPost[]; errors: Record<string, string> }>> => load({ action: "reddit-scan", subs }, ENDPOINT);
+
+export interface RedditReply {
+  skip: boolean;
+  text: string;
+  warnings: string[];
+}
+/** A copy-ready reply for one post (the server's AI writes it; nothing is posted). */
+export const redditDraft = (post: RedditPost, facts: string[]): Promise<StatsResult<RedditReply>> => load({ action: "reddit-draft", post, facts }, ENDPOINT);
