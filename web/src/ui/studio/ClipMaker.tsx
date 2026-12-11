@@ -143,6 +143,7 @@ export function ClipMaker({
   game,
   side,
   ideas: given,
+  full = false,
   onClose,
   onEdit,
 }: {
@@ -150,6 +151,8 @@ export function ClipMaker({
   side: Side | null;
   /** Moments from many games and the trap library (the studio's "Virales Short"); else the moments of `game`. */
   ideas?: VideoIdea[];
+  /** All options (the admin studio). Without it the clip is a mini feature: one edit in one look, only the moment to pick. */
+  full?: boolean;
   onClose: () => void;
   /** Opens the clip as it is in the studio editor, for the finishing touches. */
   onEdit?: (p: StudioProject) => void;
@@ -157,7 +160,7 @@ export function ClipMaker({
   const ideas = useMemo(() => given ?? (game ? clipIdeas(game, side ?? (game.result === "0-1" ? "black" : "white")) : []), [game, given]);
   const [pick, setPick] = useState(0);
   const idea = ideas[pick] as VideoIdea | undefined;
-  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look", safe: "all", brandless: readBrandless() }));
+  const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: full && idea && LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look", safe: "all", brandless: full ? readBrandless() : true }));
   // Editor-only guide of the app's buttons over the preview; never in the exported clip.
   const [guide, setGuide] = useState(false);
   const set = (patch: Partial<ClipOptions>) => setO((v) => ({ ...v, ...patch }));
@@ -166,7 +169,8 @@ export function ClipMaker({
   const audio = () => (audioRef.current ??= new StudioAudio());
   // ---- sound from the library: picked by hand, or the one that fits the clip best ("auto")
   const { list: library } = useSoundLibrary();
-  const [mode, setModeRaw] = useState(readSoundMode);
+  // The mini clip always runs on the studio's beat: the sound library is the admin's own.
+  const [mode, setModeRaw] = useState(() => (full ? readSoundMode() : "beat"));
   const setMode = (m: string) => {
     setModeRaw(m);
     try {
@@ -362,6 +366,8 @@ export function ClipMaker({
                   </select>
                 </label>
               )}
+              {full && (
+              <>
               <div class="clip-row">
                 <span>{t("Art")}</span>
                 <div class="clip-chips">
@@ -546,6 +552,8 @@ export function ClipMaker({
                   ))}
                 </div>
               </div>
+              </>
+              )}
 
               {busy ? (
                 <div class="clip-busy">

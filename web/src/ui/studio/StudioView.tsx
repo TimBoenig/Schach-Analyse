@@ -2487,7 +2487,7 @@ export function StudioView() {
 
       {dialog === "viral" &&
         (viralIdeas ? (
-          <ClipMaker side={null} ideas={viralIdeas} onClose={() => setDialog(null)} onEdit={openProject} />
+          <ClipMaker full side={null} ideas={viralIdeas} onClose={() => setDialog(null)} onEdit={openProject} />
         ) : (
           <div class="clip-loading">{t("Momente werden gesucht …")}</div>
         ))}
