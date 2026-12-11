@@ -177,3 +177,33 @@ export function setPiece(pieces: Pieces, square: string, letter: string | null):
   next.set(square, letter);
   return next;
 }
+
+/** Practice positions offered on the free board; the labels live in the UI. */
+export const BOARD_TEMPLATES = {
+  lucena: "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1",
+  philidor: "4k3/R7/1r6/3KP3/8/8/8/8 b - - 0 1",
+  opposition: "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1",
+  queenMate: "8/8/8/4k3/8/8/8/3QK3 w - - 0 1",
+  rookMate: "8/8/8/4k3/8/8/8/R3K3 w - - 0 1",
+  bishopKnightMate: "8/8/8/4k3/8/8/8/2B1KN2 w - - 0 1",
+} as const;
+
+/** The main line of a pasted PGN (from its [FEN] start if it has one); null when it holds no legal moves. */
+export function lineFromPgn(text: string): { start: string; ucis: string[] } | null {
+  const b = new Chess();
+  try {
+    b.loadPgn(text.trim());
+  } catch {
+    return null;
+  }
+  const moves = b.history({ verbose: true });
+  if (!moves.length) return null;
+  return { start: moves[0].before, ucis: moves.map((m) => m.from + m.to + (m.promotion ?? "")) };
+}
+
+/** A line as PGN text; a non-standard start goes into the [SetUp]/[FEN] headers. */
+export function lineToPgn(start: string, sans: string[]): string {
+  const b = new Chess(start);
+  for (const san of sans) b.move(san);
+  return b.pgn();
+}
