@@ -113,13 +113,13 @@ export const AREAS: Area[] = [
   },
   {
     id: "players",
-    label: t("Spieler"),
-    hint: t("Freunde, Gegner, Rangliste, Trophäen"),
+    label: t("Liga"),
+    hint: t("Liga, Freunde, Gegner, Trophäen"),
     icon: IconPlayers,
     sub: [
-      { label: t("Aktuell"), about: "", route: { view: "players" }, match: is("players", (r) => !r.tab && !r.playerId) },
-      { label: t("Rangliste"), about: "", route: { view: "players", tab: "rangliste" }, match: is("players", (r) => r.tab === "rangliste") },
-      { label: t("Gegner & Freunde"), about: "", route: { view: "players", tab: "alle" }, match: is("players", (r) => r.tab === "alle" || Boolean(r.playerId)) },
+      // The old evaluation page has no entry of its own any more: it counts as part of the league.
+      { label: t("Liga"), about: "", route: { view: "players" }, match: is("players", (r) => r.tab !== "alle" && !r.playerId) },
+      { label: t("Freunde & Gegner"), about: "", route: { view: "players", tab: "alle" }, match: is("players", (r) => r.tab === "alle" || Boolean(r.playerId)) },
       { label: t("Trophäen"), about: "", route: { view: "trophies" }, match: is("trophies") },
     ],
   },

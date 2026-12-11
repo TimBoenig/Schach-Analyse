@@ -54,7 +54,7 @@ import { useBulletPrefs } from "./useAnalysisPrefs";
 import { FORMATS, formatOptionLabel } from "./useProfile";
 import { AnalyzeFriends, Avatar, de, FriendsFresh, gamesOf, pct0, PlayerFilters, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
 import { LeaguePage } from "./players/League";
-import { PlayersNow } from "./players/PlayersNow";
+import { LigaPage } from "./players/Liga";
 import { DuelStory, FaceOff, NextGameCard, TaleOfTape, TippingCard } from "./players/Rivalry";
 import { t, tj } from "../i18n";
 
@@ -1184,7 +1184,7 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: Player
       {!me.length && (
         <div class="notice" style={{ marginBottom: "14px" }}>
           
-          {t("Trag unter Einstellungen › Allgemein deine eigenen Spielernamen ein, damit Direktvergleich und Rangliste dich erkennen.")}
+          {t("Trag unter Einstellungen › Allgemein deine eigenen Spielernamen ein, damit Direktvergleich und Liga dich erkennen.")}
         </div>
       )}
       {tab === "rangliste" ? (
@@ -1192,7 +1192,7 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: Player
       ) : tab === "alle" ? (
         <PlayerList players={players} games={games} me={me} />
       ) : (
-        <PlayersNow players={players} games={games} me={me} />
+        <LigaPage players={players} games={games} me={me} />
       )}
     </div>
   );

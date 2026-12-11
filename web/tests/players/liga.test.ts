@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RawGame } from "../../src/domain/metrics";
-import { LIGA_K, ligaGames, ligaTable, seasonOf, WEEK_MIN_GAMES, weekEndOf, weekStartOf, type LigaMember } from "../../src/domain/players";
+import { LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, seasonOf, WEEK_MIN_GAMES, weekEndOf, weekNumber, weekStartOf, type LigaMember } from "../../src/domain/players";
 
 const DAY = 86400;
 // A Wednesday noon (UTC): the same local week in every time zone, hours either way.
@@ -49,7 +49,7 @@ describe("Liga-Punkte", () => {
   it("gives no points before ten earlier games set a level", () => {
     const games = [...history("tim").slice(0, 9), game("tim", hoursAgo(2), 1)];
     expect(ligaGames(games, ["tim"]).at(-1)).toMatchObject({ points: null, expected: null });
-    const row = ligaTable([{ id: "ich", name: "Du", is_me: true, usernames: ["tim"] }], games, weekStartOf(NOW), weekEndOf(NOW), 1)[0];
+    const row = ligaTable(ligaPlayers([{ id: "ich", name: "Du", is_me: true, usernames: ["tim"] }], games), weekStartOf(NOW), weekEndOf(NOW), 1)[0];
     expect(row).toMatchObject({ games: 1, wins: 1, points: 0, no_level: true, rank: null });
   });
 
@@ -90,7 +90,7 @@ describe("Liga-Punkte", () => {
       // Two wins are the best rate but below the threshold: no place.
       ...week("ida", [1, 1]),
     ];
-    const table = ligaTable(members, games, weekStartOf(NOW), weekEndOf(NOW), WEEK_MIN_GAMES);
+    const table = ligaTable(ligaPlayers(members, games), weekStartOf(NOW), weekEndOf(NOW), WEEK_MIN_GAMES);
     expect(table.map((r) => [r.id, r.rank])).toEqual([
       ["lena", 1],
       ["ich", 2],
@@ -99,8 +99,38 @@ describe("Liga-Punkte", () => {
     ]);
     expect(table[0].points).toBeCloseTo(30, 0);
     // Every row comes from that player's own games: without Lena the others stay the same.
-    const without = ligaTable(members.filter((m) => m.id !== "lena"), games, weekStartOf(NOW), weekEndOf(NOW), WEEK_MIN_GAMES);
+    const without = ligaTable(ligaPlayers(members.filter((m) => m.id !== "lena"), games), weekStartOf(NOW), weekEndOf(NOW), WEEK_MIN_GAMES);
     expect(without.find((r) => r.id === "ich")!.points).toBe(table.find((r) => r.id === "ich")!.points);
+  });
+
+  it("tells the week as events: reaching the table, passing a player, a game among members, an upset, a streak", () => {
+    const members: LigaMember[] = [
+      { id: "ich", name: "Du", is_me: true, usernames: ["tim"] },
+      { id: "lena", name: "Lena", is_me: false, usernames: ["lena99"] },
+    ];
+    const games = [
+      ...history("tim"),
+      ...history("lena99"),
+      // Lena: a win and a loss put her in the table (two games needed here) at 0 points.
+      game("lena99", hoursAgo(9), 1),
+      game("lena99", hoursAgo(8), 0),
+      // Tim: a loss, then in the table with a win (0 points, level with Lena), then past her.
+      game("tim", hoursAgo(7), 0),
+      game("tim", hoursAgo(6), 1),
+      game("tim", hoursAgo(5), 1),
+      // Tim beats Lena (one game, in both lists), then a much stronger stranger: three wins running.
+      game("tim", hoursAgo(4), 1, 1500, { black: "lena99" }),
+      game("tim", hoursAgo(3), 1, 1800),
+    ];
+    const events = ligaTicker(ligaPlayers(members, games), weekStartOf(NOW), weekEndOf(NOW), 2);
+    expect(events.map((e) => [e.kind, e.who, e.other, e.n])).toEqual([
+      ["upset", "ich", null, 0],
+      ["streak", "ich", null, 4],
+      ["duel", "ich", "lena", 0],
+      ["overtake", "ich", "lena", 0],
+      ["placed", "ich", null, 0],
+      ["placed", "lena", null, 0],
+    ]);
   });
 
   it("cuts weeks on Monday and seasons on the first of the month, in local time", () => {
@@ -111,5 +141,13 @@ describe("Liga-Punkte", () => {
     const s = seasonOf(NOW);
     expect([new Date(s.from * 1000).getDate(), new Date(s.to * 1000).getDate()]).toEqual([1, 1]);
     expect(s.from <= NOW && NOW < s.to).toBe(true);
+  });
+
+  it("numbers weeks the ISO way, across the turn of the year", () => {
+    const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime() / 1000;
+    expect(weekNumber(at(2026, 12, 11))).toBe(50);
+    expect(weekNumber(at(2027, 1, 1))).toBe(53);
+    expect(weekNumber(at(2024, 12, 30))).toBe(1);
+    expect(weekNumber(at(2026, 3, 29))).toBe(13);
   });
 });

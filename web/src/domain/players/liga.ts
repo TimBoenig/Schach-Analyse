@@ -17,6 +17,7 @@ import { filterGames } from "../metrics/filters";
 import { outcomeFor, type RawGame } from "../metrics/models";
 import { parseFinishedAt } from "../metrics/played";
 import { hasRatingPool } from "../metrics/speed";
+
 import { toLichessBlitz } from "../profile/fide";
 import { expected, MIN_RATED_GAMES, performanceMle, speedOf } from "./strength";
 
@@ -27,6 +28,8 @@ export const LEVEL_DAYS = 90;
 /** Games in a week / a season before a player is placed in its table. */
 export const WEEK_MIN_GAMES = 5;
 export const SEASON_MIN_GAMES = 15;
+/** Wins in a row before the ticker tells of a streak. */
+export const STREAK_MIN = 3;
 
 const DAY_S = 86400;
 
@@ -35,6 +38,8 @@ export interface LigaGame {
   /** When the game ended (seconds). */
   at: number;
   score: 0 | 0.5 | 1;
+  /** Opponent's username. */
+  opponent: string;
   /** Opponent's rating as the platform shows it. */
   opp_rating: number;
   /** Chance the player's level gave them, null while they have no level yet. */
@@ -48,6 +53,11 @@ export interface LigaMember {
   name: string;
   is_me: boolean;
   usernames: string[];
+}
+
+/** A member with their league games, worked out once for every table and the ticker. */
+export interface LigaPlayer extends LigaMember {
+  games: LigaGame[];
 }
 
 export interface LigaRow {
@@ -78,6 +88,14 @@ export function weekEndOf(at: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7).getTime() / 1000;
 }
 
+/** ISO week number (the week belongs to the year its Thursday lies in). */
+export function weekNumber(at: number): number {
+  const mon = new Date(weekStartOf(at) * 1000);
+  const year = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 3).getFullYear();
+  // Week 1 holds 4 January; rounding swallows the hour a clock change adds or takes.
+  return 1 + Math.round((mon.getTime() / 1000 - weekStartOf(new Date(year, 0, 4).getTime() / 1000)) / (7 * DAY_S));
+}
+
 /** First day 00:00 local time of the month `at` lies in, and of the month after. */
 export function seasonOf(at: number): { from: number; to: number } {
   const d = new Date(at * 1000);
@@ -100,6 +118,7 @@ export function ligaGames(games: RawGame[], usernames: string[]): LigaGame[] {
       id: String(g.id ?? ""),
       at,
       score: outcome === "win" ? 1 : outcome === "draw" ? 0.5 : 0,
+      opponent: String((color === "white" ? g.black : g.white) ?? ""),
       opp_rating: rating,
       opp: toLichessBlitz(rating, String(g.source || "file").toLowerCase(), speed),
       expected: null,
@@ -127,14 +146,15 @@ export function ligaGames(games: RawGame[], usernames: string[]): LigaGame[] {
   return rows.map(({ opp: _opp, ...r }) => r);
 }
 
+export const ligaPlayers = (members: LigaMember[], games: RawGame[]): LigaPlayer[] => members.map((m) => ({ ...m, games: ligaGames(games, m.usernames) }));
+
 /**
  * The table of the span [from, to) in seconds: players with at least
  * `minGames` are placed by points, the others follow by games played.
  */
-export function ligaTable(members: LigaMember[], games: RawGame[], from: number, to: number, minGames: number): LigaRow[] {
-  const rows = members.map((m): LigaRow => {
-    const all = ligaGames(games, m.usernames);
-    const span = all.filter((g) => g.at >= from && g.at < to);
+export function ligaTable(players: LigaPlayer[], from: number, to: number, minGames: number): LigaRow[] {
+  const rows = players.map((m): LigaRow => {
+    const span = m.games.filter((g) => g.at >= from && g.at < to);
     return {
       id: m.id,
       name: m.name,
@@ -155,4 +175,68 @@ export function ligaTable(members: LigaMember[], games: RawGame[], from: number,
     if (placed(r)) r.rank = i > 0 && rows[i - 1].points === r.points ? rows[i - 1].rank : i + 1;
   });
   return rows;
+}
+
+// ---------- ticker ----------
+
+/** A win counts as an upset when the player's level gave them at most this chance. */
+export const UPSET_EXPECTED = 0.35;
+
+export type TickerKind = "overtake" | "duel" | "placed" | "upset" | "streak";
+
+export interface TickerEvent {
+  kind: TickerKind;
+  /** The member the event is about. */
+  who: string;
+  /** overtake: the member passed; duel: the league member on the other side. */
+  other: string | null;
+  /** streak: wins in a row. */
+  n: number;
+  /** The game that caused it (the latest one of a streak). */
+  game: LigaGame;
+}
+
+/**
+ * What happened in the span [from, to), newest first: the span's games are
+ * replayed in order and each game tells at most one thing (passing a placed
+ * player beats a game among members, which beats reaching the table, which
+ * beats an upset). A running win streak is added once per player.
+ */
+export function ligaTicker(players: LigaPlayer[], from: number, to: number, minGames: number): TickerEvent[] {
+  const owner = new Map<string, string>();
+  for (const p of players) for (const u of p.usernames) owner.set(u.toLowerCase(), p.id);
+  const state = new Map(players.map((p) => [p.id, { points: 0, games: 0 }]));
+  const placed = (id: string) => state.get(id)!.games >= minGames;
+  const events: TickerEvent[] = [];
+  const plays = players.flatMap((p) => p.games.filter((g) => g.at >= from && g.at < to).map((g) => ({ p, g }))).sort((a, b) => a.g.at - b.g.at);
+  for (const { p, g } of plays) {
+    const s = state.get(p.id)!;
+    const before = s.points;
+    const was = placed(p.id);
+    s.games++;
+    s.points += g.points ?? 0;
+    const event = (kind: TickerKind, other: string | null = null) => events.push({ kind, who: p.id, other, n: 0, game: g });
+    const rival = owner.get(g.opponent.toLowerCase()) ?? null;
+    // The best placed player this game carried `p` past.
+    const passed = was
+      ? players
+          .filter((x) => x.id !== p.id && placed(x.id) && before <= state.get(x.id)!.points && s.points > state.get(x.id)!.points)
+          .sort((a, b) => state.get(b.id)!.points - state.get(a.id)!.points)[0]
+      : undefined;
+    if (passed) event("overtake", passed.id);
+    // A game among members is in both players' lists: told once, by the winner (a draw by the first id).
+    else if (rival && rival !== p.id) {
+      if (g.score === 1 || (g.score === 0.5 && p.id < rival)) event("duel", rival);
+    } else if (!was && placed(p.id) && g.points !== null) event("placed");
+    else if (g.score === 1 && g.expected !== null && g.expected <= UPSET_EXPECTED) event("upset");
+  }
+  for (const p of players) {
+    const last = p.games.at(-1);
+    if (!last || last.at < from || last.at >= to) continue;
+    let n = 0;
+    while (n < p.games.length && p.games.at(-1 - n)!.score === 1) n++;
+    if (n >= STREAK_MIN) events.push({ kind: "streak", who: p.id, other: null, n, game: last });
+  }
+  // Newest first; the streak follows the event of its own last game.
+  return events.map((e, i) => ({ e, i })).sort((a, b) => b.e.game.at - a.e.game.at || a.i - b.i).map((x) => x.e);
 }

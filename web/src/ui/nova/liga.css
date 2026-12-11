@@ -1,0 +1,92 @@
+/* Liga: the week's table and the ticker (players/Liga.tsx, also the start page card). */
+.liga-rows,
+.liga-ticker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.liga-row,
+.liga-event {
+  display: grid;
+  grid-template-columns: 22px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.liga-event {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+button.liga-row,
+.liga-event {
+  cursor: pointer;
+}
+button.liga-row:hover,
+.liga-event:hover {
+  background: var(--surface-2);
+}
+.liga-row.me {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.liga-rank {
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+.liga-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.liga-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liga-name .ar-wdl {
+  max-width: 180px;
+}
+.liga-event.me .liga-name > :first-child {
+  font-weight: 650;
+}
+.liga-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+.liga-row.me .liga-value {
+  color: var(--accent);
+}
+.liga-row.off .liga-rank,
+.liga-row.off .liga-value {
+  color: var(--text-3);
+}
+.liga .tile-head .segmented {
+  margin-bottom: 0;
+}
+.liga-more {
+  margin-top: 12px;
+}
+.liga-empty-icon svg {
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .liga .span-7,
+  .liga .span-5 {
+    grid-column: span 12;
+  }
+}
