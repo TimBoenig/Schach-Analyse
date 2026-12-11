@@ -3014,27 +3014,9 @@ div.lg-fame-card {
   text-decoration: underline dotted;
 }
 
-/* ---------- league: explainer and duel with a friend (2026-11) ---------- */
-.lg-intro {
-  margin: 0 0 12px;
-  padding: 2px 2px 0;
-}
-.lg-intro strong {
-  display: block;
-  font-size: 13px;
-  letter-spacing: 0.02em;
-  color: var(--text-2, var(--text));
-}
-.lg-intro p {
-  margin: 4px 0 0;
-  max-width: 70ch;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-2, inherit);
-}
+/* ---------- league: duel with a friend (2026-11) ---------- */
 .duel-hub {
-  margin: 0 0 18px;
-  padding: 18px;
+  padding: 22px;
 }
 .duel-head {
   display: flex;

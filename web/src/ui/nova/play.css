@@ -11,7 +11,8 @@
 
 /* ---------- portraits ---------- */
 
-.pl-avatar {
+/* Only on the play pages: the players area uses the same class for its own badges. */
+:where(.main[data-view="play"]) .pl-avatar {
   --h: 220;
   position: relative;
   display: inline-grid;

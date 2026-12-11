@@ -1,10 +1,9 @@
-// The app's frame around every page: a labelled sidebar on wide screens, an
-// icon rail on medium ones and a tab bar on phones. All three read AREAS, so
-// a page sits in the same place everywhere.
+// The app's frame around every page: a slim rail of icons with their names on
+// tablets and desktops, a floating tab bar on phones. Both read AREAS, so a
+// page sits in the same place everywhere.
 import { useEffect, useState } from "preact/hooks";
-import { LangToggle } from "./LangSwitch";
 
-import { cancelAll, subscribeQueue, type QueueState } from "../app/analysisService";
+import { subscribeQueue, type QueueState } from "../app/analysisService";
 import { BRAND } from "../brand";
 import { batchProgress, type BatchProgress } from "../domain/firstPass";
 import { useSyncStatus } from "./AccountView";
@@ -13,7 +12,7 @@ import { MOD } from "./keys";
 import { AREAS, type Area, MAIN_AREAS } from "./Layout";
 import { navigate, type Route } from "./router";
 import { openStage } from "./stage/store";
-import { t, tj } from "../i18n";
+import { t } from "../i18n";
 
 const SETTINGS_AREA = AREAS.find((a) => a.id === "settings")!;
 
@@ -43,30 +42,19 @@ function JobBar({ pct }: { pct: number }) {
   );
 }
 
-/** Sidebar entry: who is signed in and whether the last sync worked. */
+/** Rail entry: who is signed in and whether the last sync worked. */
 function AccountItem({ active, onClick }: { active: boolean; onClick: () => void }) {
   const s = useSyncStatus();
   if (s.phase === "off") return null;
   const signedIn = Boolean(s.email) && s.phase !== "signed-out";
+  const state = s.phase === "running" ? t("Gleicht ab …") : s.phase === "error" ? t("Abgleich gestört") : t("Online gesichert");
   return (
-    <button class={`side-item side-account${active ? " active" : ""}`} onClick={onClick} aria-current={active ? "page" : undefined} title={signedIn ? (s.email ?? t("Konto")) : t("Anmelden")}>
+    <button class={`side-item side-account${active ? " active" : ""}`} onClick={onClick} aria-current={active ? "page" : undefined} title={signedIn ? `${s.email ?? t("Konto")} · ${state}` : t("Anmelden")}>
       <span class={`account-avatar small${signedIn ? "" : " empty"}`}>
         {signedIn ? (s.email ?? "?").slice(0, 1).toUpperCase() : <IconAccount />}
         {signedIn && <span class={`sync-dot ${s.phase}`} />}
       </span>
-      <span class="side-label">
-        {signedIn ? (
-          <>
-            <span class="account-chip-mail">{s.email}</span>
-            <span class="account-chip-state">{s.phase === "running" ? t("Gleicht ab …") : s.phase === "error" ? t("Abgleich gestört") : t("Online gesichert")}</span>
-          </>
-        ) : (
-          <>
-            
-            {tj("Anmelden{x}", { x: <span class="account-chip-state">{t("Analysen auf allen Geräten")}</span> })}
-          </>
-        )}
-      </span>
+      <span class="side-label">{signedIn ? t("Konto") : t("Anmelden")}</span>
     </button>
   );
 }
@@ -78,103 +66,62 @@ export interface ShellNavProps {
   analysing: boolean;
   onNavigate: (r: Route) => void;
   onSearch: () => void;
-  onKeys: () => void;
 }
 
-export function Sidebar({ route, area, analysing, onNavigate, onSearch, onKeys }: ShellNavProps) {
+/** Tablets and desktops: a slim rail of icons with their names. The pages of an area are the tabs under its title. */
+export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellNavProps) {
   const job = useJob();
   const item = (a: Area) => (
     <button
+      key={a.id}
       class={`side-item${area.id === a.id ? " active" : ""}`}
       onClick={() => onNavigate(a.sub[0].route)}
       aria-current={area.id === a.id ? "page" : undefined}
       title={a.hint}
     >
-      <a.icon />
+      <span class="side-ico">
+        <a.icon />
+        {a.id === "games" && analysing && <span class="side-status" title={t("Analyse läuft")} />}
+      </span>
       <span class="side-label">{a.label}</span>
-      {a.id === "games" && analysing && <span class="side-status" title={t("Analyse läuft")} />}
     </button>
   );
-  // An area with its sub-pages below while it is open; the others stay folded
-  // so the list stays short. Settings too: wide screens show no tab row, so
-  // "Analyse" and "Daten & Export" are only reachable from here. Account and
-  // legal notice have their own entries at the bottom and are not repeated.
-  const entry = (a: Area) => {
-    const subs = a.sub.filter((s) => s.route.view !== "account" && s.route.view !== "legal");
-    return (
-      <>
-        {item(a)}
-        {area.id === a.id && subs.length > 1 && (
-          <div class="side-sub" role="group" aria-label={a.label}>
-            {subs.map((s) => {
-              const on = s.match(route);
-              return (
-                <button key={s.label} class={`side-subitem${on ? " active" : ""}`} aria-current={on ? "page" : undefined} onClick={() => onNavigate(s.route)}>
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </>
-    );
-  };
   return (
     <aside class="side" aria-label={t("Hauptnavigation")}>
       <a class="side-brand" href="#/" title={BRAND}>
-        <img src={`${import.meta.env.BASE_URL}icons/logo.svg`} alt="" />
-        <span>{BRAND}</span>
+        <img src={`${import.meta.env.BASE_URL}icons/logo.svg`} alt={BRAND} />
       </a>
-      <button class="side-search" onClick={onSearch} aria-label={t("Befehle und Suche")}>
-        <IconSearch />
-        <span>{t("Suchen")}</span>
-        <kbd>{MOD} K</kbd>
-      </button>
       <nav class="side-nav" aria-label={t("Bereiche")}>
-        {MAIN_AREAS.map((a) => (
-          <div key={a.id}>{entry(a)}</div>
-        ))}
+        {MAIN_AREAS.map(item)}
       </nav>
       <div class="side-spacer" />
       {job && (
-        <div class="side-job" title={t("{label}: Partie {index} von {games}", { label: job.label, index: job.progress.index, games: job.progress.games })}>
-          <div class="side-job-head">
-            <span class="side-status" aria-hidden="true" />
-            <strong>{job.label}</strong>
-            <button onClick={cancelAll} title={t("Analyse anhalten")}>
-              
-              {t("Anhalten")}
-            </button>
-          </div>
-          <span class="side-job-sub">
-            
-            {t("Partie {index} von {games}{n}", { index: job.progress.index, games: job.progress.games, n: job.progress.deeper > 0 ? t(" · danach gründlicher") : "" })}
-          </span>
+        <button class="side-job" onClick={() => onNavigate({ view: "games" })} title={t("{label}: Partie {index} von {games}", { label: job.label, index: job.progress.index, games: job.progress.games })}>
+          <span class="side-job-pct">{job.pct} %</span>
           <JobBar pct={job.pct} />
-        </div>
+        </button>
       )}
-      <button class="side-lucena" onClick={() => openStage({ kind: "tour" })} title={t("Rundgang mit Lucena")}>
-        <span class="orb-mini" aria-hidden="true" />
-        <span class="side-lucena-text">
-          
-          {tj("Rundgang mit Lucena{x}", { x: <small>{t("Die App in einer Minute")}</small> })}
+      <button class="side-item side-tool" onClick={onSearch} title={`${t("Befehle und Suche")} (${MOD} K)`} aria-label={t("Befehle und Suche")}>
+        <span class="side-ico">
+          <IconSearch />
+        </span>
+      </button>
+      <button class="side-item side-tool" onClick={() => openStage({ kind: "tour" })} title={t("Rundgang mit Lucena")} aria-label={t("Rundgang mit Lucena")}>
+        <span class="side-ico">
+          <span class="orb-mini" aria-hidden="true" />
+        </span>
+      </button>
+      <button class={`side-item side-tool${area.id === "settings" && route.view !== "account" ? " active" : ""}`} onClick={() => onNavigate(SETTINGS_AREA.sub[0].route)} title={SETTINGS_AREA.label} aria-label={SETTINGS_AREA.label}>
+        <span class="side-ico">
+          <SETTINGS_AREA.icon />
         </span>
       </button>
       <AccountItem active={route.view === "account"} onClick={() => onNavigate({ view: "account" })} />
-      {entry(SETTINGS_AREA)}
-      <div class="side-meta">
-        <button onClick={onKeys}>
-          
-          {tj("Tastenkürzel {x}", { x: <kbd>?</kbd> })}
-        </button>
-        <a href="#/rechtliches">{t("Impressum")}</a>
-        <LangToggle class="side-lang" />
-      </div>
     </aside>
   );
 }
 
-/** Phones: the five areas as a tab bar, and the running analysis as a strip above it. */
+/** Phones: the areas as a floating tab bar, and the running analysis as a strip above it. */
 export function Dock({ area, analysing, onNavigate }: Pick<ShellNavProps, "area" | "analysing" | "onNavigate">) {
   const job = useJob();
   return (
@@ -191,8 +138,10 @@ export function Dock({ area, analysing, onNavigate }: Pick<ShellNavProps, "area"
       <nav class="dock" aria-label={t("Hauptnavigation")}>
         {MAIN_AREAS.map((a) => (
           <button key={a.id} class={`dock-tab${area.id === a.id ? " active" : ""}`} onClick={() => onNavigate(a.sub[0].route)} aria-current={area.id === a.id ? "page" : undefined}>
-            {a.id === "games" && analysing && <span class="side-status" title={t("Analyse läuft")} />}
-            <a.icon />
+            <span class="side-ico">
+              <a.icon />
+              {a.id === "games" && analysing && <span class="side-status" title={t("Analyse läuft")} />}
+            </span>
             <span>{a.label}</span>
           </button>
         ))}

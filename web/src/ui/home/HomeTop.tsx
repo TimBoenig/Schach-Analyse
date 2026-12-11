@@ -51,7 +51,7 @@ export function HomeHero({
       </div>
       <h2 class="hm-title">{title}</h2>
       {sub && <p class="hm-sub">{sub}</p>}
-      <div class="hm-today">
+      <div class={`hm-today${finished ? " done" : ""}`}>
         <Ring value={done} total={planned || 1} size={56} thickness={6}>
           <strong class="tnum">{planned ? `${done}/${planned}` : done}</strong>
         </Ring>
