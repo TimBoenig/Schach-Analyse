@@ -104,3 +104,44 @@
 .st-jump .chip {
   flex: none;
 }
+
+/* Charts you can ask: bars are buttons, the line below answers in plain words. */
+.bar-row.pick,
+.column.pick {
+  cursor: pointer;
+}
+.bar-row.pick {
+  margin: -6px -8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+.bar-row.pick:hover,
+.bar-row.pick.on {
+  background: var(--surface-2);
+}
+.bar-row.pick:focus-visible,
+.column.pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.readout {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--border-strong);
+}
+.readout.good {
+  box-shadow: inset 3px 0 0 var(--win);
+}
+.readout.bad {
+  box-shadow: inset 3px 0 0 var(--loss);
+}
+.finder-list-btn {
+  justify-self: start;
+}
+.finder-games {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}

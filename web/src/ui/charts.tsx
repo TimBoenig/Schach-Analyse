@@ -185,11 +185,16 @@ export function BarList({
   min = 0,
   referenceLabel,
   ownLabel = t("Du"),
+  picked,
+  onPick,
 }: {
   rows: BarRow[];
   max?: number;
   min?: number;
   referenceLabel?: string;
+  /** With onPick the rows are buttons: a tap picks the row (index into rows). */
+  picked?: number | null;
+  onPick?: (i: number) => void;
   /** Legend name of the bars when a reference is shown (another player's page). */
   ownLabel?: string;
 }) {
@@ -197,8 +202,12 @@ export function BarList({
   const hasRef = rows.some((r) => r.reference !== null && r.reference !== undefined);
   return (
     <div class="bar-list">
-      {rows.map((r) => (
-        <div class="bar-row" key={r.label}>
+      {rows.map((r, i) => (
+        <div
+          class={`bar-row${onPick ? " pick" : ""}${picked === i ? " on" : ""}`}
+          key={r.label}
+          {...(onPick ? { role: "button", tabIndex: 0, "aria-pressed": picked === i, onClick: () => onPick(i), onKeyDown: (e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(i)) } : {})}
+        >
           <div class="bar-head">
             <span class="bar-label">{r.label}</span>
             <span class="bar-value tnum">
@@ -538,12 +547,17 @@ export function ColumnChart({
   height = 170,
   reference,
   format = (v: number) => String(Math.round(v)),
+  picked,
+  onPick,
 }: {
   columns: Column[];
   max?: number;
   height?: number;
   reference?: { value: number; label: string } | null;
   format?: (v: number) => string;
+  /** With onPick a tap picks the column (index into columns). */
+  picked?: number | null;
+  onPick?: (i: number) => void;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const [ref, width] = useWidth<HTMLDivElement>(320);
@@ -554,7 +568,7 @@ export function ColumnChart({
   // other, so only the touched column (or the last one) carries its number.
   const dense = width / Math.max(1, columns.length) < COLUMN_LABEL_ROOM;
   const lastFilled = columns.reduce((last, c, i) => (c.value !== null ? i : last), -1);
-  const labelled = hover ?? lastFilled;
+  const labelled = hover ?? picked ?? lastFilled;
   return (
     <div class={`columns-wrap${dense ? " dense" : ""}`} ref={ref}>
       <div class="columns" style={{ height: `${height}px` }} onPointerLeave={() => setHover(null)}>
@@ -562,9 +576,10 @@ export function ColumnChart({
         {columns.map((c, i) => (
           <div
             key={c.label}
-            class={`column${hover === i ? " on" : ""}${dense && labelled === i ? " labelled" : ""}`}
+            class={`column${hover === i || picked === i ? " on" : ""}${dense && labelled === i ? " labelled" : ""}${onPick ? " pick" : ""}`}
             onPointerEnter={() => setHover(i)}
             onPointerDown={() => setHover(i)}
+            {...(onPick ? { role: "button", tabIndex: 0, "aria-pressed": picked === i, "aria-label": c.label, onClick: () => onPick(i), onKeyDown: (e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(i)) } : {})}
           >
             <span class="column-value tnum">{c.value === null ? "–" : (c.valueText ?? format(c.value))}</span>
             <div class="column-bar" style={{ height: c.value === null ? "0" : h(c.value), opacity: c.faint ? 0.4 : 1 }} />
