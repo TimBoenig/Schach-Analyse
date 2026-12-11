@@ -15,11 +15,12 @@ import { cardSeconds } from "../offboard";
 import { newTextOverlay } from "../overlays";
 import { FORMAT_SIZE, scene, START_FEN, type EngageKind, type Effect, type Scene, type StudioProject, type TextStyle, type Transition } from "../model";
 import type { WipeKind } from "../fx/clipTransitions";
+import { MOTION, MOTION_STYLES, type MotionMeta } from "../motion/ids";
 
 /** Drag type of a gallery card: the preset id (dropped on the timeline at a second, or on the preview at the playhead). */
 export const PRESET_DRAG_TYPE = "application/x-endgameking-preset";
 
-export type GalleryGroup = "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "calls" | "effects" | "transitions" | "outros";
+export type GalleryGroup = "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "combos" | "calls" | "effects" | "transitions" | "outros";
 
 export const GALLERY_GROUPS: { id: GalleryGroup; label: string; hint: string }[] = [
   { id: "hooks", label: "Hooks", hint: "Opening scenes that make people stay: title, question, poll, duel" },
@@ -28,6 +29,9 @@ export const GALLERY_GROUPS: { id: GalleryGroup; label: string; hint: string }[]
   { id: "cards", label: "Stat cards", hint: "Animated numbers, bars, tables, chats and lists without the board" },
   { id: "text", label: "Text", hint: "Lower thirds, titles, notes and labels over the picture" },
   { id: "graphics", label: "Graphics", hint: "Animated rings, bars, ratings, checks and stamps over the picture" },
+  { id: "screen", label: "Screen FX", hint: "Whole-picture animations over the scene under the playhead: hits, fire, rain, film looks" },
+  { id: "models", label: "3D", hint: "Real 3D models over the picture: pieces that spin, drop, clash and fall" },
+  { id: "combos", label: "Combos", hint: "Several effects at once on the scene under the playhead, tuned to hit together" },
   { id: "calls", label: "Calls", hint: "Like, comment, save and follow moments at the playhead" },
   { id: "effects", label: "Effects", hint: "Applied to the scene under the playhead" },
   { id: "transitions", label: "Transitions", hint: "How the scene under the playhead comes in" },
@@ -54,6 +58,8 @@ export interface LayerPreset extends Base {
   style: TextStyle;
   text: string;
   sub: string;
+  /** Second of the layer's animation the thumbnail shows (default late in the scene). */
+  peak?: number;
 }
 export interface CallPreset extends Base {
   kind: "call";
@@ -239,6 +245,91 @@ const GRAPHICS: Preset[] = [
   layer("engage", "graphics", "Engage banner", "Asks for a double tap", "Double-tap if this helped", "Comment your line, save it for later", "like"),
 ];
 
+/** One gallery card per motion layer (motion/ids.ts), plus `more`: the same animation with other words. */
+const motion = (group: MotionMeta["group"]): Preset[] => MOTION_STYLES.filter((st) => MOTION[st].group === group).map((st) => ({ id: `layer_${st}`, group, kind: "layer" as const, style: st, name: MOTION[st].name, desc: MOTION[st].desc, text: MOTION[st].text, sub: MOTION[st].sub, tags: MOTION[st].tags, peak: MOTION[st].peak }));
+const more = (style: TextStyle, n: number, name: string, text: string, sub = "", tags = ""): LayerPreset => {
+  const base = PRE_MOTION.find((p) => p.kind === "layer" && p.style === style) as LayerPreset;
+  return { ...base, id: `layer_${style}_${n}`, name, text, sub, tags: `${base.tags ?? ""} ${tags}` };
+};
+const PRE_MOTION: Preset[] = [...TEXT, ...GRAPHICS, ...motion("text"), ...motion("graphics"), ...motion("screen"), ...motion("models")];
+const VARIANTS: Preset[] = [
+  more("piece3d", 2, "3D queen", "queen", "", "dame"),
+  more("piece3d", 3, "3D knight", "knight", "", "horse"),
+  more("piece3d", 4, "3D rook", "rook"),
+  more("piece3d", 5, "3D bishop", "bishop"),
+  more("piece3d", 6, "3D pawn", "pawn", "Just a pawn"),
+  more("piecedrop", 2, "King drop", "king"),
+  more("piecedrop", 3, "Knight drop", "knight", "", "horse"),
+  more("piecedrop", 4, "Rook drop", "rook"),
+  more("clash", 2, "Clash: queens", "queen | queen", "", "trade"),
+  more("clash", 3, "Clash: pawn vs king", "pawn | king", "", "underdog"),
+  more("clash", 4, "Clash: rook vs bishop", "rook | bishop"),
+  more("kingfall", 2, "King falls: resigns", "", "RESIGNS"),
+  more("coin3d", 2, "Coin: Elo", "ELO", "", "rating"),
+  more("stamp", 2, "Stamp: BLUNDER", "BLUNDER", "", "mistake"),
+  more("stamp", 3, "Stamp: BRILLIANT", "BRILLIANT"),
+  more("stamp", 4, "Stamp: TRAP", "TRAP"),
+  more("comic", 2, "Comic: MATE!", "MATE!"),
+  more("comic", 3, "Comic: OUCH!", "OUCH!", "", "blunder"),
+  more("ko", 2, "Fight: MATE", "MATE"),
+  more("slam", 2, "Slam: brilliant", "Bxh7+!!"),
+  more("slam", 3, "Slam: WAIT", "WAIT..."),
+  more("echo", 2, "Echo: BLUNDER", "BLUNDER"),
+  more("text3d", 2, "3D word: CHECKMATE", "CHECKMATE"),
+  more("neon", 2, "Neon: Mate in 2", "Mate in 2"),
+  more("wavy", 2, "Wave: wait", "Watch this", "", "hook"),
+  more("pov", 2, "Caption: nobody", "Nobody: ... Me at 600 Elo:", "", "meme"),
+  more("pov", 3, "Caption: day counter", "Day 14 of playing one trap until it works", "", "series"),
+  more("split", 2, "Split: the answer", "THE ANSWER", "Qh5#"),
+  more("floaty", 2, "Score: lost queen", "-9", "", "blunder loss"),
+  more("floaty", 3, "Score: Elo gain", "+8 Elo"),
+  more("gauge", 2, "Gauge: accuracy", "97%", "Accuracy"),
+  more("gauge", 3, "Gauge: panic", "100%", "Panic", "tilt"),
+  more("clock", 2, "Clock: flagging", "0:02 | 0:01", "", "bullet"),
+  more("hpbars", 2, "Health bars: comeback", "You | Opponent", "8 | 0", "win"),
+  more("notify", 2, "Notification: rating", "New rating", "1503 (+12)"),
+  more("notify", 3, "Notification: challenge", "Rematch?", "Your opponent wants a rematch"),
+  more("achievement", 2, "Achievement: streak", "Achievement unlocked", "10 wins in a row"),
+  more("loading", 2, "Calculating: best move", "Engine thinking", "Qxf7#"),
+  more("odometer", 2, "Rolling number: views", "250000", "Views"),
+  more("lockon", 2, "Target lock: weakness", "WEAK SQUARE"),
+  more("pointer", 2, "Arrow: free piece", "Free piece"),
+  more("tape", 2, "Tape: TRAP", "TRAP"),
+  more("tape", 3, "Tape: DO NOT TAKE", "DO NOT TAKE", "", "poisoned"),
+  more("wordwall", 2, "Word wall: BLUNDER", "BLUNDER"),
+  more("wordwall", 3, "Word wall: SACRIFICE", "SACRIFICE"),
+  more("elorain", 2, "Rain: minus", "-8", "", "lose"),
+  more("burst", 2, "Impact: Brilliant!", "Brilliant!"),
+  more("burst", 3, "Impact: Trapped", "Trapped."),
+  more("alert", 2, "Alert: trap", "Trap", "Do not take the pawn"),
+  more("countdown", 2, "Countdown: 5", "5", "Find the move"),
+  more("typed", 2, "Typed: can you see it?", "Can you see the winning move?"),
+  more("badge", 2, "Badge: brilliant", "!!", "Brilliant"),
+];
+
+/** Scene effects that belong together, at strengths that read as one hit. */
+const combo = (id: string, name: string, desc: string, fx: Effect[], more: Partial<Scene> = {}, tags = ""): LookPreset => ({
+  id: `combo_${id}`,
+  group: "combos",
+  kind: "look",
+  name,
+  desc,
+  tags: `combo ${tags}`,
+  patch: (s) => ({ effects: [...new Set([...s.effects, ...fx])], ...more, power: { ...s.power, ...(more.power ?? {}) } }),
+});
+const COMBOS: Preset[] = [
+  combo("knockout", "Knockout", "Freeze, shake, flash and a # stamp", ["hitstop", "shake", "flash"], { stamp: "#", power: { shake: 0.8 } }, "mate hit"),
+  combo("blunder", "Blunder alarm", "Invert, glitch and a BLUNDER stamp with the badge", ["invert", "glitch", "hitstop"], { stamp: "BLUNDER", badge: "blunder" }, "mistake"),
+  combo("brilliant", "Brilliant reveal", "Riser, slow motion, flare and the brilliant badge", ["riser", "slowmo", "flare"], { badge: "brilliant", stamp: "!!" }, "sacrifice"),
+  combo("sniper", "Sniper", "Spotlight, laser beam and a punch zoom", ["spotlight", "beam", "zoom"], {}, "long move bishop"),
+  combo("earthquake", "Earthquake", "A long hard shake with a tilted picture", ["shake", "dutch", "punch"], { power: { shake: 1 } }, "impact heavy"),
+  combo("tension", "Tension", "Riser, threat pulse and slow motion before the move", ["riser", "threat", "slowmo"], {}, "build up suspense"),
+  combo("whiplash", "Whiplash", "Whip, punch and flash for a fast capture", ["whip", "punch", "flash"], { power: { shake: 0.4 } }, "capture fast"),
+  combo("victory", "Victory", "Mate hit, confetti and flare", ["mate", "confetti", "flare"], { stamp: "#" }, "win celebrate"),
+  combo("drama", "Close-up drama", "Portrait cutaway, slow motion and spotlight", ["portrait", "slowmo", "spotlight"], {}, "cinematic"),
+  combo("glitchout", "System error", "Glitch, invert and a whip out", ["glitch", "invert", "whip"], { stamp: "??" }, "error mistake"),
+];
+
 const CALLS: Preset[] = [
   call("like", "Double-tap heart", "A fingertip double-taps a heart"),
   call("comment", "Comment prompt", "A comment field types the question", { text: "Which move would you play?" }),
@@ -301,7 +392,7 @@ function outroDesc(id: EndClipId): string {
   return `${s.length === 1 ? "One scene" : `${s.length} scenes`}, ${secs.toFixed(1)} s`;
 }
 
-export const PRESETS: Preset[] = [...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...TEXT, ...GRAPHICS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
+export const PRESETS: Preset[] = [...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...PRE_MOTION, ...VARIANTS, ...COMBOS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
 
 export const presetById = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id);
 
@@ -440,7 +531,8 @@ export function previewOf(preset: Preset, base: Pick<StudioProject, "style" | "v
       const sc = stage();
       const p = shell([sc]);
       const [W, H] = FORMAT_SIZE[base.video.format];
-      return { project: { ...p, overlays: [newTextOverlay(preset.style, sc.id, W, H, preset.text, preset.sub, base.video.safeZone)] }, scene: 0, at: 0.75 };
+      // An animation with a peak (a hit that is over in half a second) is shown at that peak, not late in the scene.
+      return { project: { ...p, overlays: [newTextOverlay(preset.style, sc.id, W, H, preset.text, preset.sub, base.video.safeZone)] }, scene: 0, at: preset.peak === undefined ? 0.75 : Math.min(0.95, preset.peak / sc.duration) };
     }
     case "call": {
       const p = shell([stage()]);

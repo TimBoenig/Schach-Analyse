@@ -10,6 +10,8 @@ import { locale, t } from "../../i18n";
 import { bookmarkPath, bubblePath, heartPath, tapState } from "./engageIcons";
 import { backOut, block, clamp01, easeOut, rgba, roundRect, SANS, SERIF } from "./draw2d";
 import { INSERT_STYLES, paintInsert } from "./insertStyles";
+import { paintMotion } from "./motion";
+import { isMotion, MOTION, MOTION_STYLES, type MotionStyle } from "./motion/ids";
 import { newId, type Overlay, type StudioProject, type TextStyle } from "./model";
 import { safeArea, type SafeTarget } from "./safeZones";
 import type { Timeline } from "./timeline";
@@ -101,7 +103,10 @@ export function newOverlay(asset: string, name: string, sceneId: string, place: 
 }
 
 /** Width to height of each text layer's box; the text is fitted into it, so a layer scales like a picture. */
-export const TEXT_ASPECT: Record<TextStyle, number> = { lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2, comment: 3.4, follow: 4.4, counter: 2.4, engage: 3.8, ring: 1.15, bars: 1.7, versus: 3.4, eval: 3.6, rating: 3.2, streak: 3.4, check: 3.6, alert: 3.0, countdown: 1.15, badge: 1.0, headline: 5.4, ticker: 8, burst: 2.6, typed: 3.6, glitch: 3.0, marker: 3.4, slab: 5.0 };
+// A whole-picture motion layer has no shape of its own (it takes the picture's); 9:16 stands in for its outline in the editor.
+// shortcut: that outline is only right in a 9:16 video, upgrade overlayRect to take the format if dragging one by its edge matters.
+const motionRecord = <T>(f: (st: MotionStyle) => T) => Object.fromEntries(MOTION_STYLES.map((st) => [st, f(st)])) as Record<MotionStyle, T>;
+export const TEXT_ASPECT: Record<TextStyle, number> = { ...motionRecord((st) => MOTION[st].aspect || 9 / 16), lower: 5.4, title: 3.2, note: 1.9, quote: 2.3, tag: 4.6, logo: 4.2, comment: 3.4, follow: 4.4, counter: 2.4, engage: 3.8, ring: 1.15, bars: 1.7, versus: 3.4, eval: 3.6, rating: 3.2, streak: 3.4, check: 3.6, alert: 3.0, countdown: 1.15, badge: 1.0, headline: 5.4, ticker: 8, burst: 2.6, typed: 3.6, glitch: 3.0, marker: 3.4, slab: 5.0 };
 
 type InsertStyle = (typeof INSERT_STYLES)[number];
 
@@ -118,12 +123,23 @@ function insertPlaces(cx: number, bottom: number, top: number, h: number): Recor
 export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: number, text: string, sub = "", target: SafeTarget = "all"): Overlay {
   const portrait = H > W * 1.2;
   const z = safeFractions(W, H, target);
+  if (isMotion(style)) {
+    const meta = MOTION[style];
+    const base = { id: newId("o"), kind: "text" as const, text, sub, textStyle: style, asset: "", name: "", from: sceneId, to: sceneId, delay: 0, anim: "fade" as const, fade: 0.12, frame: "none" as const, shadow: false, opacity: 1, caption: "" };
+    if (!meta.aspect) return { ...base, x: 0.5, y: 0.5, size: 1 };
+    // As wide as asked, but never wider or taller than the free area; then at its height, pushed back inside that area.
+    const top = z ? z.top : 0.04 * (W / H);
+    const bottom = 1 - (z ? z.bottom : 0.04 * (W / H));
+    const size = Math.min(z ? 1 - z.left - z.right : 0.92, portrait ? meta.size * 1.9 : meta.size, ((bottom - top) * H * meta.aspect) / W);
+    const hh = (size * W) / meta.aspect / H;
+    return { ...base, x: z ? z.cx : 0.5, y: Math.max(top + hh / 2, Math.min(bottom - hh / 2, meta.y)), size };
+  }
   const grow = (x: number) => Math.min(z ? 1 - z.left - z.right : 0.92, portrait ? x * 1.9 : x);
-  const size = grow({ lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2, comment: 0.42, follow: 0.36, counter: 0.26, engage: 0.46, ring: 0.3, bars: 0.5, versus: 0.62, eval: 0.5, rating: 0.4, streak: 0.5, check: 0.46, alert: 0.5, countdown: 0.24, badge: 0.26, headline: 0.7, ticker: 0.92, burst: 0.62, typed: 0.56, glitch: 0.58, marker: 0.6, slab: 0.42 }[style]);
+  const size = grow({ ...motionRecord(() => 0), lower: 0.36, title: 0.62, note: 0.26, quote: 0.4, tag: 0.17, logo: 0.2, comment: 0.42, follow: 0.36, counter: 0.26, engage: 0.46, ring: 0.3, bars: 0.5, versus: 0.62, eval: 0.5, rating: 0.4, streak: 0.5, check: 0.46, alert: 0.5, countdown: 0.24, badge: 0.26, headline: 0.7, ticker: 0.92, burst: 0.62, typed: 0.56, glitch: 0.58, marker: 0.6, slab: 0.42 }[style]);
   const h = (size * W) / TEXT_ASPECT[style] / H;
   const m = 0.04;
   // A phone video keeps name bars, tags and the logo inside the apps' safe area (the old spots sat under TikTok's caption and buttons).
-  const place: Record<TextStyle, [number, number]> = z
+  const place: Record<Exclude<TextStyle, MotionStyle>, [number, number]> = z
     ? {
         ...insertPlaces(z.cx, 1 - z.bottom, z.top, h),
         lower: [z.left + size / 2, 1 - z.bottom - h / 2 - 0.01],
@@ -261,7 +277,9 @@ function paintOne(ctx: CanvasRenderingContext2D, o: Overlay, st: OverlayState, p
   ctx.translate(cx + dx, cy + dy);
   ctx.scale(scale, scale);
   if (isText(o)) {
-    paintText(ctx, o, r.w, r.h, u, project.style.accent, logo ?? null, k, st.age);
+    // A whole-picture motion layer takes the picture's own shape at the layer's size.
+    const mh = isMotion(o.textStyle) && !MOTION[o.textStyle].aspect ? (r.w * H) / W : r.h;
+    if (!paintMotion(o.textStyle, { ctx, main: o.text ?? "", sub: o.sub ?? "", w: r.w, h: mh, u, accent: project.style.accent, age: st.age, life: st.life })) paintText(ctx, o, r.w, r.h, u, project.style.accent, logo ?? null, k, st.age);
     ctx.restore();
     return;
   }
