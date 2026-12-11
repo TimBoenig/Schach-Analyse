@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { normalizeProject, reelTemplate } from "../../src/ui/studio/model";
+import { compile, frameAt } from "../../src/ui/studio/timeline";
 
 describe("free tracks", () => {
   it("keeps tracks, clips, transitions, markers and lane states through normalizeProject", () => {
@@ -35,5 +36,17 @@ describe("free tracks", () => {
     const p = normalizeProject(reelTemplate());
     expect(p.tracks).toBeUndefined();
     expect(p.clips).toBeUndefined();
+  });
+
+  it("lets the video run on while a free clip plays past the last scene", () => {
+    const base = reelTemplate();
+    const end = compile(base).total;
+    const p = { ...base, tracks: [{ id: "v1", kind: "video" as const, name: "Video 1" }], clips: [{ id: "c1", track: "v1", position: end - 1, start: 0, end: 5, media: "m1" }] };
+    const tl = compile(p);
+    expect(tl.scenesEnd).toBeCloseTo(end, 5);
+    expect(tl.total).toBeCloseTo(end + 4, 5);
+    // After the scenes the last scene holds and the progress keeps going.
+    expect(frameAt(tl, p, end + 2)?.progress).toBeCloseTo((end + 2) / (end + 4), 5);
+    expect(compile(base).total).toBe(compile(base).scenesEnd);
   });
 });

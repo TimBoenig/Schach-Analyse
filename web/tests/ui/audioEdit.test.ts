@@ -40,6 +40,9 @@ describe("detaching a film's sound", () => {
     expect(out.clip).toMatchObject({ track: "a1", position: 3, start: 2, end: 6, media: "m1" });
     expect(out.clip.props).toEqual({ volume: 0.5, fadeIn: 0.4, speed: 2 });
     expect(out.project.tracks).toHaveLength(2);
+    // Film and sound are linked, so they move together.
+    expect(out.clip.link).toBeTruthy();
+    expect(filmAfter.link).toBe(out.clip.link);
   });
 
   it("makes a new audio track at the bottom when the audio tracks are busy there", () => {

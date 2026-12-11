@@ -39,6 +39,7 @@ import {
   type MediaSort,
 } from "./mediaLibrary";
 import { probeFile } from "./probe";
+import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { TrimDialog } from "./TrimDialog";
 
 /** Drag data type: the timeline accepts a library item dropped on a track. */
@@ -132,6 +133,19 @@ export function MediaLibraryPanel(p: { project: StudioProject; time: number; onC
     void removeMedia(m.id);
     setSel(null);
   };
+  const ctx = useContextMenu();
+  const tileMenu = (m: MediaItem): MenuItem[] => (
+    setSel(m.id),
+    [
+      { label: t("In die Zeitleiste"), desc: timecode(p.time), onClick: () => place(m) },
+      { label: t("Vorschau"), onClick: () => setTrim({ item: m, preview: true }) },
+      ...(m.kind !== "image" ? [{ label: t("Zuschneiden"), onClick: () => setTrim({ item: m, preview: false }) }] : []),
+      { label: t("Eigenschaften"), onClick: () => setProps(true) },
+      { label: m.fav ? t("Kein Favorit") : t("Favorit"), onClick: () => void updateMedia({ ...m, fav: !m.fav }) },
+      { sep: true },
+      { label: t("Löschen"), danger: true, onClick: () => remove(m) },
+    ]
+  );
   const toggleKind = (k: MediaKind) => setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
 
   return (
@@ -225,6 +239,7 @@ export function MediaLibraryPanel(p: { project: StudioProject; time: number; onC
                 e.dataTransfer?.setData("text/plain", m.name);
               }}
               onClick={() => setSel(m.id)}
+              {...ctx.bind(() => tileMenu(m))}
               onDblClick={() => setTrim({ item: m, preview: true })}
               title={m.file}
             >
@@ -294,6 +309,7 @@ export function MediaLibraryPanel(p: { project: StudioProject; time: number; onC
           }}
         />
       )}
+      {ctx.menu}
     </div>
   );
 }

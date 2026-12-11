@@ -204,26 +204,50 @@ export function moveItems(p: StudioProject, refs: ItemRef[], dt: number, dTrack 
   const live = refs.filter((r) => r.kind !== "layer" && !isLocked(p, r));
   if (!live.length) return p;
   // Clamp so the leftmost item lands at 0 at the earliest (the whole selection keeps its spacing).
+  const pick = (kind: ItemKind) => new Set(live.filter((r) => r.kind === kind).map((r) => r.id));
+  const clips = pick("clip");
+  // Linked partners (a film and its detached sound) go along in time but stay on their own track.
+  const along = linkedTo(p, clips);
   let min = Infinity;
-  for (const r of live) {
+  for (const r of [...live, ...[...along].map((id): ItemRef => ({ kind: "clip", id }))]) {
     const s = tl ? spanOf(p, tl, r) : spanNoTl(p, r);
     if (s) min = Math.min(min, s[0]);
   }
   if (Number.isFinite(min)) dt = Math.max(dt, -min);
   const shift = (id: string) => (dTrack ? shiftTrack(p, id, dTrack) : id);
-  const pick = (kind: ItemKind) => new Set(live.filter((r) => r.kind === kind).map((r) => r.id));
-  const clips = pick("clip");
   const trans = pick("trans");
   const caps = pick("cap");
   const sfx = pick("sfx");
   const eng = pick("engage");
   return {
     ...p,
-    ...(clips.size ? { clips: (p.clips ?? []).map((c) => (clips.has(c.id) ? { ...c, position: r3(c.position + dt), track: shift(c.track) } : c)) } : {}),
+    ...(clips.size ? { clips: (p.clips ?? []).map((c) => (clips.has(c.id) ? { ...c, position: r3(c.position + dt), track: shift(c.track) } : along.has(c.id) ? { ...c, position: r3(c.position + dt) } : c)) } : {}),
     ...(trans.size ? { transitions: (p.transitions ?? []).map((w) => (trans.has(w.id) ? { ...w, position: r3(w.position + dt), track: shift(w.track) } : w)) } : {}),
     ...(caps.size ? { captions: (p.captions ?? []).map((c) => (caps.has(c.id) ? { ...c, start: r3(c.start + dt), end: r3(c.end + dt) } : c)).sort((a, b) => a.start - b.start) } : {}),
     ...(sfx.size ? { sfx: (p.sfx ?? []).map((s) => (sfx.has(s.id) ? { ...s, at: r3(s.at + dt) } : s)).sort((a, b) => a.at - b.at) } : {}),
     ...(eng.size ? { engage: (p.engage ?? []).map((e) => (eng.has(e.id) ? { ...e, at: r3(e.at + dt) } : e)) } : {}),
+  };
+}
+
+/** Ids of unlocked clips linked to any of `ids` (not in `ids` themselves). */
+export function linkedTo(p: StudioProject, ids: Set<string>): Set<string> {
+  const links = new Set((p.clips ?? []).filter((c) => ids.has(c.id) && c.link).map((c) => c.link));
+  return new Set((p.clips ?? []).filter((c) => c.link && links.has(c.link) && !ids.has(c.id) && !trackOf(p, c.track)?.locked).map((c) => c.id));
+}
+
+/** Links clips so they move together (`on`), or unlinks them and every clip linked with them. */
+export function linkClips(p: StudioProject, ids: string[], on: boolean): StudioProject {
+  const set = new Set(ids);
+  const links = new Set((p.clips ?? []).filter((c) => set.has(c.id) && c.link).map((c) => c.link));
+  const link = newId("l");
+  return {
+    ...p,
+    clips: (p.clips ?? []).map((c) => {
+      if (on) return set.has(c.id) || (c.link && links.has(c.link)) ? { ...c, link } : c;
+      if (!c.link || !links.has(c.link)) return c;
+      const { link: _gone, ...rest } = c;
+      return rest;
+    }),
   };
 }
 
@@ -238,7 +262,7 @@ export function shiftTrack(p: StudioProject, id: string, d: number): string {
 
 function spanNoTl(p: StudioProject, r: ItemRef): [number, number] | null {
   if (r.kind === "layer") return null;
-  return spanOf(p, { scenes: [], total: 0, flip: false, sounds: [] }, r);
+  return spanOf(p, { scenes: [], total: 0, scenesEnd: 0, flip: false, sounds: [] }, r);
 }
 
 /** How far a dragged selection may go: never before 0 (for the snapping preview). */
@@ -337,6 +361,8 @@ export function sliceItems(p: StudioProject, tl: Timeline, refs: ItemRef[] | nul
       const srcAt = c.start + local * clipSpeed(c);
       const left: TrackClip = { ...c, end: r3(srcAt) };
       const right: TrackClip = { ...structuredClone(c), id: mode === "right" ? c.id : newId("k"), position: r3(at), start: r3(srcAt) };
+      // The new piece of a split leaves the link: only one part keeps moving with the linked sound.
+      if (mode === "both") delete right.link;
       let next: TrackClip[];
       if (mode === "both") next = clips.flatMap((x) => (x.id === c.id ? [left, right] : [x]));
       else if (mode === "left") {
@@ -544,8 +570,11 @@ export function pasteItems(p: StudioProject, cb: Clipboard, at: number, track?: 
   const remap = (id: string) => shiftTrack(p, id, dTrack);
   const exists = (id: string) => tracks.some((x) => x.id === id);
   const refs: ItemRef[] = [];
+  // Pasted clips keep their links among themselves, never with the originals.
+  const links = new Map<string, string>();
+  const relink = (l: string) => links.get(l) ?? (links.set(l, newId("l")), links.get(l)!);
   const clips = cb.clips.filter((c) => exists(c.track)).map((c) => {
-    const n = { ...structuredClone(c), id: newId("k"), position: r3(c.position + d), track: remap(c.track) };
+    const n = { ...structuredClone(c), id: newId("k"), position: r3(c.position + d), track: remap(c.track), ...(c.link ? { link: relink(c.link) } : {}) };
     refs.push({ kind: "clip", id: n.id });
     return n;
   });
