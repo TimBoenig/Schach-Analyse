@@ -14,7 +14,7 @@ import { autoTransitions, transitionOf } from "./transitions";
 
 /** "fix" = broken or against Tim's rules, "warn" = weakens the video, "tip" = polish. */
 export type CheckLevel = "fix" | "warn" | "tip";
-export type FixId = "strip-emoji" | "clear-headline" | "tighten" | "lengthen-read" | "shorten-dead" | "add-music" | "auto-transitions" | "one-riser" | "countdown-room" | "text-size";
+export type FixId = "portrait" | "strip-emoji" | "clear-headline" | "tighten" | "lengthen-read" | "shorten-dead" | "add-music" | "auto-transitions" | "one-riser" | "countdown-room" | "text-size";
 
 export interface CheckIssue {
   /** Stable key of the rule (plus scene), for lists and tests. */
@@ -35,8 +35,10 @@ export const readSeconds = (words: number): number => 0.3 * words + 0.5;
 export const DEAD_SECONDS = 3;
 /** Titles: at most this many words a line. */
 export const TITLE_WORDS = 6;
-/** A film longer than this without any sound plays as broken. */
+/** A film longer than this without any sound plays as broken (a short in the feed: any length). */
 export const SILENT_SECONDS = 15;
+/** Seconds a short has to show something happening before the thumb swipes on (the apps measure the first 1-3 s). */
+export const HOOK_SECONDS = 1.5;
 
 const PICTO = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}️‍]/gu;
 const hasEmoji = (s: string | undefined) => !!s && /\p{Extended_Pictographic}/u.test(s);
@@ -99,11 +101,20 @@ export function checkVideo(project: StudioProject, timeline: Timeline = compile(
     if (short && !project.video.lesson && nothing && c.dur > DEAD_SECONDS) out.push({ id: `dead-${i}`, level: "warn", scene: i, text: t("Szene {n}: {s} s lang passiert nichts Neues. Im kurzen Video wirkt das wie ein Standbild.", { n: n(i), s: c.dur.toFixed(1) }), fix: "shorten-dead" });
   });
   const first = timeline.scenes[0];
-  if (first && !edit && short && !first.scene.title.trim() && !first.scene.text.trim() && first.scene.card === "none" && !project.video.headline.trim() && !(first.steps[0] && first.steps[0].t0 < 0.4))
+
+  // ---- how the apps play a short: full screen 9:16, swiped on within seconds
+  if (short && project.video.format !== "9:16")
+    out.push({ id: "portrait", level: "tip", text: t("Das Bild ist {f}. TikTok, Reels und Shorts spielen 9:16 im ganzen Bildschirm, alles andere bekommt Ränder und wirkt kleiner.", { f: project.video.format }), fix: "portrait" });
+  const firstMove = timeline.scenes.find((c) => c.steps.length);
+  const opensWith = first && (first.scene.title.trim() || first.scene.text.trim() || first.scene.card !== "none" || project.video.headline.trim());
+  const moveAt = firstMove ? firstMove.start + firstMove.steps[0].t0 : Infinity;
+  if (short && first && !opensWith && moveAt > HOOK_SECONDS)
+    out.push({ id: "hook-late", level: "warn", scene: 0, text: t("In den ersten {s} Sekunden passiert nichts. Die Apps zählen, wer in dieser Zeit weiterwischt: Fang mit dem Zug oder einem Hook-Satz an.", { s: HOOK_SECONDS }), ai: "Make something happen within the first 1.5 seconds: open on the key move or give the first scene a hook line of at most 5 words." });
+  if (moveAt <= HOOK_SECONDS && first && !edit && short && !first.scene.title.trim() && !first.scene.text.trim() && first.scene.card === "none" && !project.video.headline.trim() && !(first.steps[0] && first.steps[0].t0 < 0.4))
     out.push({ id: "first-frame", level: "tip", scene: 0, text: t("Das erste Bild ist das Vorschaubild im Feed und zeigt nur ein ruhiges Brett. Ein Hook-Satz oder ein Zug in der ersten halben Sekunde hält den Daumen an."), ai: "Give the first scene a hook line of at most 5 words that makes viewers curious without giving away the point." });
 
   // ---- sound
-  if (timeline.total > SILENT_SECONDS && !hasSound(project)) out.push({ id: "silent", level: "warn", text: t("Das Video hat keinen Ton. Ein stummes Video über {s} Sekunden wirkt im Feed kaputt.", { s: SILENT_SECONDS }), fix: "add-music" });
+  if (timeline.total > (short ? 0 : SILENT_SECONDS) && !hasSound(project)) out.push({ id: "silent", level: "warn", text: short ? t("Das Video hat keinen Ton. Im Feed läuft alles mit Ton, ein stummes Short wird weggewischt.") : t("Das Video hat keinen Ton. Ein stummes Video über {s} Sekunden wirkt im Feed kaputt.", { s: SILENT_SECONDS }), fix: "add-music" });
 
   // ---- tells of a generated film
   const seams = project.scenes.slice(1).map(transitionOf);
@@ -135,6 +146,8 @@ export function applyFix(project: StudioProject, issue: CheckIssue, timeline: Ti
         ...(project.overlays ? { overlays: project.overlays.map((o) => ({ ...o, ...(o.text !== undefined ? { text: stripEmoji(o.text) } : {}), ...(o.sub !== undefined ? { sub: stripEmoji(o.sub) } : {}), caption: stripEmoji(o.caption) })) } : {}),
         ...(project.captions ? { captions: project.captions.map((x) => ({ ...x, text: stripEmoji(x.text) })) } : {}),
       };
+    case "portrait":
+      return { ...project, video: { ...project.video, format: "9:16" } };
     case "clear-headline":
       return { ...project, video: { ...project.video, headline: "" } };
     case "tighten":

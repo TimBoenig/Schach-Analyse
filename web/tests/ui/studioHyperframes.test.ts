@@ -110,6 +110,24 @@ describe("video check", () => {
     expect(checkVideo(fixed).some((x) => x.id === "unread-2")).toBe(false);
   });
 
+  it("holds a short to how the apps play it: 9:16, something in the first 1.5 s, sound", () => {
+    const p = fourMoves();
+    p.video = { ...p.video, platform: "tiktok", format: "1:1", music: "none", voice: false, sound: false };
+    p.scenes = [scene({ duration: 2.5 }), ...p.scenes];
+    const ids = checkVideo(p).map((x) => x.id);
+    // Short and silent: the feed rule applies at any length, the 15 s floor only to long videos.
+    expect(compile(p).total).toBeLessThan(15);
+    expect(ids).toEqual(expect.arrayContaining(["portrait", "hook-late", "silent"]));
+    expect(ids).not.toContain("first-frame");
+    const fixed = applyAllFixes(p);
+    expect(fixed.video.format).toBe("9:16");
+    // A hook line in the first scene is enough.
+    const hooked = { ...fixed, scenes: fixed.scenes.map((s, i) => (i === 0 ? { ...s, title: "One move wins" } : s)) };
+    expect(checkVideo(hooked).map((x) => x.id)).not.toContain("hook-late");
+    // A long YouTube video keeps its own format and the 15 s floor.
+    expect(checkVideo({ ...p, video: { ...p.video, platform: "youtube", format: "16:9" } }).map((x) => x.id)).not.toEqual(expect.arrayContaining(["portrait"]));
+  });
+
   it("reports an illegal move and an edit that runs too long", () => {
     const p = fourMoves();
     p.scenes[1] = { ...p.scenes[1], moves: "1... Ke2" };

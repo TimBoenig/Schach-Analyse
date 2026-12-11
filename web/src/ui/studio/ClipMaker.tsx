@@ -92,12 +92,19 @@ export function clipProject(idea: VideoIdea, o: ClipOptions): StudioProject | nu
   const built = ideaProject(idea, { format: o.format, aspect: o.aspect, look: o.look, hook: o.hook, outro: !plain && !closing, outroText: SITE_OUTRO });
   if (!built) return null;
   const p = closing ? withEndClip(built, o.endClip === undefined ? "auto" : (o.endClip as EndClipId | "auto" | "random"), "en") : built;
-  return { ...p, video: { ...p.video, speed: o.speed, brand: !plain, watermark: !plain, brandless: plain, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera, safeZone: o.safe ?? "all" } };
+  return { ...p, video: { ...p.video, platform: postPlatform(o.safe), speed: o.speed, brand: !plain, watermark: !plain, brandless: plain, brandScale: SITE_BRAND_SCALE, reelCamera: o.camera, safeZone: o.safe ?? "all" } };
+}
+
+/** The app the clip is made for: the one whose buttons it keeps clear of, TikTok when it fits all. */
+export function postPlatform(safe: SafeTarget | undefined): PostPlatform {
+  return safe && safe !== "all" ? safe : "tiktok";
 }
 
 function momentLabel(i: VideoIdea, mine: Side | null): string {
+  if (i.source === "library") return `${t("Falle")}: ${i.name}`;
   const p = { san: i.keySan };
   const what = i.kind === "mate" ? t("Matt mit {san}", p) : i.kind === "punish" ? t("Fehler bestraft mit {san}", p) : t("Starker Zug {san}", p);
+  if (i.source === "friend") return `${what} (${i.player || t("Freund")})`;
   return mine && i.side !== mine ? `${what} (${t("Gegner")})` : what;
 }
 
@@ -132,8 +139,22 @@ async function shareFile(blob: Blob, name: string, text: string): Promise<boolea
   }
 }
 
-export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Side | null; onClose: () => void }) {
-  const ideas = useMemo(() => clipIdeas(game, side ?? (game.result === "0-1" ? "black" : "white")), [game]);
+export function ClipMaker({
+  game,
+  side,
+  ideas: given,
+  onClose,
+  onEdit,
+}: {
+  game?: StoredGame;
+  side: Side | null;
+  /** Moments from many games and the trap library (the studio's "Virales Short"); else the moments of `game`. */
+  ideas?: VideoIdea[];
+  onClose: () => void;
+  /** Opens the clip as it is in the studio editor, for the finishing touches. */
+  onEdit?: (p: StudioProject) => void;
+}) {
+  const ideas = useMemo(() => given ?? (game ? clipIdeas(game, side ?? (game.result === "0-1" ? "black" : "white")) : []), [game, given]);
   const [pick, setPick] = useState(0);
   const idea = ideas[pick] as VideoIdea | undefined;
   const [o, setO] = useState<ClipOptions>(() => ({ format: "edit", look: idea ? (LOOKS.includes(lookFor(idea)) ? lookFor(idea) : "neon") : "neon", hook: "flash", aspect: "9:16", speed: 1, camera: "look", safe: "all", brandless: readBrandless() }));
@@ -540,7 +561,7 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
                   <button
                     class="btn primary"
                     onClick={() =>
-                      void shareFile(result.blob, result.name, post("tiktok")).then((ok) => {
+                      void shareFile(result.blob, result.name, post(postPlatform(o.safe))).then((ok) => {
                         if (!ok) download(result.blob, result.name);
                       })
                     }
@@ -554,6 +575,11 @@ export function ClipMaker({ game, side, onClose }: { game: StoredGame; side: Sid
               ) : (
                 <button class="btn primary" onClick={() => void exportClip()} disabled={!project}>
                   {t("Video erstellen")}
+                </button>
+              )}
+              {onEdit && project && !busy && (
+                <button class="btn ghost" onClick={() => onEdit({ ...project, post: post(postPlatform(o.safe)) })} title={t("Den Clip im Editor weiter bearbeiten: Texte, Szenen, Effekte")}>
+                  {t("Im Editor weiter")}
                 </button>
               )}
               <div class="clip-row clip-post">
