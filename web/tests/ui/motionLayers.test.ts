@@ -2,8 +2,9 @@
 // and the 3D models really are meshes with their back faces dropped.
 import { describe, expect, it } from "vitest";
 
-import { PRESETS } from "../../src/ui/studio/gallery/presets";
-import { TEXT_STYLES } from "../../src/ui/studio/model";
+import { applyPreset, presetById, PRESETS, type ScenesPreset } from "../../src/ui/studio/gallery/presets";
+import { blankProject, scene, TEXT_STYLES } from "../../src/ui/studio/model";
+import { parts, spokenWords } from "../../src/ui/studio/motion/storyFx";
 import { hasPainter, paintMotion } from "../../src/ui/studio/motion";
 import { clockSeconds, clockText } from "../../src/ui/studio/motion/hudFx";
 import { isMotion, isScreenMotion, MOTION, MOTION_STYLES } from "../../src/ui/studio/motion/ids";
@@ -83,6 +84,30 @@ describe("motion layers", () => {
     expect([pts[0], pts[8]]).toEqual([[0, 0], [100, 0]]);
     // Fixed by its seed: the same bolt in every frame and every export.
     expect(jagged(0, 0, 100, 0, 1, 20, 3)).toEqual(pts);
+  });
+
+  it("reads a story card's parts and lights the narration word by word, starred words marked", () => {
+    expect(parts("pawn;  Evil pawn ;was born")).toEqual(["pawn", "Evil pawn", "was born"]);
+    const w = spokenWords("The pawn was the *nicest piece.* Really", 0.5);
+    expect(w.map((x) => x.word)).toEqual(["The", "pawn", "was", "the", "nicest", "piece.", "Really"]);
+    expect(w.map((x) => x.key)).toEqual([false, false, false, false, true, true, false]);
+    expect(w.map((x) => x.lit)).toEqual([true, true, false, false, false, false, false]);
+    expect(spokenWords("a b c", 30).every((x) => x.lit)).toBe(true);
+  });
+
+  it("templates bring their cards as layers on their own fresh scenes", () => {
+    const tpl = presetById("tpl_story_pawn") as ScenesPreset;
+    const p = { ...blankProject(), scenes: [scene({ moves: "1. e4", duration: 2 })] };
+    const r = applyPreset(p, tpl, { time: 99, spans: [{ start: 0, dur: 2 }], size: [1080, 1920] });
+    expect(r.project.scenes).toHaveLength(9);
+    const layers = r.project.overlays ?? [];
+    expect(layers.map((o) => o.textStyle)).toEqual(["storyhero", "storyroster", "storyroster", "storytitle", "storyduel"]);
+    // Each card lives on exactly its scene of the inserted block, and a second insert makes new ones.
+    expect(layers.map((o) => r.project.scenes.findIndex((s) => s.id === o.from))).toEqual([1, 2, 5, 6, 8]);
+    expect(layers.every((o) => o.from === o.to && o.size === 1)).toBe(true);
+    const again = applyPreset(r.project, tpl, { time: 0, spans: [{ start: 0, dur: 2 }], size: [1080, 1920] });
+    expect(again.project.overlays).toHaveLength(10);
+    expect(PRESETS.filter((x) => x.group === "templates").length).toBeGreaterThanOrEqual(6);
   });
 
   it("draws a 3D piece as shaded triangles, back faces dropped, far ones first", () => {
