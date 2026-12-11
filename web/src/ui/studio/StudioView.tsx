@@ -113,6 +113,11 @@ import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay
 import { BADGE_ANIMS, BADGE_RINGS, BADGE_SIZE_MAX, BADGE_SIZE_MIN, badgeBox, BADGE_LOOK_DEFAULT, handleOf, isBadgeLookDefault, type BadgeAnim, type BadgeRing } from "./badgeLook";
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
+import { listGames, getSetting } from "../../storage/db";
+import { loadPlayers } from "../../app/players";
+import { playerUsernames } from "../../domain/players/models";
+import { ClipMaker } from "./ClipMaker";
+import { gameIdeas, libraryIdeas, type VideoIdea } from "./videoIdeas";
 import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
 import { QuickLesson } from "./QuickLesson";
 import { EngagePanel } from "./EngagePanel";
@@ -284,7 +289,8 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | "outros" | null>(null);
+  const [viralIdeas, setViralIdeas] = useState<VideoIdea[] | null>(null);
+  const [dialog, setDialog] = useState<"viral" | "new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | "outros" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
   /** The selected photo or film clip (a free clip of the timeline), moved and resized in the preview like a layer. */
@@ -1333,6 +1339,21 @@ export function StudioView() {
     setSel(Math.max(0, Math.min(i < sel ? sel - 1 : sel, project.scenes.length - 2)));
   };
 
+  // ---- the fast lane: best moments of own and friends' games, then the trap library, straight into the clip maker
+  const openViral = async () => {
+    setDialog("viral");
+    if (viralIdeas) return;
+    let own: VideoIdea[] = [];
+    try {
+      const [games, names, players] = await Promise.all([listGames(), getSetting<string[]>("usernames", []), loadPlayers()]);
+      const friends = players.filter((p) => p.friend && !p.hidden).map((p) => ({ name: p.name, usernames: playerUsernames(p) }));
+      own = gameIdeas(games, { mine: names, friends }).slice(0, 12);
+    } catch {
+      // No games on this device: the trap library alone still makes clips.
+    }
+    setViralIdeas([...own, ...libraryIdeas()]);
+  };
+
   // ---- projects
   const openProject = (p: StudioProject) => {
     setProjects((list) => [p, ...list]);
@@ -2270,6 +2291,7 @@ export function StudioView() {
             <PopItems
               close={close}
               items={[
+                { label: t("Virales Short"), desc: t("Der schnellste Weg: bester Moment aus deinen Partien oder eine Falle, fertig geschnitten für TikTok, Reels und Shorts"), onClick: () => void openViral() },
                 { label: t("Schnellvideo"), desc: t("Ein Lernvideo in wenigen Minuten: Thema wählen, die Stimme von ElevenLabs hochladen, die Züge kommen genau auf das gesprochene Wort"), onClick: () => setDialog("quick") },
                 { label: t("Mit KI"), desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), onClick: () => setDialog("ai") },
                 { label: t("Neues Video"), desc: t("Leere Vorlage oder Assistent"), onClick: () => setDialog("new") },
@@ -2457,6 +2479,12 @@ export function StudioView() {
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.currentTarget.files?.[0] && void importJson(e.currentTarget.files[0])} />
       {keysOpen && <ShortcutsDialog actions={actions} keymap={keymap} overrides={overrides} onOverrides={setOverrides} onClose={() => setKeysOpen(false)} />}
 
+      {dialog === "viral" &&
+        (viralIdeas ? (
+          <ClipMaker full side={null} ideas={viralIdeas} onClose={() => setDialog(null)} onEdit={openProject} />
+        ) : (
+          <div class="clip-loading">{t("Momente werden gesucht …")}</div>
+        ))}
       {dialog === "quick" && (
         <QuickLesson
           onClose={() => setDialog(null)}
