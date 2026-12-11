@@ -1,0 +1,312 @@
+// Social pipeline entry point (run by .github/workflows/social.yml, or locally):
+//   npm run social -- draft --dry      render drafts into social/out/ (no network to platforms, no issue)
+//   npm run social -- draft            render, upload pictures, open one approval issue per draft
+//   npm run social -- publish [--dry]  post the oldest draft Tim approved (label "freigegeben")
+//   npm run social -- refresh          renew the Threads token, check the Instagram token
+//   npm run social -- meta-setup --user-token <token>   one-time: print Instagram page token + account id
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { EN } from "../src/i18n/en";
+import { setLangNow } from "../src/i18n";
+import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
+import { checkLimits, classicSource, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
+import { startEngine } from "./engine";
+import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
+import { APPROVED, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, type Issue } from "./queue";
+import { startRenderer } from "./render";
+
+setLangNow("en", EN);
+
+const env = process.env;
+const args = process.argv.slice(2).filter((a) => a !== "--");
+const cmd = args[0];
+const flag = (name: string) => args.includes(`--${name}`);
+const opt = (name: string) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const dry = flag("dry") || env.SOCIAL_DRY_RUN === "1";
+const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
+
+function github(): GitHub | null {
+  const token = env.GITHUB_TOKEN ?? env.GH_TOKEN;
+  const repo = env.GITHUB_REPOSITORY;
+  return token && repo ? new GitHub(token, repo) : null;
+}
+
+// ------------------------------------------------------------------ draft ----
+
+async function dailyPuzzle(): Promise<LichessPuzzle | null> {
+  try {
+    const res = await fetch("https://lichess.org/api/puzzle/daily", { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as LichessPuzzle;
+  } catch (e) {
+    console.warn(`Lichess daily puzzle not available (${(e as Error).message}); using the library instead.`);
+    return null;
+  }
+}
+
+async function buildDrafts(history: History, count: number): Promise<Draft[]> {
+  const engine = startEngine(num(env.SOCIAL_ENGINE_DEPTH, 16));
+  const drafts: Draft[] = [];
+  const recent = () => [...drafts.flatMap((d) => d.templates), ...history.templates];
+  const taken = () => new Set([...history.keys, ...drafts.map((d) => d.key)]);
+  try {
+    // Slot 1: a puzzle (Lichess daily, else a famous finish not posted yet).
+    const lichess = await dailyPuzzle();
+    const source = lichess && !taken().has(`puzzle:lichess:${lichess.puzzle.id}`) ? lichessSource(lichess) : TRAP_LIBRARY.filter((l) => l.kind === "classic" && l.key).map(classicSource).find((s) => !taken().has(s.key));
+    if (source) drafts.push(await puzzleDraft(source, engine.evaluate, recent()));
+    // Further slots: traps and legends, alternating, never one twice.
+    while (drafts.length < count) {
+      const item = nextLibraryItem({ keys: taken(), templates: recent(), formats: [...drafts.map((d) => d.format).reverse(), ...history.formats] });
+      if (!item) {
+        console.warn("Library used up: every trap and legend was drafted once. Add lines to trapLibrary.ts or new formats.");
+        break;
+      }
+      drafts.push(item.format === "trap" ? await trapDraft(item.line, engine.evaluate, recent()) : legendDraft(item.id, recent()));
+    }
+  } finally {
+    engine.stop();
+  }
+  for (const d of drafts) {
+    const problems = checkLimits(d.posts);
+    if (problems.length) throw new Error(`${d.key} breaks platform limits: ${problems.join("; ")}`);
+  }
+  return drafts;
+}
+
+/** Public URL of a picture in the Supabase bucket "social" (created on first use, public read). */
+async function upload(path: string, bytes: Buffer): Promise<string> {
+  const base = env.SUPABASE_URL!.replace(/\/$/, "");
+  const auth = { Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: env.SUPABASE_SERVICE_ROLE_KEY! };
+  const put = () => fetch(`${base}/storage/v1/object/social/${path}`, { method: "POST", headers: { ...auth, "Content-Type": "image/jpeg", "x-upsert": "true" }, body: new Uint8Array(bytes) });
+  let res = await put();
+  if (res.status === 400 || res.status === 404) {
+    const made = await fetch(`${base}/storage/v1/bucket`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ id: "social", name: "social", public: true, allowed_mime_types: ["image/jpeg"], file_size_limit: 5_000_000 }) });
+    if (!made.ok && made.status !== 409) throw new Error(`Supabase bucket: HTTP ${made.status} ${await made.text()}`);
+    res = await put();
+  }
+  if (!res.ok) throw new Error(`Supabase upload ${path}: HTTP ${res.status} ${await res.text()}`);
+  return `${base}/storage/v1/object/public/social/${path}`;
+}
+
+function previewHtml(drafts: { draft: Draft; files: string[] }[]): string {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const block = ({ draft, files }: { draft: Draft; files: string[] }) => `
+    <section><h2>${esc(draft.title)} <small>${draft.format} · ${esc(draft.key)}</small></h2>
+    <div class="pics">${files.map((f) => `<img src="${f}">`).join("")}</div>
+    ${PLATFORMS.map((pf) => {
+      const p = draft.posts[pf];
+      const part = (label: string, x?: { text: string; images: number[] }) => (x ? `<h4>${label} <small>${x.images.length ? `Folien ${x.images.map((i) => i + 1).join(", ")}` : "ohne Bild"}</small></h4><pre>${esc(x.text)}</pre>` : "");
+      return `<div class="pf"><h3>${pf}</h3>${part("Post", p.main)}${part("Antwort", p.reply)}</div>`;
+    }).join("")}</section>`;
+  return `<!doctype html><meta charset="utf-8"><title>Social dry run</title><style>
+    body{font:15px system-ui;background:#0a0c11;color:#f1f3f8;margin:32px} small{color:#8f98aa;font-weight:400}
+    .pics{display:flex;gap:12px;overflow-x:auto}.pics img{height:420px;border-radius:12px}
+    section{margin-bottom:56px}.pf{display:inline-block;vertical-align:top;width:340px;margin:16px 16px 0 0}
+    pre{white-space:pre-wrap;background:#12151c;padding:12px;border-radius:10px;font:14px system-ui}</style>
+    <h1>Social dry run</h1><p>Nichts wurde gepostet. So würden die Entwürfe als Issue aussehen.</p>${drafts.map(block).join("")}`;
+}
+
+async function draftCmd(): Promise<void> {
+  const gh = dry ? null : github();
+  if (!dry && !gh) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY are needed (or use --dry)");
+  if (!dry && !(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed to host the pictures");
+  const all = gh ? await gh.issues(LABEL, "all") : [];
+  if (gh) {
+    await gh.ensureLabels();
+    // Unreviewed drafts pile up when Tim is away: stop instead of flooding the queue.
+    const waiting = all.filter((i) => i.state === "open" && !i.labels.some((l) => l.name === APPROVED || l.name === FAILED)).length;
+    const max = num(env.SOCIAL_MAX_OPEN_DRAFTS, 6);
+    if (waiting >= max) {
+      console.log(`${waiting} drafts wait for review (max ${max}); no new drafts today.`);
+      return;
+    }
+  }
+  const drafts = await buildDrafts(historyFrom(all), num(opt("count") ?? env.SOCIAL_DRAFTS_PER_RUN, 2));
+  const renderer = await startRenderer();
+  const stamp = new Date().toISOString().slice(0, 10);
+  const outDir = opt("out") ?? join(__dirname, "out", stamp);
+  const done: { draft: Draft; files: string[] }[] = [];
+  try {
+    for (const d of drafts) {
+      const slug = d.key.replace(/[^a-z0-9]+/gi, "-");
+      const images: string[] = [];
+      for (const [i, s] of d.slides.entries()) {
+        const bytes = await renderer.render(s);
+        const name = `${slug}-${i + 1}.jpg`;
+        if (dry) {
+          mkdirSync(outDir, { recursive: true });
+          writeFileSync(join(outDir, name), bytes);
+          images.push(name);
+        } else {
+          images.push(await upload(`${stamp}/${slug}-${Date.now()}-${i + 1}.jpg`, bytes));
+        }
+      }
+      done.push({ draft: d, files: images });
+      if (gh) {
+        const issue = await gh.call<Issue>("POST", "/issues", { title: `Social: ${d.title}`, body: issueBody(d, images), labels: [LABEL], assignees: [env.SOCIAL_OWNER ?? env.GITHUB_REPOSITORY_OWNER].filter(Boolean) });
+        console.log(`draft ${d.key}: ${issue.html_url}`);
+      }
+    }
+  } finally {
+    await renderer.close();
+  }
+  if (dry) {
+    writeFileSync(join(outDir, "index.html"), previewHtml(done));
+    writeFileSync(join(outDir, "drafts.json"), JSON.stringify(done.map((x) => ({ ...x.draft, files: x.files })), null, 2));
+    console.log(`dry run: ${done.length} drafts in ${outDir} (open index.html)`);
+  }
+}
+
+// ---------------------------------------------------------------- publish ----
+
+/** Estimated X spend this month: X bills per post (and more for posts with a link). */
+async function xSpendThisMonth(gh: GitHub, posted: Issue[]): Promise<number> {
+  const month = new Date().toISOString().slice(0, 7);
+  let n = 0;
+  for (const i of posted.filter((p) => (p.closed_at ?? "").startsWith(month))) {
+    if ((await gh.comments(i.number)).some((c) => parsePosted(c.body).x)) n++;
+  }
+  return n * num(env.X_COST_PER_POST_USD, 0.25);
+}
+
+async function publishCmd(): Promise<void> {
+  const gh = github();
+  if (!gh) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY are needed");
+  const owner = (env.SOCIAL_OWNER ?? env.GITHUB_REPOSITORY_OWNER ?? "").toLowerCase();
+  const only = opt("issue");
+  const open = (await gh.issues(APPROVED, "open")).filter((i) => i.labels.some((l) => l.name === LABEL) && (!only || String(i.number) === only));
+  // Oldest approved first; only an approval by the owner counts.
+  let target: Issue | undefined;
+  for (const i of open.reverse()) {
+    const by = (await gh.labeledBy(i.number, APPROVED))?.toLowerCase();
+    if (by && by === owner) {
+      target = i;
+      break;
+    }
+    console.warn(`#${i.number}: approved by ${by ?? "unknown"}, not by ${owner}; skipped.`);
+  }
+  if (!target) {
+    console.log("No approved draft waiting.");
+    return;
+  }
+  const parsed = parseIssue(target.body ?? "");
+  if (!parsed) throw new Error(`#${target.number} has no draft data`);
+  const problems = checkLimits(parsed.posts);
+  if (problems.length) throw new Error(`#${target.number} breaks platform limits after editing: ${problems.join("; ")}`);
+  // Never twice: the same content key posted before blocks the post.
+  const posted = await gh.issues(POSTED, "all");
+  const twin = posted.find((i) => i.number !== target!.number && parseIssue(i.body ?? "")?.meta.key === parsed.meta.key);
+  if (twin) throw new Error(`#${target.number} has the same content as #${twin.number}, which was posted already`);
+  const done: Partial<Record<Platform, string>> = {};
+  for (const c of await gh.comments(target.number)) Object.assign(done, parsePosted(c.body));
+
+  const images = parsed.meta.images.map((url, i) => ({
+    url,
+    alt: parsed.meta.alt[i] ?? "",
+    bytes: async () => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`picture ${url}: HTTP ${r.status}`);
+      return new Uint8Array(await r.arrayBuffer());
+    },
+  }));
+  const errors: string[] = [];
+  for (const pf of enabledPlatforms(env)) {
+    if (done[pf]) continue;
+    if (pf === "x") {
+      const spent = await xSpendThisMonth(gh, posted);
+      const budget = num(env.X_MONTHLY_BUDGET_USD, 8);
+      if (spent >= budget) {
+        console.warn(`X skipped: about ${spent.toFixed(2)} USD spent this month, budget ${budget} USD.`);
+        continue;
+      }
+    }
+    try {
+      const out: Outgoing = { post: parsed.posts[pf], images };
+      const res = await publish(pf, env, out, dry);
+      done[pf] = res.url;
+      console.log(`${pf}: ${res.url}`);
+    } catch (e) {
+      errors.push(`${pf}: ${(e as Error).message}`);
+    }
+  }
+  if (dry) return;
+  const lines = Object.entries(done).map(([pf, url]) => `- ${pf}: ${url}`);
+  await gh.call("POST", `/issues/${target.number}/comments`, { body: `Gepostet:\n${lines.join("\n") || "- (nichts)"}${errors.length ? `\n\nFehler:\n${errors.map((e) => `- ${e}`).join("\n")}` : ""}\n\n${postedMarker(done)}` });
+  if (errors.length) {
+    // Stays open with "freigegeben": the next slot retries only the failed platforms.
+    await gh.call("POST", `/issues/${target.number}/labels`, { labels: [FAILED] });
+    throw new Error(`#${target.number}: ${errors.join(" | ")}`);
+  }
+  await gh.call("PATCH", `/issues/${target.number}`, { state: "closed", labels: [LABEL, POSTED] });
+}
+
+// ---------------------------------------------------------------- refresh ----
+
+async function refreshCmd(): Promise<void> {
+  const problems: string[] = [];
+  if (env.THREADS_ACCESS_TOKEN) {
+    try {
+      const r = await refreshThreadsToken(env.THREADS_ACCESS_TOKEN);
+      if (!env.GH_ADMIN_TOKEN) {
+        problems.push("Threads-Token wurde erneuert, kann aber nicht gespeichert werden: Secret GH_ADMIN_TOKEN fehlt. Ohne es läuft der Token nach 60 Tagen ab.");
+      } else if (!dry) {
+        // gh is on every GitHub runner; the new token goes straight into the repository secret.
+        const set = spawnSync("gh", ["secret", "set", "THREADS_ACCESS_TOKEN", "--repo", env.GITHUB_REPOSITORY!], { input: r.token, env: { ...env, GH_TOKEN: env.GH_ADMIN_TOKEN }, encoding: "utf8" });
+        if (set.status !== 0) problems.push(`Threads-Token konnte nicht gespeichert werden: ${set.stderr.trim()}`);
+        else console.log(`Threads token renewed, valid ${r.expiresInDays} days.`);
+      }
+    } catch (e) {
+      problems.push(`Threads: ${(e as Error).message}`);
+    }
+  }
+  if (env.INSTAGRAM_PAGE_TOKEN && env.INSTAGRAM_USER_ID) {
+    try {
+      await checkInstagram(env);
+      console.log("Instagram token works.");
+    } catch (e) {
+      problems.push(`Instagram: ${(e as Error).message}`);
+    }
+  }
+  if (problems.length) throw new Error(problems.join(" | "));
+}
+
+// ----------------------------------------------------------------- alerts ----
+
+/** One open issue collects the errors, assigned to Tim, so GitHub mails him. */
+async function alert(message: string): Promise<void> {
+  const gh = github();
+  if (!gh || dry) return;
+  const title = "Social-Pipeline: Fehler";
+  const open = (await gh.issues(FAILED, "open")).find((i) => i.title === title);
+  const run = env.GITHUB_RUN_ID ? `\n\nLauf: https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : "";
+  const body = `\`${cmd}\` ist fehlgeschlagen:\n\n${message}${run}`;
+  if (open) await gh.call("POST", `/issues/${open.number}/comments`, { body });
+  else await gh.call("POST", "/issues", { title, body, labels: [FAILED], assignees: [env.SOCIAL_OWNER ?? env.GITHUB_REPOSITORY_OWNER].filter(Boolean) });
+}
+
+async function main(): Promise<void> {
+  if (cmd === "draft") return draftCmd();
+  if (cmd === "publish") return publishCmd();
+  if (cmd === "refresh") return refreshCmd();
+  if (cmd === "meta-setup") {
+    const token = opt("user-token");
+    if (!token) throw new Error("--user-token <short-lived user token from the Graph API Explorer> is needed");
+    for (const r of await metaSetup(env, token)) console.log(`Page "${r.page}":\n  INSTAGRAM_USER_ID=${r.igUserId}\n  INSTAGRAM_PAGE_TOKEN=${r.pageToken}\n`);
+    return;
+  }
+  throw new Error(`unknown command "${cmd ?? ""}" (draft | publish | refresh | meta-setup)`);
+}
+
+main().then(
+  () => process.exit(0),
+  async (e: Error) => {
+    console.error(e.message);
+    await alert(e.message).catch((a) => console.error(`alert failed: ${a}`));
+    process.exit(1);
+  },
+);

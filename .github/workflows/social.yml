@@ -1,0 +1,87 @@
+name: Social posts
+
+# Drafts are made every morning and wait as issues for Tim's approval (label
+# "freigegeben"). Only approved drafts are posted, one per slot. See web/social/README.md.
+on:
+  schedule:
+    - cron: "0 6 * * *" # drafts (07:00 German winter time)
+    - cron: "0 11 * * *" # posting slot 1 (12:00)
+    - cron: "30 17 * * *" # posting slot 2 (18:30)
+    - cron: "0 3 * * 1" # Mondays: renew the Threads token, check Instagram
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "draft | publish | refresh"
+        required: true
+        default: draft
+        type: choice
+        options: [draft, publish, refresh]
+      dry:
+        description: "Dry run (nothing is posted)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: social
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  social:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SOCIAL_OWNER: ${{ github.repository_owner }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      X_API_KEY: ${{ secrets.X_API_KEY }}
+      X_API_SECRET: ${{ secrets.X_API_SECRET }}
+      X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+      X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+      X_MONTHLY_BUDGET_USD: ${{ vars.X_MONTHLY_BUDGET_USD }}
+      THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+      INSTAGRAM_PAGE_TOKEN: ${{ secrets.INSTAGRAM_PAGE_TOKEN }}
+      INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+      BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+      BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+      GH_ADMIN_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
+      SOCIAL_DRY_RUN: ${{ inputs.dry && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Pick the command
+        id: cmd
+        run: |
+          case "${{ github.event.schedule }}" in
+            "0 6 * * *") echo "name=draft" >> "$GITHUB_OUTPUT" ;;
+            "0 3 * * 1") echo "name=refresh" >> "$GITHUB_OUTPUT" ;;
+            "") echo "name=${{ inputs.command }}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "name=publish" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - run: npm ci --no-audit --no-fund
+
+      # Drafts render the app's own components in a headless browser.
+      - name: Browser and board pictures for the renderer
+        if: steps.cmd.outputs.name == 'draft'
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+          mkdir -p public/pieces public/badges
+          cp ../assets/pieces/* public/pieces/
+          cp ../assets/images/*.svg public/badges/
+
+      - run: npm run social -- ${{ steps.cmd.outputs.name }}

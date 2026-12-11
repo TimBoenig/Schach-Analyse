@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+
+import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
+import { checkLimits, classicSource, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
+import { linkFacets } from "../../social/platforms";
+import { historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
+import { allTemplates, BANNED, pickText } from "../../social/texts";
+
+const evaluate: Evaluate = async () => ({ cp: 120, mate: null });
+
+// Shaped like Lichess' /api/puzzle/daily answer (test data, not a real puzzle).
+const scholar: LichessPuzzle = {
+  game: { pgn: "e4 e5 Bc4 Nc6 Qh5 Nf6" },
+  puzzle: { id: "test1", rating: 1000, solution: ["h5f7"], themes: ["mateIn1", "short"] },
+};
+
+describe("social texts", () => {
+  it("no template reads machine-made, uses emojis or em dashes", () => {
+    for (const t of allTemplates()) for (const re of BANNED) expect(re.test(t.text), `${t.id}: ${re}`).toBe(false);
+  });
+
+  it("skips recently used templates while others are left", () => {
+    const vars = { source: "s", side: "White", goal: "g", line: "1. e4" };
+    const first = pickText("puzzle", "x", vars, []);
+    expect(pickText("puzzle", "x", vars, [first.id]).id).not.toBe(first.id);
+  });
+});
+
+describe("social drafts", () => {
+  it("builds a puzzle from a Lichess answer with the real move numbers", async () => {
+    const d = await puzzleDraft(lichessSource(scholar), evaluate, []);
+    expect(d.key).toBe("puzzle:lichess:test1");
+    const [start, answer] = d.slides;
+    expect(start.kind === "board" && start.title).toBe("White to move");
+    expect(answer.kind === "board" && answer.title).toBe("4. Qxf7#");
+    expect(answer.kind === "board" && answer.badge).toBe("Checkmate");
+    // The first post must not give the answer away.
+    expect(d.posts.x.main.text).not.toContain("Qxf7");
+    expect(d.posts.x.main.images).toEqual([0]);
+    expect(d.posts.x.reply?.text).toContain("Qxf7");
+    expect(d.posts.x.main.text).toContain("Rated 1000 on Lichess");
+    expect(d.posts.threads.reply?.text).toContain("lichess.org/training/test1");
+  });
+
+  it("every library post fits every platform", async () => {
+    const drafts = [
+      ...(await Promise.all(TRAP_LIBRARY.filter((l) => l.kind === "trap").map((l) => trapDraft(l, evaluate, [])))),
+      ...(await Promise.all(TRAP_LIBRARY.filter((l) => l.kind === "classic" && l.key).map((l) => puzzleDraft(classicSource(l), evaluate, [])))),
+      ...POST_LEGENDS.map((id) => legendDraft(id, [])),
+    ];
+    for (const d of drafts) {
+      expect(checkLimits(d.posts), d.key).toEqual([]);
+      expect(d.alt).toHaveLength(d.slides.length);
+      for (const p of Object.values(d.posts)) expect(p.main.text + (p.reply?.text ?? "")).not.toMatch(/\{\w+\}/);
+    }
+  });
+
+  it("only uses legends who are long dead", () => {
+    expect(POST_LEGENDS).not.toContain("carlsen");
+    expect(() => legendDraft("carlsen", [])).not.toThrow(); // exists in the app, just not offered for posts
+  });
+
+  it("never offers an item twice and alternates traps and legends", () => {
+    const keys = new Set<string>();
+    const formats: ("trap" | "legend")[] = [];
+    for (let i = 0; i < 40; i++) {
+      const item = nextLibraryItem({ keys, templates: [], formats: [...formats].reverse() });
+      if (!item) break;
+      const key = item.format === "trap" ? `trap:${item.line.id}` : `legend:${item.id}`;
+      expect(keys.has(key)).toBe(false);
+      keys.add(key);
+      formats.push(item.format);
+    }
+    expect(formats.slice(0, 4)).toEqual(["trap", "legend", "trap", "legend"]);
+    expect(keys.size).toBe(TRAP_LIBRARY.filter((l) => l.kind === "trap").length + POST_LEGENDS.length);
+  });
+
+  it("flags texts over a platform's limit", async () => {
+    const d = await puzzleDraft(lichessSource(scholar), evaluate, []);
+    d.posts.bluesky.main.text = "x".repeat(301);
+    expect(checkLimits(d.posts)).toEqual(["bluesky main: 301/300 characters"]);
+  });
+});
+
+describe("approval issue", () => {
+  it("reads back the texts Tim edited in the issue", async () => {
+    const d = await puzzleDraft(lichessSource(scholar), evaluate, []);
+    const body = issueBody(d, ["https://x/1.jpg", "https://x/2.jpg", "https://x/3.jpg"]).replace(d.posts.threads.main.text, "Edited by Tim.\nSecond line.");
+    const parsed = parseIssue(body)!;
+    expect(parsed.meta.key).toBe(d.key);
+    expect(parsed.posts.threads.main.text).toBe("Edited by Tim.\nSecond line.");
+    expect(parsed.posts.x.reply?.text).toBe(d.posts.x.reply?.text);
+    expect(parsed.posts.instagram.main.images).toEqual([0, 1, 2]);
+    const issue = { body, state: "closed", labels: [] } as unknown as Issue;
+    expect(historyFrom([issue]).keys.has(d.key)).toBe(true);
+  });
+});
+
+describe("bluesky links", () => {
+  it("marks link ranges in UTF-8 bytes", () => {
+    const text = "Légal Trap: https://endgameking.com/?a=1";
+    const [f] = linkFacets(text);
+    expect(Buffer.from(text).subarray(f.index.byteStart, f.index.byteEnd).toString()).toBe("https://endgameking.com/?a=1");
+  });
+});
