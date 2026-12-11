@@ -67,6 +67,11 @@ describe("progress line of the first start", () => {
   it("names five parts with an account and three without", () => {
     expect(onboardPhases(path, 0, st).list.map((p) => p.label)).toEqual(["Konto", "Partien", "Fragen", "Analyse", "Rundgang"]);
     expect(onboardPhases(onboardPath("none"), 0, st).list.map((p) => p.label)).toEqual(["Konto", "Fragen", "Rundgang"]);
+    // The account offer belongs to the part it sits in, so the line never jumps back.
+    const start = onboardPath("chesscom", [], "start");
+    expect(onboardPhases(start, start.indexOf("account"), st).at).toBe(0);
+    const late = onboardPath("chesscom", [], "late");
+    expect(onboardPhases(late, late.indexOf("account"), st).at).toBe(2);
   });
 
   it("fills the games and analysis parts with real progress, also while the tour runs", () => {

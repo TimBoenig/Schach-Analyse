@@ -8,7 +8,7 @@ describe("information architecture", () => {
     const hashes = [
       "#/", "#/partien", "#/import", "#/analyse/abc/3", "#/brett", "#/profil", "#/einblicke", "#/zuege",
       "#/eroeffnungen", "#/training", "#/training/uebungen/chance", "#/training/fortschritt", "#/spieler",
-      "#/spieler/rangliste", "#/spieler/max-2", "#/einstellungen", "#/einstellungen/analyse", "#/einstellungen/daten", "#/konto",
+      "#/spieler/rangliste", "#/spieler/saison", "#/spieler/max-2", "#/einstellungen", "#/einstellungen/analyse", "#/einstellungen/daten", "#/konto",
     ];
     for (const h of hashes) {
       const r = parseHash(h);
@@ -16,7 +16,7 @@ describe("information architecture", () => {
       expect(owners, h).toHaveLength(1);
     }
     expect(areaOf(parseHash("#/zuege")).id).toBe("stats");
-    expect(subPageOf(parseHash("#/spieler/max-2"))?.label).toBe("Gegner & Freunde");
+    expect(subPageOf(parseHash("#/spieler/max-2"))?.label).toBe("Freunde & Gegner");
     expect(areaOf(parseHash("#/konto")).id).toBe("settings");
     // No separate "Analyse" entry: an opened game belongs to the game list.
     expect(subPageOf(parseHash("#/analyse/abc"))?.label).toBe("Alle Partien");
@@ -24,7 +24,7 @@ describe("information architecture", () => {
   });
 
   it("gives playing its own area right after Start, so it is one tap away on every screen", () => {
-    expect(MAIN_AREAS.map((a) => a.label)).toEqual(["Start", "Spielen", "Partien", "Statistik", "Training", "Spieler"]);
+    expect(MAIN_AREAS.map((a) => a.label)).toEqual(["Start", "Spielen", "Partien", "Statistik", "Training", "Liga"]);
     expect(areaOf(parseHash("#/spielen")).id).toBe("play");
   });
 

@@ -3,7 +3,7 @@
 // regular import, their usernames are never added to the user's own names.
 import { importChesscomGames, importLichessGames, type ImportResult } from "../api/import";
 import { getUserColor } from "../domain/metrics";
-import { parsePlayers, playerId, playerUsernames, type PlayerAccount, type TrackedPlayer } from "../domain/players";
+import { parsePlayers, playerId, playerUsernames, rankedFriends, type PlayerAccount, type TrackedPlayer } from "../domain/players";
 import type { GameAnalysis } from "../domain/types";
 import { deleteGame, gameExists, getSetting, listGames, setSetting } from "../storage/db";
 import { storeImported } from "../storage/rows";
@@ -154,4 +154,35 @@ export async function importAllPlayers(
     }
   }
   return { imported, failed };
+}
+
+/** Friends' games are loaded again by themselves once the last load is this old. */
+export const AUTO_REFRESH_MS = 3 * 3600 * 1000;
+const MONTH_MS = 30 * 86_400_000;
+// Last automatic try per player in this session: an account that cannot be reached is not asked again on every page.
+const tried = new Map<string, number>();
+let running: Promise<number> | null = null;
+
+/** The shown friends with an online account whose games are due for a reload. */
+export function staleFriends(players: TrackedPlayer[], now: number): TrackedPlayer[] {
+  return rankedFriends(players).filter(
+    (p) => p.accounts.some((a) => a.source !== "other") && now - Math.max(p.imported_at ?? 0, tried.get(p.id) ?? 0) >= AUTO_REFRESH_MS,
+  );
+}
+
+/**
+ * Loads new games of the friends that are due and returns how many came in.
+ * Calls made while a run is under way share it; offline it waits for the next call.
+ */
+export function refreshFriends(now = Date.now()): Promise<number> {
+  running ??= (async () => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return 0;
+    const due = staleFriends(await loadPlayers(), now);
+    if (!due.length) return 0;
+    for (const p of due) tried.set(p.id, now);
+    // Chess.com comes in monthly archives: enough of them to cover the time since the oldest load.
+    const oldest = Math.min(...due.map((p) => p.imported_at ?? 0));
+    return (await importAllPlayers(due, { months: oldest ? 2 + Math.floor((now - oldest) / MONTH_MS) : undefined })).imported;
+  })().finally(() => (running = null));
+  return running;
 }

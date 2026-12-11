@@ -108,14 +108,14 @@ const SYNCED = [
   [t("Partien"), t("Spieldaten, PGN und Ergebnis jeder Partie")],
   [t("Analysen kompakt"), t("Bewertung, Einstufung und Engine-Zug pro Zug, ohne lange Varianten")],
   [t("Profil & Statistiken"), t("Genauigkeit, Fähigkeiten, Zugbilanz und Eröffnungen entstehen daraus auf jedem Gerät")],
-  [t("Spieler & Freunde"), t("deine Freundesliste samt Ranglisten-Auswahl")],
+  [t("Spieler & Freunde"), t("deine Freundesliste samt Liga-Auswahl")],
   [t("Training & Einstellungen"), t("Fortschritt, Tagesplan, Namen, Analysetiefe, Aussehen")],
 ] as const;
 
 /** Why an account is worth it; shown before signing in and ticked off after. */
 const BENEFITS = [
   [t("Nichts geht verloren"), t("Leert der Browser seinen Speicher oder geht das Handy kaputt, holst du mit einer Anmeldung alles zurück.")],
-  [t("Auf jedem Gerät"), t("PC, iPad und Handy zeigen dasselbe Profil, dieselben Statistiken und dieselbe Rangliste.")],
+  [t("Auf jedem Gerät"), t("PC, iPad und Handy zeigen dasselbe Profil, dieselben Statistiken und dieselbe Liga.")],
   [t("Training läuft weiter"), t("Tagesplan, Wiederholungen und Fortschritt merken sich, wo du aufgehört hast, egal wo du weitermachst.")],
   [t("Analysen nur einmal rechnen"), t("Was ein Gerät analysiert hat, ist auf allen anderen sofort fertig. Das spart Akku und Zeit.")],
   [t("Kostenlos und in deiner Hand"), t("Keine Werbung. Du kannst alles jederzeit herunterladen oder dein Konto mit einem Klick löschen.")],

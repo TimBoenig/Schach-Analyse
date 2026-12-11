@@ -286,7 +286,7 @@ export function Lobby({ defs, setup, onSetup, onStart, resume }: { defs: Opponen
           <button class="btn primary big pl-start" onClick={() => onStart(chosen)}>
             {t("Partie starten")}
           </button>
-          <p class="faint small pl-note">{t("Die Partie landet danach in deiner Bibliothek und wird wie jede andere analysiert. In Ranglisten und Vergleichen zählt sie nicht. Unter Einstellungen > Analyse kannst du Bot-Partien auch aus Partienliste und Statistik herausnehmen.")}</p>
+          <p class="faint small pl-note">{t("Die Partie landet danach in deiner Bibliothek und wird wie jede andere analysiert. In der Liga und in Vergleichen zählt sie nicht. Unter Einstellungen > Analyse kannst du Bot-Partien auch aus Partienliste und Statistik herausnehmen.")}</p>
         </div>
       </aside>
 

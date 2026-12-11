@@ -6,7 +6,7 @@ import type { IllusKind } from "./Illus";
 import type { Point } from "./script";
 import { t } from "../../i18n";
 
-export type GuideId = "home" | "games" | "analysis" | "board" | "development" | "profile" | "insights" | "moves" | "openings" | "training" | "exercises" | "progress" | "players" | "ranking";
+export type GuideId = "home" | "games" | "analysis" | "board" | "development" | "profile" | "insights" | "moves" | "openings" | "training" | "exercises" | "progress" | "players";
 
 export interface GuideStep {
   say: string;
@@ -209,30 +209,16 @@ export const PAGE_GUIDES: Record<GuideId, PageGuideText> = {
     ],
   },
   players: {
-    title: t("Spieler"),
-    steps: [
-      {
-        say: t("Lerne deine Gegner kennen."),
-        sub: t("Füge Spieler mit ihrem Namen hinzu. Ich hole ihre Partien und analysiere sie wie deine."),
-        illus: "players",
-        points: [
-          { title: t("Aktuell"), text: t("Was seit deinem letzten Besuch bei deinen Freunden los war.") },
-          { title: t("Freunde"), text: t("Landen in deiner Liga und im direkten Vergleich mit dir.") },
-          { title: t("Gegner"), text: t("Tippe einen Spieler an: Stil, Eröffnungen und typische Fehler.") },
-        ],
-      },
-    ],
-  },
-  ranking: {
-    title: t("Rangliste"),
+    title: t("Liga"),
     steps: [
       {
         say: t("Deine Liga mit Freunden."),
-        sub: t("Alle stehen auf einer Skala, auch wenn ihr auf verschiedenen Plattformen spielt."),
+        sub: t("Füge Spieler mit ihrem Namen hinzu. Ich hole ihre Partien von selbst und analysiere sie wie deine."),
         illus: "players",
         points: [
-          { title: t("Spielstärke"), text: t("Gebildet aus Ergebnissen und Zugqualität, angezeigt wie eine Wertung im Schnellschach bei chess.com.") },
-          { title: t("Was wäre wenn"), text: t("Sieh nach, was dir bis zum nächsten Platz fehlt.") },
+          { title: t("Jede Woche neu"), text: t("Von Montag bis Sonntag sammelt ihr Liga-Punkte. Ein Sieg gegen Stärkere bringt mehr.") },
+          { title: t("Freunde"), text: t("Landen in deiner Liga und im Duell mit dir. Mit dem Einladungs-Link haben sie dieselbe Liga bei sich.") },
+          { title: t("Gegner"), text: t("Tippe einen Spieler an: Stil, Eröffnungen und typische Fehler.") },
         ],
       },
     ],

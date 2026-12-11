@@ -154,8 +154,8 @@ export interface StrengthReport {
   unrated_games: number;
 }
 
-const speedOf = (g: RawGame) => (g.chess960 ? "Chess960" : (g.speed_category || "").trim() || detectSpeedCategory(g.time_control, g.event, g.source) || "Other");
-const expected = (own: number, opp: number) => 1 / (1 + 10 ** ((opp - own) / 400));
+export const speedOf = (g: RawGame) => (g.chess960 ? "Chess960" : (g.speed_category || "").trim() || detectSpeedCategory(g.time_control, g.event, g.source) || "Other");
+export const expected = (own: number, opp: number) => 1 / (1 + 10 ** ((opp - own) / 400));
 const eloOf = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -502,18 +502,6 @@ export function rankOdds(estimates: StrengthEstimate[], seed: number, runs = RAN
     }
     return { places, low: low ?? 1, high, first: places[0] };
   });
-}
-
-/**
- * Strength if the player scored `points` more from `games` further games at
- * their usual opponents' level (results part only; move quality unchanged).
- */
-export function projectedStrength(e: StrengthEstimate, games: number, points: number, errorCut = 0): number {
-  const extra = Array.from({ length: games }, (_, i) => ({ opp: e.results.avg_opp, score: i < Math.floor(points) ? 1 : i === Math.floor(points) && points % 1 ? 0.5 : 0 }));
-  const r = games ? resultsPart([...e.results.sample, ...extra]) : e.results;
-  // Fewer errors per move lower the error ratio by the same share.
-  const q = e.quality ? { value: e.quality.value - QUALITY_K * Math.log(1 - errorCut), se: e.quality.se, k_sd: e.quality.k_sd, noise_se: e.quality.noise_se } : null;
-  return combineParts(r, q).value;
 }
 
 /** A value of the common scale as the shown Elo number. */

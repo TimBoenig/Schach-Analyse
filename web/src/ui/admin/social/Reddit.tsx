@@ -75,7 +75,7 @@ export function Reddit() {
     const r = await redditDraft(p, TOOL_FACTS);
     if (!r.ok) {
       if (r.reason === "unconfigured") setNoKey(true);
-      return put({ state: "error", text: "", warnings: [], msg: r.reason === "unconfigured" ? t("ANTHROPIC_API_KEY fehlt in Vercel.") : (r.detail ?? t("Der Abruf hat nicht geklappt.")) });
+      return put({ state: "error", text: "", warnings: [], msg: r.reason === "unconfigured" ? t("GEMINI_API_KEY fehlt in Vercel.") : (r.detail ?? t("Der Abruf hat nicht geklappt.")) });
     }
     put(r.stats.skip ? { state: "skip", text: "", warnings: [] } : { state: "done", text: r.stats.text, warnings: r.stats.warnings });
   };

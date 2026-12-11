@@ -1,14 +1,11 @@
 // The group's crosstable: every pair's direct games in one grid, like the
-// table of a round-robin tournament, and what stands out in it (your hardest
-// and your favourite opponent, the closest rivalry, running streaks).
+// table of a round-robin tournament.
 //
 // Scores between two players are facts; whether one is truly the stronger in
-// a pairing is judged like the battle's direct-encounter round (pairEstimate),
-// so "clear" is only said at SURE_P.
+// a pairing is judged by pairEstimate.
 
 import type { Outcome, RawGame } from "../metrics/models";
-import { pairEstimate } from "./battle";
-import { SURE_P } from "./compare";
+import { normalCdf } from "./compare";
 import { headToHead, type HeadToHead } from "./h2h";
 
 export interface CrossMember {
@@ -43,11 +40,18 @@ export interface Crosstable {
   total_games: number;
 }
 
-/** Pairings need this many games before they are named as hardest or favourite opponent. */
-export const MIN_PAIR_GAMES = 5;
-// A rivalry needs a few more games and stays close: within this many points of 50 %.
-const MIN_RIVALRY_GAMES = 6;
-const CLOSE_PCT = 15;
+/**
+ * A pairing is judged from the pair's own games: A's chance of being truly better is the
+ * chance their true score against B is above 50 %.
+ */
+function pairEstimate(h: Pick<HeadToHead, "games" | "wins" | "draws"> | null | undefined): { a: number; p: number } | null {
+  if (!h || !h.games) return null;
+  const pts = h.wins + h.draws / 2;
+  // +1/+2 keeps a 2:0 from looking certain.
+  const p = (pts + 1) / (h.games + 2);
+  const se = Math.sqrt((p * (1 - p)) / h.games);
+  return { a: (pts / h.games) * 100, p: normalCdf((p - 0.5) / se) };
+}
 
 const outcome = (score: number): Outcome => (score === 1 ? "win" : score === 0 ? "loss" : "draw");
 
@@ -108,63 +112,4 @@ export function buildCrosstable(members: CrossMember[], games: RawGame[], format
     return { points, games, score_pct: games ? (points / games) * 100 : null };
   });
   return { members: members.map(({ id, name, is_me }) => ({ id, name, is_me })), cells, totals, total_games: total };
-}
-
-export interface CrossHighlight {
-  kind: "nemesis" | "favorite" | "rivalry" | "streak";
-  a: { id: string; name: string; is_me: boolean };
-  b: { id: string; name: string; is_me: boolean };
-  /** The pairing from a's side. */
-  cell: CrossCell;
-  /** The lead is beyond chance (SURE_P); always false for rivalries and streaks. */
-  clear: boolean;
-}
-
-/**
- * What stands out: your hardest and your favourite opponent (from
- * MIN_PAIR_GAMES games on), the closest rivalry with the most games, and the
- * longest winning run going on right now.
- */
-export function crossHighlights(tk: Crosstable): CrossHighlight[] {
-  const out: CrossHighlight[] = [];
-  const me = tk.members.findIndex((m) => m.is_me);
-  const pair = (i: number, j: number) => ({ a: tk.members[i], b: tk.members[j], cell: tk.cells[i][j] as CrossCell });
-  if (me >= 0) {
-    const mine = tk.cells[me]
-      .map((c, j) => ({ c, j }))
-      .filter((x): x is { c: CrossCell; j: number } => x.c !== null && x.c.games >= MIN_PAIR_GAMES && x.c.score_pct !== null);
-    const worst = [...mine].sort((x, y) => (x.c.score_pct as number) - (y.c.score_pct as number) || y.c.games - x.c.games)[0];
-    if (worst && (worst.c.score_pct as number) < 50) {
-      out.push({ kind: "nemesis", ...pair(me, worst.j), clear: (worst.c.p_row ?? 0.5) <= 1 - SURE_P });
-    }
-    const best = [...mine].sort((x, y) => (y.c.score_pct as number) - (x.c.score_pct as number) || y.c.games - x.c.games)[0];
-    if (best && (best.c.score_pct as number) > 50) {
-      out.push({ kind: "favorite", ...pair(me, best.j), clear: (best.c.p_row ?? 0.5) >= SURE_P });
-    }
-  }
-  let rival: { i: number; j: number; c: CrossCell } | null = null;
-  let streak: { i: number; j: number; c: CrossCell } | null = null;
-  for (let i = 0; i < tk.members.length; i++) {
-    for (let j = i + 1; j < tk.members.length; j++) {
-      const c = tk.cells[i][j] as CrossCell;
-      if (c.games >= MIN_RIVALRY_GAMES && c.score_pct !== null && Math.abs(c.score_pct - 50) <= CLOSE_PCT) {
-        if (!rival || c.games > rival.c.games || (c.games === rival.c.games && Math.abs(c.score_pct - 50) < Math.abs((rival.c.score_pct as number) - 50))) {
-          rival = { i, j, c };
-        }
-      }
-      // A winning run counts from the winner's side.
-      for (const [a, b] of [
-        [i, j],
-        [j, i],
-      ]) {
-        const s = (tk.cells[a][b] as CrossCell).streak;
-        if (s && s.kind === "win" && s.count >= 3 && (!streak || s.count > (streak.c.streak as { count: number }).count)) {
-          streak = { i: a, j: b, c: tk.cells[a][b] as CrossCell };
-        }
-      }
-    }
-  }
-  if (rival) out.push({ kind: "rivalry", ...pair(rival.i, rival.j), clear: false });
-  if (streak) out.push({ kind: "streak", ...pair(streak.i, streak.j), clear: false });
-  return out;
 }

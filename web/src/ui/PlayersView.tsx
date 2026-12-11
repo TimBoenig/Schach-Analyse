@@ -18,6 +18,7 @@ import {
   mainSource,
   MIN_LINE_GAMES,
   type AccountSource,
+  ligaPlayers,
   type HeadToHead,
   type OpeningPick,
   openingPreview,
@@ -30,48 +31,33 @@ import {
   sharedOpenings,
   SOURCE_LABELS,
   type TrackedPlayer,
+  weekDuels,
 } from "../domain/players";
-import { dailyActivity, type PlayerProfile } from "../domain/profile";
-import { localDay } from "../domain/training";
+import type { PlayerProfile } from "../domain/profile";
 import type { StoredGame } from "../domain/types";
 import { getSetting, listGames, onDataChanged } from "../storage/db";
 import { PageHeader } from "./Layout";
+import { Fold } from "./Fold";
 import { MoreMenu } from "./MoreMenu";
 import { useNarrow } from "./useNarrow";
-import { AreaChart, BarList, RadarChart, ratingSeriesPoints, StackBar } from "./charts";
-import type { BarRow } from "./charts";
-import { Calendar } from "./home/Activity";
-import { FormStats } from "./home/FormCurve";
+import { AreaChart, ratingSeriesPoints, StackBar } from "./charts";
 import { RecentGames } from "./home/Recent";
-import { ClassTiles, VersusBars } from "./MoveTally";
 import { StyleAxes } from "./profile/Findings";
-import { IconEye, IconPlay, IconPlus, IconSync, IconTrash } from "./icons";
+import { IconEye, IconPlay, IconPlayers, IconPlus, IconSync, IconTrash } from "./icons";
 import { loadedAgo, SPEED_DE } from "./labels";
 import { navigate, type PlayersTab, toHash } from "./router";
 import { CoachAvatar } from "./Coach";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { useBulletPrefs } from "./useAnalysisPrefs";
-import { FORMATS, formatOptionLabel } from "./useProfile";
-import { AnalyzeFriends, Avatar, de, gamesOf, pct0, PlayerFilters, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
-import { LeaguePage } from "./players/League";
-import { PlayersNow } from "./players/PlayersNow";
+import { AnalyzeFriends, Avatar, FriendsFresh, gamesOf, pct0, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
+import { SaisonPage } from "./players/Saison";
+import { InviteDialog } from "./players/Invite";
+import { LigaPage, myAccount, WeekDuelCard } from "./players/Liga";
 import { DuelStory, FaceOff, NextGameCard, TaleOfTape, TippingCard } from "./players/Rivalry";
 import { t, tj } from "../i18n";
 
 // Analysing on a tablet takes a while per game; the newest games say the most.
 const ANALYZE_BATCH = 20;
-
-const RADAR_LABELS: Record<string, string> = {
-  opening: t("Eröffnung"),
-  middlegame: t("Mittelspiel"),
-  endgame: t("Endspiel"),
-  tactics: t("Taktik"),
-  safety: t("Sicherheit"),
-  conversion: t("Verwertung"),
-  defense: t("Verteidigung"),
-  time: t("Zeit"),
-  consistency: t("Konstanz"),
-};
 
 /** Changes only when a game is added, removed or re-analysed. */
 const gamesSignature = (games: StoredGame[]) => games.map((g) => `${g.id}:${g.updated_at}`).join("|");
@@ -215,7 +201,7 @@ function AddPlayerDialog({
       <label class="toggle-row">
         <input type="checkbox" checked={friend} onChange={(e) => setFriend(e.currentTarget.checked)} />
         <span>
-          <strong>{t("In die Freundes-Rangliste aufnehmen")}</strong>
+          <strong>{t("In die Liga aufnehmen")}</strong>
           <small class="faint">{t("Ohne Haken nur als Gegner zum Ausspionieren.")}</small>
         </span>
       </label>
@@ -274,7 +260,7 @@ function cardData(p: TrackedPlayer, all: StoredGame[], me: string[]): PlayerCard
 }
 
 const SECTIONS: [string, boolean, string][] = [
-  [t("Freunde"), true, t("in Rangliste und Vergleich")],
+  [t("Freunde"), true, t("in Liga und Vergleich")],
   [t("Gegner"), false, t("zum Ausspähen vor der Partie")],
 ];
 
@@ -358,17 +344,64 @@ function H2HLine({ h, name }: { h: HeadToHead; name: string }) {
   );
 }
 
-function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
-  const [adding, setAdding] = useState<{ username: string; source: AddSource } | null | undefined>(undefined);
-  const cards = useMemo(() => orderPlayers(players.map((p) => cardData(p, games, me))), [players, games, me]);
-  const suggestions = useMemo(
-    () => frequentOpponents(games, me, players.flatMap(playerUsernames)).slice(0, 6),
-    [games, me, players],
-  );
+type Adding = { username: string; source: AddSource };
+
+/** The opponents the user met most often and does not follow yet, with a button to add each. */
+function Suggestions({ players, games, me, limit, onAdd }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[]; limit: number; onAdd: (a: Adding) => void }) {
+  const suggestions = useMemo(() => frequentOpponents(games, me, players.flatMap(playerUsernames)).slice(0, limit), [games, me, players, limit]);
   const sourceOf = (username: string): AddSource => {
     const g = games.find((x) => [x.white, x.black].some((n) => n.toLowerCase() === username.toLowerCase()));
     return g?.source === "lichess" || g?.source === "chesscom" ? g.source : "other";
   };
+  if (!suggestions.length) return null;
+  return (
+    <section class="card tile">
+      <div class="tile-head">
+        <h3>{t("Deine häufigsten Gegner")}</h3>
+        <span class="tile-sub">{t("aus deinen Partien")}</span>
+      </div>
+      <div class="suggest-list">
+        {suggestions.map((s) => (
+          <div class="suggest-row" key={s.username}>
+            <span>
+              <strong>{s.username}</strong>
+              <span class="faint small">
+                {" "}
+                {t("· {n} · du holst {n2}", { n: plural(s.games, t("Partie"), t("Partien")), n2: pct0(s.score_pct) })}
+              </span>
+            </span>
+            <button class="btn small" onClick={() => onAdd({ username: s.username, source: sourceOf(s.username) })}>
+              <IconPlus />  {t("Hinzufügen")}
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The league before the first friend: what it is, and the opponents the user already knows as a start. */
+function LigaStart({ players, games, me, onAdd }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[]; onAdd: (a: Adding | null) => void }) {
+  return (
+    <>
+      <div class="empty">
+        <span class="liga-empty-icon" aria-hidden="true">
+          <IconPlayers />
+        </span>
+        <h3>{t("Starte deine eigene Liga")}</h3>
+        <p>{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Jede Woche spielt ihr um Liga-Punkte, am Sonntag steht fest, wer vorn liegt.")}</p>
+        <button class="btn primary" onClick={() => onAdd(null)}>
+          <IconPlus /> {t("Freunde hinzufügen")}
+        </button>
+      </div>
+      <Suggestions players={players} games={games} me={me} limit={3} onAdd={onAdd} />
+    </>
+  );
+}
+
+function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
+  const [adding, setAdding] = useState<Adding | null | undefined>(undefined);
+  const cards = useMemo(() => orderPlayers(players.map((p) => cardData(p, games, me))), [players, games, me]);
 
   return (
     <>
@@ -378,7 +411,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
           <h3>{t("Noch keine Spieler")}</h3>
           <p>
             
-            {t("Füge Freunde oder Gegner mit ihrem Lichess- oder Chess.com-Namen hinzu. Die App lädt ihre Partien, zeigt dir, mit welchen Eröffnungen und Taktiken du sie schlägst, und vergleicht euch in einer Rangliste.")}
+            {t("Füge Freunde oder Gegner mit ihrem Lichess- oder Chess.com-Namen hinzu. Die App lädt ihre Partien, zeigt dir, mit welchen Eröffnungen und Taktiken du sie schlägst, und lässt euch jede Woche in einer Liga gegeneinander antreten.")}
           </p>
           <button class="btn primary" onClick={() => setAdding(null)}>
             <IconPlus />  {t("Spieler hinzufügen")}
@@ -443,7 +476,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
         <details class="card tile hidden-players">
           <summary>
             <strong>{t("Ausgeblendet")}</strong>
-            <span class="faint small"> {t(" · {n}, nicht in Rangliste und Vergleich", { n: plural(cards.hidden.length, t("Spieler"), t("Spieler")) })}</span>
+            <span class="faint small"> {t(" · {n}, nicht in Liga und Vergleich", { n: plural(cards.hidden.length, t("Spieler"), t("Spieler")) })}</span>
           </summary>
           <div class="suggest-list">
             {cards.hidden.map((c) => (
@@ -464,30 +497,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
         </details>
       )}
 
-      {suggestions.length > 0 && (
-        <section class="card tile">
-          <div class="tile-head">
-            <h3>{t("Deine häufigsten Gegner")}</h3>
-            <span class="tile-sub">{t("aus deinen Partien")}</span>
-          </div>
-          <div class="suggest-list">
-            {suggestions.map((s) => (
-              <div class="suggest-row" key={s.username}>
-                <span>
-                  <strong>{s.username}</strong>
-                  <span class="faint small">
-                    {" "}
-                    {t("· {n} · du holst {n2}", { n: plural(s.games, t("Partie"), t("Partien")), n2: pct0(s.score_pct) })}
-                  </span>
-                </span>
-                <button class="btn small" onClick={() => setAdding({ username: s.username, source: sourceOf(s.username) })}>
-                  <IconPlus />  {t("Hinzufügen")}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <Suggestions players={players} games={games} me={me} limit={6} onAdd={setAdding} />
 
       {adding !== undefined && (
         <AddPlayerDialog
@@ -583,15 +593,6 @@ function Repertoire({ report }: { report: ScoutReport }) {
   );
 }
 
-type DetailSection = "compare" | "beat" | "profile";
-
-// The player page used to be one long scroll of 15 cards; three tabs keep each view short.
-const DETAIL_SECTIONS: [DetailSection, (name: string) => string][] = [
-  ["compare", () => t("Vergleich")],
-  ["beat", (name) => t("Gegen {name}", { name })],
-  ["profile", () => t("Profil")],
-];
-
 /** Openings you both play with the same colour: who scores better in them. */
 function SharedOpeningsCard({ name, rows }: { name: string; rows: SharedOpening[] }) {
   return (
@@ -633,22 +634,20 @@ function SharedOpeningsCard({ name, rows }: { name: string; rows: SharedOpening[
 
 function PlayerDetail({ id, players, games, me }: { id: string; players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
   const player = players.find((p) => p.id === id);
-  const [format, setFormat] = useState("All Formats");
-  // null = the duel's default period (90 days, widened until both have analysed games).
-  const [pickedDate, setDate] = useState<string | null>(null);
   const [data, setData] = useState<{ them: PlayerProfile; mine: PlayerProfile | null } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(false);
-  const [section, setSection] = useState<DetailSection | null>(null);
   const queue = useQueue();
   const names = player ? playerUsernames(player) : [];
   // Settings such as hiding the player hand over a new object; only a change of
   // usernames needs new profiles.
   const namesKey = names.join("\n");
   const { excludeBullet, skipBullet, ready } = useBulletPrefs();
-  const fmt = statsFormat(format, excludeBullet);
-  const date = useMemo(() => pickedDate ?? comparisonPeriod(games, me.length ? [me, names] : [names], fmt, PAGE_PERIODS.duel), [pickedDate, games, me, namesKey, fmt]);
+  // One fixed view for everyone: all time controls (Bullet as set in the settings) over the duel's
+  // default period (90 days, widened until both have rated games).
+  const fmt = statsFormat("All Formats", excludeBullet);
+  const date = useMemo(() => comparisonPeriod(games, me.length ? [me, names] : [names], fmt, PAGE_PERIODS.duel), [games, me, namesKey, fmt]);
 
   useEffect(() => {
     if (!player || !ready) return;
@@ -697,14 +696,18 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
   const duel = useMemo(() => (player && me.length ? duelInsights(games, me, names, player.name, fmt, date) : null), [games, me, namesKey, player?.name, fmt, date]);
   const preview = useMemo(() => (data?.mine ? openingPreview(data.mine, data.them) : null), [data]);
   const tone = toneOf(players, id);
-  // The time control the two mostly play each other in, to offer tips just for it.
-  const duelSpeed = useMemo(() => {
-    const all = headToHead(games, me, names);
-    const by = new Map<string, number>();
-    for (const g of all.recent) if (g.speed) by.set(g.speed, (by.get(g.speed) ?? 0) + 1);
-    const top = [...by.entries()].sort((a, b) => b[1] - a[1])[0];
-    return top && all.games >= 3 && top[1] / all.games >= 0.6 && FORMATS.includes(top[0]) && !(excludeBullet && top[0] === "Bullet") ? top[0] : null;
-  }, [games, me, namesKey, excludeBullet]);
+  // The week duel of the two (friends only): this week's points and the record of the past weeks.
+  const week = useMemo(() => {
+    if (!player?.friend || !me.length) return null;
+    const [a, b] = ligaPlayers(
+      [
+        { id: "ich", name: t("Du"), is_me: true, usernames: me },
+        { id, name: player.name, is_me: false, usernames: names },
+      ],
+      games,
+    );
+    return weekDuels(a, b, Date.now() / 1000);
+  }, [games, me, namesKey, player?.friend, player?.name, id]);
 
   if (!player) {
     return (
@@ -743,21 +746,6 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
   };
 
   const them = data?.them;
-  const radar = (report?.skills ?? []).map((s) => {
-    const sk = them?.skills.find((x) => x.key === s.key);
-    return {
-      key: s.key,
-      label: RADAR_LABELS[s.key] ?? s.name,
-      value: s.them,
-      compare: s.me,
-      faint: !s.reliable,
-      margin: sk?.margin ?? null,
-      raw: sk?.raw_score ?? null,
-    };
-  });
-
-  // Friends open on the comparison, opponents on how to beat them.
-  const shown: DetailSection = section ?? (player.friend ? "compare" : "beat");
 
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
@@ -798,24 +786,13 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
       {busy && <p class="small muted">{busy}</p>}
       {player.hidden && (
         <div class="notice row" style={{ marginBottom: "12px", gap: "10px", flexWrap: "wrap" }}>
-          <span>{t("{name} ist ausgeblendet und zählt nicht in der Rangliste.", { name: player.name })}</span>
+          <span>{t("{name} ist ausgeblendet und zählt nicht in der Liga.", { name: player.name })}</span>
           <button class="btn small" onClick={() => void updatePlayer(player.id, { hidden: false })}>
             <IconEye />  {t("Wieder einblenden")}
           </button>
         </div>
       )}
 
-      <PlayerFilters format={format} date={date} onFormat={setFormat} onDate={setDate} />
-      {duelSpeed && format !== duelSpeed && (
-        <p class="small muted duel-speed-hint">
-          
-          {t("Ihr spielt meist {formatOptionLabel} gegeneinander.", { formatOptionLabel: formatOptionLabel(duelSpeed, false) })}{" "}
-          <button class="btn small" onClick={() => setFormat(duelSpeed)}>
-            
-            {t("Tipps nur für {formatOptionLabel}", { formatOptionLabel: formatOptionLabel(duelSpeed, false) })}
-          </button>
-        </p>
-      )}
       {error && <p class="error">{error}</p>}
 
       {!data || !report || !them ? (
@@ -827,7 +804,7 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
         <div class="empty">
           <p>
             
-            {t("Noch keine Partien von {name}{n}. {n2}", { name: player.name, n: format !== "All Formats" || date !== "All Time" ? t(" in diesem Zeitraum") : "", n2: online ? t("Lade die Partien von Lichess oder Chess.com.") : t("Importiere eine PGN mit Partien dieser Person.") })}
+            {t("Noch keine Partien von {name}{n}. {n2}", { name: player.name, n: date !== "All Time" ? t(" in diesem Zeitraum") : "", n2: online ? t("Lade die Partien von Lichess oder Chess.com.") : t("Importiere eine PGN mit Partien dieser Person.") })}
           </p>
           {online && (
             <button class="btn primary" disabled={Boolean(busy)} onClick={() => void refresh()}>
@@ -839,38 +816,10 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
         <div class="dash">
           <FaceOff name={player.name} tone={tone} h2h={h2h} matchup={matchup} them={them} mine={data.mine} duel={duel} />
 
-          <div class="span-12 detail-tabs">
-            <div class="segmented full" role="tablist">
-              {DETAIL_SECTIONS.map(([k, label]) => (
-                <button key={k} role="tab" aria-selected={shown === k} class={shown === k ? "active" : ""} onClick={() => setSection(k)}>
-                  {label(player.name)}
-                </button>
-              ))}
-            </div>
-          </div>
+          {player.friend && week && <WeekDuelCard name={player.name} tone={tone} pic={pictureAccount(player.accounts)} mePic={myAccount(games, me)} duel={week} />}
+          {player.friend && matchup && <TaleOfTape name={player.name} tone={tone} matchup={matchup} />}
+          {player.friend && duel && duel.games.length > 0 && <DuelStory name={player.name} duel={duel} />}
 
-          {shown === "compare" && (
-            <>
-              {matchup && <TaleOfTape name={player.name} tone={tone} matchup={matchup} />}
-              {duel && duel.games.length > 0 && <DuelStory name={player.name} duel={duel} />}
-              {duel && duel.games.length > 0 && <TippingCard name={player.name} tone={tone} duel={duel} />}
-              {preview && <NextGameCard name={player.name} preview={preview} />}
-              {radar.length >= 3 && (
-                <section class="card tile span-6">
-                  <div class="tile-head">
-                    <h3>{t("Fähigkeiten im Vergleich")}</h3>
-                    <span class="tile-sub">{t("0–100 Punkte")}</span>
-                  </div>
-                  <RadarChart axes={radar} ownLabel={player.name} compare={data.mine ? t("Du") : undefined} />
-                </section>
-              )}
-              <FriendDetails part="compare" name={player.name} them={them} mine={data.mine} games={theirGames} names={names} />
-              {data.mine && <SharedOpeningsCard name={player.name} rows={sharedOpenings(data.mine, them)} />}
-            </>
-          )}
-
-          {shown === "beat" && (
-            <>
           <section class="card tile span-12">
             <div class="tile-head">
               <h3>{t("So schlägst du {name}", { name: player.name })}</h3>
@@ -912,6 +861,8 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
             <PickList picks={report.as_black} empty={t("Keine Antwort, gegen die {name} mit Weiß klar schwach punktet (gezählt ab {MIN_LINE_GAMES} Partien pro Antwort).", { name: player.name, MIN_LINE_GAMES })} />
           </section>
 
+          {preview && <NextGameCard name={player.name} preview={preview} />}
+
           {report.cautions.length > 0 && (
             <section class="card tile span-6">
               <div class="tile-head">
@@ -929,6 +880,9 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
             </section>
           )}
 
+          <div class="span-12">
+            <Fold title={t("Mehr über {name}", { name: player.name })} sub={t("Repertoire, Stil, Wertung, neueste Partien")}>
+              <div class="dash">
           <section class="card tile span-6">
             <div class="tile-head">
               <h3>{t("Repertoire von {name}", { name: player.name })}</h3>
@@ -954,10 +908,12 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
             )}
           </section>
 
-            </>
-          )}
-
-          {shown === "profile" && <FriendDetails part="profile" name={player.name} them={them} mine={data.mine} games={theirGames} names={names} />}
+                <PlayerExtras name={player.name} them={them} />
+                {data.mine && <SharedOpeningsCard name={player.name} rows={sharedOpenings(data.mine, them)} />}
+                {duel && duel.games.length > 0 && <TippingCard name={player.name} tone={tone} duel={duel} />}
+              </div>
+            </Fold>
+          </div>
         </div>
       )}
 
@@ -966,97 +922,15 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
   );
 }
 
-const PHASES: [string, string][] = [
-  ["opening", t("Eröffnung")],
-  ["middlegame", t("Mittelspiel")],
-  ["endgame", t("Endspiel")],
-];
-
-/** More about a friend: move tally, rating and accuracy history, activity, style and newest games. */
-function FriendDetails({
-  part,
-  name,
-  them,
-  mine,
-  games,
-  names,
-}: {
-  part: "compare" | "profile";
-  name: string;
-  them: PlayerProfile;
-  mine: PlayerProfile | null;
-  games: StoredGame[];
-  names: string[];
-}) {
+/** More about a player: rating history, style and newest games. */
+function PlayerExtras({ name, them }: { name: string; them: PlayerProfile }) {
   const [speed, setSpeed] = useState<string | null>(null);
-  const daily = useMemo(() => dailyActivity(games, names), [games, names.join("|")]);
-  const tk = them.moves;
-  const m = mine?.moves ?? null;
-
   const ratingSeries = (them.trends.ratings ?? {}) as Record<string, [number, number][]>;
   const speeds = Object.keys(ratingSeries).sort((a, b) => ratingSeries[b].length - ratingSeries[a].length);
   const shown = speed && ratingSeries[speed] ? speed : speeds[0];
   const ratingPoints = ratingSeriesPoints(ratingSeries[shown] ?? []);
-
-  const theirPhase = (them.overview.phase_accuracy ?? {}) as Record<string, number>;
-  const myPhase = (mine?.analyzed_games ? mine.overview.phase_accuracy ?? {} : {}) as Record<string, number>;
-  // Accuracy has a 10 % floor per move, so 0 only means "no moves in this phase".
-  const known = (v: number | undefined) => (v ? v : null);
-  const phaseRows: BarRow[] = PHASES.map(([k, label]) => ({
-    label,
-    value: known(theirPhase[k]),
-    reference: known(myPhase[k]),
-    valueText: theirPhase[k] ? `${de(theirPhase[k], 1)} %` : "–",
-  }));
-  const weekly = (them.trends.weekly ?? []) as { week: string; avg_accuracy: number | null }[];
-
-  if (part === "compare") {
-    return (
-      <>
-        <section class="card tile span-6">
-          <div class="tile-head">
-            <h3>{t("{name} und du", { name })}</h3>
-            <span class="tile-sub">{t("Zugbewertungen im Vergleich")}</span>
-          </div>
-          {tk && m ? (
-            <VersusBars
-              a={{ label: name, moves: tk.moves, counts: tk.counts }}
-              b={{ label: t("Du"), moves: m.moves, counts: m.counts }}
-              keys={["Brilliant", "Great", "Best", "Inaccuracy", "Mistake", "Blunder"]}
-            />
-          ) : (
-            <p class="muted small">{t("Der Vergleich erscheint, sobald von euch beiden Partien analysiert sind.")}</p>
-          )}
-        </section>
-
-        {them.analyzed_games > 0 && (
-          <section class="card tile span-6">
-            <div class="tile-head">
-              <h3>{t("Genauigkeit nach Phase")}</h3>
-              <span class="tile-sub">{mine?.analyzed_games ? t("Strich: deine Werte") : ""}</span>
-            </div>
-            <BarList rows={phaseRows} ownLabel={name} referenceLabel={mine?.analyzed_games ? t("Du") : undefined} />
-            <FormStats weekly={weekly} />
-          </section>
-        )}
-      </>
-    );
-  }
-
   return (
     <>
-      <section class="card tile span-6">
-        <div class="tile-head">
-          <h3>{t("Zugbilanz von {name}", { name })}</h3>
-          <span class="tile-sub">{tk ? t("aus {n}", { n: plural(tk.games, t("analysierten Partie"), t("analysierten Partien")) }) : ""}</span>
-        </div>
-        {tk ? (
-          <ClassTiles tally={tk} keys={["Brilliant", "Great", "Best", "Inaccuracy", "Mistake", "Blunder"]} compact />
-        ) : (
-          <p class="muted small">{t("Analysiere Partien von {name}, dann siehst du hier brillante Züge, Fehler und Patzer.", { name })}</p>
-        )}
-      </section>
-
       {ratingPoints.length > 1 && (
         <section class="card tile span-6">
           <div class="tile-head">
@@ -1075,14 +949,6 @@ function FriendDetails({
           <AreaChart points={ratingPoints} format={(v) => v.toFixed(0)} />
         </section>
       )}
-
-      <section class="card tile span-6">
-        <div class="tile-head">
-          <h3>{t("Aktivität von {name}", { name })}</h3>
-          <span class="tile-sub">{t("Partien pro Tag")}</span>
-        </div>
-        <Calendar daily={daily} today={localDay()} note={t("Nur Partien, die in der App gespeichert sind.")} />
-      </section>
 
       {them.style && (
         <section class="card tile span-6">
@@ -1114,15 +980,15 @@ function PlayerSettings({ player }: { player: TrackedPlayer }) {
         <input type="checkbox" checked={player.friend} onChange={(e) => void updatePlayer(player.id, { friend: e.currentTarget.checked })} />
         <span>
           <strong>{t("Freund")}</strong>
-          <small class="faint">{t("Freunde werden in der Rangliste mit dir verglichen und bekommen eine ausführlichere Seite.")}</small>
+          <small class="faint">{t("Freunde spielen in deiner Liga mit und bekommen eine Duell-Seite.")}</small>
         </span>
       </label>
       <label class="toggle-row">
         <input type="checkbox" checked={player.hidden} onChange={(e) => void updatePlayer(player.id, { hidden: e.currentTarget.checked })} />
         <span>
-          <strong>{t("In Rangliste und Vergleich ausblenden")}</strong>
+          <strong>{t("In Liga und Vergleich ausblenden")}</strong>
           <small class="faint">
-            {t("{name} bleibt gespeichert, zählt aber nicht in der Rangliste und steht in der Spielerliste unter „Ausgeblendet“. Diese Seite bleibt erreichbar.", { name: player.name })}
+            {t("{name} bleibt gespeichert, zählt aber nicht in der Liga und steht in der Spielerliste unter „Ausgeblendet“. Diese Seite bleibt erreichbar.", { name: player.name })}
           </small>
         </span>
       </label>
@@ -1162,10 +1028,11 @@ function PlayerSettings({ player }: { player: TrackedPlayer }) {
 
 // ---------- page ----------
 
-export function PlayersView({ playerId, tab }: { playerId?: string; tab?: PlayersTab }) {
+export function PlayersView({ playerId, tab, invite }: { playerId?: string; tab?: PlayersTab; invite?: string }) {
   const { players, games, me } = useData();
-  const guide = tab === "rangliste" ? "ranking" : "players";
-  usePageGuide(guide, Boolean(players) && !playerId);
+  // Lives here, not in the start screen: that one is gone as soon as the first friend is saved, while their games still load.
+  const [adding, setAdding] = useState<Adding | null | undefined>(undefined);
+  usePageGuide("players", Boolean(players) && !playerId);
   if (!players) {
     return (
       <div>
@@ -1179,20 +1046,25 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: Player
   if (playerId) return <PlayerDetail id={playerId} players={players} games={games} me={me} />;
   return (
     <div>
-      <PageHeader actions={<GuideButton id={guide} />} />
+      <PageHeader actions={<GuideButton id="players" />} />
+      <FriendsFresh players={players} />
       {!me.length && (
         <div class="notice" style={{ marginBottom: "14px" }}>
           
-          {t("Trag unter Einstellungen › Allgemein deine eigenen Spielernamen ein, damit Direktvergleich und Rangliste dich erkennen.")}
+          {t("Trag unter Einstellungen › Allgemein deine eigenen Spielernamen ein, damit Direktvergleich und Liga dich erkennen.")}
         </div>
       )}
-      {tab === "rangliste" ? (
-        <LeaguePage players={players} games={games} me={me} />
+      {tab === "saison" ? (
+        <SaisonPage players={players} games={games} me={me} />
       ) : tab === "alle" ? (
         <PlayerList players={players} games={games} me={me} />
+      ) : rankedFriends(players).length ? (
+        <LigaPage players={players} games={games} me={me} />
       ) : (
-        <PlayersNow players={players} games={games} me={me} />
+        <LigaStart players={players} games={games} me={me} onAdd={setAdding} />
       )}
+      {adding !== undefined && <AddPlayerDialog initial={adding ?? undefined} onClose={() => setAdding(undefined)} />}
+      {invite !== undefined && <InviteDialog invite={invite} players={players} me={me} />}
     </div>
   );
 }

@@ -33,8 +33,8 @@ export const PAGES: { view: Route["view"]; label: string; key: string; keywords?
   { view: "moves", label: t("Statistik › Züge & Fehler"), key: "3", keywords: t("zugbilanz brillant großartig patzer fehler zugbewertungen") },
   { view: "openings", label: t("Statistik › Eröffnungen"), key: "6", keywords: t("repertoire eröffnungsbaum") },
   { view: "training", label: "Training", key: "7" },
-  { view: "players", label: t("Spieler & Rangliste"), key: "0", keywords: t("freunde gegner vergleich") },
-  { view: "trophies", label: t("Spieler › Trophäen"), key: "", keywords: t("trophäen erfolge pokale sammlung achievements freunde vergleich") },
+  { view: "players", label: t("Liga & Freunde"), key: "0", keywords: t("freunde gegner vergleich spieler rangliste tabelle woche saison") },
+  { view: "trophies", label: t("Liga › Trophäen"), key: "", keywords: t("trophäen erfolge pokale sammlung achievements freunde vergleich") },
   { view: "settings", label: t("Einstellungen"), key: "8" },
   { view: "account", label: t("Einstellungen › Konto & Sync"), key: "k" },
 ];

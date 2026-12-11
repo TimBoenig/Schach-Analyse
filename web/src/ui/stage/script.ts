@@ -68,10 +68,10 @@ export const TOUR_STOPS: TourStop[] = [
     say: t("Mit Freunden wird daraus eine Liga."),
     sub: t("Füge Freunde mit ihrem Namen bei chess.com oder Lichess hinzu."),
     points: [
-      { title: t("Fair verglichen"), text: t("Nach Zugqualität und Ergebnissen, auch wenn ihr verschiedene Bedenkzeiten spielt.") },
+      { title: t("Jede Woche neu"), text: t("Von Montag bis Sonntag sammelt ihr Liga-Punkte. Ein Sieg gegen Stärkere bringt mehr.") },
       { title: t("Gegner im Blick"), text: t("Wie spielt jemand, welche Eröffnungen, wo macht er Fehler?") },
     ],
-    go: { label: t("Spieler ansehen"), route: { view: "players" } },
+    go: { label: t("Liga ansehen"), route: { view: "players" } },
     guide: "players",
   },
 ];
@@ -82,7 +82,10 @@ export const TOUR_STOPS: TourStop[] = [
 export type SitePick = "chesscom" | "lichess" | "none";
 
 export type AskStep = "ask:call" | "ask:goal" | "ask:time";
-export type OnboardStep = "hello" | "site" | "name" | "import" | "analysis" | "nosite" | AskStep | `tour:${string}` | "ready";
+export type OnboardStep = "hello" | "account" | "site" | "name" | "import" | "analysis" | "nosite" | AskStep | `tour:${string}` | "ready";
+
+/** Where Lucena offers an EndGameKing account: right after hello, after her questions (start from the landing form), or not at all (no sync server). */
+export type AccountAsk = "start" | "late" | null;
 
 /** Lucena's three questions, asked while the engine already works on the first games. */
 export const ASK_STEPS: AskStep[] = ["ask:call", "ask:goal", "ask:time"];
@@ -95,9 +98,10 @@ const tourSteps = (goals: GoalKey[]): OnboardStep[] => orderStops(TOUR_STOPS.map
  * The steps of the first start in order. Without an account the name, import
  * and analysis steps make no sense and are replaced by one honest screen.
  */
-export function onboardPath(pick: SitePick | null, goals: GoalKey[] = []): OnboardStep[] {
-  const middle: OnboardStep[] = pick === "none" ? ["nosite", ...ASK_STEPS] : ["name", "import", ...ASK_STEPS, "analysis"];
-  return ["hello", "site", ...middle, ...tourSteps(goals), "ready"];
+export function onboardPath(pick: SitePick | null, goals: GoalKey[] = [], account: AccountAsk = null): OnboardStep[] {
+  const asks: OnboardStep[] = account === "late" ? [...ASK_STEPS, "account"] : ASK_STEPS;
+  const middle: OnboardStep[] = pick === "none" ? ["nosite", ...asks] : ["name", "import", ...asks, "analysis"];
+  return ["hello", ...(account === "start" ? (["account"] as const) : []), "site", ...middle, ...tourSteps(goals), "ready"];
 }
 
 export type ImportPhase = "idle" | "busy" | "done" | "empty" | "error";
@@ -163,8 +167,10 @@ export interface PhaseState {
  * engine (and keeps filling while the tour runs), the others count screens.
  */
 export function onboardPhases(path: OnboardStep[], index: number, st: PhaseState): { list: PhaseView[]; at: number } {
-  const groups = PHASE_OF.filter((g) => path.some(g.has));
-  const current = path[Math.min(index, path.length - 1)];
+  // The account offer counts to the part it sits in: the start, or Lucena's questions.
+  const grouped = path.map((s, i) => (s === "account" && i > 0 ? path[i - 1] : s));
+  const groups = PHASE_OF.filter((g) => grouped.some(g.has));
+  const current = grouped[Math.min(index, path.length - 1)];
   const at = Math.max(0, groups.findIndex((g) => g.has(current)));
   const list = groups.map((g, gi): PhaseView => {
     if (g.label === "Partien") { // i18n: id
@@ -177,7 +183,7 @@ export function onboardPhases(path: OnboardStep[], index: number, st: PhaseState
       if (st.pass && st.pass.games > 0) return { label: g.label, fill: st.pass.fraction, detail: `${Math.round(st.pass.fraction * 100)} %` };
       return { label: g.label, fill: 0, busy: gi === at };
     }
-    const own = path.map((s, i) => ({ s, i })).filter((x) => g.has(x.s));
+    const own = grouped.map((s, i) => ({ s, i })).filter((x) => g.has(x.s));
     const before = own.filter((x) => x.i < index).length;
     const on = own.some((x) => x.i === index) ? 0.5 : 0;
     return { label: g.label, fill: own.length ? Math.min(1, (before + on) / own.length) : 0 };

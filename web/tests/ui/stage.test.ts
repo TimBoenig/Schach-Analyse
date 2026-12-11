@@ -124,6 +124,15 @@ describe("first start", () => {
     expect(onboardPath(null)).toEqual(onboardPath("chesscom"));
   });
 
+  it("offers an account right after hello, or after the questions when the landing form started it", () => {
+    const plain = onboardPath("chesscom");
+    expect(onboardPath("chesscom", [], "start")).toEqual(["hello", "account", ...plain.slice(1)]);
+    const late = onboardPath("chesscom", [], "late");
+    expect(late.slice(late.indexOf("ask:time"), late.indexOf("ask:time") + 3)).toEqual(["ask:time", "account", "analysis"]);
+    expect(onboardPath("none", [], "late")).toContain("account");
+    expect(late.filter((s) => s === "account")).toHaveLength(1);
+  });
+
   it("holds the user on a step until it is answered", () => {
     const state = { pick: null, name: "", phase: "idle" } as const;
     expect(canAdvance("hello", state)).toBe(true);

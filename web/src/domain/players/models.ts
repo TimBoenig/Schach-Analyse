@@ -39,7 +39,7 @@ export const playerUsernames = (p: Pick<TrackedPlayer, "accounts">): string[] =>
   [...new Set(p.accounts.map((a) => a.username.trim()).filter(Boolean))];
 
 // Path segments of the players page that an id must not shadow.
-const RESERVED_IDS = ["rangliste", "alle"];
+const RESERVED_IDS = ["rangliste", "saison", "einladung", "alle"];
 
 /** Route-safe id: lower-case username with everything but letters, digits, - and _ dropped. */
 export function playerId(username: string, taken: Iterable<string> = []): string {
