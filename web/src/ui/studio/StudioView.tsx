@@ -27,7 +27,7 @@ import { MediaLibraryPanel, importMedia, pickMediaFiles, useMediaLibrary } from 
 import { mediaActions } from "./media/mediaActions";
 import { ExportDialog } from "./media/ExportDialog";
 import { encodeWav, type ExportPlan } from "./media/exportProfiles";
-import { addMediaFiles, addToTimeline, lengthOf, loadMediaLibrary, mediaFile, sameMedia, type MediaItem } from "./media/mediaLibrary";
+import { addMediaFiles, addToTimeline, lengthOf, loadMediaLibrary, mediaFile, sameMedia, timecode, type MediaItem } from "./media/mediaLibrary";
 import { audioActions, detachAudio, extractAudioFile, isSoundOff, normalizeGain, setSoundOff, withFx as withClipFx } from "./media/audioEdit";
 import { probeFile } from "./media/probe";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
@@ -204,12 +204,6 @@ const NO_MEDIA: MediaItem[] = [];
 const PREVIEW_MAX = 1280;
 /** Panels StudioView renders (see dockBody); a dock of the catalog without a body here is not offered. */
 const DOCK_IDS = new Set(["scenes", "gallery", "media", "sounds", "history", "properties", "timeline", "effects", "transitions"]);
-/** Timecode with frames, as editing programs show it: m:ss:ff. */
-const fmtFrame = (s: number, fps: number) => {
-  const f = Math.max(24, fps || 30);
-  const whole = Math.floor(s + 1e-6);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}:${String(Math.min(f - 1, Math.floor((s - whole) * f + 1e-6))).padStart(2, "0")}`;
-};
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Moment of a scene that shows its finished state (moves done, arrows drawn). */
@@ -874,7 +868,7 @@ export function StudioView() {
         else if (cost < frameMs * 0.3 && quality < 1) quality = Math.min(1, quality * 1.15);
       }
       headRef.current?.(tk);
-      if (tcRef.current) tcRef.current.textContent = fmtFrame(tk, project.video.fps);
+      if (tcRef.current) tcRef.current.textContent = timecode(tk);
       // The scene list follows the playhead; the editor redraws only when the scene changes.
       const i = timeline.scenes.findIndex((c) => tk >= c.start && tk < c.start + c.dur);
       if (i >= 0 && i !== scene) {
@@ -2403,8 +2397,8 @@ export function StudioView() {
             <ToolBtn id="nextFrame" />
             <ToolBtn id="jumpEnd" />
             <span class="nle-timecode">
-              <span ref={tcRef}>{fmtFrame(time, project.video.fps)}</span>
-              <span class="faint"> / {fmtFrame(timeline.total, project.video.fps)}</span>
+              <span ref={tcRef}>{timecode(time)}</span>
+              <span class="faint"> / {timecode(timeline.total)}</span>
             </span>
           </div>
           {project.style.view === "reel" && (
@@ -2468,7 +2462,7 @@ export function StudioView() {
       {layout.statusbar && (
         <StatusBar
           items={[
-            <b key="t">{fmtFrame(time, project.video.fps)} / {fmtFrame(timeline.total, project.video.fps)}</b>,
+            <b key="t">{timecode(time)} / {timecode(timeline.total)}</b>,
             t("Szene {n} von {all}", { n: sel + 1, all: project.scenes.length }),
             `${project.video.format} · ${W}×${H} · ${project.video.fps || 30} fps`,
             Math.abs(project.video.speed - 1) > 0.01 ? t("Tempo {x}×", { x: String(project.video.speed).replace(".", dec()) }) : null,

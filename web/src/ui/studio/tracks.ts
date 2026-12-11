@@ -34,6 +34,8 @@ export interface TrackClip {
   /** Id of the file in the media library. */
   media: string;
   name?: string;
+  /** Linked clips (a film and its detached sound) share this id and move together. */
+  link?: string;
   /** Clip properties, keyframes and effects (clipFx.ts ClipFx); keyframe times are source seconds since `start`. */
   props?: Record<string, unknown>;
 }
@@ -112,6 +114,7 @@ export function normalizeTracks(r: Record<string, unknown>): Pick<StudioProject,
           end: Math.max(start + 0.04, num(c.end, 0, 36000, start + 5)),
           media: str(c.media, "", 80),
           ...(typeof c.name === "string" && c.name ? { name: c.name.slice(0, 120) } : {}),
+          ...(typeof c.link === "string" && c.link ? { link: c.link.slice(0, 60) } : {}),
           ...(c.props && typeof c.props === "object" && !Array.isArray(c.props) ? { props: JSON.parse(JSON.stringify(c.props)) as Record<string, unknown> } : {}),
         };
       });

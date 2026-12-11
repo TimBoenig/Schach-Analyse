@@ -28,6 +28,7 @@ import {
   itemsAt,
   laneFlag,
   moveItems,
+  linkClips,
   moveMarker,
   moveScene,
   moveTrack,
@@ -62,6 +63,7 @@ import {
 } from "./trackOps";
 import { clipEnd, type Track, type TrackKind } from "./tracks";
 import { keyMatches, TIMELINE_KEYS, timelineActions, type TimelineApi } from "./timelineActions";
+import { comboLabel } from "./shell/keymap";
 import type { MenuItem, useContextMenu } from "./ContextMenu";
 import { dec, t } from "../../i18n";
 import { anchoredScroll, isFinger, isTap, pinchZoom, useCoarse } from "./touch";
@@ -788,9 +790,9 @@ export function EditTimeline(p: EditTimelineProps) {
   // ---- menus
   const bind = (items: () => MenuItem[]) => (p.bindMenu ? p.bindMenu(items) : {});
   const sliceMenu = (refs: ItemRef[] | null, at: number): MenuItem[] => [
-    { label: t("Teilen: beide Seiten behalten"), hint: "Ctrl+K", onClick: () => doSlice("both", refs === null, false, at, refs ?? undefined) },
-    { label: t("Teilen: linke Seite behalten"), hint: "Ctrl+J", onClick: () => doSlice("left", refs === null, false, at, refs ?? undefined) },
-    { label: t("Teilen: rechte Seite behalten"), hint: "Ctrl+L", onClick: () => doSlice("right", refs === null, false, at, refs ?? undefined) },
+    { label: t("Teilen: beide Seiten behalten"), hint: comboLabel("Ctrl+K"), onClick: () => doSlice("both", refs === null, false, at, refs ?? undefined) },
+    { label: t("Teilen: linke Seite behalten"), hint: comboLabel("Ctrl+J"), onClick: () => doSlice("left", refs === null, false, at, refs ?? undefined) },
+    { label: t("Teilen: rechte Seite behalten"), hint: comboLabel("Ctrl+L"), onClick: () => doSlice("right", refs === null, false, at, refs ?? undefined) },
     { label: t("Teilen: links behalten (Ripple)"), hint: "W", onClick: () => doSlice("left", refs === null, true, at, refs ?? undefined) },
     { label: t("Teilen: rechts behalten (Ripple)"), hint: "Q", onClick: () => doSlice("right", refs === null, true, at, refs ?? undefined) },
   ];
@@ -801,8 +803,8 @@ export function EditTimeline(p: EditTimelineProps) {
     const locked = isLocked(project, r);
     return [
       ...(inside && !locked ? [...sliceMenu(refs, time), { sep: true as const }] : []),
-      { label: t("Kopieren"), hint: "Ctrl+C", onClick: () => (setItems(refs), (clipboard = copyItems(project, timeline, refs) ?? clipboard)) },
-      { label: t("Ausschneiden"), hint: "Ctrl+X", disabled: locked, onClick: () => ((clipboard = copyItems(project, timeline, refs) ?? clipboard), commit((x) => deleteItems(x, timeline, refs, ripple)), setItems([])) },
+      { label: t("Kopieren"), hint: comboLabel("Ctrl+C"), onClick: () => (setItems(refs), (clipboard = copyItems(project, timeline, refs) ?? clipboard)) },
+      { label: t("Ausschneiden"), hint: comboLabel("Ctrl+X"), disabled: locked, onClick: () => ((clipboard = copyItems(project, timeline, refs) ?? clipboard), commit((x) => deleteItems(x, timeline, refs, ripple)), setItems([])) },
       {
         label: t("Duplizieren"),
         disabled: locked,
@@ -818,14 +820,23 @@ export function EditTimeline(p: EditTimelineProps) {
             { label: t("Rechts ausrichten"), onClick: () => commit((x) => alignClips(x, refs.filter((y) => y.kind === "clip").map((y) => y.id), "right")) },
           ]
         : []),
+      ...(() => {
+        const ids = refs.filter((x) => x.kind === "clip").map((x) => x.id);
+        const linked = (project.clips ?? []).some((c) => ids.includes(c.id) && c.link);
+        if (locked || !ids.length) return [];
+        return [
+          ...(ids.length > 1 ? [{ label: t("Verknüpfen"), desc: t("Bewegen sich dann zusammen"), onClick: () => commit((x) => linkClips(x, ids, true)) }] : []),
+          ...(linked ? [{ label: t("Verknüpfung lösen"), onClick: () => commit((x) => linkClips(x, ids, false)) }] : []),
+        ];
+      })(),
       ...(r.kind === "clip" && p.onClipOpen ? [{ label: t("Eigenschaften"), onClick: () => p.onClipOpen!(r.id) }] : []),
       ...(() => {
         const extra = r.kind === "clip" && p.clipMenu && !locked ? p.clipMenu(r.id) : [];
         return extra.length ? [{ sep: true as const }, ...extra] : [];
       })(),
       { sep: true },
-      { label: t("Löschen"), hint: t("Entf"), danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, false)), setItems([])) },
-      { label: t("Ripple-Löschen"), hint: "Shift+Entf", danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, true)), setItems([])) },
+      { label: t("Löschen"), hint: comboLabel("Delete"), danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, false)), setItems([])) },
+      { label: t("Ripple-Löschen"), hint: comboLabel("Shift+Delete"), danger: true, disabled: locked, onClick: () => (commit((x) => deleteItems(x, timeline, refs, true)), setItems([])) },
     ];
   };
   const laneMenu = (row: Row, at: number): MenuItem[] => {
@@ -834,9 +845,9 @@ export function EditTimeline(p: EditTimelineProps) {
     const locked = row.kind === "track" ? row.track.locked : laneFlag(project, lane as LaneId, "locked");
     const own: MenuItem[] = [
       ...(gap && !locked ? [{ label: t("Lücke entfernen"), onClick: () => commit((x) => removeGap(x, lane, at)) }] : []),
-      ...(clipboard && !locked ? [{ label: t("Hier einfügen"), hint: "Ctrl+V", onClick: () => doPaste(at, row.kind === "track" ? row.track.id : undefined) }] : []),
+      ...(clipboard && !locked ? [{ label: t("Hier einfügen"), hint: comboLabel("Ctrl+V"), onClick: () => doPaste(at, row.kind === "track" ? row.track.id : undefined) }] : []),
       { label: t("Marker hier setzen"), hint: "M", onClick: () => commit((x) => toggleMarker(x, at)) },
-      { label: t("Alles hier teilen"), hint: "Ctrl+Shift+K", onClick: () => doSlice("both", true, false, at) },
+      { label: t("Alles hier teilen"), hint: comboLabel("Ctrl+Shift+K"), onClick: () => doSlice("both", true, false, at) },
     ];
     const outer = p.menuFor && row.key === "scenes" ? p.menuFor({ kind: "lane", at }) : p.menuFor && row.key === "layers" ? p.menuFor({ kind: "lane", at }) : [];
     return outer.length ? [...outer, { sep: true }, ...own] : own;
@@ -983,6 +994,11 @@ export function EditTimeline(p: EditTimelineProps) {
             clipEnd(c),
             `etl-mclip is-${info?.kind ?? tr.kind}`,
             <>
+              {c.link && (
+                <span class="etl-link" role="img" aria-label={t("Verknüpft: bewegt sich mit seinem Ton oder Bild")}>
+                  <ToolIcon name="link" />
+                </span>
+              )}
               <span class="etl-item-name">{name}</span>
               {w > 120 && <span class="etl-clip-len">{fmtLen(clipEnd(c) - c.position)}</span>}
             </>,
@@ -1382,7 +1398,7 @@ function FlagIcon({ flag, on }: { flag: TrackFlag; on: boolean }) {
   );
 }
 
-function ToolIcon({ name }: { name: "pointer" | "razor" | "snap" | "ripple" | "split" | "marker" | "addv" | "adda" }) {
+function ToolIcon({ name }: { name: "pointer" | "razor" | "snap" | "ripple" | "split" | "marker" | "addv" | "adda" | "link" }) {
   const common = { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round" as const, "stroke-linejoin": "round" as const, "aria-hidden": true };
   switch (name) {
     case "pointer":
@@ -1421,6 +1437,12 @@ function ToolIcon({ name }: { name: "pointer" | "razor" | "snap" | "ripple" | "s
           <rect x="1.5" y="5" width="5" height="6" rx="1" />
           <rect x="9.5" y="5" width="5" height="6" rx="1" />
           <path d="M8 2v12" />
+        </svg>
+      );
+    case "link":
+      return (
+        <svg {...common}>
+          <path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1" />
         </svg>
       );
     case "marker":

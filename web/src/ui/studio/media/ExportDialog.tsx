@@ -4,7 +4,7 @@
 // quality, and which part of the video (all of it, some scenes, or between an
 // in and an out point). It shows size, length and the expected file size
 // before anything is made. The plan itself is worked out in exportProfiles.ts.
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { t } from "../../../i18n";
 import type { Format } from "../model";
@@ -83,13 +83,18 @@ export function ExportDialog(p: {
     (which === "markIn" ? setInText : setOutText)(timecode(x));
   };
   const range = (r: RangeMode) => set({ range: r });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), p.onClose());
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [p.onClose]);
   const go = () => {
     remember(s);
     p.onExport(plan, s);
   };
 
   return (
-    <div class="studio-modal" role="dialog" aria-modal="true" aria-label={t("Video exportieren")}>
+    <div class="studio-modal" role="dialog" aria-modal="true" aria-label={t("Video exportieren")} onClick={(e) => e.target === e.currentTarget && p.onClose()}>
       <div class="studio-modal-card mx-export">
         <h3>{t("Video exportieren")}</h3>
 
