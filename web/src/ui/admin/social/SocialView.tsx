@@ -15,6 +15,7 @@ import { Feedback } from "./Feedback";
 import { Insights } from "./Insights";
 import { Overview } from "./Overview";
 import { Posts } from "./Posts";
+import { Reddit } from "./Reddit";
 import { fmtAgo } from "./parts";
 
 type Tab = Exclude<AdminSection, "usage">;
@@ -27,6 +28,7 @@ const TITLES: Record<Tab, string> = {
   feedback: t("Feedback"),
   export: t("KI-Export"),
   connections: t("Verbindungen"),
+  reddit: t("Reddit"),
 };
 
 const SUBS: Record<Tab, string> = {
@@ -37,6 +39,7 @@ const SUBS: Record<Tab, string> = {
   feedback: t("Rückmeldung zu deinen eigenen Beiträgen: was lief, was bremste, was du als Nächstes tun solltest."),
   export: t("Alle Social-Daten als Markdown für eine KI oder als JSON."),
   connections: t("YouTube, Instagram und TikTok über die offiziellen Schnittstellen verbinden."),
+  reddit: t("Neue Reddit-Beiträge zu deinen Themen finden und Antwort-Entwürfe für eine KI vorbereiten. Nichts wird automatisch gepostet."),
 };
 
 const EMPTY: SocialData = { accounts: [], posts: [], days: [], postDays: [] };
@@ -159,7 +162,9 @@ export function SocialView({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }
       )}
       {problem && tab !== "connections" && <p class="soc-banner bad">{problem}</p>}
 
-      {data === null ? (
+      {tab === "reddit" ? (
+        <Reddit />
+      ) : data === null ? (
         <p class="muted">{t("Lädt …")}</p>
       ) : tab === "connections" ? (
         <Connections data={real} status={status} missingTables={missingTables} syncing={syncing} onSync={(p) => void sync([p])} onChanged={() => void load()} />

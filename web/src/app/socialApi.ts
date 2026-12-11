@@ -1,5 +1,6 @@
 // Client of the social media endpoint (api/social.ts). The browser only ever
 // gets numbers and login links; tokens stay on the server.
+import type { RedditPost } from "../domain/social/reddit";
 import type { Platform, SocialData } from "../domain/social/types";
 import { load, type StatsResult } from "./adminApi";
 
@@ -29,3 +30,5 @@ export function takeCallbackResult(): { ok: boolean; platform: Platform | null; 
   const p = q.get("p");
   return { ok: s === "ok", platform: p === "youtube" || p === "instagram" || p === "tiktok" ? p : null, reason: q.get("reason") };
 }
+
+export const redditScan = (subs: string[]): Promise<StatsResult<{ mode: "oauth" | "public"; posts: RedditPost[]; errors: Record<string, string> }>> => load({ action: "reddit-scan", subs }, ENDPOINT);
