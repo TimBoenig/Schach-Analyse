@@ -289,3 +289,67 @@ export function weekDuels(a: LigaPlayer, b: LigaPlayer, now: number): WeekDuels 
   }
   return out;
 }
+
+// ---------- week goals ----------
+
+/** Liga-Punkte the "points" goal asks for in one week. */
+export const GOAL_POINTS = 20;
+
+export type SkillGoal = "upset" | "streak" | "points";
+const SKILLS: SkillGoal[] = ["upset", "streak", "points"];
+
+export interface WeekGoal {
+  kind: "rival" | "games" | SkillGoal;
+  /** rival: the rival's id. */
+  other: string | null;
+  /** Progress towards `need`: games, wins against stronger players, wins in a row, points; rival: the lead in points (negative while behind). */
+  have: number;
+  need: number;
+  done: boolean;
+}
+
+/**
+ * The user's goals for the week of `at`: finish ahead of the rival, play
+ * enough games for the table, and one feat that changes with the week.
+ * Read from the games alone, so a past week can be judged at any time.
+ */
+export function weekGoals(players: LigaPlayer[], at: number): WeekGoal[] {
+  const me = players.find((p) => p.is_me);
+  if (!me) return [];
+  const from = weekStartOf(at);
+  const to = weekEndOf(at);
+  const games = me.games.filter((g) => g.at >= from && g.at < to);
+  const goals: WeekGoal[] = [];
+  const rival = weekRival(players, at);
+  if (rival) {
+    const rows = ligaTable([me, rival], from, to, WEEK_MIN_GAMES);
+    const mine = rows.find((r) => r.id === me.id)!;
+    const lead = mine.points - rows.find((r) => r.id === rival.id)!.points;
+    goals.push({ kind: "rival", other: rival.id, have: lead, need: 0, done: mine.rank !== null && lead > 0 });
+  }
+  goals.push({ kind: "games", other: null, have: games.length, need: WEEK_MIN_GAMES, done: games.length >= WEEK_MIN_GAMES });
+  const skill = SKILLS[weekNumber(at) % SKILLS.length];
+  let run = 0;
+  let best = 0;
+  for (const g of games) {
+    run = g.score === 1 ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  const have = skill === "upset" ? games.filter((g) => g.score === 1 && g.expected !== null && g.expected < 0.5).length : skill === "streak" ? best : games.reduce((s, g) => s + (g.points ?? 0), 0);
+  const need = skill === "upset" ? 1 : skill === "streak" ? STREAK_MIN : GOAL_POINTS;
+  goals.push({ kind: skill, other: null, have, need, done: have >= need });
+  return goals;
+}
+
+/** Weeks in a row, before the week of `at`, in which all three goals were met. */
+export function perfectWeeks(players: LigaPlayer[], at: number): number {
+  let n = 0;
+  let from = weekStartOf(at);
+  // shortcut: looks back one year at most, enough for a streak badge; lift it if longer streaks matter.
+  for (; n < 52; n++) {
+    from = weekStartOf(from - DAY_S);
+    const goals = weekGoals(players, from);
+    if (goals.length < 3 || !goals.every((g) => g.done)) break;
+  }
+  return n;
+}

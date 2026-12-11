@@ -16,7 +16,7 @@ describe("router", () => {
       { view: "board" },
       { view: "players" },
       { view: "moves" },
-      { view: "players", tab: "rangliste" },
+      { view: "players", tab: "saison" },
       { view: "trophies" },
       { view: "trophies", playerId: "max-2" },
       { view: "players", playerId: "max-2" },
@@ -24,5 +24,7 @@ describe("router", () => {
       { view: "board", fen: "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3" },
     ];
     for (const r of routes) expect(parseHash(toHash(r))).toEqual(r);
+    // Old links to the ranking land on the league.
+    expect(parseHash("#/spieler/rangliste")).toEqual({ view: "players" });
   });
 });

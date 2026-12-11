@@ -50,7 +50,7 @@ import { CoachAvatar } from "./Coach";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { AnalyzeFriends, Avatar, FriendsFresh, gamesOf, pct0, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
-import { LeaguePage } from "./players/League";
+import { SaisonPage } from "./players/Saison";
 import { LigaPage, myAccount, WeekDuelCard } from "./players/Liga";
 import { DuelStory, FaceOff, NextGameCard, TaleOfTape, TippingCard } from "./players/Rivalry";
 import { t, tj } from "../i18n";
@@ -1005,8 +1005,7 @@ function PlayerSettings({ player }: { player: TrackedPlayer }) {
 
 export function PlayersView({ playerId, tab }: { playerId?: string; tab?: PlayersTab }) {
   const { players, games, me } = useData();
-  const guide = tab === "rangliste" ? "ranking" : "players";
-  usePageGuide(guide, Boolean(players) && !playerId);
+  usePageGuide("players", Boolean(players) && !playerId);
   if (!players) {
     return (
       <div>
@@ -1020,7 +1019,7 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: Player
   if (playerId) return <PlayerDetail id={playerId} players={players} games={games} me={me} />;
   return (
     <div>
-      <PageHeader actions={<GuideButton id={guide} />} />
+      <PageHeader actions={<GuideButton id="players" />} />
       <FriendsFresh players={players} />
       {!me.length && (
         <div class="notice" style={{ marginBottom: "14px" }}>
@@ -1028,8 +1027,8 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: Player
           {t("Trag unter Einstellungen › Allgemein deine eigenen Spielernamen ein, damit Direktvergleich und Liga dich erkennen.")}
         </div>
       )}
-      {tab === "rangliste" ? (
-        <LeaguePage players={players} games={games} me={me} />
+      {tab === "saison" ? (
+        <SaisonPage players={players} games={games} me={me} />
       ) : tab === "alle" ? (
         <PlayerList players={players} games={games} me={me} />
       ) : (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RawGame } from "../../src/domain/metrics";
-import { LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, seasonOf, WEEK_MIN_GAMES, weekDuels, weekEndOf, weekNumber, weekRival, weekStartOf, type LigaMember } from "../../src/domain/players";
+import { LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, perfectWeeks, seasonOf, WEEK_MIN_GAMES, weekDuels, weekEndOf, weekGoals, weekNumber, weekRival, weekStartOf, type LigaMember } from "../../src/domain/players";
 
 const DAY = 86400;
 // A Wednesday noon (UTC): the same local week in every time zone, hours either way.
@@ -169,5 +169,31 @@ describe("Liga-Punkte", () => {
     expect(duel.mine).toMatchObject({ id: "tim", games: 1 });
     expect(duel.theirs).toMatchObject({ id: "lena", games: 0 });
     expect(weekDuels(lena, tim, NOW)).toMatchObject({ wins: 0, losses: 1 });
+  });
+
+  it("sets three goals a week and counts perfect weeks", () => {
+    const member = (id: string, user: string, is_me = false): LigaMember => ({ id, name: id, is_me, usernames: [user] });
+    // The week before last sets the pairing (both in the table of the 30 days before), last week is judged.
+    const week = (player: string, daysAgo: number, scores: (1 | 0)[]) => scores.map((s, i) => game(player, daysAgo + i * 0.01, s));
+    const games = [...["tim", "lena99"].flatMap(history), ...week("tim", 4, [1, 1, 1, 1, 0]), ...week("lena99", 4, [1, 0, 0, 0, 0]), game("tim", hoursAgo(2), 1), game("tim", hoursAgo(1), 1, 1700)];
+    const league = ligaPlayers([member("tim", "tim", true), member("lena", "lena99")], games);
+    // NOW lies in ISO week 27: 27 % 3 = 0, the feat is a win against a stronger player.
+    const now = weekGoals(league, NOW);
+    expect(now.map((g) => [g.kind, g.done])).toEqual([
+      ["rival", false],
+      ["games", false],
+      ["upset", true],
+    ]);
+    expect(now[0]).toMatchObject({ other: "lena" });
+    expect(now[0].have).toBeGreaterThan(0);
+    expect(now[1]).toMatchObject({ have: 2, need: WEEK_MIN_GAMES });
+    // Last week (ISO week 26, 26 % 3 = 2: collect points): ahead of Lena, five games, +30 points.
+    const last = weekGoals(league, NOW - 5 * DAY);
+    expect(last.map((g) => [g.kind, g.done])).toEqual([
+      ["rival", true],
+      ["games", true],
+      ["points", true],
+    ]);
+    expect(perfectWeeks(league, NOW)).toBe(1);
   });
 });

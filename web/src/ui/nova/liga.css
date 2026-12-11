@@ -144,3 +144,99 @@ button.liga-row:hover,
 .fold-body > .dash {
   padding-top: 4px;
 }
+
+/* The right column: goals above the ticker. */
+.liga-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap, 16px);
+  min-width: 0;
+}
+.liga-goals {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.liga-goals li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.liga-goal-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--surface-3);
+}
+.liga-goals li.done .liga-goal-mark {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--accent-text);
+}
+.liga-goal-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The week's end. */
+.liga-wrap {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.liga-podium {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.liga-podium li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.liga-podium li.me {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.liga-wrap-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 16px;
+}
+.liga-wrap-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 760px) {
+  .liga .liga-side {
+    grid-column: span 12;
+  }
+}
+
+/* Season page: the form curve shares the row with the crosstable. */
+.saison .lg-race {
+  grid-column: span 5;
+}
+.liga-winner {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  cursor: default;
+}
+.liga-winner:hover {
+  background: none;
+}
+@media (max-width: 1100px) {
+  .saison .lg-cross,
+  .saison .lg-race {
+    grid-column: span 12;
+  }
+}

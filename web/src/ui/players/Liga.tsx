@@ -15,6 +15,7 @@ import {
   ligaTable,
   ligaTicker,
   MIN_RATED_GAMES,
+  perfectWeeks,
   playerStrength,
   playerUsernames,
   rankedFriends,
@@ -26,17 +27,20 @@ import {
   type WeekDuels,
   weekDuels,
   weekEndOf,
+  type WeekGoal,
+  weekGoals,
   weekNumber,
   weekRival,
   weekStartOf,
 } from "../../domain/players";
 import type { StoredGame } from "../../domain/types";
 import { locale, t } from "../../i18n";
-import { IconPlayers, IconPlus } from "../icons";
+import { IconCheck, IconPlayers, IconPlus } from "../icons";
 import { Foot, Hero, HeroStat, WdlBar } from "../kit";
 import { navigate } from "../router";
 import { useBulletPrefs } from "../useAnalysisPrefs";
 import { Avatar, plural, toneOf } from "./common";
+import { WeekWrap } from "./LigaWrap";
 
 // The ticker is for a glance: the newest events only.
 const TICKER_MAX = 8;
@@ -141,6 +145,9 @@ export function LigaRows({ rows, players, mePic }: { rows: TableRow[]; players: 
   );
 }
 
+/** The season's table, ready for LigaRows. */
+export const seasonRows = (rows: LigaRow[]): TableRow[] => rows.map((r) => tableRow(r, SEASON_MIN_GAMES));
+
 /** This week's table, ready for LigaRows. */
 export const weekRows = (week: LigaRow[]): TableRow[] => week.map((r) => tableRow(r, WEEK_MIN_GAMES));
 
@@ -209,6 +216,24 @@ function tickerText(e: TickerEvent, name: (id: string) => string): string {
   }
 }
 
+function goalText(g: WeekGoal, name: (id: string) => string): { title: string; state: string } {
+  const count = `${Math.min(g.have, g.need)}/${g.need}`;
+  switch (g.kind) {
+    case "rival":
+      return g.have > 0
+        ? { title: t("Bleib vor {name}", { name: name(g.other ?? "") }), state: g.done ? "" : t("erst ab {n} Partien", { n: WEEK_MIN_GAMES }) }
+        : { title: t("Überhole {name}", { name: name(g.other ?? "") }), state: t("noch {gap} Punkte", { gap: num1(-g.have) }) };
+    case "games":
+      return { title: t("Spiele {n} gewertete Partien", { n: g.need }), state: count };
+    case "upset":
+      return { title: t("Schlage einen stärkeren Gegner"), state: count };
+    case "streak":
+      return { title: t("Gewinne {n} Partien in Folge", { n: g.need }), state: count };
+    case "points":
+      return { title: t("Sammle {n} Liga-Punkte", { n: g.need }), state: pts(g.have) };
+  }
+}
+
 type View = "week" | "season" | "strength";
 
 export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
@@ -218,7 +243,7 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
   const season = seasonOf(now);
   const rows = useMemo((): TableRow[] => {
     if (view === "week") return weekRows(week);
-    if (view === "season") return ligaTable(league, season.from, season.to, SEASON_MIN_GAMES).map((r) => tableRow(r, SEASON_MIN_GAMES));
+    if (view === "season") return seasonRows(ligaTable(league, season.from, season.to, SEASON_MIN_GAMES));
     // The same strength, format and period as the evaluation page, so both show the same numbers.
     const format = statsFormat("All Formats", excludeBullet);
     const date = comparisonPeriod(games, league.map((p) => p.usernames), format, PAGE_PERIODS.league);
@@ -238,6 +263,7 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
     const p = me.length ? weekRival(league, now) : null;
     return p ? { p, duel: weekDuels(league[0], p, now) } : null;
   }, [league, now, me]);
+  const goals = useMemo(() => (me.length ? { list: weekGoals(league, now), perfect: perfectWeeks(league, now) } : null), [league, now, me]);
   const ticker = useMemo(() => ligaTicker(league, weekStartOf(now), weekEndOf(now), WEEK_MIN_GAMES).slice(0, TICKER_MAX), [league, now]);
 
   if (!friends.length) {
@@ -269,6 +295,7 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
 
   return (
     <div class="dash liga">
+      <WeekWrap league={league} players={players} now={now} mePic={mePic} />
       <Hero
         kicker={`${t("Woche {n}", { n: weekNumber(now) })} · ${left}`}
         title={stand.title}
@@ -302,13 +329,35 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
             { k: LIGA_K, days: LEVEL_DAYS, week: WEEK_MIN_GAMES, season: SEASON_MIN_GAMES },
           )}
         </Foot>
-        {/* Until the season page arrives, the old evaluation stays one tap away. */}
-        <button class="btn small liga-more" onClick={() => navigate({ view: "players", tab: "rangliste" })}>
-          {t("Mehr Auswertung")}
+        <button class="btn small liga-more" onClick={() => navigate({ view: "players", tab: "saison" })}>
+          {t("Zur Saison")}
         </button>
       </section>
 
-      <section class="card tile span-5">
+      <div class="span-5 liga-side">
+        {goals && (
+          <section class="card tile">
+            <div class="tile-head">
+              <h3>{t("Wochenziele")}</h3>
+              <span class="tile-sub">{goals.perfect > 0 ? t("Perfekte Wochen in Folge: {n}", { n: goals.perfect }) : ""}</span>
+            </div>
+            <ul class="liga-goals">
+              {goals.list.map((g) => {
+                const text = goalText(g, name);
+                return (
+                  <li key={g.kind} class={g.done ? "done" : ""}>
+                    <span class="liga-goal-mark" aria-hidden="true">
+                      {g.done && <IconCheck />}
+                    </span>
+                    <span>{text.title}</span>
+                    <span class="faint small tnum">{g.done ? t("geschafft") : text.state}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      <section class="card tile">
         <div class="tile-head">
           <h3>{t("Ticker")}</h3>
         </div>
@@ -334,6 +383,7 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
           <p class="muted small">{t("Diese Woche ist noch nichts passiert. Die erste Partie macht den Anfang.")}</p>
         )}
       </section>
+      </div>
     </div>
   );
 }

@@ -14,12 +14,12 @@ const de = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
 const int = (v: number) => Math.round(v).toLocaleString(locale());
 const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(Math.round(v))}`;
 
-function font(weight: number, size: number): string {
+export function font(weight: number, size: number): string {
   return `${weight} ${size}px Geist, -apple-system, "Segoe UI", sans-serif`;
 }
 
 /** Shrinks the font until the text fits the width. */
-function fit(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxW: number): number {
+export function fit(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxW: number): number {
   let s = size;
   ctx.font = font(weight, s);
   while (s > 24 && ctx.measureText(text).width > maxW) {
@@ -29,7 +29,7 @@ function fit(ctx: CanvasRenderingContext2D, text: string, weight: number, size: 
   return s;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -203,17 +203,16 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
 
 export type ShareOutcome = "shared" | "downloaded" | "cancelled" | "failed";
 
-/** Shares the picture (system sheet) or saves it; tells which happened. */
-export async function shareCard(s: OutroSlide, name: string, pics?: CardPictures): Promise<ShareOutcome> {
+/** Shares a drawn picture (system sheet) or saves it; tells which happened. */
+export async function shareCanvas(canvas: HTMLCanvasElement, fileName: string, title: string, text: string): Promise<ShareOutcome> {
   try {
-    const canvas = await drawShareCard(s, name, pics);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
     if (!blob) return "failed";
-    const file = new File([blob], `${FILE_PREFIX}-${t("spielerbericht")}-${s.title.replace(/\s+/g, "-").toLowerCase()}.png`, { type: "image/png" });
+    const file = new File([blob], fileName, { type: "image/png" });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (nav.share && nav.canShare?.({ files: [file] })) {
       try {
-        await nav.share({ files: [file], title: t("Mein Spielerbericht"), text: t("Mein Spielerbericht auf {site}", { site: BRAND_DOMAIN }) });
+        await nav.share({ files: [file], title, text });
         return "shared";
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
@@ -228,6 +227,16 @@ export async function shareCard(s: OutroSlide, name: string, pics?: CardPictures
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
     return "downloaded";
+  } catch {
+    return "failed";
+  }
+}
+
+/** Shares the report card or saves it; tells which happened. */
+export async function shareCard(s: OutroSlide, name: string, pics?: CardPictures): Promise<ShareOutcome> {
+  try {
+    const canvas = await drawShareCard(s, name, pics);
+    return await shareCanvas(canvas, `${FILE_PREFIX}-${t("spielerbericht")}-${s.title.replace(/\s+/g, "-").toLowerCase()}.png`, t("Mein Spielerbericht"), t("Mein Spielerbericht auf {site}", { site: BRAND_DOMAIN }));
   } catch {
     return "failed";
   }
