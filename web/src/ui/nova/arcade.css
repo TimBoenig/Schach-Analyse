@@ -1,0 +1,182 @@
+/* Spielen > Arcade (ui/arcade/ArcadeView.tsx). */
+
+.arc-lobby {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.arc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  min-height: 300px;
+}
+.arc-lobby .arc-card h3 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.arc-card p {
+  margin: 0;
+  flex: 1;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.arc-secs {
+  align-self: flex-start;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.arc-num {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+.arc-num strong {
+  font-size: 34px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.arc-num.big strong {
+  font-size: 64px;
+}
+.arc-num strong.own {
+  color: var(--accent);
+}
+.arc-num strong.low {
+  color: var(--loss);
+}
+.arc-num span {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.arc-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.arc-bar h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.arc-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.arc-hud-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+}
+.arc-lives {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  padding-bottom: 6px;
+}
+.arc-lives span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+.arc-lives span.on {
+  background: var(--loss);
+}
+.arc-time {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.arc-time span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+.arc-say {
+  margin: 0;
+  font-weight: 650;
+}
+.arc-say.ok {
+  color: var(--win);
+}
+.arc-say.bad {
+  color: var(--loss);
+}
+.arc-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.arc-answer {
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.arc-answer.ok {
+  box-shadow: inset 0 0 0 2px var(--win);
+  color: var(--win);
+}
+.arc-answer.bad {
+  box-shadow: inset 0 0 0 2px var(--loss);
+  color: var(--loss);
+}
+.arc-target {
+  font-size: 88px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-align: center;
+  color: var(--accent);
+}
+.arc-nocoords .coord {
+  display: none;
+}
+.arc-over {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 14px;
+}
+.arc-over p {
+  margin: 0;
+  flex: 1;
+  font-weight: 650;
+}
+
+@media (max-width: 860px) {
+  .arc-lobby {
+    grid-template-columns: 1fr;
+  }
+  .arc-card {
+    min-height: 0;
+  }
+  /* The score stays next to the board while playing. */
+  .arc-target {
+    font-size: 56px;
+  }
+}
