@@ -9087,7 +9087,7 @@ export const EN: Record<string, string> = {
   "Der Abruf hat nicht geklappt.": "The fetch did not work.",
   "Reddit-Scanner": "Reddit scanner",
   "Liest neue Beiträge der gewählten Subreddits und zeigt Treffer zu deinen Stichwörtern. Zu den besten Treffern schreibt die KI direkt eine Antwort. Es wird nichts gepostet: Du liest den Text, passt ihn bei Bedarf an und postest selbst von deinem Konto.": "Reads new posts of the chosen subreddits and shows matches for your keywords. For the best matches the AI writes a reply right away. Nothing is posted: you read the text, adjust it if needed and post it yourself from your own account.",
-  "ANTHROPIC_API_KEY fehlt in Vercel.": "ANTHROPIC_API_KEY is missing in Vercel.",
+  "GEMINI_API_KEY fehlt in Vercel.": "GEMINI_API_KEY is missing in Vercel.",
   "Antwort wird geschrieben …": "Writing the reply …",
   "Kein guter Fall für eine Antwort. Überspringen.": "Not a good case for a reply. Skip it.",
   "Bitte genau lesen und anpassen: {w}": "Please read it closely and adjust it: {w}",
