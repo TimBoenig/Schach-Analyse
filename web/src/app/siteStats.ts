@@ -10,7 +10,7 @@ import { BRAND_DOMAIN } from "../brand";
 import { hasAdminToken } from "./adminApi";
 
 export type SiteArea = "home" | "play" | "games" | "stats" | "training" | "players" | "settings";
-export type SiteEvent = "visit" | "landing" | "import" | "analysed" | "signup" | `area-${SiteArea}`;
+export type SiteEvent = "visit" | "landing" | "import" | "imported" | "analysed" | "signup" | `area-${SiteArea}`;
 
 const ENDPOINT = "/api/hit";
 /** Set by the visitor's own choice in the privacy notice. */
