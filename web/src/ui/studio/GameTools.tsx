@@ -2,6 +2,7 @@
 // - "Partie": players and event on the name plates, hold times for all moves, pauses, and the speaker mode;
 // - "Ebenen": the free subtitle track (SRT in and out, timing at the playhead) and pictures over the video;
 // - the speaker mode itself: speak (or play the recorded voice) and tap at every move, the taps become the timing.
+import { isMotion, MOTION, MOTION_STYLES, type MotionStyle } from "./motion/ids";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { captionsFromScenes, captionsFromSpeech, insertCaption, parseSrt, shiftCaptions, toSrt } from "./captions";
@@ -187,6 +188,8 @@ const SUB_LOOK_LABEL: Record<SubLook, () => string> = { box: () => t("Kasten"), 
 const ANIM_LABEL: Record<OverlayAnim, () => string> = { fade: () => t("Blende"), slide: () => t("Schieben"), zoom: () => t("Zoom"), pop: () => t("Pop"), drift: () => t("Langsamer Zoom") };
 const FRAME_LABEL: Record<OverlayFrame, () => string> = { none: () => t("Ohne"), round: () => t("Rund"), photo: () => t("Foto-Rand"), circle: () => t("Kreis") };
 export const TEXT_STYLE_LABEL: Record<TextStyle, () => string> = {
+  // The gallery's motion layers keep their English gallery names.
+  ...(Object.fromEntries(MOTION_STYLES.map((st) => [st, () => MOTION[st].name])) as Record<MotionStyle, () => string>),
   lower: () => t("Bauchbinde"),
   title: () => t("Titel"),
   note: () => t("Notiz"),
@@ -357,7 +360,8 @@ export function LayersPanel(p: {
           </label>
         )}
         <div class="text-add">
-          {TEXT_STYLES.map((st) => (
+          {/* The motion layers are picked in the gallery (with a preview), not from this row of buttons. */}
+          {TEXT_STYLES.filter((st) => !isMotion(st)).map((st) => (
             <button key={st} class={`text-add-btn ts-${st}`} onClick={() => p.onAddText(st)}>
               <i />
               {TEXT_STYLE_LABEL[st]()}

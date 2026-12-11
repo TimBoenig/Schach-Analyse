@@ -1,6 +1,7 @@
 // The hidden video studio: prepare a chess explainer as scenes (moves, texts,
 // arrows, camera) on a 3D board and export it as a vertical video for TikTok,
 // Reels or Shorts, with the EndGameKing branding in the picture.
+import { MOTION, MOTION_STYLES, type MotionStyle } from "./motion/ids";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 
@@ -1232,6 +1233,7 @@ export function StudioView() {
   const addText = (style: TextStyle) => {
     const info = project.players;
     const first: Record<TextStyle, [string, string]> = {
+      ...(Object.fromEntries(MOTION_STYLES.map((st) => [st, [MOTION[st].text, MOTION[st].sub]])) as Record<MotionStyle, [string, string]>),
       lower: info ? [info.white || t("Weiß"), [info.whiteTitle, info.whiteElo].filter(Boolean).join(" · ")] : [t("Dein Name"), t("Schachtrainer")],
       title: [project.name, ""],
       note: [t("Merke: Erst entwickeln, dann angreifen."), ""],

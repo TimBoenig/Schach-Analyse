@@ -1,4 +1,5 @@
 // Safe zones of TikTok, Reels and Shorts: everything that has to be read stays clear of the apps' own buttons and captions.
+import { isScreenMotion } from "../../src/ui/studio/motion/ids";
 import { describe, expect, it } from "vitest";
 import { layout } from "../../src/ui/studio/compose";
 import { boardRoom, boardSlot } from "../../src/ui/studio/flat";
@@ -58,7 +59,7 @@ describe("safe zones", () => {
   it("puts new text layers and corner pictures inside the free area of a phone video", () => {
     for (const target of SAFE_TARGETS) {
       const a = safeArea(W, H, target);
-      for (const st of TEXT_STYLES) {
+      for (const st of TEXT_STYLES.filter((x) => !isScreenMotion(x))) {
         const r = overlayRect(newTextOverlay(st, "s", W, H, "Magnus Carlsen", "GM", target), TEXT_ASPECT[st], W, H);
         expect([st, insideSafe(a, W, H, r)]).toEqual([st, true]);
       }
