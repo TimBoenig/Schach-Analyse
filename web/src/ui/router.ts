@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 export const RANKING_SLUG = "rangliste";
 /** Path segment of the full list of friends and opponents (the players area opens on the news). */
 export const ALL_PLAYERS_SLUG = "alle";
+/** Path segment of the real-board page under Spielen; never handed out as a bot id. */
+export const EBOARD_SLUG = "brett";
 
 export type TrainingTab = "heute" | "uebungen" | "fortschritt";
 export type SettingsTab = "analyse" | "daten";
@@ -23,6 +25,7 @@ export type Route =
   | { view: "analysis"; gameId?: string; ply?: number }
   | { view: "board"; fen?: string }
   | { view: "play"; bot?: string }
+  | { view: "eboard" }
   | { view: "profile" }
   | { view: "development" }
   | { view: "players"; playerId?: string; tab?: PlayersTab }
@@ -51,6 +54,7 @@ export function parseHash(hash: string): Route {
     case "brett":
       return parts[1] ? { view: "board", fen: decodeURIComponent(parts[1]) } : { view: "board" };
     case "spielen":
+      if (parts[1] === EBOARD_SLUG) return { view: "eboard" };
       return parts[1] ? { view: "play", bot: decodeURIComponent(parts[1]) } : { view: "play" };
     case "profil":
       return { view: "profile" };
@@ -109,6 +113,8 @@ export function toHash(r: Route): string {
       return r.fen ? `#/brett/${encodeURIComponent(r.fen)}` : "#/brett";
     case "play":
       return r.bot ? `#/spielen/${encodeURIComponent(r.bot)}` : "#/spielen";
+    case "eboard":
+      return `#/spielen/${EBOARD_SLUG}`;
     case "profile":
       return "#/profil";
     case "development":

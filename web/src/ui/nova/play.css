@@ -1264,3 +1264,247 @@
     transition: none;
   }
 }
+
+/* ---------- real board (Spielen > Echtes Brett) and its extras ---------- */
+
+.eb-board-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.eb-board-row > .evalbar {
+  flex: 0 0 20px;
+}
+.eb-board-row > .pl-board-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.eb-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.eb-points {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--win);
+}
+.eb-points.neg {
+  color: var(--loss);
+}
+.eb-hint {
+  color: var(--accent);
+  font-weight: 600;
+}
+.eb-mini {
+  width: 15px;
+  height: 15px;
+  vertical-align: -3px;
+}
+.eb-pop {
+  --c: var(--best);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px 10px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  box-shadow: 0 0 0 2px var(--c), 0 18px 40px rgba(0, 0, 0, 0.45);
+  color: var(--c);
+  font-size: clamp(18px, 3.4vw, 26px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: eb-pop 1.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.eb-pop img {
+  width: 38px;
+  height: 38px;
+}
+.eb-pop.cls-great {
+  --c: var(--great);
+}
+.eb-pop.cls-good,
+.eb-pop.cls-book {
+  --c: var(--good);
+}
+.eb-pop.cls-inaccuracy {
+  --c: var(--inacc);
+}
+.eb-pop.cls-mistake {
+  --c: var(--mistake);
+}
+.eb-pop.cls-miss,
+.eb-pop.cls-blunder {
+  --c: var(--blunder);
+}
+@keyframes eb-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  24%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -62%) scale(0.96);
+  }
+}
+.eb-summary {
+  border-collapse: collapse;
+  margin: 4px 0 10px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.eb-summary th,
+.eb-summary td {
+  padding: 3px 10px;
+  text-align: center;
+}
+.eb-summary td:first-child {
+  text-align: left;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.eb-summary th {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.eb-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.eb-connect-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.eb-connect-head h3 {
+  margin: 0;
+}
+.eb-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.eb-dot.on {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.eb-dot.connecting,
+.eb-dot.lost {
+  background: var(--inacc);
+  animation: eb-blink 1s steps(2) infinite;
+}
+@keyframes eb-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.eb-connect-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.eb-all {
+  margin-top: 8px;
+  padding-inline: 0;
+}
+.eb-nosupport,
+.eb-error {
+  margin: 12px 0 0;
+}
+.eb-error {
+  color: var(--loss);
+}
+.eb-live {
+  display: grid;
+  grid-template-columns: minmax(120px, 190px) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 14px;
+  align-items: start;
+}
+.eb-preview {
+  pointer-events: none;
+}
+.eb-live-side p {
+  margin: 0 0 10px;
+}
+.eb-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.eb-slider input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.eb-mode h3 {
+  margin: 2px 0 6px;
+}
+.eb-mode p {
+  margin: 0 0 12px;
+}
+.eb-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.eb-names input {
+  width: 100%;
+}
+.eb-extras h3 {
+  margin: 0;
+}
+.eb-extras > p {
+  margin: 2px 0 10px;
+}
+.eb-extras .toggle-row {
+  margin-top: 10px;
+}
+
+@media (max-width: 900px) {
+  .eb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 520px) {
+  .eb-board-row > .evalbar {
+    flex-basis: 16px;
+  }
+  .eb-live {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eb-pop,
+  .eb-dot {
+    animation: none;
+  }
+}

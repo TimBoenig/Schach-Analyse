@@ -33,6 +33,7 @@ const AccountView = lazyView(() => import("./AccountView").then((m) => m.Account
 const AnalysisView = lazyView(() => import("./AnalysisView").then((m) => m.AnalysisView));
 const FreeBoardView = lazyView(() => import("./FreeBoardView").then((m) => m.FreeBoardView));
 const PlayView = lazyView(() => import("./play/PlayView").then((m) => m.PlayView));
+const BoardPage = lazyView(() => import("./play/eboard/BoardPage").then((m) => m.BoardPage));
 const GamesView = lazyView(() => import("./GamesView").then((m) => m.GamesView));
 const LegalView = lazyView(() => import("./LegalView").then((m) => m.LegalView));
 const OpeningsView = lazyView(() => import("./OpeningsView").then((m) => m.OpeningsView));
@@ -98,6 +99,7 @@ function page(r: Route) {
       {r.view === "games" && <GamesView openImport={Boolean(r.import)} />}
       {r.view === "analysis" && <AnalysisView gameId={r.gameId} ply={r.ply} />}
       {r.view === "play" && <PlayView bot={r.bot} />}
+      {r.view === "eboard" && <BoardPage />}
       {r.view === "board" && <FreeBoardView key={r.fen ?? ""} fen={r.fen} />}
       {(r.view === "profile" || r.view === "insights" || r.view === "moves") && <StatsPage />}
       {r.view === "development" && <DevelopmentView />}

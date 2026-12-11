@@ -27,6 +27,7 @@ export const PAGES: { view: Route["view"]; label: string; key: string; keywords?
   { view: "games", label: t("Partien"), key: "2" },
   { view: "board", label: t("Partien › Analysebrett"), key: "9" },
   { view: "play", label: t("Spielen"), key: "g", keywords: t("bot computer gegner coach partie spielen schach gegen") },
+  { view: "eboard", label: t("Spielen › Echtes Brett"), key: "", keywords: t("bluetooth usb elektronisches schachbrett millennium zwei spieler uhr") },
   { view: "profile", label: t("Statistik › Auswertung"), key: "4", keywords: t("profil fähigkeiten stärken schwächen stil") },
   { view: "insights", label: t("Statistik › Ergebnisse"), key: "5", keywords: t("einblicke entwicklung gegner bedenkzeit gewohnheiten") },
   { view: "moves", label: t("Statistik › Züge & Fehler"), key: "3", keywords: t("zugbilanz brillant großartig patzer fehler zugbewertungen") },

@@ -11,6 +11,10 @@ import type { PlayColor, PlayedMove } from "../../domain/play/types";
 import { t } from "../../i18n";
 import { Board, type Arrow, type Promotion } from "../Board";
 import { EngineWait } from "../EngineWait";
+import { EvalBar } from "../EvalBar";
+import { useVerdicts } from "../useLive";
+import { boardStatus, loadFun, RatingPop, showsRating, useEval } from "./eboard/extras";
+import { useBoardSync } from "./eboard/useBoardSync";
 import { IconFlip, IconPrev } from "../icons";
 import { OpeningLine } from "../OpeningLine";
 import { navigate } from "../router";
@@ -261,6 +265,21 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
     return applyMove(from + to + (promo ?? ""), "me");
   };
 
+  // A real board: the person's moves come from it, the opponent's moves light up on it.
+  const lastPlayed = r.moves[r.moves.length - 1];
+  const sync = useBoardSync({
+    fen,
+    canMove: live && myTurn && !r.pending,
+    onMove: (uci) => void tryMove(uci.slice(0, 2), uci.slice(2, 4), uci[4] as Promotion | undefined),
+    last: lastPlayed ? { fenBefore: lastPlayed.fenBefore, uci: lastPlayed.uci } : null,
+  });
+  // The board extras (evaluation bar, move ratings) only with a real board, so play on screen stays as it was.
+  const fun = useMemo(loadFun, []);
+  const extras = sync.on;
+  const ev = useEval(fen, extras && fun.evalBar);
+  const verdicts = useVerdicts(extras && fun.ratings !== "off" ? r.moves.map((m) => ({ fenBefore: m.fenBefore, uci: m.uci, fenAfter: m.fenAfter })) : []);
+  const lastVerdict = extras && fun.ratings !== "off" ? verdicts[r.moves.length - 1] : null;
+
   const takeBack = () => {
     if (r.outcome || !r.moves.length) return;
     ctl.current?.abort();
@@ -313,13 +332,14 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
 
   const statusText = r.outcome
     ? null
-    : r.pending
+    : (boardStatus(sync, r.moves.length === 0) ??
+      (r.pending
       ? null
       : myTurn
         ? board.inCheck()
           ? t("Du bist am Zug (Schach)")
           : t("Du bist am Zug")
-        : t("{name} ist am Zug", { name: def.name });
+        : t("{name} ist am Zug", { name: def.name })));
 
   const bar = (color: PlayColor) => {
     const opp = isOpp(color);
@@ -381,16 +401,20 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
     <div class="pl-game">
       <div class="pl-board-col">
         {bar(top)}
+        <div class="eb-board-row">
+        {extras && fun.evalBar && <EvalBar wc={ev.wc} flipped={flipped} label={ev.label} hold={ev.wc === null} />}
         <div class="pl-board-wrap">
           <Board
             fen={fen}
             flipped={flipped}
             lastMove={last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null}
             arrows={arrows}
+            badge={showsRating(fun, lastVerdict) ? lastVerdict.classification : undefined}
             onMove={live && myTurn && !r.pending ? tryMove : undefined}
             legalTargets={(from) => board.moves({ square: from as Square, verbose: true }).map((m) => m.to)}
             annotate
           />
+          {extras && live && <RatingPop verdict={lastVerdict} prefs={fun} flipped={flipped} board />}
           {say && live && (
             <div class={`pl-say${isOpp(top) ? " top" : " bottom"}`} key={say.id} role="status">
               <Avatar def={def} size={26} />
@@ -423,6 +447,7 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
               </div>
             </div>
           )}
+        </div>
         </div>
         {bar(bottom)}
         <div class="pl-status" aria-live="polite">

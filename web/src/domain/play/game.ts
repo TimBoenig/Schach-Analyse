@@ -39,8 +39,8 @@ export interface PgnMeta {
   white: string;
   black: string;
   event: string;
-  /** Which side is a computer: marked with the BOT title so statistics leave the game out. */
-  botColor: PlayColor;
+  /** Which side is a computer: marked with the BOT title so statistics leave the game out. None for two people at a board. */
+  botColor?: PlayColor;
   /** Base seconds and increment seconds, null for no clock. */
   timeControl: { base: number; inc: number } | null;
   date?: Date;
@@ -80,7 +80,7 @@ export function toPgn(moves: PlayedMove[], meta: PgnMeta, startFen?: string): st
     ["White", meta.white],
     ["Black", meta.black],
     ["Result", meta.outcome ? resultTag(meta.outcome) : "*"],
-    [meta.botColor === "white" ? "WhiteTitle" : "BlackTitle", "BOT"],
+    ...(meta.botColor ? [[meta.botColor === "white" ? "WhiteTitle" : "BlackTitle", "BOT"] as [string, string]] : []),
     ["TimeControl", meta.timeControl ? `${meta.timeControl.base}${meta.timeControl.inc ? `+${meta.timeControl.inc}` : ""}` : "-"],
   ];
   if (meta.outcome) head.push(["Termination", TERMINATION[meta.outcome.reason]]);
