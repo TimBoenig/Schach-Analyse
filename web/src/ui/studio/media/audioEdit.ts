@@ -77,9 +77,10 @@ export function detachAudio(project: StudioProject, clipId: string, item: Pick<M
     end: film.end,
     media: film.media,
     name: t("{name} (Ton)", { name: base }).slice(0, 120),
+    link: film.link ?? newId("l"),
     ...(Object.keys(fx).length ? { props: fx as Record<string, unknown> } : {}),
   };
-  const clips = (project.clips ?? []).map((x) => (x.id === film.id ? setSoundOff(x, true) : x));
+  const clips = (project.clips ?? []).map((x) => (x.id === film.id ? { ...setSoundOff(x, true), link: clip.link } : x));
   return { project: { ...project, tracks, clips: [...clips, clip] }, clip };
 }
 

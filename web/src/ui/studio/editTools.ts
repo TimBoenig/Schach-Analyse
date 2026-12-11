@@ -44,7 +44,7 @@ export interface TightenOptions {
   keepStart?: boolean;
 }
 
-const total = (p: StudioProject) => compile(p).total;
+const total = (p: StudioProject) => compile(p).scenesEnd;
 
 /** Half-move number text of the first move of the scene: "4. Sg5" or "4... Sf6". */
 export function keyMoveLabel(project: StudioProject): { label: string; side: "white" | "black" } | null {

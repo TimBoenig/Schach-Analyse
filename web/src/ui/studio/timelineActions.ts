@@ -84,7 +84,7 @@ export const TIMELINE_KEYS: Record<string, string[]> = {
   copy: ["Ctrl+C"],
   cut: ["Ctrl+X"],
   paste: ["Ctrl+V"],
-  duplicate: ["Ctrl+Shift+/", "Ctrl+D"],
+  duplicate: ["Ctrl+D"],
   selectAll: ["Ctrl+A"],
   selectNone: ["Ctrl+Shift+A", "Escape"],
 };
