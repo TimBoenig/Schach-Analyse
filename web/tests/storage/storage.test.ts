@@ -88,7 +88,17 @@ describe("IndexedDB storage", () => {
       played("morning", 100, "2026.05.02", "08:10:00"),
       played("undated", 400),
     ]);
-    expect((await listGames()).map((g) => g.id)).toEqual(["evening", "morning", "old", "undated"]);
+    // Undated games lead, then newest played first.
+    expect((await listGames()).map((g) => g.id)).toEqual(["undated", "evening", "morning", "old"]);
+  });
+
+  it("puts a dated game at the top once it has just been analysed", async () => {
+    const played = (id: string, ts: number, date: string, analysedAt?: number) => {
+      const row = toStoredGame(parsePgnText(`[Date "${date}"]\n` + PGN)[0], ts);
+      return { ...row, id, summary_json: { ...row.summary_json, analysed_at: analysedAt } };
+    };
+    await putGames([played("recent", 100, "2026.11.20"), played("pasted", 200, "2019.01.05", 1_800_000_000)]);
+    expect((await listGames()).map((g) => g.id)).toEqual(["pasted", "recent"]);
   });
 
   it("sorts a correspondence game by when it ended, not when it started", async () => {
