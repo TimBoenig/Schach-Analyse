@@ -4,7 +4,9 @@ import {
   type GameTypeStat,
   type MoveBucket,
   type PrecisionStats,
+  rateReadout,
   type ScoreBucket,
+  scoreReadout,
   type ScoreStat,
 } from "../domain/profile";
 import { MIN_BUCKET_MOVES, MIN_GROUP_GAMES } from "../domain/profile/evidence";
@@ -14,7 +16,9 @@ import { IconSpark } from "./icons";
 import { CountUp, Foot, Hero, HeroStat, WdlBar } from "./kit";
 import { balanceText } from "./labels";
 import { navigate } from "./router";
+import type { StoredGame } from "../domain/types";
 import { ConditionFinder } from "./stats/Lab";
+import { Readable } from "./stats/Readable";
 import { ResultsBlock } from "./stats/Results";
 import { Tile } from "./stats/Tile";
 import { type InsightsSection, Section, SectionHead, sectionOf } from "./StatsLayout";
@@ -67,6 +71,9 @@ function typeRows(types: GameTypeStat[], overall: number): BarRow[] {
     faint: tk.games < MIN_GAMES,
   }));
 }
+
+/** Bars with their short label, as the sentence under the chart names them. */
+const named = <T extends { label: string }>(bars: T[]): T[] => bars.map((b) => ({ ...b, label: b.label.split(" (")[0] }));
 
 const fmtChange = (v: number, unit: string) => (unit ? `${v.toFixed(1).replace(".", dec())} ${unit}` : v.toFixed(2).replace(".", dec()));
 
@@ -148,7 +155,7 @@ function EvolutionTiles({ d }: { d: DeepInsights }) {
 }
 
 /** Score against the Elo expectation, game curve, consistency and turnarounds, as separate tiles for the sections. */
-function precisionTiles(p: PrecisionStats, overall: number) {
+function precisionTiles(p: PrecisionStats, scoreBars: (buckets: (ScoreBucket | ScoreStat)[]) => preact.ComponentChildren) {
   const ratingRows: BarRow[] = p.by_rating_diff
     .filter((b) => b.games > 0)
     .map((b) => ({
@@ -246,12 +253,12 @@ function precisionTiles(p: PrecisionStats, overall: number) {
     ),
     length: (
       <Tile title={t("Nach Partielänge")} sub={t("Punkte-Quote")} span={4}>
-        <BarList rows={scoreRows(p.by_length, overall)} referenceLabel={t("Dein Schnitt")} />
+        {scoreBars(p.by_length)}
       </Tile>
     ),
     color: (
       <Tile title={t("Nach Farbe")} sub={t("Punkte-Quote")} span={4}>
-        <BarList rows={scoreRows(p.by_color, overall)} referenceLabel={t("Dein Schnitt")} />
+        {scoreBars(p.by_color)}
         <Foot>{t("± ist der 95-%-Bereich: So weit kann die Quote allein durch Zufall schwanken. Mehr Partien machen ihn kleiner.")}</Foot>
       </Tile>
     ),
@@ -274,7 +281,7 @@ function errorRows(buckets: MoveBucket[]): BarRow[] {
 }
 
 /** Ergebnisse part of the Statistik page below the results block: opponents, game flow and habits, as grid children. */
-export function InsightsBody({ profile }: { profile: PlayerProfile }) {
+export function InsightsBody({ profile, games, usernames }: { profile: PlayerProfile; games: StoredGame[]; usernames: string[] }) {
   const narrow = useNarrow();
   const d = profile.deep;
   if (!d) return null;
@@ -284,16 +291,15 @@ export function InsightsBody({ profile }: { profile: PlayerProfile }) {
   const rc = profile.rating;
   const expDiff = rc && rc.expected_score !== null ? rc.score - rc.expected_score : null;
   const scoreRef = { value: overall, label: t("Dein Schnitt {0} %", { 0: Math.round(overall) }) };
-  const afterRows: BarRow[] = d.after_result
-    .filter((b) => b.games > 0)
-    .map((b) => ({
+  const afterPlayed = d.after_result.filter((b) => b.games > 0);
+  const afterRows: BarRow[] = afterPlayed.map((b) => ({
       label: b.label,
       value: b.score_pct,
       reference: overall,
       valueText: b.score_pct !== null ? `${Math.round(b.score_pct)} %` : "–",
       note: `${plural(b.games, t("Partie"), t("Partien"))}${b.avg_accuracy ? t(" · Genauigkeit {0} %", { 0: Math.round(b.avg_accuracy) }) : ""}`,
-      faint: b.games < MIN_GAMES,
-    }));
+    faint: b.games < MIN_GAMES,
+  }));
   const timed = d.by_daytime.reduce((s, b) => s + b.games, 0);
   const thinkCols: Column[] = d.by_think_time.map((b) => ({
     label: b.label,
@@ -303,15 +309,32 @@ export function InsightsBody({ profile }: { profile: PlayerProfile }) {
     faint: b.moves < MIN_MOVES,
   }));
   const clocked = d.by_think_time.some((b) => b.moves > 0);
-  const pressureRows = [...errorRows(d.time_trouble), ...errorRows(d.after_book)];
+  const pressure = [...d.time_trouble, ...d.after_book].filter((b) => b.moves > 0);
+  const pressureRows = errorRows(pressure);
   const rowsMax = errorMax;
 
   const sec = (id: InsightsSection) => sectionOf("insights", id);
-  const pt = precisionTiles(d.precision, overall);
+  const total = { games: o.games, score_pct: overall };
   // Seven weekdays as columns leave no room for "32 Partien · ±16" under each
   // on a phone; there the same buckets are rows with the note beside them.
-  const scoreChart = (buckets: (ScoreBucket | ScoreStat)[]) =>
-    narrow ? <BarList rows={scoreRows(buckets, overall)} referenceLabel={t("Dein Schnitt")} /> : <ColumnChart columns={scoreColumns(buckets)} max={100} reference={scoreRef} />;
+  const scoreChart = (buckets: (ScoreBucket | ScoreStat)[], rows = narrow) => {
+    const shown = rows ? buckets.filter((b) => b.games > 0) : buckets;
+    return (
+      <Readable say={(i) => scoreReadout(named(shown), total, i)}>
+        {(picked, onPick) =>
+          rows ? (
+            <BarList rows={scoreRows(shown, overall)} referenceLabel={t("Dein Schnitt")} picked={picked} onPick={onPick} />
+          ) : (
+            <ColumnChart columns={scoreColumns(shown)} max={100} reference={scoreRef} picked={picked} onPick={onPick} />
+          )
+        }
+      </Readable>
+    );
+  };
+  const typeChart = (types: GameTypeStat[]) => (
+    <Readable say={(i) => scoreReadout(types, total, i)}>{(picked, onPick) => <BarList rows={typeRows(types, overall)} referenceLabel={t("Dein Schnitt")} picked={picked} onPick={onPick} />}</Readable>
+  );
+  const pt = precisionTiles(d.precision, (buckets) => scoreChart(buckets, true));
 
   return (
     <>
@@ -340,7 +363,7 @@ export function InsightsBody({ profile }: { profile: PlayerProfile }) {
           }
         >
           <WdlBar wins={o.wins} draws={o.draws} losses={o.losses} />
-          {profile.facts.length > 0 && <ConditionFinder facts={profile.facts} />}
+          {profile.facts.length > 0 && <ConditionFinder facts={profile.facts} games={games} usernames={usernames} />}
         </Hero>
         <Section section={sec("resultate")} defaultOpen>
           <ResultsBlock profile={profile} />
@@ -395,13 +418,13 @@ export function InsightsBody({ profile }: { profile: PlayerProfile }) {
           {pt.expectation}
           <Tile title={t("Nach Partietyp")} sub={t("Punkte-Quote")} span={6}>
             {d.game_types.length ? (
-              <BarList rows={typeRows(d.game_types, overall)} referenceLabel={t("Dein Schnitt")} />
+              typeChart(d.game_types)
             ) : (
               <p class="muted small">{t("Analysiere ein paar Partien, dann erkennt die App, welche Art von Partie dir liegt.")}</p>
             )}
           </Tile>
           <Tile title={t("Nach Bedenkzeit")} sub={t("Punkte-Quote")} span={4}>
-            <BarList rows={typeRows(d.speeds, overall)} referenceLabel={t("Dein Schnitt")} />
+            {typeChart(d.speeds)}
           </Tile>
           {pt.color}
           {pt.length}
@@ -417,7 +440,7 @@ export function InsightsBody({ profile }: { profile: PlayerProfile }) {
         <Section section={sec("gewohnheiten")}>
           <Tile title={t("Bedenkzeit pro Zug")} sub={t("schwere Fehler je 100 Züge")} span={6}>
             {clocked ? (
-              <ColumnChart columns={thinkCols} />
+              <Readable say={(i) => rateReadout(d.by_think_time, i)}>{(picked, onPick) => <ColumnChart columns={thinkCols} picked={picked} onPick={onPick} />}</Readable>
             ) : (
               <p class="muted small">{t("Deine Partien enthalten keine Uhrzeiten pro Zug ([%clk]).")}</p>
             )}
@@ -425,7 +448,7 @@ export function InsightsBody({ profile }: { profile: PlayerProfile }) {
 
           <Tile title={t("Unter Druck")} sub={t("schwere Fehler je 100 Züge")} span={6}>
             {pressureRows.length ? (
-              <BarList rows={pressureRows} max={rowsMax(pressureRows)} />
+              <Readable say={(i) => rateReadout(pressure, i)}>{(picked, onPick) => <BarList rows={pressureRows} max={rowsMax(pressureRows)} picked={picked} onPick={onPick} />}</Readable>
             ) : (
               <p class="muted small">{t("Für Zeitnot braucht es Uhrzeiten, für die Theorie analysierte Partien.")}</p>
             )}
@@ -449,7 +472,7 @@ export function InsightsBody({ profile }: { profile: PlayerProfile }) {
 
           <Tile title={t("Nach dem letzten Ergebnis")} sub={t("Tilt-Check")} span={6}>
             {afterRows.length ? (
-              <BarList rows={afterRows} referenceLabel={t("Dein Schnitt")} />
+              <Readable say={(i) => scoreReadout(afterPlayed, total, i)}>{(picked, onPick) => <BarList rows={afterRows} referenceLabel={t("Dein Schnitt")} picked={picked} onPick={onPick} />}</Readable>
             ) : (
               <p class="muted small">{t("Noch keine Partien direkt hintereinander gespielt (Abstand unter zwei Stunden).")}</p>
             )}

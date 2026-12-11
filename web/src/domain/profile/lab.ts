@@ -19,6 +19,8 @@ export const OPP_GAP = 75;
 
 /** One finished game from the player's side, reduced to what the pages ask about. */
 export interface GameFact {
+  /** Stored game behind the fact; missing in profiles stored before it existed. */
+  id?: string;
   color: "white" | "black";
   speed: string;
   daypart: Daypart | null;
@@ -49,6 +51,7 @@ export function gameFacts(feats: GameFeatures[], localHour: (ts: number) => numb
     const hour = f.time_known && f.played_at ? localHour(f.played_at) : null;
     const diff = f.user_rating && f.opp_rating ? f.opp_rating - f.user_rating : null;
     out.push({
+      id: f.game_id,
       color: f.rec.user_color as "white" | "black",
       speed: f.rec.speed,
       daypart: hour === null ? null : (DAYPARTS.find((d) => d.test(hour))?.key ?? null),
@@ -92,6 +95,11 @@ function sample(games: GameFact[]): ScoreSample & { wins: number; draws: number;
   const wins = games.filter((g) => g.score === 1).length;
   const draws = games.filter((g) => g.score === 0.5).length;
   return { games: games.length, wins, draws, losses: games.length - wins - draws, score_pct: games.length ? ((wins + draws / 2) / games.length) * 100 : null };
+}
+
+/** Ids of the games a pick covers, in the order of the facts. */
+export function conditionGameIds(all: GameFact[], pick: ConditionPick): string[] {
+  return all.filter((g) => g.id && matches(g, pick)).map((g) => g.id as string);
 }
 
 export function conditionResult(all: GameFact[], pick: ConditionPick, z = Z95): ConditionResult {
