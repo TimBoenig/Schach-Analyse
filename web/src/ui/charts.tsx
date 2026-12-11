@@ -2,7 +2,7 @@
 // with a ResizeObserver) so labels keep a readable size on phone and iPad alike,
 // instead of shrinking with a scaled viewBox.
 import type { ComponentChildren } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t, locale, dec, dayMonthLabel, monthYearLabel } from "../i18n";
 
 export function useWidth<T extends HTMLElement>(fallback = 320): [preact.RefObject<T>, number] {
@@ -18,18 +18,6 @@ export function useWidth<T extends HTMLElement>(fallback = 320): [preact.RefObje
     return () => ro.disconnect();
   }, []);
   return [ref, w];
-}
-
-/** Closes an open tooltip when the user taps elsewhere. */
-function useDismiss(active: boolean, close: () => void, ref: preact.RefObject<HTMLElement>) {
-  useEffect(() => {
-    if (!active) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [active]);
 }
 
 export function Legend({ items }: { items: { label: string; color: string; dashed?: boolean; value?: string }[] }) {
@@ -58,143 +46,6 @@ function Tip({ x, y, children }: { x: number; y: number; children: ComponentChil
 }
 
 // ---------- radar ----------
-
-export interface RadarAxis {
-  key: string;
-  label: string;
-  value: number; // 0..100
-  typical?: number | null;
-  faint?: boolean;
-  /** ± uncertainty in points; drawn as a band around the value. */
-  margin?: number | null;
-  /** Value before blending with the prior, shown in the tooltip when it differs. */
-  raw?: number | null;
-  /** Second player's value on this axis (see `compare`). */
-  compare?: number | null;
-}
-
-export function RadarChart({
-  axes,
-  typicalLabel,
-  ownLabel = t("Du"),
-  compare,
-}: {
-  axes: RadarAxis[];
-  typicalLabel?: string;
-  ownLabel?: string;
-  /** Name of the second series drawn from `axis.compare`. */
-  compare?: string;
-}) {
-  const [ref, w] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
-  useDismiss(hover !== null, () => setHover(null), ref);
-  // Leave room for the longest axis label on both sides; narrower on phones.
-  const labelSpace = w < 420 ? 86 : 94;
-  const r = Math.max(60, Math.min(w / 2 - labelSpace, 170));
-  const H = Math.round(2 * r + 64);
-  const cx = w / 2;
-  const cy = H / 2 + 2;
-  const n = axes.length;
-  const ang = (i: number) => -Math.PI / 2 + (i / n) * Math.PI * 2;
-  const pt = (i: number, v: number): [number, number] => [
-    cx + Math.cos(ang(i)) * r * (v / 100),
-    cy + Math.sin(ang(i)) * r * (v / 100),
-  ];
-  const poly = (vals: number[]) => vals.map((v, i) => pt(i, Math.max(3, v)).join(",")).join(" ");
-  const clamp = (v: number) => Math.max(0, Math.min(100, v));
-  const hasTypical = !compare && axes.some((a) => a.typical !== null && a.typical !== undefined);
-  // With two players the band would hide the second outline.
-  const hasBand = !compare && axes.some((a) => a.margin);
-  const hasCompare = Boolean(compare) && axes.some((a) => a.compare !== null && a.compare !== undefined);
-  // Ring between value - margin and value + margin (even-odd cuts out the inner part).
-  const band = hasBand
-    ? `M${poly(axes.map((a) => clamp(a.value + (a.margin ?? 0))))}Z M${poly(axes.map((a) => clamp(a.value - (a.margin ?? 0))))}Z`
-    : "";
-  // The axes can change under a resting mouse (filters, a finished analysis), so
-  // a stale index must not be read.
-  const h = hover !== null && hover < axes.length ? axes[hover] : null;
-  const hp = h && hover !== null ? pt(hover, h.value) : null;
-
-  return (
-    <div ref={ref} class="chart-wrap">
-      {n >= 3 && (
-        <svg class="chart" width={w} height={H} role="img" aria-label={t("Netzdiagramm der Fähigkeiten")}>
-          {[25, 50, 75, 100].map((ring) => (
-            <polygon key={ring} class="radar-ring" points={poly(axes.map(() => ring))} />
-          ))}
-          {axes.map((a, i) => {
-            const [x2, y2] = pt(i, 100);
-            const cos = Math.cos(ang(i));
-            const lx = cx + cos * (r + 12);
-            const ly = cy + Math.sin(ang(i)) * (r + 12) + Math.sin(ang(i)) * 6;
-            return (
-              <g key={a.key}>
-                <line class="grid-line" x1={cx} y1={cy} x2={x2} y2={y2} />
-                <text
-                  x={lx}
-                  y={ly + 4}
-                  text-anchor={Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end"}
-                  class={`radar-label${hover === i ? " on" : ""}${w < 420 ? " sm" : ""}`}
-                >
-                  {a.label}
-                </text>
-              </g>
-            );
-          })}
-          {hasBand && <path class="radar-band" d={band} fill-rule="evenodd" />}
-          {hasTypical && (
-            <polygon class="radar-typical" points={poly(axes.map((a) => a.typical ?? 0))} />
-          )}
-          {hasCompare && <polygon class="radar-compare" points={poly(axes.map((a) => a.compare ?? 0))} />}
-          <polygon class="radar-area" points={poly(axes.map((a) => a.value))} />
-          {axes.map((a, i) => {
-            const [x, y] = pt(i, Math.max(3, a.value));
-            return (
-              <g key={a.key} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
-                <circle cx={x} cy={y} r={16} fill="transparent" />
-                <circle
-                  cx={x}
-                  cy={y}
-                  r={hover === i ? 6 : 4.5}
-                  class="radar-dot"
-                  style={{ opacity: a.faint ? 0.5 : 1 }}
-                />
-              </g>
-            );
-          })}
-        </svg>
-      )}
-      {h && hp && (
-        <Tip x={hp[0]} y={hp[1] - 12}>
-          <strong>{h.label}</strong> {Math.round(h.value)}
-          {h.margin ? <span> ±{h.margin}</span> : null}
-          {hasCompare && h.compare !== null && h.compare !== undefined && (
-            <span class="faint">
-              {" "}
-              · {compare} {Math.round(h.compare)}
-            </span>
-          )}
-          {hasTypical && h.typical !== null && h.typical !== undefined && (
-            <span class="faint">  {t("· typisch {n}", { n: Math.round(h.typical) })}</span>
-          )}
-          {h.raw !== null && h.raw !== undefined && Math.abs(h.raw - h.value) >= 3 && (
-            <span class="faint">  {t("· gemessen {n}", { n: Math.round(h.raw) })}</span>
-          )}
-        </Tip>
-      )}
-      <Legend
-        items={[
-          { label: ownLabel, color: "var(--accent)" },
-          ...(hasCompare ? [{ label: compare as string, color: "var(--great)" }] : []),
-          ...(hasTypical ? [{ label: typicalLabel ?? t("Typisch"), color: "var(--text-3)", dashed: true }] : []),
-          ...(hasBand ? [{ label: t("Unsicherheit"), color: "var(--accent-soft)" }] : []),
-        ]}
-      />
-    </div>
-  );
-}
-
-// ---------- donut ----------
 
 export interface Segment {
   label: string;

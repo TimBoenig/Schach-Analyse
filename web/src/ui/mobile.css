@@ -490,9 +490,6 @@
     display: inline-block;
     padding: 12px 8px;
   }
-  .lg-round-head {
-    min-height: 40px;
-  }
   .crumb {
     min-height: 36px;
   }
@@ -553,49 +550,6 @@
   }
 }
 
-/* ---------- profile ---------- */
-
-@media (max-width: 560px) {
-  /* "118,0 / 121,7" stays on one line in a half-width cell. */
-}
-
-/* ---------- league ---------- */
-
-@media (max-width: 560px) {
-  /* Table: a shorter bar leaves the name its room ("MaxPower" instead of "MaxPo…"). */
-  .lg-row-main {
-    grid-template-columns: 20px auto minmax(0, 1fr) minmax(64px, 88px);
-    gap: 8px;
-    padding: 10px 8px;
-  }
-  .lg-row-score {
-    gap: 8px;
-  }
-  /* Form: name and trend on top, the last results on their own line. */
-  .lg-form-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "who trend"
-      "last last"
-      "sub sub";
-    gap: 6px 10px;
-  }
-}
-
-/* League: filters, refresh and member chips inside the fold (players/League.tsx). */
-.league-fold {
-  margin-bottom: 14px;
-}
-.league-fold > .rank-toolbar,
-.league-fold > .rank-members {
-  margin: 0;
-  padding: 4px 12px 12px;
-}
-.league-fold > .rank-toolbar > .filters {
-  flex-basis: 100%;
-  grid-template-columns: minmax(0, 1fr);
-}
-
 /* ---------- the narrowest phones (Galaxy Fold, small Androids) ---------- */
 
 @media (max-width: 560px) {
@@ -652,12 +606,5 @@
   }
   .home-hello .model3d {
     --model-size: 60px !important;
-  }
-  .lg-hero-lead {
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .lg-hero-lead .model3d {
-    --model-size: 56px !important;
   }
 }

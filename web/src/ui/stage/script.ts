@@ -68,10 +68,10 @@ export const TOUR_STOPS: TourStop[] = [
     say: t("Mit Freunden wird daraus eine Liga."),
     sub: t("Füge Freunde mit ihrem Namen bei chess.com oder Lichess hinzu."),
     points: [
-      { title: t("Fair verglichen"), text: t("Nach Zugqualität und Ergebnissen, auch wenn ihr verschiedene Bedenkzeiten spielt.") },
+      { title: t("Jede Woche neu"), text: t("Von Montag bis Sonntag sammelt ihr Liga-Punkte. Ein Sieg gegen Stärkere bringt mehr.") },
       { title: t("Gegner im Blick"), text: t("Wie spielt jemand, welche Eröffnungen, wo macht er Fehler?") },
     ],
-    go: { label: t("Spieler ansehen"), route: { view: "players" } },
+    go: { label: t("Liga ansehen"), route: { view: "players" } },
     guide: "players",
   },
 ];

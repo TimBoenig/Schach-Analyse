@@ -8,7 +8,7 @@ describe("information architecture", () => {
     const hashes = [
       "#/", "#/partien", "#/import", "#/analyse/abc/3", "#/brett", "#/profil", "#/einblicke", "#/zuege",
       "#/eroeffnungen", "#/training", "#/training/uebungen/chance", "#/training/fortschritt", "#/spieler",
-      "#/spieler/rangliste", "#/spieler/max-2", "#/einstellungen", "#/einstellungen/analyse", "#/einstellungen/daten", "#/konto",
+      "#/spieler/rangliste", "#/spieler/saison", "#/spieler/max-2", "#/einstellungen", "#/einstellungen/analyse", "#/einstellungen/daten", "#/konto",
     ];
     for (const h of hashes) {
       const r = parseHash(h);
