@@ -85,7 +85,7 @@
   box-shadow: inset 0 0 0 1.5px var(--border-strong);
 }
 .more-tick.on {
-  background: var(--cta) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 14px no-repeat;
+  background: var(--cta) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b0d02' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 14px no-repeat;
   box-shadow: none;
 }
 
@@ -1052,38 +1052,6 @@
 /* ---------- info marks instead of explanation texts (phone) ---------- */
 
 @media (max-width: 640px) {
-  .card-head .card-sub {
-    display: none;
-  }
-  .card-head .card-sub[data-open] {
-    display: block;
-    margin-top: 4px;
-    -webkit-line-clamp: unset;
-  }
-  .card-head h3:has(+ .card-sub) {
-    cursor: pointer;
-  }
-  .card-head h3:has(+ .card-sub)::after {
-    content: "i";
-    display: inline-grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    margin-left: 7px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1.3px var(--text-3);
-    color: var(--text-3);
-    font-size: 10.5px;
-    font-style: italic;
-    font-weight: 700;
-    line-height: 1;
-    vertical-align: 1px;
-  }
-  .card-head h3:has(+ .card-sub[data-open])::after {
-    color: var(--accent);
-    box-shadow: inset 0 0 0 1.3px var(--accent);
-  }
-
   /* Lucena's button: orb and a word, easy to hit. */
   .guide-btn {
     width: auto;
@@ -1115,7 +1083,7 @@
 }
 .pc-lupe.on {
   background: var(--cta);
-  color: #fff;
+  color: var(--accent-text);
 }
 .pc-lupe svg {
   width: 21px;
@@ -1268,8 +1236,8 @@
 .pc-lupe {
   gap: 8px;
   background: var(--cta);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--cta) 38%, transparent);
-  color: #fff;
+  box-shadow: none;
+  color: var(--accent-text);
   font-size: 15px;
   font-weight: 750;
   letter-spacing: 0.01em;

@@ -1,0 +1,309 @@
+/* ==========================================================================
+   Volt (2026-12): the layout and component look on top of the tokens in
+   tokens.css. Loaded last.
+
+   - Black page, flat graphite cards without outlines, one lime accent.
+   - Big tight numbers, short labels; explanations wait behind an info mark.
+   - Pills for everything you press; the open choice is filled.
+   ========================================================================== */
+
+/* The admin area and the stream pages keep their iris palette: their own
+   stylesheets put white text on these fills. (The video studio sets its own
+   tokens in studio.css.) */
+.adm,
+.admin-login,
+.stream-setup,
+html.stream-page {
+  --accent: #9ea7e6;
+  --accent-2: #b9c0f0;
+  --accent-soft: rgba(158, 167, 230, 0.13);
+  --accent-text: #ffffff;
+  --cta: #5461d0;
+  --cta-hover: #6370dc;
+  --cta-edge: #4350b8;
+  --win: #34d3a1;
+  --good: #34d3a1;
+  --best: #34d3a1;
+  --pos-soft: rgba(52, 211, 161, 0.13);
+}
+
+/* ---------- base ---------- */
+
+body {
+  font-size: 15px;
+}
+.tnum,
+.stat-value,
+.kpi-value,
+.card h3 + .big,
+table {
+  font-variant-numeric: tabular-nums;
+}
+a,
+button,
+.card,
+.chip,
+input,
+select {
+  transition-timing-function: var(--ease);
+}
+p {
+  text-wrap: pretty;
+}
+
+/* Lime fills that older rules paint with the text accent: on a light page the
+   text accent is a dark green, so the fill takes the lime itself. */
+.account-avatar:not(.empty),
+.crumb.on,
+.move-strip button.active,
+.plan-num,
+.fact-list li::before,
+.benefit-list.done .benefit-tick,
+.rank-badge.gold,
+.lg-you,
+.cal .cal-day.l4,
+.cal-day.l4,
+.switch-pill input:checked,
+.toggle-row input[type="checkbox"]:checked {
+  background: var(--cta);
+  color: var(--accent-text);
+}
+.cal .cal-day.l3,
+.cal-day.l3 {
+  color: var(--accent-text);
+}
+
+/* ---------- cards ---------- */
+
+.card {
+  padding: 22px;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+:root[data-theme="light"] .card {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .card {
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+}
+.card h3,
+.card-head h3 {
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+
+/* The line under a card title is an explanation, not content: it waits behind
+   the info mark next to the title (infoTips.ts opens it). */
+.card-head .card-sub {
+  display: none;
+}
+.card-head .card-sub[data-open] {
+  display: block;
+  margin-top: 6px;
+  -webkit-line-clamp: unset;
+}
+.card-head h3:has(+ .card-sub) {
+  cursor: pointer;
+}
+.card-head h3:has(+ .card-sub)::after {
+  content: "i";
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.3px var(--text-3);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 1px;
+  opacity: 0.7;
+}
+.card-head h3:has(+ .card-sub):hover::after,
+.card-head h3:has(+ .card-sub[data-open])::after {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.3px var(--accent);
+  opacity: 1;
+}
+
+/* ---------- sections ---------- */
+
+.dash {
+  gap: 16px;
+}
+.dash > .section-head {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 28px;
+}
+.dash > .section-head:first-child {
+  margin-top: 0;
+}
+.section-head h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.section-head > .tile-sub,
+.section-toggle-text > .tile-sub {
+  display: none;
+}
+
+/* ---------- buttons ---------- */
+
+.btn,
+.btn.small,
+.btn.big {
+  border-radius: 999px;
+}
+.btn {
+  min-height: 40px;
+  padding: 0 18px;
+  background: var(--surface-2);
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background 0.2s var(--ease),
+    color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.card .btn:not(.primary):not(.ghost) {
+  background: var(--surface-3);
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  box-shadow: none;
+}
+.card .btn:not(.primary):not(.ghost):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 18%, var(--surface-3));
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn.primary,
+.card .btn.primary,
+.btn.pc-lupe:not(.on) {
+  background: var(--cta);
+  color: var(--accent-text);
+  font-weight: 650;
+}
+.btn.primary:hover:not(:disabled),
+.card .btn.primary:hover:not(:disabled) {
+  background: var(--cta-hover);
+  color: var(--accent-text);
+}
+.btn.big {
+  min-height: 50px;
+  padding: 0 26px;
+  font-size: 16px;
+}
+.btn.small {
+  min-height: 32px;
+  padding: 0 13px;
+  font-size: 13px;
+}
+.btn.icon {
+  width: 40px;
+  padding: 0;
+}
+.btn.icon.small {
+  width: 32px;
+}
+.link-chip {
+  border-radius: 999px;
+}
+
+/* ---------- fields, segmented controls, chips ---------- */
+
+input:not([type]),
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="search"],
+input[type="number"],
+select,
+textarea {
+  border-radius: var(--radius-sm);
+}
+.segmented {
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: none;
+}
+.card .segmented {
+  background: var(--surface-2);
+}
+.segmented button {
+  border-radius: 999px;
+}
+.segmented button.active {
+  background: var(--surface-3);
+  box-shadow: none;
+  color: var(--text);
+}
+.chip {
+  border-radius: 999px;
+}
+
+/* ---------- numbers ---------- */
+
+.stat-value {
+  font-size: 34px;
+  font-weight: 620;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+.stat-label {
+  color: var(--text-2);
+}
+
+/* ---------- motion ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  html.motion .dash > .card[data-in],
+  html.motion .dash > .section-head[data-in],
+  html.motion .reveal[data-in] {
+    transition-timing-function: var(--ease);
+  }
+}
+
+/* ---------- chapters of the statistics page ---------- */
+
+.st-jump {
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 10px 0;
+}
+.st-jump .chip {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--surface);
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 550;
+}
+.st-jump .chip:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.st-jump .chip.on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+.sec-head p {
+  display: none;
+}
+.league > details.foot,
+.league > .foot {
+  margin: 0 0 12px;
+}

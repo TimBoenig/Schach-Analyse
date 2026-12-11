@@ -297,7 +297,7 @@
 .td-step.cur .td-step-mark {
   background: var(--cta);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--cta) 24%, transparent);
-  color: #ffffff;
+  color: var(--accent-text);
 }
 .td-step.done .td-step-mark {
   background: var(--win);

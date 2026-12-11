@@ -70,7 +70,7 @@ import { CoachAvatar } from "../Coach";
 import { IconBolt, IconChevron, IconCrown, IconEye, IconEyeOff, IconFilter, IconFlame, IconReset, IconRise, IconShield, IconSpark, IconStar, IconSwords, IconTrophy } from "../icons";
 import { SPEED_DE } from "../labels";
 import { navigate, toHash } from "../router";
-import { Section, SectionJump, type StatSection } from "../StatsLayout";
+import { ChapterBar, Section, SectionJump, type StatSection, useChapter } from "../StatsLayout";
 import { trFilter } from "../../domain/i18n";
 import { useBulletPrefs } from "../useAnalysisPrefs";
 import { useNarrow } from "../useNarrow";
@@ -81,12 +81,16 @@ import { AnalyzeFriends, Avatar, de, formatFactor, half, pct0, PlayerFilters, pl
 import { t, tj, lang, locale } from "../../i18n";
 
 export const LEAGUE_SECTIONS: StatSection[] = [
-  { id: "duelle", title: t("Duelle"), sub: t("Du gegen deine Freunde, Runde für Runde"), cards: [t("Kreuztabelle"), t("Auffällig"), t("Battle-Arena")] },
   { id: "liga", title: t("Liga"), sub: t("Stand, Turnierchancen und dein Weg nach oben"), cards: [t("Liga-Spur"), t("Was wäre wenn"), t("Tabelle"), t("Turnier"), t("Überholen")] },
+  { id: "duelle", title: t("Duelle"), sub: t("Du gegen deine Freunde, Runde für Runde"), cards: [t("Kreuztabelle"), t("Auffällig"), t("Battle-Arena")] },
   { id: "staerken", title: t("Stärken"), sub: t("wer wo vorn liegt und wer mehr aus dem eigenen Spiel macht"), cards: [t("Stärken-Matrix"), t("Spielqualität gegen Ergebnis"), t("Spielertypen")] },
   { id: "form", title: t("Form"), sub: t("wer gerade besser spielt"), cards: [t("Formkurve"), t("Formtabelle")] },
   { id: "rekorde", title: t("Rekorde"), sub: t("die Ruhmeshalle eurer Gruppe"), cards: [t("Ruhmeshalle")] },
 ];
+
+// The page shows one section at a time; the table comes first.
+const CHAPTERS = LEAGUE_SECTIONS.map((s) => ({ id: s.id, label: s.title }));
+const chapterHere = (id: string) => (LEAGUE_SECTIONS.some((s) => s.id === id) ? id : null);
 
 type Tones = Record<string, string>;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -1479,6 +1483,7 @@ export function LeaguePage({ players, games, me }: { players: TrackedPlayer[]; g
   const [error, setError] = useState("");
   const [sim, setSim] = useState<Sim>({});
   const [pair, setPair] = useState<[string, string] | null>(null);
+  const [chapter, setChapter] = useChapter(LEAGUE_SECTIONS[0].id, chapterHere);
   const [foeId, setFoeId] = useState<string | null>(null);
   const allFriends = players.filter((p) => p.friend);
   const friends = rankedFriends(players);
@@ -1631,34 +1636,10 @@ export function LeaguePage({ players, games, me }: { players: TrackedPlayer[]; g
       ) : (
         <>
           <LeagueExplainer />
-          <DuelHub
-            ranking={ranking}
-            tones={tones}
-            h2hOf={h2hOf}
-            foeId={foeId}
-            onFoe={setFoeId}
-            onBattle={(mine, foe) => {
-              setPair([mine, foe]);
-              scrollToId("lg-battle");
-            }}
-          />
           <SectionJump sections={LEAGUE_SECTIONS} />
-          <div class={`dash${loading ? " busy" : ""}`}>
+          <ChapterBar jumps={CHAPTERS} open={chapter} onPick={setChapter} />
+          <div class={`dash st-chapters${loading ? " busy" : ""}`}>
             <Section section={LEAGUE_SECTIONS[0]} defaultOpen>
-              <CrosstableCard
-                cross={cross}
-                tones={tones}
-                forecast={forecast}
-                onPick={(a, b) => {
-                  setPair([a, b]);
-                  scrollToId("lg-battle");
-                }}
-              />
-              <HighlightsCard cross={cross} tones={tones} />
-              <BattleArena ranking={ranking} h2hOf={h2hOf} tones={tones} pair={pair} onPair={setPair} />
-            </Section>
-
-            <Section section={LEAGUE_SECTIONS[1]} defaultOpen>
               {/* The table is what a phone visit is for, so it comes first there. */}
               {narrow && <Standings ranking={ranking} tones={tones} types={view.types} moves={moves} />}
               <LeagueHero ranking={ranking} tones={tones} tournament={view.tournament} sim={sim} onSim={setSim} moves={moves} />
@@ -1681,6 +1662,33 @@ export function LeaguePage({ players, games, me }: { players: TrackedPlayer[]; g
                   scrollToId("lg-hero");
                 }}
               />
+            </Section>
+
+            <Section section={LEAGUE_SECTIONS[1]} defaultOpen>
+              <div class="span-12">
+                <DuelHub
+                  ranking={ranking}
+                  tones={tones}
+                  h2hOf={h2hOf}
+                  foeId={foeId}
+                  onFoe={setFoeId}
+                  onBattle={(mine, foe) => {
+                    setPair([mine, foe]);
+                    scrollToId("lg-battle");
+                  }}
+                />
+              </div>
+              <CrosstableCard
+                cross={cross}
+                tones={tones}
+                forecast={forecast}
+                onPick={(a, b) => {
+                  setPair([a, b]);
+                  scrollToId("lg-battle");
+                }}
+              />
+              <HighlightsCard cross={cross} tones={tones} />
+              <BattleArena ranking={ranking} h2hOf={h2hOf} tones={tones} pair={pair} onPair={setPair} />
             </Section>
 
             <Section section={LEAGUE_SECTIONS[2]}>

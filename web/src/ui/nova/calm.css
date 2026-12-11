@@ -2,100 +2,12 @@
    Calm (2026-11-30): takes the generic "made by an AI tool" look out of Nova
    without moving anything. Loaded last, so it only overrides.
 
-   - Neutral greys instead of navy-tinted surfaces; the iris accent a little
-     less saturated, so it reads as one considered colour, not a glow.
    - Labels in sentence case, no tracked-out capitals above every number.
    - No coloured bar on one side of boxes: the tone sits in a small mark or in
      a full hairline instead.
-   - Tighter radii, flat chart fills, no tinted gradient boxes outside Lucena's
-     own fullscreen moments.
+   - Flat chart fills, no tinted gradient boxes outside Lucena's own
+     fullscreen moments.
    ========================================================================== */
-
-:root,
-:root[data-theme="dark"] {
-  --bg: #0c0d10;
-  --bg-elev: #0f1013;
-  --surface: #141519;
-  --surface-2: #1b1c21;
-  --surface-3: #26282e;
-  --border: rgba(255, 255, 255, 0.075);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --text: #eff0f3;
-  --text-2: #a5a8b1;
-  --text-3: #71747e;
-  --accent: #9ea7e6;
-  --accent-2: #b9c0f0;
-  --accent-soft: rgba(158, 167, 230, 0.12);
-  --cta: #5461d0;
-  --cta-hover: #6370dc;
-  --cta-edge: #4350b8;
-  --bubble: #1b1c21;
-  --radius: 12px;
-  --radius-sm: 8px;
-  --radius-xs: 6px;
-}
-:root[data-theme="light"] {
-  --bg: #f5f5f3;
-  --bg-elev: #fafaf8;
-  --surface: #ffffff;
-  --surface-2: #f0f0ed;
-  --surface-3: #e3e3df;
-  --text: #15161a;
-  --text-2: #55575f;
-  --text-3: #85878f;
-  --accent: #4450c8;
-  --accent-2: #353fb0;
-  --accent-soft: rgba(68, 80, 200, 0.09);
-  --cta: #4652cc;
-  --cta-hover: #5560d6;
-  --cta-edge: #3842ad;
-  --bubble: #f0f0ed;
-  --radius: 12px;
-  --radius-sm: 8px;
-  --radius-xs: 6px;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-theme="system"] {
-    --bg: #f5f5f3;
-    --bg-elev: #fafaf8;
-    --surface: #ffffff;
-    --surface-2: #f0f0ed;
-    --surface-3: #e3e3df;
-    --text: #15161a;
-    --text-2: #55575f;
-    --text-3: #85878f;
-    --accent: #4450c8;
-    --accent-2: #353fb0;
-    --accent-soft: rgba(68, 80, 200, 0.09);
-    --cta: #4652cc;
-    --cta-hover: #5560d6;
-    --cta-edge: #3842ad;
-    --bubble: #f0f0ed;
-  }
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="system"] {
-    --bg: #0c0d10;
-    --bg-elev: #0f1013;
-    --surface: #141519;
-    --surface-2: #1b1c21;
-    --surface-3: #26282e;
-    --text: #eff0f3;
-    --text-2: #a5a8b1;
-    --text-3: #71747e;
-    --accent: #9ea7e6;
-    --accent-2: #b9c0f0;
-    --accent-soft: rgba(158, 167, 230, 0.12);
-    --cta: #5461d0;
-    --cta-hover: #6370dc;
-    --cta-edge: #4350b8;
-  }
-}
-:root {
-  --radius: 12px;
-  --radius-sm: 8px;
-  --radius-xs: 6px;
-}
 
 /* ---------- labels: sentence case ---------- */
 

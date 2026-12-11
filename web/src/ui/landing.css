@@ -544,7 +544,7 @@
 }
 .sp-week .today {
   background: var(--cta);
-  color: #fff;
+  color: var(--accent-text);
 }
 .sp-session {
   display: grid;
@@ -582,7 +582,7 @@
 }
 .sp-session li.focus::before {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
 }
 .sp-session b {
   font-size: 14px;
@@ -1041,7 +1041,7 @@
 }
 .ld-steps li:first-child .ld-step-no {
   background: var(--cta);
-  color: #fff;
+  color: var(--accent-text);
 }
 .ld-steps p {
   margin-top: 8px;
@@ -1114,7 +1114,7 @@
 }
 .ld-priv-switch button.on {
   background: var(--cta);
-  color: #fff;
+  color: var(--accent-text);
 }
 .ld-priv-map {
   display: grid;

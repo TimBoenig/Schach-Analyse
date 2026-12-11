@@ -1,7 +1,8 @@
-// Statistik > Auswertung: everything about the player's games on one page you
-// scroll, instead of separate tabs: the profile, the results, the splits by
-// opponent and habit, and every move. One filter bar on top governs all of it.
-// The old routes #/einblicke and #/zuege open this page scrolled to their part.
+// Statistik > Auswertung: everything about the player's games on one page: the
+// profile, the results, the splits by opponent and habit, and every move. One
+// filter bar on top governs all of it. The page shows one chapter at a time
+// (the bar under the header picks it), so it never becomes one endless scroll.
+// The old routes #/einblicke and #/zuege open this page on their chapter.
 import { useContext, useEffect } from "preact/hooks";
 
 import { NeedNames } from "./Coach";
@@ -11,24 +12,10 @@ import { MovesBody } from "./MovesView";
 import { ProfileBody } from "./ProfileView";
 import { navigate } from "./router";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
-import { MOVES_ANCHOR, RESULTS_ANCHOR, scrollToSection, SectionJump, STAT_SECTIONS, STATS_JUMPS } from "./StatsLayout";
+import { ChapterBar, chapterOf, MOVES_ANCHOR, RESULTS_ANCHOR, SectionJump, STAT_SECTIONS, STATS_JUMPS, useChapter } from "./StatsLayout";
 import { FilterBar, filtersActive, useProfile } from "./useProfile";
 import { WrappedButton } from "./wrapped/WrappedCard";
 import { t } from "../i18n";
-
-/** Quick jumps to the parts of the page; the page itself is one long scroll. */
-function JumpBar({ withMoves, withResults }: { withMoves: boolean; withResults: boolean }) {
-  const jumps = STATS_JUMPS.filter((j) => (j.part === "moves" ? withMoves : j.part === "results" ? withResults : true));
-  return (
-    <nav class="st-jump" aria-label={t("Springe zu")}>
-      {jumps.map((j) => (
-        <button key={j.id} class="chip" onClick={() => scrollToSection(j.id)}>
-          {j.label}
-        </button>
-      ))}
-    </nav>
-  );
-}
 
 export function StatsPage() {
   const { route } = useContext(ShellContext);
@@ -36,13 +23,13 @@ export function StatsPage() {
   const ready = Boolean(profile && profile.total_games > 0 && !profile.is_empty);
   usePageGuide("profile", ready);
 
-  // An old deep link (#/einblicke, #/zuege) lands on its part of the page.
+  // An old deep link (#/einblicke, #/zuege) lands on its chapter.
   const target = route.view === "insights" ? RESULTS_ANCHOR : route.view === "moves" ? MOVES_ANCHOR : null;
+  // A jump to a section (search, a link on another page) opens the chapter that holds it.
+  const [chapter, setChapter] = useChapter(target ?? STATS_JUMPS[0].id, chapterOf);
   useEffect(() => {
-    if (!target || !ready) return;
-    const id = window.setTimeout(() => scrollToSection(target), 150);
-    return () => window.clearTimeout(id);
-  }, [target, ready]);
+    if (target) setChapter(target);
+  }, [target]);
 
   const header = <PageHeader toolbar={<FilterBar filters={filters} onChange={setFilters} />} actions={<>{ready && <WrappedButton />}<GuideButton id="profile" /></>} />;
 
@@ -89,12 +76,15 @@ export function StatsPage() {
 
   const withResults = Boolean(profile.deep);
   const withMoves = Boolean(profile.moves);
+  const jumps = STATS_JUMPS.filter((j) => (j.part === "moves" ? withMoves : j.part === "results" ? withResults : true));
+  // A chapter that the current filters leave without data falls back to the one before it.
+  const open = chapterOf(chapter, jumps);
   return (
     <div class="profile" style={{ opacity: loading ? 0.6 : 1 }}>
       {header}
       <SectionJump sections={[...STAT_SECTIONS.profile, ...STAT_SECTIONS.insights, ...STAT_SECTIONS.moves]} />
-      {!profile.is_empty && <JumpBar withMoves={withMoves} withResults={withResults} />}
-      <div class="dash pf mv">
+      {!profile.is_empty && <ChapterBar jumps={jumps} open={open} onPick={setChapter} />}
+      <div class="dash pf mv st-chapters">
         <ProfileBody profile={profile} />
         {withResults && <InsightsBody profile={profile} />}
         {withMoves && <MovesBody profile={profile} games={games} usernames={usernames ?? []} filters={filters} excludeBullet={excludeBullet} />}

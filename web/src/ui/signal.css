@@ -201,7 +201,7 @@
   font-size: 12px;
   font-weight: 700;
   background: var(--cta);
-  color: #ffffff;
+  color: var(--accent-text);
 }
 .journey-bar-peak {
   width: 10px;

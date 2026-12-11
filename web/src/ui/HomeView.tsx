@@ -1,7 +1,7 @@
 // Start: the day at a glance. On top what Lucena sees in the period and the
 // next step for today, beside it the rating and its goal; then the form of
-// the last games, the position of the day, the weak spots, and the longer
-// view (form curve, changes, last games, calendar).
+// the last games, the position of the day beside the weak spots and the
+// streak, and the longer view (league, form curve, changes, last games, calendar).
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { enqueue } from "../app/analysisService";
@@ -34,7 +34,6 @@ import { navigate } from "./router";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { PuzzleRunner } from "./training/Runners";
 import { loadFullProfile, loadTodayTraining, loadTrainingProgress, recordTrainingResult, type TodayTraining } from "./training/useTraining";
-import { Section, type StatSection } from "./StatsLayout";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { useNarrow } from "./useNarrow";
 import { StreakCard } from "./streak/StreakCard";
@@ -50,9 +49,6 @@ const QUICK: [string, string][] = [
   ["Last 365 Days", t("1 Jahr")],
   ["All Time", t("Alles")],
 ];
-
-// The four cards of the longer view; on phones they fold into this one heading.
-const HOME_TRENDS: StatSection = { id: "entwicklung", title: t("Entwicklung"), sub: t("Formkurve, Veränderungen und Kalender"), cards: [] };
 
 /** Lucena greets by the time of day, without shouting. */
 function greeting(name: string, hour = new Date().getHours()): string {
@@ -336,31 +332,17 @@ export function HomeView() {
           lastGame={lastGame ? { id: lastGame.game_id, opponent: lastGame.opponent } : null}
         />
         <RatingCard profile={profile} full={full} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} accuracy={acc} period={comparison.label} lever={lever} />
-        <StreakCard s={streak} class="span-12" />
-        <MyGoals profile={coach} kpis={cmp.kpis} />
         <FormCard profile={profile} kpis={cmp.kpis} label={comparison.label} />
         <PatternNote patterns={profile.error_patterns} teaser class="span-12 hm-lucena" />
-        <LeagueTeaser games={games} me={names} />
         <DailyPuzzle ex={puzzle} onResult={(ex, ok) => void recordTrainingResult(ex, ok).then(refreshToday)} />
         <FocusCard current={comparison.current} cmp={cmp} label={comparison.label} />
-        {narrow ? (
-          // Phones: the games come first, the longer view folds into one section.
-          <>
-            {recentCard}
-            <Section section={HOME_TRENDS} phoneOnly>
-              {curveCard}
-              {changesCard}
-              {activityCard}
-            </Section>
-          </>
-        ) : (
-          <>
-            {curveCard}
-            {changesCard}
-            {recentCard}
-            {activityCard}
-          </>
-        )}
+        <StreakCard s={streak} compact class="span-5" />
+        <LeagueTeaser games={games} me={names} />
+        {curveCard}
+        {changesCard}
+        {recentCard}
+        {activityCard}
+        <MyGoals profile={coach} kpis={cmp.kpis} />
       </div>
     </div>
   );

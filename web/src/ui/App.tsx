@@ -222,7 +222,7 @@ export function App() {
   return (
     <ShellContext.Provider value={{ route, openPalette: () => setOverlay("palette") }}>
       <div class="app">
-        <Sidebar route={route} area={area} analysing={analysing} onNavigate={open} onSearch={() => setOverlay("palette")} onKeys={() => setOverlay("keys")} />
+        <Sidebar route={route} area={area} analysing={analysing} onNavigate={open} onSearch={() => setOverlay("palette")} />
         <Dock area={area} analysing={analysing} onNavigate={open} />
         <main class="main" data-view={route.view}>
           <ErrorBoundary key={route.view === "insights" || route.view === "moves" ? "profile" : route.view}>

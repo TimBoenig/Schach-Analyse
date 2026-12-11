@@ -11,14 +11,12 @@ import { t } from "../../i18n";
 
 type Tones = Record<string, string>;
 
+/** How the league works, folded away above the page. */
 export function LeagueExplainer() {
   return (
-    <section class="lg-intro" aria-label={t("So funktioniert die Liga")}>
-      <strong>{t("So funktioniert die Liga")}</strong>
-      <p>
-        {t("Für jeden von euch schätzt die App aus den eigenen Partien eine Spielstärke (Elo): wie gut die Ergebnisse gegen die jeweiligen Gegner waren und wie wenige Fehler dabei passiert sind. Wer die höhere Zahl hat, steht weiter oben, und ab {MIN_RATED_GAMES} gewerteten Partien bekommt jeder einen Platz.", { MIN_RATED_GAMES })}
-      </p>
-    </section>
+    <Foot label={t("So funktioniert die Liga")}>
+      {t("Für jeden von euch schätzt die App aus den eigenen Partien eine Spielstärke (Elo): wie gut die Ergebnisse gegen die jeweiligen Gegner waren und wie wenige Fehler dabei passiert sind. Wer die höhere Zahl hat, steht weiter oben, und ab {MIN_RATED_GAMES} gewerteten Partien bekommt jeder einen Platz.", { MIN_RATED_GAMES })}
+    </Foot>
   );
 }
 

@@ -63,10 +63,9 @@ export const STAT_SECTIONS: Record<"development" | "profile" | "insights" | "mov
 export const RESULTS_ANCHOR = STAT_SECTIONS.insights[0].id;
 export const MOVES_ANCHOR = STAT_SECTIONS.moves[0].id;
 
-/** The jump bar at the top of the merged statistics page. */
+/** The chapters of the merged statistics page: each starts at its section and runs up to the next one. */
 export const STATS_JUMPS: { id: string; label: string; part: "profile" | "results" | "moves" }[] = [
   { id: STAT_SECTIONS.profile[0].id, label: t("Überblick"), part: "profile" },
-  { id: STAT_SECTIONS.profile[1].id, label: t("Fähigkeiten"), part: "profile" },
   { id: STAT_SECTIONS.insights[0].id, label: t("Ergebnisse"), part: "results" },
   { id: STAT_SECTIONS.insights[3].id, label: t("Gegner"), part: "results" },
   { id: STAT_SECTIONS.insights[4].id, label: t("Partieverlauf"), part: "results" },
@@ -75,6 +74,70 @@ export const STATS_JUMPS: { id: string; label: string; part: "profile" | "result
   { id: STAT_SECTIONS.moves[4].id, label: t("Fehler"), part: "moves" },
   { id: STAT_SECTIONS.moves[5].id, label: t("Glanzzüge"), part: "moves" },
 ];
+
+const MERGED_ORDER = [...STAT_SECTIONS.profile, ...STAT_SECTIONS.insights, ...STAT_SECTIONS.moves].map((s) => s.id);
+
+/** The chapter (the id it starts at) that holds a section of the merged statistics page. */
+export function chapterOf(id: string, jumps: { id: string }[] = STATS_JUMPS): string {
+  const at = MERGED_ORDER.indexOf(id);
+  let found = jumps[0].id;
+  for (const j of jumps) if (MERGED_ORDER.indexOf(j.id) <= at) found = j.id;
+  return found;
+}
+
+/**
+ * Hides every card outside the open chapter. The cards of all chapters are
+ * siblings in one grid, each chapter starting at its `#s-<id>` element, so two
+ * sibling rules cut the range out: everything before the start and everything
+ * from the next chapter's start on.
+ */
+export function chapterCss(jumps: { id: string }[], open: string): string {
+  const next = jumps[jumps.findIndex((j) => j.id === open) + 1];
+  const before = `.st-chapters > :not(#s-${open}):not(#s-${open} ~ *)`;
+  const after = next ? `, .st-chapters > #s-${next.id}, .st-chapters > #s-${next.id} ~ *` : "";
+  return `${before}${after} { display: none !important; }`;
+}
+
+/**
+ * One chapter of a long page at a time: the bar that picks it and the rule
+ * that hides the others. `resolve` names the chapter of a section someone
+ * jumps to (search, a link), or null when the section is not on this page.
+ */
+export function useChapter(initial: string, resolve: (sectionId: string) => string | null): [string, (id: string) => void] {
+  const [chapter, setChapter] = useState(initial);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = resolve((e as CustomEvent<string>).detail);
+      if (id) setChapter(id);
+    };
+    window.addEventListener(UNFOLD_EVENT, on);
+    return () => window.removeEventListener(UNFOLD_EVENT, on);
+  }, []);
+  return [chapter, setChapter];
+}
+
+export function ChapterBar({ jumps, open, onPick }: { jumps: { id: string; label: string }[]; open: string; onPick: (id: string) => void }) {
+  return (
+    <>
+      <nav class="st-jump" aria-label={t("Kapitel")}>
+        {jumps.map((j) => (
+          <button
+            key={j.id}
+            class={`chip${j.id === open ? " on" : ""}`}
+            aria-pressed={j.id === open}
+            onClick={() => {
+              onPick(j.id);
+              window.scrollTo(0, 0);
+            }}
+          >
+            {j.label}
+          </button>
+        ))}
+      </nav>
+      <style>{chapterCss(jumps, open)}</style>
+    </>
+  );
+}
 
 // A section asked for from another page (command palette, start page); the
 // target page scrolls there once its sections are on screen.
@@ -91,7 +154,7 @@ export function openSection(view: StatsView, id: string): void {
 export function scrollToSection(id: string): boolean {
   const el = document.getElementById(`s-${id}`);
   if (!el) return false;
-  // On phones the section may be folded: open it, then scroll once its cards are there.
+  // The section may be folded (phones) or in another chapter: open it, then scroll once its cards are there.
   window.dispatchEvent(new CustomEvent(UNFOLD_EVENT, { detail: id }));
   window.setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   pendingSection = null;
