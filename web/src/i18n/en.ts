@@ -8848,7 +8848,7 @@ export const EN: Record<string, string> = {
   "Stärkestufen": "Strength levels",
   "Die Charaktere": "The characters",
   "Jeder spielt auf seine ganz eigene, extreme Art. Keiner spielt einfach nur gut.": "Each plays in a very own, extreme way. None of them just plays well.",
-  "Ehrliche Gegner vom Anfänger bis zur vollen Engine. Je weiter rechts, desto stärker.": "Honest opponents from beginner to the full engine. The further down, the stronger.",
+  "Ehrliche Gegner vom Anfänger bis zur vollen Engine. Je weiter unten, desto stärker.": "Honest opponents from beginner to the full engine. The further down, the stronger.",
   "Der schnellste Weg zu einer Partie: Stärke wählen, spielen.": "The fastest way to a game: pick a strength, play.",
   "Such dir einen Gegner aus.": "Pick your opponent.",
   "Acht Charaktere mit eigenem Kopf, eine Engine mit Regler und der Coach, der mitlernt. Jede Partie wird danach analysiert.": "Eight characters with minds of their own, an engine with a slider and the coach who learns along. Every game is analysed afterwards.",
