@@ -31,5 +31,5 @@ export { AREAS, eloText, MIN_QUALITY_GAMES, MIN_RATED_GAMES, playerStrength, pro
 export type { Area, AreaStrength, RankOdds, StrengthEstimate, StrengthReport } from "./strength";
 export { advanceSnapshots, movements, SNAPSHOT_GAP_MS, snapshotOf } from "./movement";
 export type { Movement, Snapshot, SnapshotPair, SnapshotRow } from "./movement";
-export { LEVEL_DAYS, LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, SEASON_MIN_GAMES, seasonOf, STREAK_MIN, UPSET_EXPECTED, WEEK_MIN_GAMES, weekEndOf, weekNumber, weekStartOf } from "./liga";
-export type { LigaGame, LigaMember, LigaPlayer, LigaRow, TickerEvent, TickerKind } from "./liga";
+export { DUEL_WEEKS, LEVEL_DAYS, LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, SEASON_MIN_GAMES, seasonOf, STREAK_MIN, UPSET_EXPECTED, WEEK_MIN_GAMES, weekDuels, weekEndOf, weekNumber, weekRival, weekStartOf } from "./liga";
+export type { LigaGame, LigaMember, LigaPlayer, LigaRow, TickerEvent, TickerKind, WeekDuels } from "./liga";

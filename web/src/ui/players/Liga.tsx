@@ -23,8 +23,11 @@ import {
   type TickerEvent,
   type TrackedPlayer,
   WEEK_MIN_GAMES,
+  type WeekDuels,
+  weekDuels,
   weekEndOf,
   weekNumber,
+  weekRival,
   weekStartOf,
 } from "../../domain/players";
 import type { StoredGame } from "../../domain/types";
@@ -43,7 +46,7 @@ const num1 = (x: number) => x.toLocaleString(locale(), { minimumFractionDigits: 
 export const pts = (x: number) => `${x >= 0.05 ? "+" : x <= -0.05 ? "−" : "±"}${num1(Math.abs(x))}`;
 
 /** The user's chess.com account, read from their own games (the one they play most there). */
-function myAccount(games: StoredGame[], me: string[]): Account | null {
+export function myAccount(games: StoredGame[], me: string[]): Account | null {
   const mine = new Set(me.map((u) => u.toLowerCase()));
   const counts = new Map<string, number>();
   for (const g of games) {
@@ -141,6 +144,51 @@ export function LigaRows({ rows, players, mePic }: { rows: TableRow[]; players: 
 /** This week's table, ready for LigaRows. */
 export const weekRows = (week: LigaRow[]): TableRow[] => week.map((r) => tableRow(r, WEEK_MIN_GAMES));
 
+/** "Wochenduelle 3:1": the finished weeks in which both were in the table. */
+export const duelRecord = (d: WeekDuels) => (d.wins + d.draws + d.losses ? t("Wochenduelle {wins}:{losses}", { wins: d.wins, losses: d.losses }) : t("Euer erstes Wochenduell"));
+
+/** You against one friend this week: both players' Liga-Punkte side by side. */
+export function WeekDuelRow({ name, tone, pic, mePic, duel }: { name: string; tone: string; pic: Account | null; mePic: Account | null; duel: WeekDuels }) {
+  const side = (r: LigaRow) => (r.games && !r.no_level ? pts(r.points) : "–");
+  const lead = duel.mine.points - duel.theirs.points;
+  return (
+    <span class="liga-duel">
+      <span class="liga-duel-side">
+        <Avatar name={t("Du")} tone="tone-me" size="sm" pic={mePic} />
+        <span class="liga-name">
+          <strong>{t("Du")}</strong>
+          <span class="faint small">{plural(duel.mine.games, t("Partie"), t("Partien"))}</span>
+        </span>
+      </span>
+      <strong class="liga-duel-score tnum">
+        <span class={lead > 0 ? "lead" : ""}>{side(duel.mine)}</span>
+        <span class="faint">:</span>
+        <span class={lead < 0 ? "lead" : ""}>{side(duel.theirs)}</span>
+      </strong>
+      <span class="liga-duel-side right">
+        <span class="liga-name">
+          <strong>{name}</strong>
+          <span class="faint small">{plural(duel.theirs.games, t("Partie"), t("Partien"))}</span>
+        </span>
+        <Avatar name={name} tone={tone} size="sm" pic={pic} />
+      </span>
+    </span>
+  );
+}
+
+/** The week duel as a card on a friend's page. */
+export function WeekDuelCard(props: { name: string; tone: string; pic: Account | null; mePic: Account | null; duel: WeekDuels }) {
+  return (
+    <section class="card tile span-12">
+      <div class="tile-head">
+        <h3>{t("Wochenduell")}</h3>
+        <span class="tile-sub">{duelRecord(props.duel)}</span>
+      </div>
+      <WeekDuelRow {...props} />
+    </section>
+  );
+}
+
 function tickerText(e: TickerEvent, name: (id: string) => string): string {
   const who = name(e.who);
   const other = e.other ? name(e.other) : "";
@@ -186,6 +234,10 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
         note: s.estimate ? `${plural(s.rated_games, t("Partie"), t("Partien"))} · ${trFilter(date)}` : t("zu wenige gewertete Partien"),
       }));
   }, [view, week, league, games, excludeBullet, season.from]);
+  const rival = useMemo(() => {
+    const p = me.length ? weekRival(league, now) : null;
+    return p ? { p, duel: weekDuels(league[0], p, now) } : null;
+  }, [league, now, me]);
   const ticker = useMemo(() => ligaTicker(league, weekStartOf(now), weekEndOf(now), WEEK_MIN_GAMES).slice(0, TICKER_MAX), [league, now]);
 
   if (!friends.length) {
@@ -222,7 +274,14 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
         title={stand.title}
         sub={stand.sub}
         aside={<HeroStat big={mine && !mine.no_level && mine.games ? pts(mine.points) : "–"} label={t("Liga-Punkte")} sub={plural(mine?.games ?? 0, t("Partie"), t("Partien"))} />}
-      />
+      >
+        {rival && (
+          <button class="liga-rival" onClick={() => navigate({ view: "players", playerId: rival.p.id })}>
+            <span class="lg-kicker">{`${t("Rivale der Woche")} · ${duelRecord(rival.duel)}`}</span>
+            <WeekDuelRow name={rival.p.name} tone={toneOf(players, rival.p.id)} pic={pictureAccount(players.find((x) => x.id === rival.p.id)?.accounts ?? [])} mePic={mePic} duel={rival.duel} />
+          </button>
+        )}
+      </Hero>
 
       <section class="card tile span-7">
         <div class="tile-head">

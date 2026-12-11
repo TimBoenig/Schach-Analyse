@@ -240,3 +240,52 @@ export function ligaTicker(players: LigaPlayer[], from: number, to: number, minG
   // Newest first; the streak follows the event of its own last game.
   return events.map((e, i) => ({ e, i })).sort((a, b) => b.e.game.at - a.e.game.at || a.i - b.i).map((x) => x.e);
 }
+
+// ---------- week duels ----------
+
+/** Days before a week whose table pairs the rivals, and weeks a duel record looks back. */
+export const RIVAL_DAYS = 30;
+export const DUEL_WEEKS = 12;
+
+/**
+ * The user's rival for the week of `now`: the neighbour (the player ahead,
+ * for the leader the one behind) in the table of the RIVAL_DAYS before the
+ * week began, so the pairing holds from Monday to Sunday.
+ */
+export function weekRival(players: LigaPlayer[], now: number): LigaPlayer | null {
+  const start = weekStartOf(now);
+  const rows = ligaTable(players, start - RIVAL_DAYS * DAY_S, start, SEASON_MIN_GAMES);
+  const i = rows.findIndex((r) => r.is_me);
+  const row = i < 0 ? undefined : (rows[i - 1] ?? rows[i + 1]);
+  return (row && players.find((p) => p.id === row.id)) ?? null;
+}
+
+export interface WeekDuels {
+  /** The running week: both players' rows of a table of two. */
+  mine: LigaRow;
+  theirs: LigaRow;
+  /** Finished weeks (of the last DUEL_WEEKS) in which both had enough games: who took more points. */
+  wins: number;
+  draws: number;
+  losses: number;
+}
+
+/** The week duels between `a` (counted as "mine") and `b`. */
+export function weekDuels(a: LigaPlayer, b: LigaPlayer, now: number): WeekDuels {
+  const week = (from: number) => {
+    const rows = ligaTable([a, b], from, weekEndOf(from), WEEK_MIN_GAMES);
+    return { mine: rows.find((r) => r.id === a.id)!, theirs: rows.find((r) => r.id === b.id)! };
+  };
+  let from = weekStartOf(now);
+  const out: WeekDuels = { ...week(from), wins: 0, draws: 0, losses: 0 };
+  for (let k = 0; k < DUEL_WEEKS; k++) {
+    // The day before a Monday lies in the week before, whatever the clocks did.
+    from = weekStartOf(from - DAY_S);
+    const w = week(from);
+    if (w.mine.rank === null || w.theirs.rank === null) continue;
+    if (w.mine.points > w.theirs.points) out.wins++;
+    else if (w.mine.points < w.theirs.points) out.losses++;
+    else out.draws++;
+  }
+  return out;
+}

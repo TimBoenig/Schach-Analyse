@@ -90,3 +90,57 @@ button.liga-row:hover,
     grid-column: span 12;
   }
 }
+
+/* The week duel: you, both scores, the friend. */
+.liga-duel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+.liga-duel-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.liga-duel-side.right {
+  justify-content: flex-end;
+  text-align: right;
+}
+.liga-duel-score {
+  display: flex;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 700;
+}
+.liga-duel-score .lead {
+  color: var(--accent);
+}
+.liga-rival {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.liga-rival:hover {
+  background: var(--surface-3);
+}
+
+/* The duel history fills the row now that its neighbour sits in the fold. */
+.rv-story:not(:has(+ .rv-tip)) {
+  grid-column: span 12;
+}
+.fold-body > .dash {
+  padding-top: 4px;
+}

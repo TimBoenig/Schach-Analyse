@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RawGame } from "../../src/domain/metrics";
-import { LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, seasonOf, WEEK_MIN_GAMES, weekEndOf, weekNumber, weekStartOf, type LigaMember } from "../../src/domain/players";
+import { LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, seasonOf, WEEK_MIN_GAMES, weekDuels, weekEndOf, weekNumber, weekRival, weekStartOf, type LigaMember } from "../../src/domain/players";
 
 const DAY = 86400;
 // A Wednesday noon (UTC): the same local week in every time zone, hours either way.
@@ -149,5 +149,25 @@ describe("Liga-Punkte", () => {
     expect(weekNumber(at(2027, 1, 1))).toBe(53);
     expect(weekNumber(at(2024, 12, 30))).toBe(1);
     expect(weekNumber(at(2026, 3, 29))).toBe(13);
+  });
+
+  it("pairs rivals by the table before the week and keeps the record of the week duels", () => {
+    const member = (id: string, user: string, is_me = false): LigaMember => ({ id, name: id, is_me, usernames: [user] });
+    // Last week (4 days ago was its Saturday): Tim five wins, Max four, Lena two.
+    const lastWeek = (player: string, wins: number) => Array.from({ length: 5 }, (_, i) => game(player, 4 + i * 0.01, i < wins ? 1 : 0));
+    const games = [...["tim", "lena99", "maxi"].flatMap(history), ...lastWeek("tim", 5), ...lastWeek("maxi", 4), ...lastWeek("lena99", 2), game("tim", hoursAgo(2), 1)];
+    const league = (me: string) => ligaPlayers([member("tim", "tim", me === "tim"), member("lena", "lena99", me === "lena"), member("max", "maxi", me === "max")], games);
+    // The leader gets the player behind, everyone else the player ahead.
+    expect(weekRival(league("tim"), NOW)?.id).toBe("max");
+    expect(weekRival(league("lena"), NOW)?.id).toBe("max");
+    expect(weekRival(league("max"), NOW)?.id).toBe("tim");
+
+    const [tim, lena] = league("tim");
+    const duel = weekDuels(tim, lena, NOW);
+    // Last week counts; the weeks of the history have no level yet and are left out.
+    expect(duel).toMatchObject({ wins: 1, draws: 0, losses: 0 });
+    expect(duel.mine).toMatchObject({ id: "tim", games: 1 });
+    expect(duel.theirs).toMatchObject({ id: "lena", games: 0 });
+    expect(weekDuels(lena, tim, NOW)).toMatchObject({ wins: 0, losses: 1 });
   });
 });
