@@ -61,7 +61,7 @@ export function toSrt(captions: Caption[]): string {
 function trackFrom(timeline: Timeline, short: boolean, textOf: (c: Timeline["scenes"][number]) => string, cards: boolean): Caption[] {
   const scenes = timeline.scenes
     .map((c) => ({ start: c.start, dur: c.dur, text: cards || c.scene.card === "none" ? textOf(c) : "", card: false }));
-  return planCues(scenes, timeline.total, { mode: short ? "short" : "lesson", pages: (x) => textParts(x, short) }).map((q) => ({ id: newId("c"), start: round(q.start), end: round(q.end), text: q.text }));
+  return planCues(scenes, timeline.scenesEnd, { mode: short ? "short" : "lesson", pages: (x) => textParts(x, short) }).map((q) => ({ id: newId("c"), start: round(q.start), end: round(q.end), text: q.text }));
 }
 
 /** The scene texts as a track (cards keep their own text). */

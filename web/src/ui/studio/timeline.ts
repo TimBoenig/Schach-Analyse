@@ -28,6 +28,7 @@ import type { EffectKind } from "./audio";
 import { cardSounds, splitCues } from "./sfx";
 import { handAt, type HandState } from "./hand";
 import { CHAPTER_TITLE, chaptersOf } from "./lessonLook";
+import { clipEnd } from "./tracks";
 import type { LessonKind } from "./flat";
 import { cueAlpha, cueAt, planCues, POP_CHARS, POP_CPS, POP_MIN_CUE, type Cue } from "./captionFlow";
 import { autoFlight, energyFactor, gridOf, nextOn, nextStrong, snapToBeat, type BeatGrid } from "./beatGrid";
@@ -104,7 +105,10 @@ export interface CompiledScene {
 
 export interface Timeline {
   scenes: CompiledScene[];
+  /** Length of the video: the scenes, or longer when free clips (media library) run past the last scene. */
   total: number;
+  /** Where the last scene ends; after it the last scene holds while free clips play on. */
+  scenesEnd: number;
   /** The board is seen from Black's side in every scene. */
   flip: boolean;
   /** Seconds of the sounds: pieces landing (move, capture, check) and the effect sounds. */
@@ -656,7 +660,8 @@ export function compile(project: StudioProject): Timeline {
   const cues = splitCues(project.sfx);
   for (const c of cues.synth) if (c.t <= tk) sounds.push(c);
   sounds.sort((a, b) => a.t - b.t);
-  return { scenes, total: tk, sounds, fileSfx: cues.files.filter((f) => f.t <= tk), flip: project.video.perspective === "black", grid: grid ?? undefined };
+  const clipsEnd = (project.clips ?? []).reduce((m, c) => Math.max(m, clipEnd(c)), 0);
+  return { scenes, total: Math.max(tk, clipsEnd), scenesEnd: tk, sounds, fileSfx: cues.files.filter((f) => f.t <= tk), flip: project.video.perspective === "black", grid: grid ?? undefined };
 }
 
 function shotOf(c: CompiledScene, index: number): ReelShot {
@@ -875,7 +880,7 @@ const markKey = (m: StudioMark) => `${m.square}${m.tone}`;
 
 export function frameAt(timeline: Timeline, project: StudioProject, tk: number): Frame | null {
   if (!timeline.scenes.length) return null;
-  const time = Math.max(0, Math.min(tk, Math.max(0, timeline.total - 1e-4)));
+  const time = Math.max(0, Math.min(tk, Math.max(0, timeline.scenesEnd - 1e-4)));
   const index = sceneAt(timeline, time);
   const c = timeline.scenes[index];
   const prev = timeline.scenes[index - 1];
@@ -1096,7 +1101,7 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     card: { kind: s.card, age: local, alpha: s.card === "none" ? 0 : Math.min(cardIn, cardOut) },
     countdown,
     mood: s.mood,
-    progress: timeline.total ? time / timeline.total : 0,
+    progress: timeline.total ? Math.min(1, Math.max(0, tk) / timeline.total) : 0,
     fx: local >= c.fxAt ? s.effects.map((kind) => ({ kind, age: local - c.fxAt })) : [],
     fxSquare: c.fxSquare,
     mate: c.mate,
@@ -1271,7 +1276,7 @@ export function cuesOf(timeline: Timeline, project: StudioProject): Cue[] {
   const spell = (x: string) => (project.video.spellMoves ? spellNotation(x) : x);
   const cues = planCues(
     timeline.scenes.map((c) => ({ start: c.start, dur: c.dur, text: spell(c.scene.text), card: c.scene.card !== "none" })),
-    timeline.total,
+    timeline.scenesEnd,
     { mode: lesson ? "lesson" : "short", pages: (x) => textParts(x, !lesson, chunk), phraseChars: pop ? POP_CHARS : project.style.captionStyle === "punch" ? 30 : undefined, ...(pop ? { minCue: POP_MIN_CUE, readCps: POP_CPS } : {}) },
   );
   // Own song: a subtitle that changes close to a beat changes on it (cues stay joined: start and end snap alike).

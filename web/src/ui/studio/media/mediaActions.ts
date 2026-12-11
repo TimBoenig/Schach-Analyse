@@ -29,7 +29,7 @@ export interface MediaActionContext {
 
 export function mediaActions(c: MediaActionContext): MediaAction[] {
   return [
-    { id: "importFiles", label: t("Dateien importieren …"), icon: "import", menu: "file", group: "media", run: c.importFiles, desc: t("Videos, Musik, Sprachaufnahmen und Bilder in die Medienbibliothek holen") },
+    { id: "importFiles", label: t("Dateien importieren …"), icon: "import", menu: "file", group: "open", run: c.importFiles, desc: t("Videos, Musik, Sprachaufnahmen und Bilder in die Medienbibliothek holen") },
     { id: "exportVideo", label: t("Video exportieren …"), menu: "file", group: "export", run: c.openExport, enabled: c.canExport },
     { id: "saveFrame", label: t("Aktuelles Bild speichern"), menu: "file", group: "export", run: c.saveFrame, enabled: c.canExport, desc: t("Das Bild an der Abspielposition als PNG") },
     // Only offered when a library panel can answer them.
