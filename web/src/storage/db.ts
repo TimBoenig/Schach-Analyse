@@ -88,21 +88,18 @@ function broadcast(): void {
 // ---- games ----
 
 /**
- * Most recently finished game first (a correspondence game counts from its
+ * Top of the list: undated games, then games whose analysis finished most
+ * recently (a PGN game with an old date that was just analysed). Otherwise the
+ * most recently finished game first (a correspondence game counts from its
  * last move, not from the day it started). `timestamp` is when a game was
- * saved, and imports arrive in archive order, so it only breaks ties (and
- * orders undated games).
+ * saved, and imports arrive in archive order, so it only breaks ties.
  */
 export function sortGames(games: StoredGame[]): StoredGame[] {
-  const keyed = games.map((g) => ({ g, played: parseFinishedAt(g) }));
-  keyed.sort((a, b) => {
-    if (a.played !== b.played) {
-      if (a.played === null) return 1;
-      if (b.played === null) return -1;
-      return b.played - a.played;
-    }
-    return b.g.timestamp - a.g.timestamp;
+  const keyed = games.map((g) => {
+    const played = parseFinishedAt(g);
+    return { g, key: played === null ? Infinity : (g.summary_json?.analysed_at ?? played) };
   });
+  keyed.sort((a, b) => (a.key === b.key ? b.g.timestamp - a.g.timestamp : b.key - a.key));
   return keyed.map((k) => k.g);
 }
 

@@ -1,9 +1,10 @@
 // Reddit tab: scans new posts of chosen subreddits, lists keyword matches and
-// builds a copy-ready draft pack per post. Reads only; the admin posts by hand.
+// writes a copy-ready reply for the best ones. Reads only; the admin reads the
+// reply and posts it by hand from their own account.
 import { useMemo, useState } from "preact/hooks";
 
-import { redditScan } from "../../../app/socialApi";
-import { buildDraftPack, DEFAULT_KEYWORDS, logSet, matchKeywords, type LogEntry, type LogStatus, type RedditPost } from "../../../domain/social/reddit";
+import { redditDraft, redditScan } from "../../../app/socialApi";
+import { buildDraftPack, DEFAULT_KEYWORDS, logSet, matchKeywords, TOOL_FACTS, type LogEntry, type LogStatus, type RedditPost } from "../../../domain/social/reddit";
 import { t } from "../../../i18n";
 import { fmtAgo, Panel } from "./parts";
 
@@ -22,6 +23,14 @@ const read = (): Saved => {
     return { subs: "chess, chessbeginners", keywords: DEFAULT_KEYWORDS.join(", "), log: [] };
   }
 };
+/** Replies are written for this many matches right after a scan; the rest have a button. */
+const AUTO_DRAFTS = 5;
+interface Reply {
+  state: "busy" | "done" | "skip" | "error";
+  text: string;
+  warnings: string[];
+  msg?: string;
+}
 const split = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 
 export function Reddit() {
@@ -33,6 +42,8 @@ export function Reddit() {
   const [hideDone, setHideDone] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [replies, setReplies] = useState<Record<string, Reply>>({});
+  const [noKey, setNoKey] = useState(false);
 
   const update = (next: Partial<Saved>) => {
     const s = { ...saved, ...next };
@@ -49,9 +60,31 @@ export function Reddit() {
     setBusy(false);
     if (!r.ok) return setProblem(r.reason === "unconfigured" ? t("Der Admin-Zugang ist auf dem Server noch nicht eingerichtet.") : t("Der Abruf hat nicht geklappt.") + (r.detail ? ` [${r.detail}]` : ""));
     setPosts(r.stats.posts);
+    setReplies({});
     setMode(r.stats.mode);
     const errs = Object.entries(r.stats.errors);
     if (errs.length) setProblem(errs.map(([s, m]) => `r/${s}: ${m}`).join(" · "));
+    const kw = split(saved.keywords);
+    const fresh = r.stats.posts.filter((p) => matchKeywords(p, kw).length && !status(p.id)).slice(0, AUTO_DRAFTS);
+    fresh.forEach((p) => void write(p));
+  };
+
+  const write = async (p: RedditPost) => {
+    const put = (r: Reply) => setReplies((all) => ({ ...all, [p.id]: r }));
+    put({ state: "busy", text: "", warnings: [] });
+    const r = await redditDraft(p, TOOL_FACTS);
+    if (!r.ok) {
+      if (r.reason === "unconfigured") setNoKey(true);
+      return put({ state: "error", text: "", warnings: [], msg: r.reason === "unconfigured" ? t("ANTHROPIC_API_KEY fehlt in Vercel.") : (r.detail ?? t("Der Abruf hat nicht geklappt.")) });
+    }
+    put(r.stats.skip ? { state: "skip", text: "", warnings: [] } : { state: "done", text: r.stats.text, warnings: r.stats.warnings });
+  };
+
+  const copyReply = async (p: RedditPost) => {
+    await navigator.clipboard.writeText(replies[p.id].text);
+    setCopied(p.id);
+    mark(p, "drafted");
+    window.setTimeout(() => setCopied(null), 2500);
   };
 
   const hits = useMemo(() => {
@@ -68,7 +101,7 @@ export function Reddit() {
 
   return (
     <div class="soc-grid">
-      <Panel wide title={t("Reddit-Scanner")} sub={t("Liest neue Beiträge der gewählten Subreddits und zeigt Treffer zu deinen Stichwörtern. Es wird nichts gepostet: Du kopierst den Entwurfs-Auftrag in eine KI, prüfst den Text und postest selbst von deinem Konto.")}>
+      <Panel wide title={t("Reddit-Scanner")} sub={t("Liest neue Beiträge der gewählten Subreddits und zeigt Treffer zu deinen Stichwörtern. Zu den besten Treffern schreibt die KI direkt eine Antwort. Es wird nichts gepostet: Du liest den Text, passt ihn bei Bedarf an und postest selbst von deinem Konto.")}>
         <div class="row">
           <label class="small" style="flex:1;min-width:14rem">
             {t("Subreddits (Komma getrennt, höchstens 8)")}
@@ -96,6 +129,7 @@ export function Reddit() {
           {hits.length === 0 && <p class="muted">{t("Keine Treffer. Andere Stichwörter oder Subreddits probieren.")}</p>}
           {hits.map(({ p, found }) => {
             const st = status(p.id);
+            const rp = replies[p.id];
             return (
               <article key={p.id} class="soc-reddit-hit" style="border-top:1px solid var(--line, #8883);padding:.75rem 0">
                 <h4 style="margin:0">
@@ -107,6 +141,15 @@ export function Reddit() {
                   r/{p.sub} · {fmtAgo(p.created)} · {t("{n} Punkte", { n: p.score })} · {t("{n} Kommentare", { n: p.comments })} · {found.join(", ")}
                   {st && <strong> · {STATUS[st]}</strong>}
                 </p>
+                {rp?.state === "busy" && <p class="small muted">{t("Antwort wird geschrieben …")}</p>}
+                {rp?.state === "skip" && <p class="small muted">{t("Kein guter Fall für eine Antwort. Überspringen.")}</p>}
+                {rp?.state === "error" && <p class="soc-banner bad">{rp.msg}</p>}
+                {rp?.state === "done" && (
+                  <>
+                    <textarea class="input" rows={7} style="width:100%" value={rp.text} onInput={(e) => setReplies((all) => ({ ...all, [p.id]: { ...rp, text: (e.target as HTMLTextAreaElement).value } }))} />
+                    {rp.warnings.length > 0 && <p class="small soc-banner bad">{t("Bitte genau lesen und anpassen: {w}", { w: rp.warnings.join(", ") })}</p>}
+                  </>
+                )}
                 {open === p.id ? (
                   <>
                     <p class="small">{p.text.slice(0, 400) || t("Kein Text, nur Titel.")}</p>
@@ -114,8 +157,24 @@ export function Reddit() {
                   </>
                 ) : null}
                 <div class="row">
-                  <button class="btn primary" onClick={() => void copy(p)}>
-                    {copied === p.id ? t("Kopiert") : t("Alles für die KI kopieren")}
+                  {rp?.state === "done" ? (
+                    <button class="btn primary" onClick={() => void copyReply(p)}>
+                      {copied === p.id ? t("Kopiert") : t("Antwort kopieren")}
+                    </button>
+                  ) : (
+                    !noKey && (
+                      <button class="btn primary" disabled={rp?.state === "busy"} onClick={() => void write(p)}>
+                        {t("Antwort schreiben")}
+                      </button>
+                    )
+                  )}
+                  {rp?.state === "done" && (
+                    <button class="btn ghost" onClick={() => void write(p)}>
+                      {t("Neu schreiben")}
+                    </button>
+                  )}
+                  <button class="btn ghost" onClick={() => void copy(p)}>
+                    {copied === p.id ? t("Kopiert") : t("Auftrag für andere KI kopieren")}
                   </button>
                   <button class="btn ghost" onClick={() => setOpen(open === p.id ? null : p.id)}>
                     {open === p.id ? t("Vorschau schließen") : t("Vorschau")}

@@ -524,7 +524,7 @@ export function fitLength(project: StudioProject, seconds: number): StudioProjec
   let p = { ...project, video: { ...project.video, speed: 1 } };
   // Two passes: the minimum time of moves and texts does not scale linearly.
   for (let i = 0; i < 3; i++) {
-    const total = compile(p).total;
+    const total = compile(p).scenesEnd;
     const speed = Math.min(2.2, Math.max(0.6, p.video.speed * (total / seconds)));
     p = { ...p, video: { ...p.video, speed: Math.round(speed * 100) / 100 } };
   }

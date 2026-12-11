@@ -1,0 +1,393 @@
+// What a social post shows: slides (board positions with the app's badges and
+// eval bar, a legend's style card, a closing card) and the text per platform.
+// Pure and engine-free: evaluations come in through `Evaluate`, so tests and
+// the dry run use the same code as the scheduled run.
+import { Chess } from "chess.js";
+
+import { LEGENDS, STYLE_KEYS, type StyleKey } from "../src/domain/profile/lookalike";
+import type { Classification } from "../src/domain/types";
+import { tr } from "../src/i18n";
+import { TRAP_LIBRARY, type LibraryLine } from "../src/ui/studio/trapLibrary";
+import { pickText, type TextPick } from "./texts";
+
+export type Format = "puzzle" | "trap" | "legend";
+export type Platform = "x" | "threads" | "instagram" | "bluesky";
+export const PLATFORMS: readonly Platform[] = ["x", "threads", "instagram", "bluesky"];
+
+/** White's view: cp > 0 = White better (the engine answers for the side to move). */
+export interface Score {
+  cp: number | null;
+  mate: number | null;
+  /** Shown instead of the number, e.g. "1-0" after mate. */
+  label?: string;
+}
+export type Evaluate = (fen: string) => Promise<Score>;
+
+export interface BoardSlide {
+  kind: "board";
+  fen: string;
+  flipped: boolean;
+  lastMove?: { from: string; to: string };
+  badge?: Classification | "Checkmate";
+  arrows?: { from: string; to: string; kind: "best" | "wrong" | "played" }[];
+  score?: Score;
+  chip?: string;
+  title: string;
+  sub?: string;
+}
+export interface LegendSlide {
+  kind: "legend";
+  name: string;
+  known: string;
+  style: string;
+  axes: { label: string; value: number }[];
+  title: string;
+}
+export interface CtaSlide {
+  kind: "cta";
+  title: string;
+  lines: string[];
+  url: string;
+}
+export type Slide = BoardSlide | LegendSlide | CtaSlide;
+
+export interface PostPart {
+  text: string;
+  /** Indexes into the draft's slides. */
+  images: number[];
+}
+export interface PlatformPost {
+  main: PostPart;
+  reply?: PostPart;
+}
+
+export interface Draft {
+  /** Same content = same key: the anti-duplicate check compares keys. */
+  key: string;
+  format: Format;
+  title: string;
+  slides: Slide[];
+  /** Alt text per slide (accessibility on every platform). */
+  alt: string[];
+  posts: Record<Platform, PlatformPost>;
+  /** Template ids used, so the next drafts avoid them. */
+  templates: string[];
+  credit?: string;
+}
+
+export const SITE = "https://endgameking.com";
+
+/** Landing link with the platform as utm_source (the admin dashboard counts visits per source). */
+export function siteLink(platform: Platform, format: Format): string {
+  return `${SITE}/?utm_source=${platform}&utm_medium=social&utm_campaign=${format}`;
+}
+
+const sideName = (white: boolean) => (white ? "White" : "Black");
+
+function play(moves: string[], upTo = moves.length): { chess: Chess; last?: { from: string; to: string; san: string } } {
+  const chess = new Chess();
+  let last: { from: string; to: string; san: string } | undefined;
+  for (const m of moves.slice(0, upTo)) {
+    const mv = chess.move(m);
+    last = { from: mv.from, to: mv.to, san: mv.san };
+  }
+  return { chess, last };
+}
+
+const sanList = (pgn: string) => pgn.split(/\s+/).filter((tk) => tk && !/^\d+\.+$/.test(tk) && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tk));
+
+// ---------------------------------------------------------------- puzzle ----
+
+/** The parts of Lichess' /api/puzzle/daily answer the post uses (puzzles are CC0). */
+export interface LichessPuzzle {
+  game: { pgn: string };
+  puzzle: { id: string; rating: number; solution: string[]; themes: string[] };
+}
+
+const uciMove = (uci: string) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+
+/** "Mate in 2" from the themes, else what the solver has to achieve. */
+export function puzzleGoal(themes: string[]): string {
+  const mate = themes.map((th) => /^mateIn(\d)$/.exec(th)).find(Boolean);
+  if (mate) return `mate in ${mate[1]}`;
+  if (themes.includes("mate")) return "deliver mate";
+  if (themes.includes("equality")) return "save the game";
+  return "win material";
+}
+
+/** A puzzle from any source: the moves up to the start, then the solution (SAN or UCI). */
+export interface PuzzleSource {
+  key: string;
+  title: string;
+  moves: string[];
+  solution: string[];
+  goal: string;
+  /** "Rated 1900 on Lichess" or "From The Opera Game": said in the text and on the chip. */
+  source: string;
+  chip: string;
+  credit?: string;
+}
+
+export function lichessSource(p: LichessPuzzle): PuzzleSource {
+  const rating = Math.round(p.puzzle.rating);
+  return {
+    key: `puzzle:lichess:${p.puzzle.id}`,
+    title: `Lichess puzzle ${p.puzzle.id} (${rating})`,
+    // The game's moves end where the puzzle starts: the solver is to move.
+    moves: sanList(p.game.pgn),
+    solution: p.puzzle.solution,
+    goal: puzzleGoal(p.puzzle.themes),
+    source: `Rated ${rating} on Lichess`,
+    chip: `Lichess rating ${rating}`,
+    credit: `Puzzle: lichess.org/training/${p.puzzle.id} (CC0)`,
+  };
+}
+
+/** The finishing combination of a famous game (`key` to `end` of the library line). */
+export function classicSource(line: LibraryLine): PuzzleSource {
+  if (!line.key) throw new Error(`${line.id} has no key move`);
+  const moves = sanList(line.pgn);
+  const solverMoves = Math.ceil((line.end - line.key + 1) / 2);
+  return {
+    key: `puzzle:classic:${line.id}`,
+    title: `${line.name} finish`,
+    moves: moves.slice(0, line.key - 1),
+    solution: moves.slice(line.key - 1, line.end),
+    goal: line.mate ? `mate in ${solverMoves}` : "win material",
+    source: `From ${line.name.replace(/^The /, "the ")}`,
+    chip: line.name,
+  };
+}
+
+const playAny = (chess: Chess, m: string) => (/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m) ? chess.move(uciMove(m)) : chess.move(m));
+
+export async function puzzleDraft(p: PuzzleSource, evaluate: Evaluate, recent: string[]): Promise<Draft> {
+  const { chess } = play(p.moves);
+  const startFen = chess.fen();
+  const white = chess.turn() === "w";
+  const sans: string[] = [];
+  const arrows: BoardSlide["arrows"] = [];
+  let last: { from: string; to: string } | undefined;
+  p.solution.forEach((m, i) => {
+    const mv = playAny(chess, m); // throws on a solution that does not fit the position
+    sans.push(mv.san);
+    last = { from: mv.from, to: mv.to };
+    if (i % 2 === 0) arrows.push({ from: mv.from, to: mv.to, kind: "best" });
+  });
+  const line = lineText(sans, white, Number(startFen.split(" ")[5]));
+  const mate = chess.isCheckmate();
+  const slides: Slide[] = [
+    { kind: "board", fen: startFen, flipped: !white, chip: p.chip, title: `${sideName(white)} to move`, sub: `Find the move: ${p.goal}.` },
+    { kind: "board", fen: chess.fen(), flipped: !white, lastMove: last, badge: mate ? "Checkmate" : "Best", arrows, score: await evaluate(chess.fen()), chip: p.chip, title: line, sub: mate ? "Checkmate." : "The engine agrees." },
+    ctaSlide("puzzle"),
+  ];
+  return assemble({
+    key: p.key,
+    format: "puzzle",
+    title: p.title,
+    slides,
+    vars: { source: p.source, side: sideName(white), goal: p.goal, line },
+    recent,
+    credit: p.credit,
+    alt: [`Chess position, ${sideName(white)} to move. Goal: ${p.goal}. ${p.source}.`, `Solution: ${line}.`, ctaAlt],
+  });
+}
+
+/** "24. Qh5+ Kg8 25. Qf7#": the solution with the game's move numbers. */
+export function lineText(sans: string[], whiteStarts: boolean, fullmove: number): string {
+  const out: string[] = [];
+  sans.forEach((s, i) => {
+    const whiteMove = whiteStarts ? i % 2 === 0 : i % 2 === 1;
+    const n = fullmove + Math.floor((i + (whiteStarts ? 0 : 1)) / 2);
+    if (whiteMove) out.push(`${n}. ${s}`);
+    else out.push(i === 0 ? `${n}... ${s}` : s);
+  });
+  return out.join(" ");
+}
+
+// ------------------------------------------------------------------ trap ----
+
+export async function trapDraft(line: LibraryLine, evaluate: Evaluate, recent: string[]): Promise<Draft> {
+  const moves = sanList(line.pgn);
+  const flipped = line.side === "black";
+  const at = async (ply: number, extra: Omit<BoardSlide, "kind" | "fen" | "flipped">): Promise<BoardSlide> => {
+    const { chess } = play(moves, ply);
+    return { kind: "board", fen: chess.fen(), flipped, ...extra, score: await evaluate(chess.fen()) };
+  };
+  const mv = (ply: number) => play(moves, ply).last!;
+  const moveNo = (ply: number) => `${Math.ceil(ply / 2)}.${ply % 2 ? "" : ".."} ${mv(ply).san}`;
+  const slides: Slide[] = [];
+  const hook = await at(line.hook - 1, { title: line.name, sub: "Looks like a normal opening. It is not." });
+  delete hook.score; // no bar on the hook: it would give the trap away
+  slides.push(hook);
+  const errorPly = line.error ?? line.bait ?? line.hook;
+  const err = mv(errorPly);
+  slides.push(
+    await at(errorPly, {
+      lastMove: err,
+      badge: "Blunder",
+      arrows: [{ from: err.from, to: err.to, kind: "wrong" }],
+      title: `${moveNo(errorPly)}??`,
+      sub: "The natural move. It loses.",
+    }),
+  );
+  if (line.key && line.key !== line.end) {
+    const k = mv(line.key);
+    slides.push(await at(line.key, { lastMove: k, badge: "Brilliant", arrows: [{ from: k.from, to: k.to, kind: "best" }], title: `${moveNo(line.key)}!!`, sub: "The punishment." }));
+  }
+  const e = mv(line.end);
+  const endSub = line.mate ? `Checkmate in ${Math.ceil(line.end / 2)} moves.` : "Material gone, game over.";
+  slides.push(await at(line.end, { lastMove: e, badge: line.mate ? "Checkmate" : "Brilliant", title: moveNo(line.end), sub: endSub }));
+  slides.push(ctaSlide("trap"));
+  const moveCount = Math.ceil(line.end / 2);
+  const vars = { name: line.name, side: sideName(!flipped), loser: sideName(flipped), moves: moveCount, error: `${moveNo(errorPly)}`, tag: line.tag };
+  return assemble({
+    key: `trap:${line.id}`,
+    format: "trap",
+    title: line.name,
+    slides,
+    vars,
+    recent,
+    alt: slides.map((s) => (s.kind === "board" ? `Chess position: ${s.title}. ${s.sub ?? ""}`.trim() : ctaAlt)),
+  });
+}
+
+// ---------------------------------------------------------------- legend ----
+
+/** Only players who died long ago: living people are not put into adverts. */
+export const POST_LEGENDS = ["morphy", "capablanca", "rubinstein", "tal", "petrosian", "fischer"] as const;
+
+const AXIS_EN: Record<StyleKey, string> = { aggression: "Aggression", tactical: "Tactics", trading: "Trades pieces", risk: "Risk", endgame: "Endgames" };
+
+export function legendDraft(id: string, recent: string[]): Draft {
+  const l = LEGENDS.find((x) => x.id === id);
+  if (!l) throw new Error(`unknown legend ${id}`);
+  const raw = tr("en", l.known);
+  const known = raw.charAt(0).toUpperCase() + raw.slice(1);
+  const style = tr("en", l.style);
+  const axes = STYLE_KEYS.map((k) => ({ label: AXIS_EN[k], value: l.axes[k] }));
+  const top = [...axes].sort((a, b) => b.value - a.value)[0];
+  const slides: Slide[] = [
+    { kind: "legend", name: l.name, known, style, axes, title: `Do you play like ${l.name.split(" ").pop()}?` },
+    ctaSlide("legend"),
+  ];
+  const vars = { name: l.name, last: l.name.split(" ").pop()!, known, style, top: top.label.toLowerCase() };
+  return assemble({
+    key: `legend:${l.id}`,
+    format: "legend",
+    title: l.name,
+    slides,
+    vars,
+    recent,
+    alt: [`Style card of ${l.name}: ${axes.map((a) => `${a.label} ${a.value}`).join(", ")}. Our reading of a famous style.`, ctaAlt],
+  });
+}
+
+// ------------------------------------------------------------------ shared ----
+
+const ctaAlt = "EndGameKing: free analysis of all your chess.com and Lichess games at endgameking.com";
+
+function ctaSlide(format: Format): CtaSlide {
+  const titles: Record<Format, string> = {
+    puzzle: "How often do you miss moves like this?",
+    trap: "Which traps do you fall for?",
+    legend: "Which legend plays like you?",
+  };
+  const lines: Record<Format, string[]> = {
+    puzzle: ["Every one of your games, checked by an engine", "Your missed wins, sorted by pattern", "Free, no install"],
+    trap: ["Every one of your games, checked by an engine", "The openings that cost you the most", "Free, no install"],
+    legend: ["Your style measured from your own games", "Matched against 15 famous players", "Free, no install"],
+  };
+  return { kind: "cta", title: titles[format], lines: lines[format], url: "endgameking.com" };
+}
+
+interface AssembleInput {
+  key: string;
+  format: Format;
+  title: string;
+  slides: Slide[];
+  vars: Record<string, string | number>;
+  recent: string[];
+  alt: string[];
+  credit?: string;
+}
+
+function assemble(a: AssembleInput): Draft {
+  const used: string[] = [];
+  const pick = (slot: string, platform: Platform): string => {
+    const p: TextPick = pickText(a.format, slot, { ...a.vars, url: siteLink(platform, a.format) }, [...a.recent, ...used]);
+    used.push(p.id);
+    return p.text;
+  };
+  const n = a.slides.length;
+  const cta = n - 1;
+  const boards = a.slides.map((_, i) => i).filter((i) => i !== cta);
+  const credit = a.credit ? `\n\n${a.credit}` : "";
+  // Puzzles keep the answer out of the first post; the reply (or slide 2) gives it.
+  const spoilerFree = a.format === "puzzle" ? [0] : boards.slice(0, 4);
+  const answer = a.format === "puzzle" ? [1] : [];
+  const posts: Record<Platform, PlatformPost> = {
+    x: { main: { text: pick("x", "x"), images: spoilerFree }, reply: { text: pick("reply", "x"), images: answer } },
+    threads: { main: { text: pick("threads", "threads"), images: a.format === "puzzle" ? [0] : boards }, reply: { text: pick("reply", "threads") + credit, images: answer } },
+    // Instagram: no clickable links in captions, so the last slide carries the address.
+    instagram: { main: { text: pick("instagram", "instagram") + credit, images: a.slides.map((_, i) => i) } },
+    // Bluesky does not punish links: link in the post, answer in the reply.
+    bluesky: { main: { text: pick("bluesky", "bluesky"), images: spoilerFree }, reply: a.format === "puzzle" ? { text: pick("answer", "bluesky") + credit, images: answer } : undefined },
+  };
+  return { key: a.key, format: a.format, title: a.title, slides: a.slides, alt: a.alt, posts, templates: used, credit: a.credit };
+}
+
+// --------------------------------------------------------------- choosing ----
+
+export interface History {
+  /** Keys already drafted or posted. */
+  keys: Set<string>;
+  /** Template ids of the latest drafts, newest first. */
+  templates: string[];
+  /** Formats of the latest drafts, newest first. */
+  formats: Format[];
+}
+
+/** The library items not drafted before, in a fixed order (traps and legends alternate with the puzzle). */
+export function nextLibraryItem(history: History): { format: "trap"; line: LibraryLine } | { format: "legend"; id: string } | null {
+  const traps = TRAP_LIBRARY.filter((l) => l.kind === "trap" && !history.keys.has(`trap:${l.id}`));
+  const legends = POST_LEGENDS.filter((id) => !history.keys.has(`legend:${id}`));
+  // Alternate: after a trap a legend and the other way round, while both last.
+  const lastWasTrap = history.formats.find((f) => f !== "puzzle") === "trap";
+  if (legends.length && (lastWasTrap || !traps.length)) return { format: "legend", id: legends[0] };
+  if (traps.length) return { format: "trap", line: traps[0] };
+  return null;
+}
+
+// ----------------------------------------------------------------- limits ----
+
+const URL_RE = /https?:\/\/\S+/g;
+/** X counts every link as 23 characters. */
+const xLength = (s: string) => [...s.replace(URL_RE, "x".repeat(23))].length;
+const graphemes = (s: string) => [...new Intl.Segmenter("en", { granularity: "grapheme" }).segment(s)].length;
+
+const LIMITS: Record<Platform, { chars: (s: string) => number; max: number; maxImages: number }> = {
+  x: { chars: xLength, max: 280, maxImages: 4 },
+  threads: { chars: (s) => [...s].length, max: 500, maxImages: 20 },
+  instagram: { chars: (s) => [...s].length, max: 2200, maxImages: 10 },
+  bluesky: { chars: graphemes, max: 300, maxImages: 4 },
+};
+
+/** What breaks a platform's rules (text length, image count); empty = postable. */
+export function checkLimits(posts: Record<Platform, PlatformPost>): string[] {
+  const out: string[] = [];
+  for (const pf of PLATFORMS) {
+    const lim = LIMITS[pf];
+    for (const [part, p] of [["main", posts[pf].main], ["reply", posts[pf].reply]] as const) {
+      if (!p) continue;
+      const n = lim.chars(p.text);
+      if (n > lim.max) out.push(`${pf} ${part}: ${n}/${lim.max} characters`);
+      if (p.images.length > lim.maxImages) out.push(`${pf} ${part}: ${p.images.length}/${lim.maxImages} images`);
+      if (!p.text.trim()) out.push(`${pf} ${part}: empty text`);
+    }
+  }
+  const ig = posts.instagram.main;
+  if (ig.images.length < 1) out.push("instagram: needs an image");
+  if ((ig.text.match(/#\w+/g) ?? []).length > 5) out.push("instagram: more than 5 hashtags");
+  return out;
+}

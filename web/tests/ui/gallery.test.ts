@@ -43,7 +43,7 @@ describe("gallery catalog", () => {
   it("search matches every word against name, line and tags, inside the chosen group", () => {
     expect(findPresets("all", "mate").map((p) => p.id)).toEqual(expect.arrayContaining(["m_backrank", "m_smothered", "m_fool"]));
     expect(findPresets("moments", "back rank").map((p) => p.id)).toEqual(["m_backrank"]);
-    expect(findPresets("text", "mate")).toEqual([]);
+    expect(findPresets("text", "smothered")).toEqual([]);
     expect(findPresets("transitions", "").every((p) => p.group === "transitions")).toBe(true);
   });
 });

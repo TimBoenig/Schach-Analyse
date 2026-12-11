@@ -5,6 +5,7 @@ import { pvToSan } from "../domain/analyzer";
 import { explainMove } from "../domain/explain";
 import { judgeMove, terminalScore, whiteScore } from "../domain/live";
 import type { MoveData, PvLine } from "../domain/types";
+import { createEngineWorker, UciEngine } from "../engine/uci";
 import { getTrainingEngine } from "./trainingEngine";
 
 // One step deeper than the "Normal" analysis: a single position may take a moment longer.
@@ -67,4 +68,41 @@ export function judgeTried(fenBefore: string, uci: string, fenAfter: string): Pr
     return { ...move, reply_pv: child[0]?.pv ?? [] };
   })();
   return remember(verdicts, key, p);
+}
+
+let boardEngine: UciEngine | null = null;
+
+/**
+ * Deep analysis for the free board: searches `fen` until `depth` (null = until stopped)
+ * and reports the growing lines. Own worker, so the quick move verdicts never wait on it.
+ * Returns the stop function.
+ */
+export function watchPosition(fen: string, multiPv: number, depth: number | null, onLines: (lines: PvLine[], done: boolean) => void): () => void {
+  if (boardEngine?.broken) boardEngine.quit();
+  if (!boardEngine || boardEngine.broken) {
+    boardEngine = new UciEngine(createEngineWorker());
+    // A bigger table than the quick engine: long searches revisit positions a lot.
+    void boardEngine.setOption("Hash", 64).catch(() => undefined);
+  }
+  const ctrl = new AbortController();
+  const withSan = (ls: PvLine[]) => ls.map((l) => ({ ...l, pv_san: pvToSan(fen, l.pv) }));
+  // The engine reports many lines a second; four updates a second keep the panel readable and cheap.
+  let shown = 0;
+  const progress = (ls: PvLine[]) => {
+    if (ctrl.signal.aborted || Date.now() - shown < 250) return;
+    shown = Date.now();
+    onLines(withSan(ls), false);
+  };
+  boardEngine
+    .analyse(fen, {
+      multiPv,
+      ...(depth ? { depth } : { infinite: true }),
+      signal: ctrl.signal,
+      onLines: progress,
+    })
+    .then(
+      (ls) => !ctrl.signal.aborted && onLines(withSan(ls), true),
+      () => !ctrl.signal.aborted && onLines([], true),
+    );
+  return () => ctrl.abort();
 }

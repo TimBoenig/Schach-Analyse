@@ -259,7 +259,20 @@ export function brilliance(c: Candidate, env: FlavorEnv): number {
   const after = whiteScore(env.fen, c.line);
   const verdict = after ? judgeMove(env.fen, c.uci, lines, after) : null;
   if (verdict?.classification === "Brilliant") return 1;
-  if (detectSacrifice(env.fen, c.uci)) return 0.7;
-  if (verdict?.classification === "Great") return 0.35;
+  // Steering into a combination: the engine's own line sacrifices on the bot's next move or the one after.
+  if (sacrificeAhead(env.fen, c.line.pv)) return 0.6;
+  if (detectSacrifice(env.fen, c.uci)) return 0.4;
+  if (verdict?.classification === "Great") return 0.3;
   return 0;
+}
+
+/** Does the line contain a piece sacrifice by the mover two or four half-moves later? */
+export function sacrificeAhead(fen: string, pv: string[]): boolean {
+  for (const k of [2, 4]) {
+    if (pv.length <= k) return false;
+    const b = afterLine(fen, pv, k);
+    if (b.history().length < k) return false;
+    if (detectSacrifice(b.fen(), pv[k])) return true;
+  }
+  return false;
 }

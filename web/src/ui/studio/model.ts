@@ -1,6 +1,7 @@
 // The video studio's project format: a list of scenes (moves, texts, arrows,
 // camera) plus one look and one set of video options. Pure data and rules, no
 // browser APIs, so templates and validation are tested headless.
+import { MOTION_STYLES, type MotionStyle } from "./motion/ids";
 import { MUSIC_LABEL, type MusicId } from "./music";
 import { sanitizeFx, type ClipFx } from "./fx/clipFx";
 import { isWipe, type WipeKind } from "./fx/clipTransitions";
@@ -419,9 +420,9 @@ export const OVERLAY_FRAMES: OverlayFrame[] = ["none", "round", "photo", "circle
  * Text layers: "lower" = lower third (name bar with an accent edge), "title" = big title over the picture,
  * "note" = a paper note, "quote" = a quote with its source, "tag" = a small label, "logo" = the site's logo and address.
  */
-export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo" | "comment" | "follow" | "counter" | "engage" | "ring" | "bars" | "versus" | "eval" | "rating" | "streak" | "check" | "alert" | "countdown" | "badge" | "headline" | "ticker" | "burst" | "typed" | "glitch" | "marker" | "slab";
+export type TextStyle = "lower" | "title" | "note" | "quote" | "tag" | "logo" | "comment" | "follow" | "counter" | "engage" | "ring" | "bars" | "versus" | "eval" | "rating" | "streak" | "check" | "alert" | "countdown" | "badge" | "headline" | "ticker" | "burst" | "typed" | "glitch" | "marker" | "slab" | MotionStyle;
 // i18n: style ids, not text
-export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo", "comment", "follow", "counter", "engage", "ring", "bars", "versus", "eval", "rating", "streak", "check", "alert", "countdown", "badge", "headline", "ticker", "burst", "typed", "glitch", "marker", "slab"];
+export const TEXT_STYLES: TextStyle[] = ["lower", "title", "note", "quote", "tag", "logo", "comment", "follow", "counter", "engage", "ring", "bars", "versus", "eval", "rating", "streak", "check", "alert", "countdown", "badge", "headline", "ticker", "burst", "typed", "glitch", "marker", "slab", ...MOTION_STYLES];
 
 /** A picture or a text layer over the video (player photo, tournament hall, name bar, note), shown from one scene to another. */
 export interface Overlay {

@@ -496,7 +496,7 @@ async function analyseOne(id: string): Promise<void> {
   if (!changed && pool.capacity === enginesAtStart) {
     saveSpeed(first, (summary.analyzed_moves ?? 0) - from, Date.now() - started, enginesAtStart);
   }
-  await putGames([toStoredGame(game, row.timestamp)]);
+  await putGames([toStoredGame({ ...game, summary: { ...game.summary, analysed_at: Date.now() / 1000 } }, row.timestamp)]);
   track("analysed");
   if (quick) {
     const own = scopeOf(row, await getSetting<string[]>("usernames", []));

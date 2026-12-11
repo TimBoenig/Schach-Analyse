@@ -97,6 +97,8 @@ export interface GameSummary {
   analysis_status?: "completed" | "paused" | "not_started";
   analyzed_moves?: number;
   total_moves?: number;
+  /** Seconds since epoch when the last full analysis finished; puts the game at the top of the list. */
+  analysed_at?: number;
   [key: string]: any;
 }
 

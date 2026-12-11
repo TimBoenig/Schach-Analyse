@@ -1,11 +1,11 @@
-// Picking an opponent: the standard ladder, the special bots (and the coach),
-// then colour and time control, then play.
-import { useEffect, useMemo, useState } from "preact/hooks";
+// Picking an opponent: the characters, the engine mode, the plain ladder (and the
+// coach), then colour and time control in the duel card, then play.
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { ENGINE_ELO_MAX, ENGINE_ELO_MIN, ENGINE_ELO_STEP, engineLevelName, isFullStrength } from "../../domain/bots/engineMode";
 import { t } from "../../i18n";
 import { getEngineElo, setEngineElo } from "./engineElo";
-import { Avatar, eloText } from "./parts";
+import { Avatar, eloText, Me } from "./parts";
 import type { OpponentDef } from "./opponent";
 import { TIME_CONTROLS } from "./timeControls";
 
@@ -20,20 +20,52 @@ export interface Setup {
 
 type Filter = "all" | "standard" | "special" | "coach" | "engine";
 
-function BotCard({ def, selected, onPick, onDouble }: { def: OpponentDef; selected: boolean; onPick: () => void; onDouble: () => void }) {
-  const character = def.kind === "special";
+/** Share of the strength bar: 400 is empty, 2800 (or "maximal") is full. */
+const power = (elo: number | null) => (elo === null ? 1 : Math.min(1, Math.max(0.04, (elo - 400) / 2400)));
+
+function PowerBar({ elo }: { elo: number | null }) {
   return (
-    <button class={`pl-card${selected ? " on" : ""}${character ? " special" : ""}${def.kind === "coach" ? " coach" : ""}`} style={{ "--h": String(def.hue) }} aria-pressed={selected} onClick={onPick} onDblClick={onDouble}>
-      <Avatar def={def} size={character ? 76 : 52} />
-      <span class="pl-card-text">
+    <span class="pl-power" aria-hidden="true">
+      <i style={{ width: `${power(elo) * 100}%` }} />
+    </span>
+  );
+}
+
+/** A character: a tall portrait card tinted with its own hue. */
+function FighterCard({ def, selected, onPick, onDouble }: { def: OpponentDef; selected: boolean; onPick: () => void; onDouble: () => void }) {
+  return (
+    <button class={`pl-fighter${selected ? " on" : ""}`} style={{ "--h": String(def.hue) }} aria-pressed={selected} onClick={onPick} onDblClick={onDouble}>
+      <span class="pl-fighter-art">
+        <Avatar def={def} size={84} />
+        <span class="pl-fighter-elo">{eloText(def)}</span>
+      </span>
+      <span class="pl-fighter-text">
+        <strong>{def.name}</strong>
+        {def.title && <span class="pl-card-title">{def.title}</span>}
+        {def.trait && <span class="pl-trait">{def.trait}</span>}
+        <span class="pl-fighter-tag">{def.tagline}</span>
+      </span>
+      <PowerBar elo={def.elo} />
+    </button>
+  );
+}
+
+/** A rung of the plain ladder (and the coach): one compact row. */
+function RungCard({ def, step, selected, onPick, onDouble }: { def: OpponentDef; step?: number; selected: boolean; onPick: () => void; onDouble: () => void }) {
+  return (
+    <button class={`pl-rung${selected ? " on" : ""}`} style={{ "--h": String(def.hue) }} aria-pressed={selected} onClick={onPick} onDblClick={onDouble}>
+      {step !== undefined && <span class="pl-rung-step">{step}</span>}
+      <Avatar def={def} size={44} />
+      <span class="pl-rung-text">
         <span class="pl-card-name">
           <strong>{def.name}</strong>
-          <span class="pl-elo">{eloText(def)}</span>
+          {def.title && <span class="pl-card-title">{def.title}</span>}
         </span>
-        {def.title && <span class="pl-card-title">{def.title}</span>}
-        {character && def.trait && <span class="pl-trait">{def.trait}</span>}
-        <span class="pl-card-tag">{def.tagline}</span>
-        {character && def.quote && <q class="pl-quote">{def.quote}</q>}
+        <span class="pl-rung-tag">{def.tagline}</span>
+      </span>
+      <span class="pl-rung-side">
+        <span class="pl-elo">{eloText(def)}</span>
+        <PowerBar elo={def.elo} />
       </span>
     </button>
   );
@@ -90,6 +122,8 @@ function EngineCard({ def, selected, elo, onElo, onPick, onStart }: { def: Oppon
 export function Lobby({ defs, setup, onSetup, onStart, resume }: { defs: OpponentDef[]; setup: Setup; onSetup: (s: Setup) => void; onStart: (def: OpponentDef) => void; resume: { def: OpponentDef; plies: number; onResume: () => void; onDiscard: () => void } | null }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [elo, setElo] = useState(getEngineElo);
+  const setupRef = useRef<HTMLElement>(null);
+  const [setupSeen, setSetupSeen] = useState(false);
   const coach = defs.filter((d) => d.kind === "coach");
   const standard = defs.filter((d) => d.kind === "standard");
   const special = defs.filter((d) => d.kind === "special");
@@ -99,6 +133,14 @@ export function Lobby({ defs, setup, onSetup, onStart, resume }: { defs: Opponen
   useEffect(() => {
     if (!defs.some((d) => d.id === setup.botId) && chosen) set({ botId: chosen.id });
   }, [defs.length]);
+  // The phone dock hides while the duel card itself is on screen.
+  useEffect(() => {
+    const el = setupRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setSetupSeen(e.isIntersecting), { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const changeElo = (v: number) => {
     setEngineElo(v);
     setElo(getEngineElo());
@@ -111,44 +153,32 @@ export function Lobby({ defs, setup, onSetup, onStart, resume }: { defs: Opponen
     { key: "standard", label: t("Stärkestufen"), show: true },
     { key: "coach", label: t("Coach"), show: coach.length > 0 },
   ];
-  const sections = useMemo(
-    () =>
-      [
-        { key: "coach" as const, title: t("Der Coach"), sub: t("Spielt gegen dich, erklärt jeden deiner Züge und gibt Tipps."), list: coach },
-        { key: "special" as const, title: t("Die Charaktere"), sub: t("Jeder spielt auf seine ganz eigene, extreme Art. Keiner spielt einfach nur gut."), list: special },
-        { key: "standard" as const, title: t("Stärkestufen"), sub: t("Ehrliche Gegner vom Anfänger bis zur vollen Engine. Je weiter rechts, desto stärker."), list: standard },
-      ].filter((s) => s.list.length && (filter === "all" || filter === s.key)),
-    [filter, defs.length],
+  const visible = (key: Filter) => filter === "all" || filter === key;
+  const head = useMemo(
+    () => ({
+      coach: { title: t("Der Coach"), sub: t("Spielt gegen dich, erklärt jeden deiner Züge und gibt Tipps.") },
+      special: { title: t("Die Charaktere"), sub: t("Jeder spielt auf seine ganz eigene, extreme Art. Keiner spielt einfach nur gut.") },
+      engine: { title: t("Engine-Modus"), sub: t("Der schnellste Weg zu einer Partie: Stärke wählen, spielen.") },
+      standard: { title: t("Stärkestufen"), sub: t("Ehrliche Gegner vom Anfänger bis zur vollen Engine. Je weiter unten, desto stärker.") },
+    }),
+    [],
   );
   if (!chosen) return null;
   const randomBot = () => {
-    const pool = defs.filter((d) => d.kind === "special");
-    if (pool.length) set({ botId: pool[Math.floor(Math.random() * pool.length)].id });
+    if (special.length) set({ botId: special[Math.floor(Math.random() * special.length)].id });
   };
-  const engineCard = engine && (filter === "all" || filter === "engine") && (
-    <section key="engine" class="pl-section">
+  const pick = (d: OpponentDef) => set({ botId: d.id });
+  const section = (key: Exclude<Filter, "all">, body: preact.ComponentChildren) => (
+    <section key={key} class={`pl-section pl-sec-${key}`}>
       <header>
-        <h2>{t("Engine-Modus")}</h2>
-        <p class="muted small">{t("Der schnellste Weg zu einer Partie: Stärke wählen, spielen.")}</p>
+        <h2>{head[key].title}</h2>
+        <p class="muted small">{head[key].sub}</p>
       </header>
-      <EngineCard def={engine} selected={chosen.id === engine.id} elo={elo} onElo={changeElo} onPick={() => set({ botId: engine.id })} onStart={() => onStart(engine)} />
+      {body}
     </section>
   );
-  const rendered = sections.map((s) => (
-    <section key={s.key} class={`pl-section ${s.key}`}>
-      <header>
-        <h2>{s.title}</h2>
-        <p class="muted small">{s.sub}</p>
-      </header>
-      <div class={`pl-grid ${s.key}`}>
-        {s.list.map((d) => (
-          <BotCard key={d.id} def={d} selected={d.id === chosen.id} onPick={() => set({ botId: d.id })} onDouble={() => onStart(d)} />
-        ))}
-      </div>
-    </section>
-  ));
-  // Characters first, then the engine mode, then the plain ladder (the coach stays on top when present).
-  const order = [...rendered.filter((r) => r.key === "coach"), ...rendered.filter((r) => r.key === "special"), engineCard, ...rendered.filter((r) => r.key === "standard")];
+  const kindLabel = chosen.kind === "special" ? t("Charakter") : chosen.kind === "coach" ? t("Coach") : chosen.kind === "engine" ? t("Engine-Modus") : t("Stärkestufe");
+  const tcLabel = setup.tc === "none" ? t("Ohne Uhr") : setup.tc;
 
   return (
     <div class="pl-lobby">
@@ -180,33 +210,49 @@ export function Lobby({ defs, setup, onSetup, onStart, resume }: { defs: Opponen
             </button>
           </div>
         )}
-        <div class="pl-filters" role="group" aria-label={t("Gegner filtern")}>
-          {filters
-            .filter((f) => f.show)
-            .map((f) => (
-              <button key={f.key} class={`chip${filter === f.key ? " on" : ""}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-                {f.label}
-              </button>
-            ))}
-          <span class="pl-spacer" />
-          <button class="btn small ghost" onClick={randomBot}>
-            {t("Zufälliger Charakter")}
-          </button>
+        <div class="pl-filters">
+          <div class="pl-tabs" role="group" aria-label={t("Gegner filtern")}>
+            {filters
+              .filter((f) => f.show)
+              .map((f) => (
+                <button key={f.key} class={filter === f.key ? "on" : ""} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                  {f.label}
+                </button>
+              ))}
+          </div>
+          {special.length > 0 && (
+            <button class="btn small ghost pl-dice" onClick={randomBot}>
+              {t("Zufälliger Charakter")}
+            </button>
+          )}
         </div>
-        {order}
+        {/* Coach on top when present, then the characters, the engine mode and the plain ladder. */}
+        {coach.length > 0 && visible("coach") && section("coach", <div class="pl-rungs">{coach.map((d) => <RungCard key={d.id} def={d} selected={d.id === chosen.id} onPick={() => pick(d)} onDouble={() => onStart(d)} />)}</div>)}
+        {special.length > 0 && visible("special") && section("special", <div class="pl-fighters">{special.map((d) => <FighterCard key={d.id} def={d} selected={d.id === chosen.id} onPick={() => pick(d)} onDouble={() => onStart(d)} />)}</div>)}
+        {engine && visible("engine") && section("engine", <EngineCard def={engine} selected={chosen.id === engine.id} elo={elo} onElo={changeElo} onPick={() => pick(engine)} onStart={() => onStart(engine)} />)}
+        {standard.length > 0 && visible("standard") && section("standard", <div class="pl-rungs ladder">{standard.map((d, i) => <RungCard key={d.id} def={d} step={i + 1} selected={d.id === chosen.id} onPick={() => pick(d)} onDouble={() => onStart(d)} />)}</div>)}
       </div>
 
-      <aside class="pl-setup">
+      <aside class="pl-setup" ref={setupRef}>
         <div class="card pl-setup-card" style={{ "--h": String(chosen.hue) }}>
-          <div class="pl-setup-head">
-            <Avatar def={chosen} size={72} />
-            <div>
-              <span class="pl-kicker">{chosen.kind === "special" ? t("Charakter") : chosen.kind === "coach" ? t("Coach") : chosen.kind === "engine" ? t("Engine-Modus") : t("Stärkestufe")}</span>
-              <h3>{chosen.name}</h3>
-              <span class="pl-sub">
-                {chosen.title ?? ""} {chosen.title ? "·" : ""} {eloText(chosen)}
-              </span>
-            </div>
+          <div class="pl-duel" aria-hidden="true">
+            <span class="pl-duel-me">
+              <Me color={setup.color === "black" ? "black" : "white"} size={52} />
+              <span>{t("Du")}</span>
+            </span>
+            <span class="pl-vs" />
+            <span class="pl-duel-opp">
+              <Avatar def={chosen} size={96} />
+            </span>
+          </div>
+          <div class="pl-setup-who">
+            <span class="pl-kicker">{kindLabel}</span>
+            <h3>{chosen.name}</h3>
+            <span class="pl-sub">
+              {chosen.title ? `${chosen.title} · ` : ""}
+              {eloText(chosen)}
+            </span>
+            <PowerBar elo={chosen.kind === "engine" ? (isFullStrength(elo) ? null : elo) : chosen.elo} />
           </div>
           <p class="pl-setup-tag">{chosen.tagline}</p>
           {chosen.kind === "special" && chosen.quote && <q class="pl-quote big">{chosen.quote}</q>}
@@ -226,11 +272,11 @@ export function Lobby({ defs, setup, onSetup, onStart, resume }: { defs: Opponen
           <div class="pl-field">
             <span class="pl-label">{t("Bedenkzeit")}</span>
             <div class="pl-times" role="group" aria-label={t("Bedenkzeit")}>
-              <button class={`chip${setup.tc === "none" ? " on" : ""}`} aria-pressed={setup.tc === "none"} onClick={() => set({ tc: "none" })}>
+              <button class={setup.tc === "none" ? "on" : ""} aria-pressed={setup.tc === "none"} onClick={() => set({ tc: "none" })}>
                 {t("Ohne Uhr")}
               </button>
               {TIME_CONTROLS.map((tc) => (
-                <button key={tc.key} class={`chip${setup.tc === tc.key ? " on" : ""}`} aria-pressed={setup.tc === tc.key} onClick={() => set({ tc: tc.key })}>
+                <button key={tc.key} class={setup.tc === tc.key ? "on" : ""} aria-pressed={setup.tc === tc.key} onClick={() => set({ tc: tc.key })}>
                   {tc.key}
                 </button>
               ))}
@@ -243,6 +289,20 @@ export function Lobby({ defs, setup, onSetup, onStart, resume }: { defs: Opponen
           <p class="faint small pl-note">{t("Die Partie landet danach in deiner Bibliothek und wird wie jede andere analysiert. In Ranglisten und Vergleichen zählt sie nicht. Unter Einstellungen > Analyse kannst du Bot-Partien auch aus Partienliste und Statistik herausnehmen.")}</p>
         </div>
       </aside>
+
+      {/* Phones and tablets: the chosen opponent stays at hand while scrolling the list. */}
+      <div class={`pl-dock${setupSeen ? " away" : ""}`} style={{ "--h": String(chosen.hue) }}>
+        <Avatar def={chosen} size={40} />
+        <button class="pl-dock-text" onClick={() => setupRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          <strong>{chosen.name}</strong>
+          <span>
+            {eloText(chosen)} · {tcLabel}
+          </span>
+        </button>
+        <button class="btn primary pl-dock-go" onClick={() => onStart(chosen)}>
+          {t("Spielen")}
+        </button>
+      </div>
     </div>
   );
 }

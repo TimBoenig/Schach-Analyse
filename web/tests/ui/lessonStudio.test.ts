@@ -1,5 +1,6 @@
 // Second editor round (2026-11-30): the studio lesson layout (big board, slim panel), text layers
 // (lower thirds, notes, logo) and the multi-track timeline's pure helpers (dragging, stacking, ruler).
+import { isScreenMotion } from "../../src/ui/studio/motion/ids";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { lessonGeom } from "../../src/ui/studio/flat";
@@ -90,7 +91,8 @@ describe("text layers", () => {
       [1920, 1080],
       [1080, 1920],
     ]) {
-      for (const st of TEXT_STYLES) {
+      // Whole-picture motion layers cover the picture on purpose and have no box of their own.
+      for (const st of TEXT_STYLES.filter((x) => !isScreenMotion(x))) {
         const o = newTextOverlay(st, p.scenes[0].id, W, H, "Magnus Carlsen", "GM");
         const r = overlayRect(o, TEXT_ASPECT[st], W, H);
         expect([r.x >= 0, r.y >= 0, r.x + r.w <= W + 1, r.y + r.h <= H + 1]).toEqual([true, true, true, true]);

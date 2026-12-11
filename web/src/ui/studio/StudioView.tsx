@@ -1,6 +1,7 @@
 // The hidden video studio: prepare a chess explainer as scenes (moves, texts,
 // arrows, camera) on a 3D board and export it as a vertical video for TikTok,
 // Reels or Shorts, with the EndGameKing branding in the picture.
+import { MOTION, MOTION_STYLES, type MotionStyle } from "./motion/ids";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 
@@ -27,7 +28,7 @@ import { MediaLibraryPanel, importMedia, pickMediaFiles, useMediaLibrary } from 
 import { mediaActions } from "./media/mediaActions";
 import { ExportDialog } from "./media/ExportDialog";
 import { encodeWav, type ExportPlan } from "./media/exportProfiles";
-import { addMediaFiles, addToTimeline, lengthOf, loadMediaLibrary, mediaFile, sameMedia, type MediaItem } from "./media/mediaLibrary";
+import { addMediaFiles, addToTimeline, lengthOf, loadMediaLibrary, mediaFile, sameMedia, timecode, type MediaItem } from "./media/mediaLibrary";
 import { audioActions, detachAudio, extractAudioFile, isSoundOff, normalizeGain, setSoundOff, withFx as withClipFx } from "./media/audioEdit";
 import { probeFile } from "./media/probe";
 import { deleteClip, loadClip, saveClip, type ClipKind } from "./audioStore";
@@ -113,6 +114,11 @@ import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay
 import { BADGE_ANIMS, BADGE_RINGS, BADGE_SIZE_MAX, BADGE_SIZE_MIN, badgeBox, BADGE_LOOK_DEFAULT, handleOf, isBadgeLookDefault, type BadgeAnim, type BadgeRing } from "./badgeLook";
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
+import { listGames, getSetting } from "../../storage/db";
+import { loadPlayers } from "../../app/players";
+import { playerUsernames } from "../../domain/players/models";
+import { ClipMaker } from "./ClipMaker";
+import { gameIdeas, libraryIdeas, type VideoIdea } from "./videoIdeas";
 import { LIBRARY_EVENT, addSoundFiles, autoPick, loadLibrary, markUsed, needOf, relistenOld, sameFile, soundBuffer, updateSound, withSound, type LibrarySound } from "./soundLibrary";
 import { QuickLesson } from "./QuickLesson";
 import { EngagePanel } from "./EngagePanel";
@@ -199,12 +205,6 @@ const NO_MEDIA: MediaItem[] = [];
 const PREVIEW_MAX = 1280;
 /** Panels StudioView renders (see dockBody); a dock of the catalog without a body here is not offered. */
 const DOCK_IDS = new Set(["scenes", "gallery", "media", "sounds", "history", "properties", "timeline", "effects", "transitions"]);
-/** Timecode with frames, as editing programs show it: m:ss:ff. */
-const fmtFrame = (s: number, fps: number) => {
-  const f = Math.max(24, fps || 30);
-  const whole = Math.floor(s + 1e-6);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}:${String(Math.min(f - 1, Math.floor((s - whole) * f + 1e-6))).padStart(2, "0")}`;
-};
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Moment of a scene that shows its finished state (moves done, arrows drawn). */
@@ -290,7 +290,8 @@ export function StudioView() {
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [safe, setSafe] = useState(true);
-  const [dialog, setDialog] = useState<"new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | "outros" | null>(null);
+  const [viralIdeas, setViralIdeas] = useState<VideoIdea[] | null>(null);
+  const [dialog, setDialog] = useState<"viral" | "new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | "outros" | null>(null);
   const [pgnText, setPgnText] = useState("");
   const [ovSel, setOvSel] = useState<string | null>(null);
   /** The selected photo or film clip (a free clip of the timeline), moved and resized in the preview like a layer. */
@@ -868,7 +869,7 @@ export function StudioView() {
         else if (cost < frameMs * 0.3 && quality < 1) quality = Math.min(1, quality * 1.15);
       }
       headRef.current?.(tk);
-      if (tcRef.current) tcRef.current.textContent = fmtFrame(tk, project.video.fps);
+      if (tcRef.current) tcRef.current.textContent = timecode(tk);
       // The scene list follows the playhead; the editor redraws only when the scene changes.
       const i = timeline.scenes.findIndex((c) => tk >= c.start && tk < c.start + c.dur);
       if (i >= 0 && i !== scene) {
@@ -1232,6 +1233,7 @@ export function StudioView() {
   const addText = (style: TextStyle) => {
     const info = project.players;
     const first: Record<TextStyle, [string, string]> = {
+      ...(Object.fromEntries(MOTION_STYLES.map((st) => [st, [MOTION[st].text, MOTION[st].sub]])) as Record<MotionStyle, [string, string]>),
       lower: info ? [info.white || t("Weiß"), [info.whiteTitle, info.whiteElo].filter(Boolean).join(" · ")] : [t("Dein Name"), t("Schachtrainer")],
       title: [project.name, ""],
       note: [t("Merke: Erst entwickeln, dann angreifen."), ""],
@@ -1337,6 +1339,21 @@ export function StudioView() {
     update((p) => ({ ...p, scenes: p.scenes.filter((_, k) => k !== i) }));
     // Removing a scene above the selected one keeps the same scene selected.
     setSel(Math.max(0, Math.min(i < sel ? sel - 1 : sel, project.scenes.length - 2)));
+  };
+
+  // ---- the fast lane: best moments of own and friends' games, then the trap library, straight into the clip maker
+  const openViral = async () => {
+    setDialog("viral");
+    if (viralIdeas) return;
+    let own: VideoIdea[] = [];
+    try {
+      const [games, names, players] = await Promise.all([listGames(), getSetting<string[]>("usernames", []), loadPlayers()]);
+      const friends = players.filter((p) => p.friend && !p.hidden).map((p) => ({ name: p.name, usernames: playerUsernames(p) }));
+      own = gameIdeas(games, { mine: names, friends }).slice(0, 12);
+    } catch {
+      // No games on this device: the trap library alone still makes clips.
+    }
+    setViralIdeas([...own, ...libraryIdeas()]);
   };
 
   // ---- projects
@@ -2276,6 +2293,7 @@ export function StudioView() {
             <PopItems
               close={close}
               items={[
+                { label: t("Virales Short"), desc: t("Der schnellste Weg: bester Moment aus deinen Partien oder eine Falle, fertig geschnitten für TikTok, Reels und Shorts"), onClick: () => void openViral() },
                 { label: t("Schnellvideo"), desc: t("Ein Lernvideo in wenigen Minuten: Thema wählen, die Stimme von ElevenLabs hochladen, die Züge kommen genau auf das gesprochene Wort"), onClick: () => setDialog("quick") },
                 { label: t("Mit KI"), desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), onClick: () => setDialog("ai") },
                 { label: t("Neues Video"), desc: t("Leere Vorlage oder Assistent"), onClick: () => setDialog("new") },
@@ -2381,8 +2399,8 @@ export function StudioView() {
             <ToolBtn id="nextFrame" />
             <ToolBtn id="jumpEnd" />
             <span class="nle-timecode">
-              <span ref={tcRef}>{fmtFrame(time, project.video.fps)}</span>
-              <span class="faint"> / {fmtFrame(timeline.total, project.video.fps)}</span>
+              <span ref={tcRef}>{timecode(time)}</span>
+              <span class="faint"> / {timecode(timeline.total)}</span>
             </span>
           </div>
           {project.style.view === "reel" && (
@@ -2446,7 +2464,7 @@ export function StudioView() {
       {layout.statusbar && (
         <StatusBar
           items={[
-            <b key="t">{fmtFrame(time, project.video.fps)} / {fmtFrame(timeline.total, project.video.fps)}</b>,
+            <b key="t">{timecode(time)} / {timecode(timeline.total)}</b>,
             t("Szene {n} von {all}", { n: sel + 1, all: project.scenes.length }),
             `${project.video.format} · ${W}×${H} · ${project.video.fps || 30} fps`,
             Math.abs(project.video.speed - 1) > 0.01 ? t("Tempo {x}×", { x: String(project.video.speed).replace(".", dec()) }) : null,
@@ -2463,6 +2481,12 @@ export function StudioView() {
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.currentTarget.files?.[0] && void importJson(e.currentTarget.files[0])} />
       {keysOpen && <ShortcutsDialog actions={actions} keymap={keymap} overrides={overrides} onOverrides={setOverrides} onClose={() => setKeysOpen(false)} />}
 
+      {dialog === "viral" &&
+        (viralIdeas ? (
+          <ClipMaker full side={null} ideas={viralIdeas} onClose={() => setDialog(null)} onEdit={openProject} />
+        ) : (
+          <div class="clip-loading">{t("Momente werden gesucht …")}</div>
+        ))}
       {dialog === "quick" && (
         <QuickLesson
           onClose={() => setDialog(null)}

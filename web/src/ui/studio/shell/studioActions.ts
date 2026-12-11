@@ -141,7 +141,7 @@ export function studioActions(a: StudioActionApi): StudioAction[] {
 
   // ---- Bearbeiten
   add({ id: "undo", menu: "edit", group: "history", label: t("Rückgängig"), icon: "undo", enabled: a.canUndo, run: a.undo });
-  add({ id: "redo", menu: "edit", group: "history", label: t("Wiederholen"), icon: "redo", enabled: a.canRedo, run: a.redo });
+  add({ id: "redo", menu: "edit", group: "history", label: t("Wiederherstellen"), icon: "redo", enabled: a.canRedo, run: a.redo });
   add({ id: "cut", menu: "edit", group: "clip", label: a.hasLayer ? t("Ebene ausschneiden") : t("Szene ausschneiden"), run: a.cut, enabled: a.hasLayer || n > 1 });
   add({ id: "copy", menu: "edit", group: "clip", label: a.hasLayer ? t("Ebene kopieren") : t("Szene kopieren"), run: a.copy });
   add({ id: "paste", menu: "edit", group: "clip", label: t("Einfügen"), run: a.paste, enabled: a.canPaste });

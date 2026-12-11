@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createBot, reaches } from "../../src/domain/bots/engineBot";
 import { clampEngineElo, ENGINE_ELO_DEFAULT, ENGINE_ELO_MAX, ENGINE_ELO_MIN, engineSettings, engineSpec } from "../../src/domain/bots/engineMode";
-import { choose, mirrorUci, toCandidates } from "../../src/domain/bots/pick";
+import { choose, mirrorUci, sacrificeAhead, toCandidates } from "../../src/domain/bots/pick";
 import { botById, roster } from "../../src/domain/bots/roster";
 import type { PickContext } from "../../src/domain/play/types";
 import type { PvLine } from "../../src/domain/types";
@@ -92,6 +92,27 @@ describe("choosing a move", () => {
     expect(choose(START, cands, { ...must, must: { minFlavor: 0.7, maxLoss: 0.5, minWp: 0.9 } }, 0, null, rng).move.uci).toBe("e2e4");
     // Too expensive: with a lower limit the best move stays.
     expect(choose(START, cands, { ...must, must: { minFlavor: 0.7, maxLoss: 0.02 } }, 0, null, rng).move.uci).toBe("e2e4");
+  });
+
+  it("Mr. Brilliant plays a sacrifice the classifier calls brilliant, but not one that just loses material", () => {
+    // Nc3-d5 puts the knight where the e6 pawn takes it: a sacrifice.
+    const fen = "rnbqkbnr/pppp1ppp/4p3/8/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - 0 2";
+    const sel = botById("brilla")!.selection as Parameters<typeof choose>[2];
+    const pick = (lines: PvLine[]) => {
+      const rng = seeded();
+      const cands = toCandidates(fen, lines);
+      let n = 0;
+      for (let i = 0; i < 100; i++) if (choose(fen, cands, sel, 10, null, rng).move.uci === "c3d5") n++;
+      return n;
+    };
+    expect(pick([line("c3d5", 150), line("d2d4", 100), line("g1f3", 90)])).toBe(100);
+    expect(pick([line("d2d4", 100), line("g1f3", 90), line("c3d5", 20)])).toBeLessThan(10);
+  });
+
+  it("sees a sacrifice coming in the engine's line", () => {
+    const fen = "rnbqkbnr/pppp1ppp/4p3/8/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - 0 2";
+    expect(sacrificeAhead(fen, ["g1f3", "a7a6", "c3d5"])).toBe(true);
+    expect(sacrificeAhead(fen, ["g1f3", "a7a6", "d2d4"])).toBe(false);
   });
 
   it("mirrors a move across the middle of the board", () => {

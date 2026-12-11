@@ -1,0 +1,220 @@
+/* Social cards: 1080 x 1350 (4:5, Instagram's tallest feed format; X, Threads and Bluesky show it whole). */
+*,
+*::before,
+*::after {
+  transition: none !important;
+  animation: none !important;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+}
+.sc {
+  width: 1080px;
+  height: 1350px;
+  box-sizing: border-box;
+  padding: 56px 64px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  color: var(--text);
+  font-family: var(--font, Geist, sans-serif);
+  background: radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 16%, var(--bg)) 0%, var(--bg) 60%);
+  overflow: hidden;
+}
+.sc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sc-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.sc-brand img {
+  width: 52px;
+  height: 52px;
+}
+.sc-chip {
+  font-size: 28px;
+  font-weight: 600;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.sc-head h1 {
+  margin: 0;
+  font-size: 66px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.sc-head p {
+  margin: 12px 0 0;
+  font-size: 34px;
+  color: var(--text-2);
+}
+.sc-board {
+  margin: auto 0;
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  height: 830px;
+}
+.sc-board .evalbar {
+  flex: none;
+  width: 36px;
+  height: 100%;
+  font-weight: 700;
+}
+.sc-board .evalbar > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  z-index: 2;
+  font-size: 15px;
+}
+.sc-board-wrap {
+  position: relative;
+  flex: none;
+  width: 830px;
+  height: 830px;
+}
+.sc-board-wrap .board {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+}
+.sc-mate {
+  position: absolute;
+  width: 7%;
+  height: 7%;
+  pointer-events: none;
+}
+.sc-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 26px;
+  color: var(--text-3);
+}
+.sc-foot span:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+.sc-legend {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 48px;
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.sc-legend h2 {
+  margin: 0;
+  font-family: "Instrument Serif", serif;
+  font-weight: 400;
+  font-size: 84px;
+  line-height: 1;
+}
+.sc-known {
+  margin: 0;
+  font-size: 30px;
+  color: var(--accent-2);
+}
+.sc-style {
+  margin: 0 0 18px;
+  font-size: 36px;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.sc-legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+.sc-legend li {
+  display: grid;
+  grid-template-columns: 260px 1fr 70px;
+  align-items: center;
+  gap: 24px;
+  font-size: 32px;
+}
+.sc-legend li b {
+  text-align: right;
+}
+.sc-legend .ar-meter {
+  height: 18px;
+}
+.sc-note {
+  margin: auto 0 0;
+  font-size: 24px;
+  color: var(--text-3);
+}
+.sc-cta {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 36px;
+}
+.sc-cta img {
+  width: 150px;
+  height: 150px;
+}
+.sc-cta h1 {
+  margin: 0;
+  font-size: 76px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  max-width: 900px;
+}
+.sc-cta ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 36px;
+  color: var(--text-2);
+}
+.sc-cta li::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 18px;
+  border-radius: 50%;
+  background: var(--win);
+  vertical-align: middle;
+}
+.sc-url {
+  margin-top: 12px;
+  padding: 26px 56px;
+  border-radius: 999px;
+  font-size: 48px;
+  font-weight: 700;
+  color: var(--accent-text);
+  background: var(--cta);
+  box-shadow: 0 20px 60px color-mix(in srgb, var(--cta) 45%, transparent);
+}
+.sc-brandline {
+  font-size: 28px;
+  color: var(--text-3);
+}

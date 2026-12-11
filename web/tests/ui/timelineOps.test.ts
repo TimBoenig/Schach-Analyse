@@ -25,6 +25,7 @@ import {
   toggleMarker,
   trimClip,
   alignClips,
+  linkClips,
 } from "../../src/ui/studio/trackOps";
 import type { TrackClip } from "../../src/ui/studio/tracks";
 import { setLangNow } from "../../src/i18n";
@@ -234,5 +235,33 @@ describe("timeline keys", () => {
     expect(new Set(list.map((a) => a.id)).size).toBe(list.length);
     const keyless = list.filter((a) => !TIMELINE_KEYS[a.id]).map((a) => a.id);
     expect(keyless).toEqual(["rippleMode", "removeGap", "alignLeft", "alignRight", "addTrack", "addAudioTrack"]);
+  });
+});
+
+describe("linked clips", () => {
+  it("moves a linked partner in time on its own track, and unlinks the whole group", () => {
+    const p = linkClips(withTracks(), ["c1", "c3"], true);
+    expect(byId(p, "c1").link).toBe(byId(p, "c3").link);
+    const moved = moveItems(p, [{ kind: "clip", id: "c1" }], 2, 1);
+    expect(byId(moved, "c1")).toMatchObject({ position: 2, track: "v2" });
+    expect(byId(moved, "c3")).toMatchObject({ position: 3, track: "a1" });
+    expect(byId(moved, "c2").position).toBe(6);
+    // The partner never goes before 0 either.
+    expect(byId(moveItems(p, [{ kind: "clip", id: "c3" }], -5), "c1").position).toBe(0);
+    const off = linkClips(p, ["c3"], false);
+    expect(byId(off, "c1").link).toBeUndefined();
+    expect(byId(moveItems(off, [{ kind: "clip", id: "c1" }], 2), "c3").position).toBe(1);
+  });
+
+  it("pastes linked clips linked to each other, not to the originals, and a split piece leaves the link", () => {
+    const p = linkClips(withTracks(), ["c1", "c3"], true);
+    const tl = compile(p);
+    const cb = copyItems(p, tl, [{ kind: "clip", id: "c1" }, { kind: "clip", id: "c3" }])!;
+    const out = pasteItems(p, cb, 20);
+    const [a, b] = out.refs.map((r) => byId(out.project, r.id));
+    expect(a.link).toBe(b.link);
+    expect(a.link).not.toBe(byId(p, "c1").link);
+    const cut = sliceItems(p, tl, [{ kind: "clip", id: "c1" }], 2, "both");
+    expect(cut.clips!.filter((c) => c.link).map((c) => c.id).sort()).toEqual(["c1", "c3"]);
   });
 });

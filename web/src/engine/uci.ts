@@ -25,6 +25,12 @@ export interface SearchLimits {
   depth?: number;
   movetimeMs?: number;
   multiPv?: number;
+  /** Search until stopped (via `signal`); depth and movetime are ignored. */
+  infinite?: boolean;
+  /** Called with the lines so far whenever the engine reports a new line. */
+  onLines?: (lines: PvLine[]) => void;
+  /** Aborting stops the search (it resolves with the lines so far); aborted before it started: no search. */
+  signal?: AbortSignal;
 }
 
 /** Scores are relative to the side to move, like python-chess `score.relative`. */
@@ -150,16 +156,25 @@ export class UciEngine {
         await this.setOption("MultiPV", multiPv);
         this.multiPv = multiPv;
       }
+      // Checked after the last await, so a stop can never arrive before this search's "go".
+      if (limits.signal?.aborted) return [];
       const lines = new Map<number, PvLine>();
       // The engine keeps its previous position when it rejects a FEN; the search
       // that follows would then describe the wrong position.
       let rejected = false;
       this.transport.send(`position fen ${fen}`);
       const go = ["go"];
-      if (limits.depth) go.push("depth", String(limits.depth));
-      if (limits.movetimeMs) go.push("movetime", String(Math.round(limits.movetimeMs)));
+      if (limits.infinite) go.push("infinite");
+      else if (limits.depth) go.push("depth", String(limits.depth));
+      if (limits.movetimeMs && !limits.infinite) go.push("movetime", String(Math.round(limits.movetimeMs)));
       if (go.length === 1) go.push("depth", "12");
-      const budget = (limits.movetimeMs ?? 0) + (limits.depth || !limits.movetimeMs ? DEPTH_ONLY_BUDGET_MS : 0) + SEARCH_GRACE_MS;
+      const sorted = () => [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+      const onAbort = () => this.transport.send("stop");
+      limits.signal?.addEventListener("abort", onAbort, { once: true });
+      // shortcut: an infinite search has no hang watchdog; add one if workers ever freeze mid-search.
+      const budget = limits.infinite
+        ? 0
+        : (limits.movetimeMs ?? 0) + (limits.depth || !limits.movetimeMs ? DEPTH_ONLY_BUDGET_MS : 0) + SEARCH_GRACE_MS;
       await this.command(
         go.join(" "),
         (line) => {
@@ -168,13 +183,14 @@ export class UciEngine {
           if (info) {
             const { multipv, ...rest } = info;
             lines.set(multipv, rest);
+            if (!rejected) limits.onLines?.(sorted());
           }
           return line.startsWith("bestmove");
         },
         budget,
-      );
+      ).finally(() => limits.signal?.removeEventListener("abort", onAbort));
       if (rejected) return [];
-      return [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+      return sorted();
     };
     const result = this.queue.then(run, run);
     this.queue = result.catch(() => undefined);
