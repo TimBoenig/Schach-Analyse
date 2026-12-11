@@ -101,6 +101,15 @@ const STEPS: { title: string; text: string }[] = [
   { title: t("Gezielt trainieren"), text: t("Aus deinen Fehlstellungen werden Aufgaben, ein paar Minuten am Tag.") },
 ];
 
+// On phones this is a swipeable row under the top bar, so the page has a table of contents.
+const NAV: [string, string][] = [
+  ["so-gehts", t("So geht's")],
+  ["vergleich", t("Vergleich")],
+  ["profil", t("Beispielprofil")],
+  ["datenschutz", t("Datenschutz")],
+  ["fragen", t("Fragen")],
+];
+
 /** Phone only: a start button that stays reachable once the hero is out of view. */
 function StickyCta() {
   const [show, setShow] = useState(false);
@@ -154,9 +163,11 @@ export function LandingView() {
           <span>{BRAND}</span>
         </a>
         <nav class="ld-nav" aria-label={t("Abschnitte")}>
-          <button onClick={() => scrollTo("vergleich")}>{t("Vergleich")}</button>
-          <button onClick={() => scrollTo("datenschutz")}>{t("Datenschutz")}</button>
-          <button onClick={() => scrollTo("fragen")}>{t("Fragen")}</button>
+          {NAV.map(([id, label]) => (
+            <button key={id} onClick={() => scrollTo(id)}>
+              {label}
+            </button>
+          ))}
         </nav>
         <LangToggle class="ld-lang" />
         <button class="btn ghost ld-open ld-open-app" onClick={openApp}>
@@ -190,6 +201,21 @@ export function LandingView() {
         <HeroStage />
       </section>
 
+      <section class="ld-steps" id="so-gehts" aria-labelledby="ld-steps-title">
+        <h2 id="ld-steps-title">{t("In wenigen Minuten zum ersten Befund.")}</h2>
+        <ol>
+          {STEPS.map((s, i) => (
+            <li key={s.title}>
+              <span class="ld-step-no" aria-hidden="true">
+                {i + 1}
+              </span>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       <section class="ld-why" id="muster" aria-labelledby="ld-why-title">
         <div class="ld-why-head">
           <h2 id="ld-why-title">{t("Eine Partie zeigt dir einen Fehler. Viele Partien zeigen dir dein Muster.")}</h2>
@@ -204,7 +230,7 @@ export function LandingView() {
         </div>
       </section>
 
-      <section class="ld-get" aria-labelledby="ld-get-title">
+      <section class="ld-get" id="profil" aria-labelledby="ld-get-title">
         <div class="ld-get-text">
           <h2 id="ld-get-title">{t("Dein Profil, aus jeder Partie, die du gespielt hast.")}</h2>
           <p class="ld-lead">{t("In welcher Phase du Punkte verlierst, welche Eröffnungen dir liegen, welcher Zug dich am meisten gekostet hat. Jede Aussage nennt, auf wie vielen Partien sie beruht.")}</p>
@@ -229,21 +255,6 @@ export function LandingView() {
             <li>{t("Was dir für den nächsten Platz fehlt")}</li>
           </ul>
         </div>
-      </section>
-
-      <section class="ld-steps" aria-labelledby="ld-steps-title">
-        <h2 id="ld-steps-title">{t("In wenigen Minuten zum ersten Befund.")}</h2>
-        <ol>
-          {STEPS.map((s, i) => (
-            <li key={s.title}>
-              <span class="ld-step-no" aria-hidden="true">
-                {i + 1}
-              </span>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
-            </li>
-          ))}
-        </ol>
       </section>
 
       <section class="ld-private" id="datenschutz" aria-labelledby="ld-private-title">

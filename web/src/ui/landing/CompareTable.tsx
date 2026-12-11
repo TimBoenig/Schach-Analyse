@@ -2,6 +2,8 @@
 // it names another company: only facts the other side states itself on its public
 // support pages (source and date under the table), no logo, no brand colours, no
 // claims about quality, and the rows where Chess.com is simply the bigger offer stay in.
+import { useState } from "preact/hooks";
+
 import { BRAND } from "../../brand";
 import { t } from "../../i18n";
 
@@ -60,9 +62,13 @@ function Mark({ v }: { v: Cell }) {
   );
 }
 
+const ROWS = GROUPS.reduce((n, g) => n + g.rows.length, 0);
+
 export function CompareTable() {
+  // Phones show the first two groups' top rows; CSS hides the rest until opened.
+  const [all, setAll] = useState(false);
   return (
-    <figure class="ld-cmp-wrap">
+    <figure class={`ld-cmp-wrap${all ? " all" : ""}`}>
       <table class="ld-cmp">
         <caption class="sr-only">{t("Vergleich: Game Review auf Chess.com und {BRAND}", { BRAND })}</caption>
         <thead>
@@ -97,6 +103,9 @@ export function CompareTable() {
           </tbody>
         ))}
       </table>
+      <button type="button" class="ld-cmp-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+        {all ? t("Weniger zeigen") : t("Alle {n} Zeilen zeigen", { n: ROWS })}
+      </button>
       <figcaption class="ld-note">
         {t("Angaben zu Chess.com nach deren öffentlicher Hilfeseite, Stand November 2026, ohne Gewähr: ")}
         <a href={SOURCE} target="_blank" rel="noopener noreferrer">
