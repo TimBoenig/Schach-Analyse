@@ -143,7 +143,8 @@ function Datenschutz() {
       <h3>{t("6. Daten anderer Spieler")}</h3>
       <p>
         
-        {tj("Fügst du Freunde oder Gegner hinzu, lädt die App deren öffentlich einsehbare Partien und Benutzernamen und wertet sie für dich aus. Das geschieht auf deinem Gerät und, falls du ein Konto nutzt, in deiner Sicherung. Grundlage ist das berechtigte Interesse, öffentlich zugängliche Partien zu analysieren (Art. 6 Abs. 1 lit. f DSGVO). Wer nicht möchte, dass seine Partien hier ausgewertet werden, kann sich unter {mail} melden.", { mail: <Mail /> })}
+        {tj("Fügst du Freunde oder Gegner hinzu, lädt die App deren öffentlich einsehbare Partien und Benutzernamen und wertet sie für dich aus. Das geschieht auf deinem Gerät und, falls du ein Konto nutzt, in deiner Sicherung. Grundlage ist das berechtigte Interesse, öffentlich zugängliche Partien zu analysieren (Art. 6 Abs. 1 lit. f DSGVO). Wer nicht möchte, dass seine Partien hier ausgewertet werden, kann sich unter {mail} melden.", { mail: <Mail /> })}{" "}
+        {t("Ein Einladungs-Link zur Liga enthält nur die Spielernamen deiner Liga bei Lichess und Chess.com. Du verschickst ihn selbst, über unsere Server läuft er nicht.")}
       </p>
 
       <h3>{t("7. Konto und Synchronisierung (freiwillig)")}</h3>

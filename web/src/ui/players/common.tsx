@@ -14,7 +14,6 @@ import type { PlayerProfile } from "../../domain/profile";
 import type { StoredGame } from "../../domain/types";
 import { IconPlay, IconSync } from "../icons";
 import { useBulletPrefs } from "../useAnalysisPrefs";
-import { FORMATS, formatOptionLabel, PeriodSelect } from "../useProfile";
 import { t, dec, locale } from "../../i18n";
 
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -56,33 +55,6 @@ export function useQueue(): QueueState | null {
   const [q, setQ] = useState<QueueState | null>(null);
   useEffect(() => subscribeQueue(setQ), []);
   return q;
-}
-
-/** Format and period only: the colour filter would flip meaning between players. */
-export function PlayerFilters({
-  format,
-  date,
-  onFormat,
-  onDate,
-}: {
-  format: string;
-  date: string;
-  onFormat: (v: string) => void;
-  onDate: (v: string) => void;
-}) {
-  const { excludeBullet } = useBulletPrefs();
-  return (
-    <div class="filters">
-      <select value={format} onChange={(e) => onFormat(e.currentTarget.value)} aria-label={t("Bedenkzeit")}>
-        {FORMATS.map((f) => (
-          <option key={f} value={f}>
-            {formatOptionLabel(f, excludeBullet)}
-          </option>
-        ))}
-      </select>
-      <PeriodSelect value={date} onChange={onDate} />
-    </div>
-  );
 }
 
 /** How old the friends' games are; opening the page loads the ones that are due (see refreshFriends). */

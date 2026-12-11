@@ -35,11 +35,12 @@ import {
 } from "../../domain/players";
 import type { StoredGame } from "../../domain/types";
 import { locale, t } from "../../i18n";
-import { IconCheck, IconPlayers, IconPlus } from "../icons";
+import { IconCheck } from "../icons";
 import { Foot, Hero, HeroStat, WdlBar } from "../kit";
 import { navigate } from "../router";
 import { useBulletPrefs } from "../useAnalysisPrefs";
 import { Avatar, plural, toneOf } from "./common";
+import { InviteButton } from "./Invite";
 import { WeekWrap } from "./LigaWrap";
 
 // The ticker is for a glance: the newest events only.
@@ -237,7 +238,7 @@ function goalText(g: WeekGoal, name: (id: string) => string): { title: string; s
 type View = "week" | "season" | "strength";
 
 export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
-  const { friends, league, now, week, mePic } = useLiga(players, games, me);
+  const { league, now, week, mePic } = useLiga(players, games, me);
   const [view, setView] = useState<View>("week");
   const { excludeBullet } = useBulletPrefs();
   const season = seasonOf(now);
@@ -265,21 +266,6 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
   }, [league, now, me]);
   const goals = useMemo(() => (me.length ? { list: weekGoals(league, now), perfect: perfectWeeks(league, now) } : null), [league, now, me]);
   const ticker = useMemo(() => ligaTicker(league, weekStartOf(now), weekEndOf(now), WEEK_MIN_GAMES).slice(0, TICKER_MAX), [league, now]);
-
-  if (!friends.length) {
-    return (
-      <div class="empty">
-        <span class="liga-empty-icon" aria-hidden="true">
-          <IconPlayers />
-        </span>
-        <h3>{t("Starte deine eigene Liga")}</h3>
-        <p>{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Jede Woche spielt ihr um Liga-Punkte, am Sonntag steht fest, wer vorn liegt.")}</p>
-        <button class="btn primary" onClick={() => navigate({ view: "players", tab: "alle" })}>
-          <IconPlus /> {t("Freunde hinzufügen")}
-        </button>
-      </div>
-    );
-  }
 
   const mine = week.find((r) => r.is_me);
   const stand = standing(week, WEEK_MIN_GAMES);
@@ -329,9 +315,12 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
             { k: LIGA_K, days: LEVEL_DAYS, week: WEEK_MIN_GAMES, season: SEASON_MIN_GAMES },
           )}
         </Foot>
-        <button class="btn small liga-more" onClick={() => navigate({ view: "players", tab: "saison" })}>
-          {t("Zur Saison")}
-        </button>
+        <div class="row liga-more">
+          <button class="btn small" onClick={() => navigate({ view: "players", tab: "saison" })}>
+            {t("Zur Saison")}
+          </button>
+          <InviteButton players={players} games={games} me={me} />
+        </div>
       </section>
 
       <div class="span-5 liga-side">

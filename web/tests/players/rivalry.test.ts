@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildCrosstable, crossHighlights, duelInsights, groupMomentum, openingPreview } from "../../src/domain/players";
+import { buildCrosstable, duelInsights, groupMomentum, openingPreview } from "../../src/domain/players";
 import type { RawGame } from "../../src/domain/metrics";
 import type { PlayerProfile } from "../../src/domain/profile";
 import type { MoveData } from "../../src/domain/types";
@@ -77,20 +77,6 @@ describe("crosstable", () => {
       [8.5, 13],
       [3.5, 12],
     ]);
-  });
-
-  it("names your hardest and favourite opponent, the closest rivalry and the longest run", () => {
-    const h = crossHighlights(t);
-    const of = (kind: string) => h.find((x) => x.kind === kind)!;
-    expect([of("nemesis").b.id, of("nemesis").cell.points]).toEqual(["Max", 1]);
-    expect([of("favorite").b.id, of("favorite").clear]).toEqual(["Ida", true]);
-    // 1:5 from six games is not yet proof that Max is the better one.
-    expect(of("nemesis").clear).toBe(false);
-    expect([of("rivalry").a.id, of("rivalry").b.id, of("rivalry").cell.games]).toEqual(["Max", "Ida", 7]);
-    expect([of("streak").a.id, of("streak").cell.streak]).toEqual(["ich", { kind: "win", count: 5 }]);
-    // Three games against Max: too few for a nemesis, but his three wins in a row are a run.
-    const few = buildCrosstable([member("ich", true), member("Max")], games.slice(5, 8));
-    expect(crossHighlights(few).map((x) => [x.kind, x.a.id])).toEqual([["streak", "Max"]]);
   });
 });
 

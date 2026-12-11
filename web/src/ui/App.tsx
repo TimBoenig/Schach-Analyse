@@ -102,7 +102,7 @@ function page(r: Route) {
       {r.view === "board" && <FreeBoardView key={r.fen ?? ""} fen={r.fen} />}
       {(r.view === "profile" || r.view === "insights" || r.view === "moves") && <StatsPage />}
       {r.view === "development" && <DevelopmentView />}
-      {r.view === "players" && <PlayersView key={r.playerId ?? r.tab ?? ""} playerId={r.playerId} tab={r.tab} />}
+      {r.view === "players" && <PlayersView key={r.playerId ?? r.tab ?? ""} playerId={r.playerId} tab={r.tab} invite={r.invite} />}
       {r.view === "trophies" && <TrophiesView key={r.playerId ?? ""} playerId={r.playerId} />}
       {r.view === "openings" && <OpeningsView />}
       {r.view === "training" && (

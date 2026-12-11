@@ -17,6 +17,8 @@ describe("router", () => {
       { view: "players" },
       { view: "moves" },
       { view: "players", tab: "saison" },
+      { view: "players", invite: "c:tim_b~l:Tim-B,l:lena99" },
+      { view: "players", invite: "" },
       { view: "trophies" },
       { view: "trophies", playerId: "max-2" },
       { view: "players", playerId: "max-2" },

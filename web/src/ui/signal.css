@@ -145,22 +145,6 @@
   font-size: 23px;
 }
 
-/* The flat mark beside the league headline (was a 3D cup). */
-.lg-hero-mark {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.lg-hero-mark svg {
-  width: 26px;
-  height: 26px;
-}
-
 /* ---------- the journey: one line in the accent colour ---------- */
 
 .journey-bar {

@@ -43,7 +43,7 @@ import { useNarrow } from "./useNarrow";
 import { AreaChart, ratingSeriesPoints, StackBar } from "./charts";
 import { RecentGames } from "./home/Recent";
 import { StyleAxes } from "./profile/Findings";
-import { IconEye, IconPlay, IconPlus, IconSync, IconTrash } from "./icons";
+import { IconEye, IconPlay, IconPlayers, IconPlus, IconSync, IconTrash } from "./icons";
 import { loadedAgo, SPEED_DE } from "./labels";
 import { navigate, type PlayersTab, toHash } from "./router";
 import { CoachAvatar } from "./Coach";
@@ -51,6 +51,7 @@ import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { AnalyzeFriends, Avatar, FriendsFresh, gamesOf, pct0, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
 import { SaisonPage } from "./players/Saison";
+import { InviteDialog } from "./players/Invite";
 import { LigaPage, myAccount, WeekDuelCard } from "./players/Liga";
 import { DuelStory, FaceOff, NextGameCard, TaleOfTape, TippingCard } from "./players/Rivalry";
 import { t, tj } from "../i18n";
@@ -200,7 +201,7 @@ function AddPlayerDialog({
       <label class="toggle-row">
         <input type="checkbox" checked={friend} onChange={(e) => setFriend(e.currentTarget.checked)} />
         <span>
-          <strong>{t("In die Freundes-Rangliste aufnehmen")}</strong>
+          <strong>{t("In die Liga aufnehmen")}</strong>
           <small class="faint">{t("Ohne Haken nur als Gegner zum Ausspionieren.")}</small>
         </span>
       </label>
@@ -259,7 +260,7 @@ function cardData(p: TrackedPlayer, all: StoredGame[], me: string[]): PlayerCard
 }
 
 const SECTIONS: [string, boolean, string][] = [
-  [t("Freunde"), true, t("in Rangliste und Vergleich")],
+  [t("Freunde"), true, t("in Liga und Vergleich")],
   [t("Gegner"), false, t("zum Ausspähen vor der Partie")],
 ];
 
@@ -343,17 +344,64 @@ function H2HLine({ h, name }: { h: HeadToHead; name: string }) {
   );
 }
 
-function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
-  const [adding, setAdding] = useState<{ username: string; source: AddSource } | null | undefined>(undefined);
-  const cards = useMemo(() => orderPlayers(players.map((p) => cardData(p, games, me))), [players, games, me]);
-  const suggestions = useMemo(
-    () => frequentOpponents(games, me, players.flatMap(playerUsernames)).slice(0, 6),
-    [games, me, players],
-  );
+type Adding = { username: string; source: AddSource };
+
+/** The opponents the user met most often and does not follow yet, with a button to add each. */
+function Suggestions({ players, games, me, limit, onAdd }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[]; limit: number; onAdd: (a: Adding) => void }) {
+  const suggestions = useMemo(() => frequentOpponents(games, me, players.flatMap(playerUsernames)).slice(0, limit), [games, me, players, limit]);
   const sourceOf = (username: string): AddSource => {
     const g = games.find((x) => [x.white, x.black].some((n) => n.toLowerCase() === username.toLowerCase()));
     return g?.source === "lichess" || g?.source === "chesscom" ? g.source : "other";
   };
+  if (!suggestions.length) return null;
+  return (
+    <section class="card tile">
+      <div class="tile-head">
+        <h3>{t("Deine häufigsten Gegner")}</h3>
+        <span class="tile-sub">{t("aus deinen Partien")}</span>
+      </div>
+      <div class="suggest-list">
+        {suggestions.map((s) => (
+          <div class="suggest-row" key={s.username}>
+            <span>
+              <strong>{s.username}</strong>
+              <span class="faint small">
+                {" "}
+                {t("· {n} · du holst {n2}", { n: plural(s.games, t("Partie"), t("Partien")), n2: pct0(s.score_pct) })}
+              </span>
+            </span>
+            <button class="btn small" onClick={() => onAdd({ username: s.username, source: sourceOf(s.username) })}>
+              <IconPlus />  {t("Hinzufügen")}
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The league before the first friend: what it is, and the opponents the user already knows as a start. */
+function LigaStart({ players, games, me, onAdd }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[]; onAdd: (a: Adding | null) => void }) {
+  return (
+    <>
+      <div class="empty">
+        <span class="liga-empty-icon" aria-hidden="true">
+          <IconPlayers />
+        </span>
+        <h3>{t("Starte deine eigene Liga")}</h3>
+        <p>{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Jede Woche spielt ihr um Liga-Punkte, am Sonntag steht fest, wer vorn liegt.")}</p>
+        <button class="btn primary" onClick={() => onAdd(null)}>
+          <IconPlus /> {t("Freunde hinzufügen")}
+        </button>
+      </div>
+      <Suggestions players={players} games={games} me={me} limit={3} onAdd={onAdd} />
+    </>
+  );
+}
+
+function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
+  const [adding, setAdding] = useState<Adding | null | undefined>(undefined);
+  const cards = useMemo(() => orderPlayers(players.map((p) => cardData(p, games, me))), [players, games, me]);
 
   return (
     <>
@@ -363,7 +411,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
           <h3>{t("Noch keine Spieler")}</h3>
           <p>
             
-            {t("Füge Freunde oder Gegner mit ihrem Lichess- oder Chess.com-Namen hinzu. Die App lädt ihre Partien, zeigt dir, mit welchen Eröffnungen und Taktiken du sie schlägst, und vergleicht euch in einer Rangliste.")}
+            {t("Füge Freunde oder Gegner mit ihrem Lichess- oder Chess.com-Namen hinzu. Die App lädt ihre Partien, zeigt dir, mit welchen Eröffnungen und Taktiken du sie schlägst, und lässt euch jede Woche in einer Liga gegeneinander antreten.")}
           </p>
           <button class="btn primary" onClick={() => setAdding(null)}>
             <IconPlus />  {t("Spieler hinzufügen")}
@@ -428,7 +476,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
         <details class="card tile hidden-players">
           <summary>
             <strong>{t("Ausgeblendet")}</strong>
-            <span class="faint small"> {t(" · {n}, nicht in Rangliste und Vergleich", { n: plural(cards.hidden.length, t("Spieler"), t("Spieler")) })}</span>
+            <span class="faint small"> {t(" · {n}, nicht in Liga und Vergleich", { n: plural(cards.hidden.length, t("Spieler"), t("Spieler")) })}</span>
           </summary>
           <div class="suggest-list">
             {cards.hidden.map((c) => (
@@ -449,30 +497,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
         </details>
       )}
 
-      {suggestions.length > 0 && (
-        <section class="card tile">
-          <div class="tile-head">
-            <h3>{t("Deine häufigsten Gegner")}</h3>
-            <span class="tile-sub">{t("aus deinen Partien")}</span>
-          </div>
-          <div class="suggest-list">
-            {suggestions.map((s) => (
-              <div class="suggest-row" key={s.username}>
-                <span>
-                  <strong>{s.username}</strong>
-                  <span class="faint small">
-                    {" "}
-                    {t("· {n} · du holst {n2}", { n: plural(s.games, t("Partie"), t("Partien")), n2: pct0(s.score_pct) })}
-                  </span>
-                </span>
-                <button class="btn small" onClick={() => setAdding({ username: s.username, source: sourceOf(s.username) })}>
-                  <IconPlus />  {t("Hinzufügen")}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <Suggestions players={players} games={games} me={me} limit={6} onAdd={setAdding} />
 
       {adding !== undefined && (
         <AddPlayerDialog
@@ -761,7 +786,7 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
       {busy && <p class="small muted">{busy}</p>}
       {player.hidden && (
         <div class="notice row" style={{ marginBottom: "12px", gap: "10px", flexWrap: "wrap" }}>
-          <span>{t("{name} ist ausgeblendet und zählt nicht in der Rangliste.", { name: player.name })}</span>
+          <span>{t("{name} ist ausgeblendet und zählt nicht in der Liga.", { name: player.name })}</span>
           <button class="btn small" onClick={() => void updatePlayer(player.id, { hidden: false })}>
             <IconEye />  {t("Wieder einblenden")}
           </button>
@@ -955,15 +980,15 @@ function PlayerSettings({ player }: { player: TrackedPlayer }) {
         <input type="checkbox" checked={player.friend} onChange={(e) => void updatePlayer(player.id, { friend: e.currentTarget.checked })} />
         <span>
           <strong>{t("Freund")}</strong>
-          <small class="faint">{t("Freunde werden in der Rangliste mit dir verglichen und bekommen eine ausführlichere Seite.")}</small>
+          <small class="faint">{t("Freunde spielen in deiner Liga mit und bekommen eine Duell-Seite.")}</small>
         </span>
       </label>
       <label class="toggle-row">
         <input type="checkbox" checked={player.hidden} onChange={(e) => void updatePlayer(player.id, { hidden: e.currentTarget.checked })} />
         <span>
-          <strong>{t("In Rangliste und Vergleich ausblenden")}</strong>
+          <strong>{t("In Liga und Vergleich ausblenden")}</strong>
           <small class="faint">
-            {t("{name} bleibt gespeichert, zählt aber nicht in der Rangliste und steht in der Spielerliste unter „Ausgeblendet“. Diese Seite bleibt erreichbar.", { name: player.name })}
+            {t("{name} bleibt gespeichert, zählt aber nicht in der Liga und steht in der Spielerliste unter „Ausgeblendet“. Diese Seite bleibt erreichbar.", { name: player.name })}
           </small>
         </span>
       </label>
@@ -1003,8 +1028,10 @@ function PlayerSettings({ player }: { player: TrackedPlayer }) {
 
 // ---------- page ----------
 
-export function PlayersView({ playerId, tab }: { playerId?: string; tab?: PlayersTab }) {
+export function PlayersView({ playerId, tab, invite }: { playerId?: string; tab?: PlayersTab; invite?: string }) {
   const { players, games, me } = useData();
+  // Lives here, not in the start screen: that one is gone as soon as the first friend is saved, while their games still load.
+  const [adding, setAdding] = useState<Adding | null | undefined>(undefined);
   usePageGuide("players", Boolean(players) && !playerId);
   if (!players) {
     return (
@@ -1031,9 +1058,13 @@ export function PlayersView({ playerId, tab }: { playerId?: string; tab?: Player
         <SaisonPage players={players} games={games} me={me} />
       ) : tab === "alle" ? (
         <PlayerList players={players} games={games} me={me} />
-      ) : (
+      ) : rankedFriends(players).length ? (
         <LigaPage players={players} games={games} me={me} />
+      ) : (
+        <LigaStart players={players} games={games} me={me} onAdd={setAdding} />
       )}
+      {adding !== undefined && <AddPlayerDialog initial={adding ?? undefined} onClose={() => setAdding(undefined)} />}
+      {invite !== undefined && <InviteDialog invite={invite} players={players} me={me} />}
     </div>
   );
 }

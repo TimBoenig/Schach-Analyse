@@ -3,21 +3,16 @@ import { describe, expect, it } from "vitest";
 import { isBotGame, withoutBots } from "../../src/domain/metrics";
 import type { RawGame } from "../../src/domain/metrics/models";
 import {
-  archetypes,
   buildRanking,
-  climbPlan,
   groupRecords,
   pairForecastOf,
   playerStrength,
   probStronger,
-  qualityMap,
   type RankInput,
   type Ranking,
-  simulateTournament,
   strengthGap,
-  whatIf,
 } from "../../src/domain/players";
-import { pairShift, PLAN_GAMES } from "../../src/domain/players/league";
+import { pairShift } from "../../src/domain/players/league";
 import { rankOdds } from "../../src/domain/players/strength";
 import { toLichessBlitz } from "../../src/domain/profile/fide";
 import { buildPlayerProfile } from "../../src/domain/profile";
@@ -233,37 +228,6 @@ describe("ranking", () => {
     expect(f.p).toBeGreaterThan(0.5);
     expect(f.low).toBeLessThan(f.p);
     expect(f.high).toBeGreaterThan(f.p);
-  });
-
-  it("simulates the tournament from the strengths, the same way every time", () => {
-    const t1 = simulateTournament(all, () => null, { runs: 1500 })!;
-    const t2 = simulateTournament(all, () => null, { runs: 1500 })!;
-    expect(t1.rows).toEqual(t2.rows);
-    expect(t1.rows[0].id).toBe("Ana");
-    expect(t1.rows.reduce((s, r) => s + r.win, 0)).toBeCloseTo(1, 6);
-  });
-
-  it("plans the climb in games and errors from the same model, and the simulator agrees", () => {
-    const plan = climbPlan(all, "Ben")!;
-    expect(plan.target!.id).toBe("Ana");
-    expect(plan.gap).toBeGreaterThan(0);
-    expect(plan.gap_elo).toBeGreaterThanOrEqual(0);
-    if (plan.points !== null) {
-      expect(plan.points).toBeGreaterThan(plan.points_expected);
-      expect(whatIf(all, "Ben", plan.points, 0)!.rank).toBe(1);
-      expect(whatIf(all, "Ben", plan.points - 0.5, 0)!.rank).toBe(2);
-    }
-    // At the expected score nothing changes.
-    const same = whatIf(all, "Ben", plan.points_expected, 0)!;
-    expect(Math.abs(same.value - all.rows[1].strength!.value)).toBeLessThan(5);
-    expect(PLAN_GAMES).toBe(20);
-    expect(plan.chaser!.id).toBe("Cem");
-  });
-
-  it("names no type without enough analysed games and no practice gap within the noise", () => {
-    const types = archetypes(all);
-    for (const r of all.rows) expect(types[r.id].title).toBe("Noch offen");
-    expect(qualityMap(all)).toBeNull();
   });
 });
 

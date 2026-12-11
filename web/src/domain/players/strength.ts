@@ -504,18 +504,6 @@ export function rankOdds(estimates: StrengthEstimate[], seed: number, runs = RAN
   });
 }
 
-/**
- * Strength if the player scored `points` more from `games` further games at
- * their usual opponents' level (results part only; move quality unchanged).
- */
-export function projectedStrength(e: StrengthEstimate, games: number, points: number, errorCut = 0): number {
-  const extra = Array.from({ length: games }, (_, i) => ({ opp: e.results.avg_opp, score: i < Math.floor(points) ? 1 : i === Math.floor(points) && points % 1 ? 0.5 : 0 }));
-  const r = games ? resultsPart([...e.results.sample, ...extra]) : e.results;
-  // Fewer errors per move lower the error ratio by the same share.
-  const q = e.quality ? { value: e.quality.value - QUALITY_K * Math.log(1 - errorCut), se: e.quality.se, k_sd: e.quality.k_sd, noise_se: e.quality.noise_se } : null;
-  return combineParts(r, q).value;
-}
-
 /** A value of the common scale as the shown Elo number. */
 export function eloText(value: number): string {
   return String(lichessBlitzToElo(value));

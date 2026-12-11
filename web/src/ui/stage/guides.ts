@@ -217,7 +217,7 @@ export const PAGE_GUIDES: Record<GuideId, PageGuideText> = {
         illus: "players",
         points: [
           { title: t("Jede Woche neu"), text: t("Von Montag bis Sonntag sammelt ihr Liga-Punkte. Ein Sieg gegen Stärkere bringt mehr.") },
-          { title: t("Freunde"), text: t("Landen in deiner Liga und im direkten Vergleich mit dir.") },
+          { title: t("Freunde"), text: t("Landen in deiner Liga und im Duell mit dir. Mit dem Einladungs-Link haben sie dieselbe Liga bei sich.") },
           { title: t("Gegner"), text: t("Tippe einen Spieler an: Stil, Eröffnungen und typische Fehler.") },
         ],
       },
