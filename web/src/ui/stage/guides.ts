@@ -209,14 +209,14 @@ export const PAGE_GUIDES: Record<GuideId, PageGuideText> = {
     ],
   },
   players: {
-    title: t("Spieler"),
+    title: t("Liga"),
     steps: [
       {
-        say: t("Lerne deine Gegner kennen."),
-        sub: t("Füge Spieler mit ihrem Namen hinzu. Ich hole ihre Partien und analysiere sie wie deine."),
+        say: t("Deine Liga mit Freunden."),
+        sub: t("Füge Spieler mit ihrem Namen hinzu. Ich hole ihre Partien von selbst und analysiere sie wie deine."),
         illus: "players",
         points: [
-          { title: t("Aktuell"), text: t("Was seit deinem letzten Besuch bei deinen Freunden los war.") },
+          { title: t("Jede Woche neu"), text: t("Von Montag bis Sonntag sammelt ihr Liga-Punkte. Ein Sieg gegen Stärkere bringt mehr.") },
           { title: t("Freunde"), text: t("Landen in deiner Liga und im direkten Vergleich mit dir.") },
           { title: t("Gegner"), text: t("Tippe einen Spieler an: Stil, Eröffnungen und typische Fehler.") },
         ],

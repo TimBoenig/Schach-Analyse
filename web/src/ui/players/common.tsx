@@ -5,17 +5,17 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { type Account, useAvatar } from "../../app/avatars";
 import { enqueue, subscribeQueue, type QueueState } from "../../app/analysisService";
-import { importAllPlayers } from "../../app/players";
+import { importAllPlayers, refreshFriends, staleFriends } from "../../app/players";
 import { buildProfileInWorker } from "../../app/profileClient";
 import { isBulletGame } from "../../domain/analysisDepth";
 import { getUserColor } from "../../domain/metrics";
-import { playerUsernames, type TrackedPlayer } from "../../domain/players";
+import { playerUsernames, rankedFriends, type TrackedPlayer } from "../../domain/players";
 import type { PlayerProfile } from "../../domain/profile";
 import type { StoredGame } from "../../domain/types";
 import { IconPlay, IconSync } from "../icons";
 import { useBulletPrefs } from "../useAnalysisPrefs";
 import { FORMATS, formatOptionLabel, PeriodSelect } from "../useProfile";
-import { t, dec } from "../../i18n";
+import { t, dec, locale } from "../../i18n";
 
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 export const pct0 = (v: number | null | undefined) => (v === null || v === undefined || Number.isNaN(v) ? "–" : `${Math.round(v)} %`);
@@ -82,6 +82,27 @@ export function PlayerFilters({
       </select>
       <PeriodSelect value={date} onChange={onDate} />
     </div>
+  );
+}
+
+/** How old the friends' games are; opening the page loads the ones that are due (see refreshFriends). */
+export function FriendsFresh({ players }: { players: TrackedPlayer[] }) {
+  const [busy, setBusy] = useState(() => staleFriends(players, Date.now()).length > 0);
+  useEffect(() => {
+    void refreshFriends()
+      .catch(() => 0)
+      .finally(() => setBusy(false));
+  }, []);
+  const loaded = rankedFriends(players).flatMap((p) => (p.accounts.some((a) => a.source !== "other") ? [p.imported_at ?? 0] : []));
+  if (!loaded.length) return null;
+  // The oldest load counts: the table is only as fresh as its stalest player.
+  const min = Math.round((Date.now() - Math.min(...loaded)) / 60_000);
+  const rel = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+  const ago = min < 60 ? rel.format(-min, "minute") : min < 2880 ? rel.format(-Math.round(min / 60), "hour") : rel.format(-Math.round(min / 1440), "day");
+  return (
+    <p class="faint small" role="status">
+      {busy ? t("Lade neue Partien deiner Freunde …") : Math.min(...loaded) ? t("Partien der Freunde: Stand {ago}", { ago }) : t("Partien der Freunde: noch nicht geladen")}
+    </p>
   );
 }
 

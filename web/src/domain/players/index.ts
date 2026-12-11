@@ -31,5 +31,5 @@ export { AREAS, eloText, MIN_QUALITY_GAMES, MIN_RATED_GAMES, playerStrength, pro
 export type { Area, AreaStrength, RankOdds, StrengthEstimate, StrengthReport } from "./strength";
 export { advanceSnapshots, movements, SNAPSHOT_GAP_MS, snapshotOf } from "./movement";
 export type { Movement, Snapshot, SnapshotPair, SnapshotRow } from "./movement";
-export { buildPlayersFeed, FEED_DAYS, FEED_MIN_RATED, feedSince, nextVisit, QUIET_DAYS, STREAK_MIN, VISIT_GAP_S } from "./feed";
-export type { DuelTally, FeedGame, FeedMember, FriendNow, PlayersFeed, VisitPair } from "./feed";
+export { DUEL_WEEKS, LEVEL_DAYS, LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, SEASON_MIN_GAMES, seasonOf, STREAK_MIN, UPSET_EXPECTED, WEEK_MIN_GAMES, weekDuels, weekEndOf, weekNumber, weekRival, weekStartOf } from "./liga";
+export type { LigaGame, LigaMember, LigaPlayer, LigaRow, TickerEvent, TickerKind, WeekDuels } from "./liga";

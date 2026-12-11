@@ -17,7 +17,7 @@ vi.mock("../../src/api/import", () => ({
   }),
 }));
 
-const { addPlayer, importAllPlayers, importPlayerGames, loadPlayers, updatePlayer } = await import("../../src/app/players");
+const { addPlayer, AUTO_REFRESH_MS, importAllPlayers, importPlayerGames, loadPlayers, refreshFriends, updatePlayer } = await import("../../src/app/players");
 const { resetDbConnection } = await import("../../src/storage/db");
 
 beforeEach(async () => {
@@ -61,5 +61,24 @@ describe("hiding tracked players", () => {
     expect([res.result.imported, res.failed]).toEqual([2, [{ source: "chesscom", username: "alt" }]]);
     const only = await addPlayer({ accounts: [{ source: "chesscom", username: "weg" }], friend: false });
     await expect(importPlayerGames(only)).rejects.toThrow("umbenannt");
+  });
+});
+
+describe("automatic friend refresh", () => {
+  it("loads the shown friends whose last load is three hours old, in one shared run, and asks a failing account only once", async () => {
+    const add = (username: string, friend = true) => addPlayer({ accounts: [{ source: "lichess", username }], friend });
+    const now = Date.now();
+    await updatePlayer((await add("Faellig")).id, { imported_at: now - AUTO_REFRESH_MS });
+    await updatePlayer((await add("Frisch")).id, { imported_at: now - AUTO_REFRESH_MS + 120_000 });
+    await updatePlayer((await add("Versteckt")).id, { hidden: true });
+    await add("Gegner", false);
+    await add("kaputt");
+
+    expect(await Promise.all([refreshFriends(now), refreshFriends(now)])).toEqual([2, 2]);
+    expect(calls).toEqual(["Faellig", "kaputt"]);
+
+    calls.length = 0;
+    expect(await refreshFriends(now + 60_000)).toBe(0);
+    expect(calls).toEqual([]);
   });
 });
