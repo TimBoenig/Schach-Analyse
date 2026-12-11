@@ -9127,4 +9127,12 @@ export const EN: Record<string, string> = {
   "Absprung: neue Besucher, die weder die App öffnen noch einen Import starten": "Bounce: new visitors who neither open the app nor start an import",
   "Gerät": "Device",
   "Absprung": "Bounce",
+  "Den Clip im Editor weiter bearbeiten: Texte, Szenen, Effekte": "Keep editing the clip in the editor: texts, scenes, effects",
+  "Im Editor weiter": "Continue in editor",
+  "Virales Short": "Viral short",
+  "Der schnellste Weg: bester Moment aus deinen Partien oder eine Falle, fertig geschnitten für TikTok, Reels und Shorts": "The fastest way: the best moment of your games or a trap, cut and ready for TikTok, Reels and Shorts",
+  "Momente werden gesucht …": "Finding moments …",
+  "Das Bild ist {f}. TikTok, Reels und Shorts spielen 9:16 im ganzen Bildschirm, alles andere bekommt Ränder und wirkt kleiner.": "The picture is {f}. TikTok, Reels and Shorts play 9:16 full screen, anything else gets bars and looks smaller.",
+  "In den ersten {s} Sekunden passiert nichts. Die Apps zählen, wer in dieser Zeit weiterwischt: Fang mit dem Zug oder einem Hook-Satz an.": "Nothing happens in the first {s} seconds. The apps count who swipes away in that time: open with the move or a hook line.",
+  "Das Video hat keinen Ton. Im Feed läuft alles mit Ton, ein stummes Short wird weggewischt.": "The video has no sound. Everything in the feed plays with sound, a silent short gets swiped away.",
 };
