@@ -1,7 +1,7 @@
 // Vercel function behind the social media dashboard (admin only): POST /api/social
 //   {action:"status"}                    → which keys/platforms the server has
 //   {action:"reddit-scan", subs}         → new posts of those subreddits (read-only)
-//   {action:"reddit-draft", post, facts} → a copy-ready reply for one scanned post (needs ANTHROPIC_API_KEY)
+//   {action:"reddit-draft", post, facts} → a copy-ready reply for one scanned post (needs GEMINI_API_KEY or ANTHROPIC_API_KEY)
 //   {action:"data"}                      → accounts, posts, daily numbers (no tokens)
 //   {action:"connect", platform}         → {url} to the platform's login page
 //   {action:"sync", platform}            → fetches the platform now

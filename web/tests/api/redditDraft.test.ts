@@ -44,21 +44,47 @@ describe("draftProblems", () => {
 describe("draftReply", () => {
   it("returns a clean first draft untouched", async () => {
     const { client, calls } = fakeClient("Check what the last move attacked before you play.");
-    const r = await draftReply(KEY, post, ["fact"], client);
+    const r = await draftReply(KEY, post, ["fact"], { claude: client });
     expect(r).toEqual({ ok: true, skip: false, text: "Check what the last move attacked before you play.", warnings: [] });
     expect(calls).toHaveLength(1);
   });
   it("asks once for a rewrite with the complaints, then reports what is left", async () => {
     const { client, calls } = fakeClient("Great question! Check first.", "Great question! Look first.");
-    const r = await draftReply(KEY, post, [], client);
+    const r = await draftReply(KEY, post, [], { claude: client });
     expect(calls).toHaveLength(2);
     expect(JSON.stringify(calls[1].messages)).toContain("great question");
     expect(r).toMatchObject({ ok: true, skip: false, text: "Great question! Look first." });
     expect(r.ok && r.warnings.length).toBeGreaterThan(0);
   });
   it("passes SKIP on and refuses without a key", async () => {
-    expect(await draftReply(KEY, post, [], fakeClient("SKIP").client)).toEqual({ ok: true, skip: true, text: "", warnings: [] });
+    expect(await draftReply(KEY, post, [], { claude: fakeClient("SKIP").client })).toEqual({ ok: true, skip: true, text: "", warnings: [] });
     expect(await draftReply({}, post, [])).toMatchObject({ ok: false, status: 503, error: "ai-not-configured" });
+  });
+});
+
+describe("draftReply with Gemini", () => {
+  const env = { GEMINI_API_KEY: "g-test-key-0123456789" };
+  const reply = (text: string, status = 200) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status });
+    }) as unknown as typeof fetch;
+    return { fetchImpl, calls };
+  };
+  it("sends the key in a header, the rules as system instruction, and returns the text", async () => {
+    const { fetchImpl, calls } = reply("Check what the last move attacked.");
+    const r = await draftReply(env, post, ["fact"], { fetch: fetchImpl });
+    expect(r).toMatchObject({ ok: true, skip: false, text: "Check what the last move attacked." });
+    expect(calls[0].url).not.toContain("g-test-key");
+    expect((calls[0].init.headers as Record<string, string>)["x-goog-api-key"]).toBe(env.GEMINI_API_KEY);
+    expect(String(calls[0].init.body)).toContain("systemInstruction");
+  });
+  it("maps a rejected key and prefers Gemini when both keys are set", async () => {
+    expect(await draftReply(env, post, [], { fetch: reply("x", 403).fetchImpl })).toMatchObject({ ok: false, status: 503, error: "ai-key-invalid" });
+    const both = reply("Look first.");
+    await draftReply({ ...env, ...KEY }, post, [], { fetch: both.fetchImpl });
+    expect(both.calls).toHaveLength(1);
   });
 });
 
