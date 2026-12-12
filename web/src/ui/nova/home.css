@@ -278,6 +278,16 @@
   font-weight: 700;
   animation: none;
 }
+@media (max-width: 560px) {
+  /* Fourteen tiles were 18 px taps: the ten newest, tall enough for a thumb. */
+  .ar-ribbon-tile {
+    height: 40px;
+    font-size: 13px;
+  }
+  .ar-ribbon-tile:nth-last-child(n + 11) {
+    display: none;
+  }
+}
 .ar-ribbon-tile.win {
   background: var(--pos-soft);
   color: var(--win);
@@ -453,8 +463,8 @@
 }
 .recent-sub {
   overflow: hidden;
-  color: var(--text-3);
-  font-size: 12.5px;
+  color: var(--text-2);
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -469,8 +479,8 @@
   font-weight: 650;
 }
 .recent-blunders {
-  color: var(--text-3);
-  font-size: 12px;
+  color: var(--text-2);
+  font-size: 13px;
   white-space: nowrap;
 }
 
