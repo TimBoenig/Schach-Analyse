@@ -53,4 +53,4 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 
 ## Videos
 
-A promo video is one command, not new code: `python scripts/video.py make RECIPE --seed N` (recipes: `python scripts/video.py list`, shots: `python scripts/video.py shots`). Judge it from the printed storyboard; look at a contact sheet (`sheet`) only when a shot is new. For a new idea write a recipe or a plan (JSON) from existing shots first, and add a shot to `web/video/director.ts` only when no existing one fits.
+A promo video is one command, not new code: `python scripts/video.py make RECIPE --seed N` (recipes: `python scripts/video.py list`, shots: `python scripts/video.py shots`). Judge it from the printed storyboard; look at a contact sheet (`sheet`) only when a shot is new. For a new idea write a recipe or a plan (JSON) from existing shots first, and add a shot to `web/video/director.ts` only when no existing one fits. For a song, add `--music SONG --on-beats` so the cuts land on its beats.
