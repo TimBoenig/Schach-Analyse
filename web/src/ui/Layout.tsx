@@ -107,11 +107,12 @@ export const AREAS: Area[] = [
   {
     id: "training",
     label: "Training",
-    hint: t("Tagesplan, Übungen, Fortschritt"),
+    hint: t("Tagesplan, Übungen, Endspiele, Fortschritt"),
     icon: IconTraining,
     sub: [
       { label: t("Heute"), about: "", route: { view: "training" }, match: is("training", (r) => !r.tab || r.tab === "heute") },
       { label: t("Übungen"), about: "", route: { view: "training", tab: "uebungen" }, match: is("training", (r) => r.tab === "uebungen") },
+      { label: t("Endspiele"), about: t("Die Endspiel-Schule: Lehrstellungen in Kapiteln, gegen die Engine ausgespielt, vom Bauern bis zum Endspielkönig."), route: { view: "training", tab: "endspiele" }, match: is("training", (r) => r.tab === "endspiele") },
       { label: t("Fortschritt"), about: "", route: { view: "training", tab: "fortschritt" }, match: is("training", (r) => r.tab === "fortschritt") },
     ],
   },

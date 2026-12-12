@@ -12,7 +12,7 @@ export const EBOARD_SLUG = "brett";
 /** Path segment of the arcade page under Spielen; never handed out as a bot id. */
 export const ARCADE_SLUG = "arcade";
 
-export type TrainingTab = "heute" | "uebungen" | "fortschritt";
+export type TrainingTab = "heute" | "uebungen" | "endspiele" | "fortschritt";
 export type SettingsTab = "analyse" | "daten";
 export type PlayersTab = "saison" | "alle";
 /** Pages of the admin area: usage numbers and the social media dashboard (the video studio is its own full-window view). */
@@ -88,7 +88,7 @@ export function parseHash(hash: string): Route {
     case "import":
       return { view: "games", import: true };
     case "training": {
-      const tab = (["heute", "uebungen", "fortschritt"] as const).find((tk) => tk === parts[1]);
+      const tab = (["heute", "uebungen", "endspiele", "fortschritt"] as const).find((tk) => tk === parts[1]);
       return { view: "training", tab, category: tab === "uebungen" ? parts[2] : undefined };
     }
     case "einstellungen": {

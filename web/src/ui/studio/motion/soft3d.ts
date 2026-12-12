@@ -51,6 +51,8 @@ export interface Pose {
   color: [number, number, number];
   /** 0 = matte, 1 = polished metal with a hard highlight. */
   metal?: number;
+  /** Sticker look: a border of this many pixels in this colour around the model's silhouette. */
+  outline?: [number, string];
 }
 
 // Light from the upper left front; H is halfway to the viewer, for the highlight.
@@ -103,6 +105,21 @@ export function drawSoft(ctx: CanvasRenderingContext2D, m: Soft, p: Pose): numbe
   const metal = p.metal ?? 0.6;
   ctx.save();
   ctx.lineJoin = "round";
+  if (p.outline) {
+    // Every visible triangle stroked thick in one colour grows the silhouette outward: a cut-out sticker's border.
+    ctx.lineWidth = p.outline[0] * 2;
+    ctx.strokeStyle = p.outline[1];
+    ctx.beginPath();
+    for (const t of order) {
+      for (let k = 0; k < 3; k++) {
+        const v = tri[t + k] * 3;
+        if (k) ctx.lineTo(p.x + tp[v] * p.size, p.y - tp[v + 1] * p.size);
+        else ctx.moveTo(p.x + tp[v] * p.size, p.y - tp[v + 1] * p.size);
+      }
+      ctx.closePath();
+    }
+    ctx.stroke();
+  }
   ctx.lineWidth = 0.9;
   for (const t of order) {
     const a = tri[t] * 3;
