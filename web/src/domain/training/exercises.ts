@@ -131,6 +131,8 @@ export interface PuzzleExercise extends Base {
   date: string;
   /** Kind of mistake made in the game here (hung piece, allowed fork, ...), for pattern drills. */
   motif?: ErrorMotif | null;
+  /** Lichess puzzles: the position before and the opponent move that leads into the puzzle. */
+  intro?: { fen: string; uci: string };
 }
 
 /** Replay one of the player's openings from move 1 with the player's side to move. */

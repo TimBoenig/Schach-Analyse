@@ -13,6 +13,7 @@ import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { EndgameSchool } from "./training/EndgameSchool";
 import { LibraryPage } from "./training/Library";
 import { ProgressPage } from "./training/Progress";
+import { PuzzlesPage } from "./training/Puzzles";
 import { Session } from "./training/Session";
 import type { SessionSpec } from "./training/shared";
 import { TodayPage } from "./training/Today";
@@ -27,6 +28,11 @@ const GAME_PREFIX = "partie-";
 export const MOTIF_PREFIX = "muster-";
 
 export function TrainingView({ tab = "heute", category }: { tab?: TrainingTab; category?: string }) {
+  // Puzzles need no own games, so they work before the first import (and skip the profile build).
+  return tab === "puzzles" ? <PuzzlesPage header={<PageHeader />} /> : <OwnTraining tab={tab} category={category} />;
+}
+
+function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; category?: string }) {
   const tk = useTraining();
   const [session, setSession] = useState<SessionSpec | null>(null);
   const [autoStarted, setAutoStarted] = useState(false);

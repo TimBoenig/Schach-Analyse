@@ -65,3 +65,19 @@ export {
   weekView,
 } from "./overview";
 export type { Activity, ActivityDay, CategoryOverview, DayState, ExerciseState, LogTotals, PartResult, PoolTotals, SessionResult, WeekDayView, WeekView } from "./overview";
+export {
+  expectedScore,
+  NEW_PUZZLE_STATE,
+  parsePuzzles,
+  pickPuzzle,
+  PUZZLE_THEMES,
+  puzzleExercise,
+  puzzleStreak,
+  puzzleTotals,
+  ratingDelta,
+  recordPuzzle,
+  seriesTarget,
+  TARGET_BELOW,
+  themeRates,
+} from "./puzzles";
+export type { LichessPuzzle, PuzzleRow, PuzzleState } from "./puzzles";
