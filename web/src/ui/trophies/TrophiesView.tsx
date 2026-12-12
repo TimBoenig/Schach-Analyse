@@ -112,6 +112,9 @@ function useFresh(report: TrophyReport | null): Set<string> {
   return fresh;
 }
 
+/** Cards a list shows before "Alle zeigen". */
+const SHORT = 6;
+
 /** Name as the card shows it: a locked secret trophy sorts last so the order does not give it away. */
 const shownName = (s: TrophyState) => (s.def.secret && !s.unlocked ? "\uffff" : s.def.name);
 
@@ -358,6 +361,8 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
   const [holder, setHolder] = useState<Holder>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("tier");
+  // 237 cards in one go made the page 35,000 px long on a phone: each list starts short.
+  const [whole, setWhole] = useState<string[]>([]);
 
   // A link to #/trophaeen/<friend> opens with that friend picked.
   useEffect(() => {
@@ -418,6 +423,13 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
   });
   const toggleTier = (tier: Tier) => setTiers((cur) => (cur.includes(tier) ? cur.filter((x) => x !== tier) : [...cur, tier]));
   const first = (a: TrophyState, b: TrophyState) => Number(b.unlocked) - Number(a.unlocked) || b.progress - a.progress;
+  const cut = (key: string, list: TrophyState[]) => (whole.includes(key) ? list : list.slice(0, SHORT));
+  const more = (key: string, length: number) =>
+    length > SHORT && (
+      <button class="btn small ghost tr-more" aria-expanded={whole.includes(key)} onClick={() => setWhole((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))}>
+        {whole.includes(key) ? t("Weniger zeigen") : t("Alle {length} zeigen", { length })}
+      </button>
+    );
 
   return (
     <div class="tr-page">
@@ -510,9 +522,10 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
 
           {sort !== "tier" && shown.length > 0 && (
             <div class="tr-grid tr-flat">
-              {[...shown]
-                .sort(sort === "name" ? (a, b) => shownName(a).localeCompare(shownName(b)) : (a, b) => Number(a.unlocked) - Number(b.unlocked) || b.progress - a.progress)
-                .map((s) => (
+              {cut(
+                "flat",
+                [...shown].sort(sort === "name" ? (a, b) => shownName(a).localeCompare(shownName(b)) : (a, b) => Number(a.unlocked) - Number(b.unlocked) || b.progress - a.progress),
+              ).map((s) => (
                   <TrophyCard
                     key={s.def.id}
                     s={s}
@@ -520,6 +533,7 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
                     who={friend && theirs ? { name: friend.name, tone: toneOf(friends, friend.id), theirs: theirsById.get(s.def.id) ?? false } : null}
                   />
                 ))}
+              {more("flat", shown.length)}
             </div>
           )}
           {sort === "tier" && TIERS.map((tier) => {
@@ -535,7 +549,7 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
                   </span>
                 </h2>
                 <div class="tr-grid">
-                  {list.map((s) => (
+                  {cut(tier, list).map((s) => (
                     <TrophyCard
                       key={s.def.id}
                       s={s}
@@ -543,6 +557,7 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
                       who={friend && theirs ? { name: friend.name, tone: toneOf(friends, friend.id), theirs: theirsById.get(s.def.id) ?? false } : null}
                     />
                   ))}
+                  {more(tier, list.length)}
                 </div>
               </section>
             );

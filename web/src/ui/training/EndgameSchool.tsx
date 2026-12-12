@@ -56,6 +56,9 @@ export function EndgameSchool({ t: tk, start }: { t: TrainingState; start: Start
             <span class="card-tag tnum">{t("{n} von {total}", { n, total: chapter.lessons.length })}</span>
           </header>
           <Meter value={n} max={chapter.lessons.length} />
+          {/* Only the chapter of the next lesson starts open: all 25 boards made the page 5,000 px long on a phone. */}
+          <details class="eg-fold" open={s.next ? chapter.lessons.includes(s.next) : i === 0}>
+            <summary>{t("{toNext} Lehrstellungen", { toNext: chapter.lessons.length })}</summary>
           <div class="eg-lessons">
             {chapter.lessons.map((e) => (
               <button key={e.id} class={`eg-lesson${solved(e) ? " done" : ""}`} onClick={() => start({ title: chapter.title, ids: [e.id] })}>
@@ -66,6 +69,7 @@ export function EndgameSchool({ t: tk, start }: { t: TrainingState; start: Start
               </button>
             ))}
           </div>
+          </details>
           <button class="btn small ghost" onClick={() => start({ title: chapter.title, ids: chapter.lessons.map((e) => e.id) })}>
             <IconPlay /> {t("Ganzes Kapitel der Reihe nach")}
           </button>
