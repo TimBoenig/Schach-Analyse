@@ -11,8 +11,8 @@ import { TRAP_LIBRARY, type LibraryLine } from "../src/ui/studio/trapLibrary";
 import { HASHTAGS, pickText, type TextPick } from "./texts";
 
 export type Format = "puzzle" | "trap" | "legend";
-export type Platform = "x" | "threads" | "instagram" | "bluesky";
-export const PLATFORMS: readonly Platform[] = ["x", "threads", "instagram", "bluesky"];
+export type Platform = "x" | "threads" | "instagram" | "bluesky" | "facebook";
+export const PLATFORMS: readonly Platform[] = ["x", "threads", "instagram", "bluesky", "facebook"];
 
 /** White's view: cp > 0 = White better (the engine answers for the side to move). */
 export interface Score {
@@ -373,6 +373,8 @@ function assemble(a: AssembleInput): Draft {
     instagram: { main: { text: [pick("instagram", "instagram"), a.promo ? pick("igpitch", "instagram") : "", hashtags].filter(Boolean).join("\n\n") + credit, images: a.slides.map((_, i) => i) } },
     // Bluesky does not punish links: on promo drafts the link sits in the post itself.
     bluesky: { main: { text: pick("bluesky", "bluesky") + (a.promo ? `\n\n${pick("bspitch", "bluesky")}` : ""), images: spoilerFree }, reply: puzzle ? { text: pick("answer", "bluesky") + credit, images: answer } : undefined },
+    // Facebook page: same style as Threads, link only in the first comment on promo drafts.
+    facebook: { main: { text: pick("threads", "facebook"), images: puzzle ? [0] : boards }, reply: reply("facebook") },
   };
   return { key: a.key, format: a.format, title: a.title, slides: a.slides, alt: a.alt, posts, templates: used, credit: a.credit };
 }
@@ -420,12 +422,14 @@ const LIMITS: Record<Platform, { chars: (s: string) => number; max: number; maxI
   threads: { chars: (s) => [...s].length, max: 500, maxImages: 20 },
   instagram: { chars: (s) => [...s].length, max: 2200, maxImages: 10 },
   bluesky: { chars: graphemes, max: 300, maxImages: 4 },
+  facebook: { chars: (s) => [...s].length, max: 2000, maxImages: 10 },
 };
 
 /** What breaks a platform's rules (text length, image count); empty = postable. */
 export function checkLimits(posts: Record<Platform, PlatformPost>): string[] {
   const out: string[] = [];
   for (const pf of PLATFORMS) {
+    if (!posts[pf]) continue; // drafts made before a platform existed
     const lim = LIMITS[pf];
     for (const [part, p] of [["main", posts[pf].main], ["reply", posts[pf].reply]] as const) {
       if (!p) continue;

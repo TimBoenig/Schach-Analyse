@@ -25,6 +25,7 @@ export function enabledPlatforms(env: Env): Platform[] {
   if (env.THREADS_ACCESS_TOKEN) out.push("threads");
   if (env.INSTAGRAM_PAGE_TOKEN && env.INSTAGRAM_USER_ID) out.push("instagram");
   if (env.BLUESKY_HANDLE && env.BLUESKY_APP_PASSWORD) out.push("bluesky");
+  if (env.INSTAGRAM_PAGE_TOKEN && env.FACEBOOK_PAGE_ID) out.push("facebook");
   return out;
 }
 
@@ -222,6 +223,29 @@ async function publishBluesky(env: Env, out: Outgoing): Promise<Published> {
   return { id: root.uri, url: `https://bsky.app/profile/${session.handle}/post/${root.uri.split("/").pop()}` };
 }
 
+// ---------------------------------------------------------------- Facebook ----
+
+/** Page post with the same page token Instagram uses (needs pages_manage_posts). */
+async function publishFacebook(env: Env, out: Outgoing): Promise<Published> {
+  const api = igApi(env);
+  const token = env.INSTAGRAM_PAGE_TOKEN!;
+  const page = env.FACEBOOK_PAGE_ID!;
+  const imgs = out.post.main.images.map((i) => out.images[i]);
+  const text = out.post.main.text;
+  let id: string;
+  if (imgs.length === 1) {
+    id = (await graphPost<{ post_id?: string; id: string }>(api, `/${page}/photos`, { access_token: token, url: imgs[0].url, caption: text }, "Facebook photo")).post_id!;
+  } else {
+    const media: string[] = [];
+    for (const img of imgs) media.push((await graphPost<{ id: string }>(api, `/${page}/photos`, { access_token: token, url: img.url, published: "false" }, "Facebook photo upload")).id);
+    const attached = Object.fromEntries(media.map((m, i) => [`attached_media[${i}]`, JSON.stringify({ media_fbid: m })]));
+    id = (await graphPost<{ id: string }>(api, `/${page}/feed`, { access_token: token, message: text, ...attached }, "Facebook post")).id;
+  }
+  // Links and solutions go into a comment, like on Threads.
+  if (out.post.reply) await graphPost(api, `/${id}/comments`, { access_token: token, message: out.post.reply.text }, "Facebook comment");
+  return { id, url: `https://www.facebook.com/${id}` };
+}
+
 // ------------------------------------------------------------------ shared ----
 
 const PUBLISHERS: Record<Platform, (env: Env, out: Outgoing) => Promise<Published>> = {
@@ -229,6 +253,7 @@ const PUBLISHERS: Record<Platform, (env: Env, out: Outgoing) => Promise<Publishe
   threads: publishThreads,
   instagram: publishInstagram,
   bluesky: publishBluesky,
+  facebook: publishFacebook,
 };
 
 /** Posts to one platform; `dry` only describes the calls. */

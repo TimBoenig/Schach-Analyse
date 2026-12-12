@@ -244,7 +244,7 @@ async function publishCmd(): Promise<void> {
   }));
   const errors: string[] = [];
   for (const pf of enabledPlatforms(env)) {
-    if (done[pf]) continue;
+    if (done[pf] || !parsed.posts[pf]) continue;
     if (pf === "instagram" && (await postedToday(gh, posted, "instagram"))) {
       // One feed post a day is plenty for a small account; more reads as spam to Instagram.
       console.log("Instagram skipped: already posted today.");

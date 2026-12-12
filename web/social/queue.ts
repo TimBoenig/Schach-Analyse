@@ -37,6 +37,8 @@ const HELP: Record<string, string> = {
   instagram: "Instagram: Bildunterschrift (Links sind dort nicht klickbar)",
   bluesky: "Bluesky: Hauptpost mit Link",
   "bluesky-reply": "Bluesky: Antwort mit Lösung",
+  facebook: "Facebook-Seite: Hauptpost",
+  "facebook-reply": "Facebook-Seite: Kommentar mit Link oder Lösung",
 };
 
 /** Issue body: pictures, the editable texts, and the hidden metadata block. */
@@ -88,6 +90,7 @@ export function parseIssue(body: string): { meta: DraftMeta; posts: Record<Platf
   };
   const posts = {} as Record<Platform, PlatformPost>;
   for (const pf of PLATFORMS) {
+    if (!meta.layout[pf]) continue; // draft made before this platform existed
     const main = text(partLabel(pf, "main"));
     if (main === null) throw new Error(`issue has no text for ${pf}`);
     const reply = meta.layout[pf].reply ? text(partLabel(pf, "reply")) : null;

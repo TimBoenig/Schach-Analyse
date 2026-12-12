@@ -1,4 +1,4 @@
-# Social-Posts (X, Threads, Instagram, Bluesky)
+# Social-Posts (X, Threads, Instagram, Bluesky, Facebook-Seite)
 
 Jeden Morgen entstehen Entwürfe als GitHub-Issues (Label `social`) mit Bildern und Texten pro Plattform.
 **Automatisch mit Einspruchsfrist:** Ein Entwurf, der 4 Stunden lang nicht geschlossen wurde, geht im nächsten
@@ -38,6 +38,7 @@ Nur Plattformen mit gesetzten Keys werden bespielt. Was fehlt, wird ohne Fehler 
 |---|---|---|
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Bilder öffentlich hosten (Bucket `social`, legt sich selbst an) | wie in Vercel |
 | `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` | Bluesky (gratis) | bsky.app → Settings → Privacy and security → App passwords |
+| `FACEBOOK_PAGE_ID` (Repo-Variable, optional) | Facebook-Seite | Standard: Seite "Endgameking Chess". Postet mit `INSTAGRAM_PAGE_TOKEN`, der Token braucht `pages_manage_posts` |
 | `THREADS_ACCESS_TOKEN` | Threads | Meta-App „EndGameKing Social“ → Use case „Access the Threads API“ (threads_basic, threads_content_publish), Threads-Konto als Tester, „User Token Generator“ |
 | `INSTAGRAM_USER_ID`, `INSTAGRAM_PAGE_TOKEN` | Instagram (Profi-Konto, mit Facebook-Seite verknüpft) | Graph API Explorer: User-Token mit instagram_basic, instagram_content_publish, pages_show_list, pages_read_engagement, business_management; dann lokal `INSTAGRAM_APP_ID=… INSTAGRAM_APP_SECRET=… npm run social -- meta-setup --user-token <token>`. Der Seiten-Token läuft nicht ab |
 | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` | X (kostet Geld, siehe unten) | console.x.com → App mit „Read and write“ → Keys + Access Token für @endgamekingcom |
