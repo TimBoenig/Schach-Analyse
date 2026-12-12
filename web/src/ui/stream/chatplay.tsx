@@ -17,6 +17,8 @@ import { useChatVoice } from "./chatVoice";
 import { logoSrc } from "./parts";
 
 const PIECE_FILE = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" } as const;
+/** How long the round intro covers the stage. */
+const INTRO_MS = 3600;
 const W = 1080;
 const H = 1920;
 /** Like goals in order; reaching one shows the evaluation bar for the rest of the stream. */
@@ -64,6 +66,7 @@ export function ChatPlay({ query }: { query: string }) {
   const [likes, setLikes] = useState(0);
   const [follow, setFollow] = useState<{ name: string; id: number } | null>(null);
   const [evalOn, setEvalOn] = useState(false);
+  const [intro, setIntro] = useState<number | null>(null);
   const game = useRef<ReturnType<typeof startChatGame> | null>(null);
   const voiceBlocked = useChatVoice(view, query);
 
@@ -116,6 +119,15 @@ export function ChatPlay({ query }: { query: string }) {
   const verdict = view?.verdict && view.verdict.ply >= view.sans.length - 2 ? view.verdict : null;
   const bridgeDown = bridge !== null && (!bridge.on || Date.now() - bridge.at > 35_000);
 
+  // A round intro (versus card and countdown) plays whenever a new game starts, and once on load.
+  const round = view ? view.record.w + view.record.l + view.record.d + 1 : 0;
+  useEffect(() => {
+    if (!round) return;
+    setIntro(round);
+    const id = window.setTimeout(() => setIntro(null), INTRO_MS);
+    return () => window.clearTimeout(id);
+  }, [round]);
+
   const spec = view ? botById(LADDER[view.level]) : undefined;
   const secs = view ? Math.ceil(view.left / 1000) : 0;
   const hot = view?.phase === "vote" && view.left < 5000;
@@ -151,20 +163,21 @@ export function ChatPlay({ query }: { query: string }) {
               <div class="cp-side bot" style={{ "--h": String(spec?.hue ?? 330) }}>
                 <div>
                   <b>{view.botName}</b>
-                  <small>{view.botElo !== null ? `Elo ~${view.botElo}` : "Max strength"}</small>
+                  <small>
+                    Bot {view.level + 1}/{LADDER.length} · {view.botElo !== null ? `Elo ~${view.botElo}` : "Max"}
+                  </small>
                 </div>
                 <span class={`cp-face bot${view.phase === "bot" ? " live" : ""}`} aria-hidden="true">
                   <i style={{ backgroundImage: `url(/pieces/black-${PIECE_FILE[spec?.glyph ?? "k"]}.svg)` }} />
                 </span>
               </div>
             </header>
-            <div class="cp-ladder">
-              <span>Beat all {LADDER.length} bots</span>
-              {LADDER.map((_, i) => (
-                <i key={i} class={i < view.level ? "done" : i === view.level ? "now" : ""}>
-                  {i + 1}
-                </i>
-              ))}
+            {/* For viewers who swipe in: what to do, in one glance. */}
+            <div class="cp-howto">
+              <b>
+                TYPE A MOVE IN THE <em>CHAT</em> TO PLAY
+              </b>
+              <span>like e4, Nf3 or knight f3 · the move with the most votes is played</span>
             </div>
 
             {!view.result && (
@@ -236,6 +249,11 @@ export function ChatPlay({ query }: { query: string }) {
                   <b>{Math.round(view.chatWp * 100)}</b>
                 </div>
               )}
+              {view.tip && !view.result && (
+                <div class="cp-pop" key={view.tip}>
+                  {view.tip}
+                </div>
+              )}
               <Board fen={view.fen} flipped={flip} lastMove={view.lastMove} arrows={arrows} badge={verdict && verdict.ply === view.sans.length - 1 ? verdict.cls : undefined} />
               {view.say && !view.result && (
                 <div class="cp-say" key={view.say} style={{ "--h": String(spec?.hue ?? 330) }}>
@@ -252,23 +270,74 @@ export function ChatPlay({ query }: { query: string }) {
                 <div class={`cp-result${view.result.chatWon ? " won" : view.result.chatWon === false ? " lost" : ""}`}>
                   <h2>{view.result.chatWon ? "CHAT WINS" : view.result.chatWon === false ? "BOT WINS" : "DRAW"}</h2>
                   <p>{view.result.text}</p>
+                  <div class="cp-stats">
+                    {view.result.stats.map((st, i) => (
+                      <div class="cp-stat" key={st.label} style={{ "--i": i }}>
+                        <b>{st.value}</b>
+                        <span>{st.label}</span>
+                      </div>
+                    ))}
+                  </div>
                   {view.result.mvp.length > 0 && (
-                    <div class="cp-mvp">
-                      <span>Best voters</span>
-                      {view.result.mvp.map((n, i) => (
-                        <b key={n}>
-                          {i + 1}. {n}
-                        </b>
-                      ))}
-                    </div>
+                    <p class="cp-mvp">
+                      MVP <b>{view.result.mvp[0].name}</b> <em>{view.result.mvp[0].pts} pts</em>
+                    </p>
                   )}
+                  <p class="cp-site">
+                    Check your own games: <b>endgameking.com</b>
+                  </p>
                   <p class="cp-next">
                     Next opponent: <b>{view.result.next}</b>
                   </p>
-                  <p class="cp-cta">{view.result.chatWon ? "Follow to see if the chat beats the next bot" : "Rematch in a few seconds. Follow so you never miss a game"}</p>
                 </div>
               )}
             </div>
+
+            {!view.result && (
+              <div class="cp-lb">
+                <span class="cp-lb-title">TOP CHAT</span>
+                {view.leaders.length ? (
+                  view.leaders.map((l, i) => (
+                    <span class={`cp-lb-row r${i}`} key={l.name}>
+                      <i>{i + 1}</i>
+                      <b>{l.name}</b>
+                      <em>{l.pts}</em>
+                    </span>
+                  ))
+                ) : (
+                  <span class="cp-lb-empty">
+                    Good votes earn points: <b class="br">Brilliant +5</b> <b class="gr">Great +3</b> <b class="be">Best +2</b>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {intro !== null && !view.result && (
+              <div class="cp-intro" key={intro} style={{ "--h": String(spec?.hue ?? 330) }} aria-hidden="true">
+                <div class="cp-intro-side chat">
+                  <span class="cp-face chat">
+                    <i style={{ backgroundImage: `url(/pieces/${view.chatColor}-king.svg)` }} />
+                  </span>
+                  <b>CHAT</b>
+                </div>
+                <div class="cp-intro-vs">VS</div>
+                <div class="cp-intro-side bot">
+                  <span class="cp-face bot">
+                    <i style={{ backgroundImage: `url(/pieces/black-${PIECE_FILE[spec?.glyph ?? "k"]}.svg)` }} />
+                  </span>
+                  <b>{view.botName}</b>
+                </div>
+                <p class="cp-intro-round">
+                  ROUND {intro} · BOT {view.level + 1} OF {LADDER.length}
+                </p>
+                <div class="cp-intro-count">
+                  <i>3</i>
+                  <i>2</i>
+                  <i>1</i>
+                  <i>GO!</i>
+                </div>
+              </div>
+            )}
 
             {follow && (
               <div class="cp-follow" key={follow.id}>

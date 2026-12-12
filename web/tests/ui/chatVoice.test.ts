@@ -58,7 +58,7 @@ describe("voiceLine", () => {
     expect(line(view([]), view(["e4", "e5", "Nf3"]))).toBeNull();
   });
   it("reads the result once and announces the new game", () => {
-    const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil" };
+    const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil", stats: [] };
     expect(line(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
     expect(line(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
     expect(line(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("New game! Chat versus Mia. Type your moves in the chat!");
@@ -88,7 +88,7 @@ describe("clips", () => {
     expect(voiceLine(view(["e4"]), view(["e4"], { verdict: { ply: 0, cls: "Blunder", san: "e4" } }))?.clip).toBe("blunder_1");
     expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))?.clip).toMatch(/^chat_capture_[1-3]$/);
     expect(voiceLine(view([]), view(["e4"]))?.clip).toBeNull();
-    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: true, mvp: [], next: "Mia" } }), view([]))?.clip).toMatch(/^new_game_[12]$/);
+    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: true, mvp: [], next: "Mia", stats: [] } }), view([]))?.clip).toMatch(/^new_game_[12]$/);
   });
   it("every clip id the board can ask for is in the list for Tim", () => {
     const ids = Object.entries(CLIPS).flatMap(([k, v]) => v.map((_, i) => `${k}_${i + 1}`));
@@ -106,6 +106,6 @@ describe("sfxFor", () => {
     expect(sfxFor(s(["e4"]), s(["e4"], { verdict: { ply: 0, cls: "Brilliant", san: "e4" } }))).toEqual(["good"]);
     expect(sfxFor(s([], { phase: "vote", left: 4100 }), s([], { phase: "vote", left: 3900 }))).toEqual(["tick"]);
     expect(sfxFor(s([], { phase: "vote", left: 3900 }), s([], { phase: "vote", left: 3700 }))).toEqual([]);
-    expect(sfxFor(s(["e4"]), s(["e4"], { result: { text: "", chatWon: false, mvp: [], next: "" } }))).toEqual(["loss"]);
+    expect(sfxFor(s(["e4"]), s(["e4"], { result: { text: "", chatWon: false, mvp: [], next: "", stats: [] } }))).toEqual(["loss"]);
   });
 });
