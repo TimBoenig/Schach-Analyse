@@ -21,17 +21,21 @@ export interface DockDef {
   desc?: () => string;
   /** One-word label under the icon in the left rail (the title when missing). */
   short?: () => string;
+  /** Starts a new group in the left rail (a thin line above it). */
+  sep?: boolean;
 }
 
 export const DOCKS: DockDef[] = [
-  { id: "scenes", title: () => t("Szenen"), icon: "scene", area: "left", short: () => t("Szenen"), desc: () => t("Alle Szenen des Videos in ihrer Reihenfolge") },
-  { id: "gallery", title: () => "Gallery", icon: "gallery", area: "left", short: () => "Gallery", desc: () => "Ready-made scenes, cards, text, graphics, effects and outros" },
+  // Library first (what goes into the video), then the project itself, as in a desktop editing program.
+  { id: "gallery", title: () => t("Vorlagen"), icon: "gallery", area: "left", short: () => t("Vorlagen"), desc: () => t("Fertige Szenen, Karten, Texte, Grafiken, Effekte und Outros") },
   { id: "media", title: () => t("Projektdateien"), icon: "media", area: "left", short: () => t("Medien"), desc: () => t("Eigene Videos, Bilder und Töne des Projekts") },
+  { id: "sounds", title: () => t("Soundeffekte"), icon: "sound", area: "left", short: () => t("Töne"), desc: () => t("Eigene Effekt-Töne auf die Zeitleiste legen") },
   { id: "effects", title: () => t("Effekte"), icon: "spark", area: "left", short: () => t("Effekte"), desc: () => t("Effekte zum Ziehen auf Szenen und Ebenen") },
   { id: "transitions", title: () => t("Übergänge"), icon: "bolt", area: "left", short: () => t("Übergänge"), desc: () => t("Blenden zwischen den Szenen") },
-  { id: "sounds", title: () => t("Soundeffekte"), icon: "sound", area: "left", short: () => t("Töne"), desc: () => t("Eigene Effekt-Töne auf die Zeitleiste legen") },
+  { id: "scenes", title: () => t("Szenen"), icon: "scene", area: "left", sep: true, short: () => t("Szenen"), desc: () => t("Alle Szenen des Videos in ihrer Reihenfolge") },
+  { id: "tools", title: () => t("Werkzeuge"), icon: "magic", area: "left", short: () => t("Werkzeuge"), desc: () => t("Partie und Stimme, Edit-Hilfen, KI und Video-Check") },
   { id: "history", title: () => t("Verlauf"), icon: "history", area: "left", advanced: true, short: () => t("Verlauf"), desc: () => t("Jeder Schritt zum Zurückspringen") },
-  { id: "properties", title: () => t("Eigenschaften"), icon: "tools", area: "right", desc: () => t("Szene, Ebenen, Look, Ton und Werkzeuge") },
+  { id: "properties", title: () => t("Eigenschaften"), icon: "tools", area: "right", desc: () => t("Szene, Ebenen, Clip, Look und Ton") },
   { id: "timeline", title: () => t("Zeitleiste"), icon: "clock", area: "bottom", desc: () => t("Spuren, Schnitte und Abspielkopf") },
 ];
 

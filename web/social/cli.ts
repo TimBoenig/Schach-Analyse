@@ -11,10 +11,10 @@ import { join } from "node:path";
 import { EN } from "../src/i18n/en";
 import { setLangNow } from "../src/i18n";
 import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
-import { checkLimits, classicSource, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
+import { checkLimits, classicSource, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
 import { startEngine } from "./engine";
 import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
-import { APPROVED, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, type Issue } from "./queue";
+import { APPROVED, autoTarget, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, type Issue } from "./queue";
 import { startRenderer } from "./render";
 
 setLangNow("en", EN);
@@ -54,11 +54,12 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
   const drafts: Draft[] = [];
   const recent = () => [...drafts.flatMap((d) => d.templates), ...history.templates];
   const taken = () => new Set([...history.keys, ...drafts.map((d) => d.key)]);
+  const promo = () => isPromo(history.keys.size + drafts.length);
   try {
     // Slot 1: a puzzle (Lichess daily, else a famous finish not posted yet).
     const lichess = await dailyPuzzle();
     const source = lichess && !taken().has(`puzzle:lichess:${lichess.puzzle.id}`) ? lichessSource(lichess) : TRAP_LIBRARY.filter((l) => l.kind === "classic" && l.key).map(classicSource).find((s) => !taken().has(s.key));
-    if (source) drafts.push(await puzzleDraft(source, engine.evaluate, recent()));
+    if (source) drafts.push(await puzzleDraft(source, engine.evaluate, recent(), promo()));
     // Further slots: traps and legends, alternating, never one twice.
     while (drafts.length < count) {
       const item = nextLibraryItem({ keys: taken(), templates: recent(), formats: [...drafts.map((d) => d.format).reverse(), ...history.formats] });
@@ -66,7 +67,7 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
         console.warn("Library used up: every trap and legend was drafted once. Add lines to trapLibrary.ts or new formats.");
         break;
       }
-      drafts.push(item.format === "trap" ? await trapDraft(item.line, engine.evaluate, recent()) : legendDraft(item.id, recent()));
+      drafts.push(item.format === "trap" ? await trapDraft(item.line, engine.evaluate, recent(), promo()) : legendDraft(item.id, recent(), promo()));
     }
   } finally {
     engine.stop();
@@ -174,6 +175,14 @@ async function xSpendThisMonth(gh: GitHub, posted: Issue[]): Promise<number> {
   return n * num(env.X_COST_PER_POST_USD, 0.25);
 }
 
+async function postedToday(gh: GitHub, posted: Issue[], pf: Platform): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  for (const i of posted.filter((p) => (p.closed_at ?? "").startsWith(day))) {
+    if ((await gh.comments(i.number)).some((c) => parsePosted(c.body)[pf])) return true;
+  }
+  return false;
+}
+
 async function publishCmd(): Promise<void> {
   const gh = github();
   if (!gh) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY are needed");
@@ -189,6 +198,12 @@ async function publishCmd(): Promise<void> {
       break;
     }
     console.warn(`#${i.number}: approved by ${by ?? "unknown"}, not by ${owner}; skipped.`);
+  }
+  // Auto mode (Tim, 2026-12-12): a draft posts by itself once it waited SOCIAL_AUTO_DELAY_HOURS
+  // without being closed. Closing the issue is the veto; the label still jumps the queue.
+  if (!target && env.SOCIAL_AUTO === "1") {
+    target = autoTarget(await gh.issues(LABEL, "open"), Date.now(), num(env.SOCIAL_AUTO_DELAY_HOURS, 4), only);
+    if (target) console.log(`#${target.number}: posted automatically (not closed within the waiting time).`);
   }
   if (!target) {
     console.log("No approved draft waiting.");
@@ -217,6 +232,11 @@ async function publishCmd(): Promise<void> {
   const errors: string[] = [];
   for (const pf of enabledPlatforms(env)) {
     if (done[pf]) continue;
+    if (pf === "instagram" && (await postedToday(gh, posted, "instagram"))) {
+      // One feed post a day is plenty for a small account; more reads as spam to Instagram.
+      console.log("Instagram skipped: already posted today.");
+      continue;
+    }
     if (pf === "x") {
       const spent = await xSpendThisMonth(gh, posted);
       const budget = num(env.X_MONTHLY_BUDGET_USD, 8);

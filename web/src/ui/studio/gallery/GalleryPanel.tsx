@@ -1,8 +1,10 @@
 // The gallery dock: every ready-made piece of presets.ts as a card with a real picture of it in the video's own look. A click puts
 // it in at the playhead, the mouse over a card plays it, the search finds pieces across all groups, and the last used ones sit in
-// "Recent". Pieces can also be dragged onto the timeline or the preview. Editor UI is English only.
+// "Recent". Pieces can also be dragged onto the timeline or the preview. Panel texts go through t(); preset names and lines stay
+// English, like the videos they end up in.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { StudioProject } from "../model";
+import { dec, t } from "../../../i18n";
 import { Icon } from "../studioIcons";
 import { findPresets, GALLERY_GROUPS, presetById, presetTarget, PRESET_DRAG_TYPE, PRESETS, type GalleryGroup, type Preset } from "./presets";
 import { cachedThumb, playPreview, thumbFor, thumbSize } from "./thumbs";
@@ -22,11 +24,11 @@ function loadRecent(): string[] {
   }
 }
 
-const WHERE: Record<ReturnType<typeof presetTarget>, string> = {
-  boundary: "New scene at the playhead",
-  scene: "On the scene under the playhead",
-  time: "At the playhead",
-  end: "At the end of the video",
+const WHERE: Record<ReturnType<typeof presetTarget>, () => string> = {
+  boundary: () => t("Neue Szene am Abspielkopf"),
+  scene: () => t("Auf die Szene am Abspielkopf"),
+  time: () => t("Am Abspielkopf"),
+  end: () => t("Ans Ende des Videos"),
 };
 
 export function GalleryPanel({ project, time, onInsert, onUndo }: { project: StudioProject; time: number; onInsert: (p: Preset) => void; onUndo: () => void }) {
@@ -64,25 +66,25 @@ export function GalleryPanel({ project, time, onInsert, onUndo }: { project: Stu
     <div class="studio-panel-body gx">
       <div class="gx-search">
         <Icon name="gallery" size={15} />
-        <input type="search" placeholder={`Search ${PRESETS.length} presets`} value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} aria-label="Search presets" />
+        <input type="search" placeholder={t("{n} Vorlagen durchsuchen", { n: PRESETS.length })} value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} aria-label={t("Vorlagen durchsuchen")} />
       </div>
-      <div class="gx-tabs" role="tablist" aria-label="Preset groups">
+      <div class="gx-tabs" role="tablist" aria-label={t("Gruppen")}>
         {(["all", ...(recent.length ? (["recent"] as const) : []), ...GALLERY_GROUPS.map((g) => g.id)] as Tab[]).map((id) => (
           <button key={id} role="tab" aria-selected={tab === id} class={tab === id ? "on" : ""} onClick={() => setTab(id)}>
-            {id === "all" ? "All" : id === "recent" ? "Recent" : GALLERY_GROUPS.find((g) => g.id === id)?.label}
+            {id === "all" ? t("Alle") : id === "recent" ? t("Zuletzt") : GALLERY_GROUPS.find((g) => g.id === id)?.label()}
           </button>
         ))}
       </div>
-      {group && <p class="gx-hint">{group.hint}</p>}
+      {group && <p class="gx-hint">{group.hint()}</p>}
       <div class="gx-scroll" style={{ "--gx-ratio": `${tw} / ${th}` }}>
-        {!shown.length && <p class="gx-empty">{query ? `Nothing matches “${query}”.` : "Nothing used yet. Presets you insert show up here."}</p>}
+        {!shown.length && <p class="gx-empty">{query ? t("Nichts passt zu „{q}“.", { q: query }) : t("Noch nichts benutzt. Eingefügte Vorlagen erscheinen hier.")}</p>}
         {sections.map(({ g, list }) => (
           <section key={g?.id ?? "list"} class="gx-section">
             {g && (
               <h4 class="gx-head">
-                <span>{g.label}</span>
+                <span>{g.label()}</span>
                 <button class="gx-more" onClick={() => setTab(g.id)}>
-                  {`All ${list.length}`}
+                  {t("Alle {n}", { n: list.length })}
                 </button>
               </h4>
             )}
@@ -97,13 +99,13 @@ export function GalleryPanel({ project, time, onInsert, onUndo }: { project: Stu
       <div class="gx-foot" aria-live="polite">
         {done ? (
           <>
-            <span class="gx-done">{`Added “${done.name}”`}</span>
+            <span class="gx-done">{t("„{name}“ eingefügt", { name: done.name })}</span>
             <button class="gx-undo" onClick={() => (onUndo(), setDone(null))}>
-              Undo
+              {t("Rückgängig")}
             </button>
           </>
         ) : (
-          <span class="gx-where">{`Click to insert at ${time.toFixed(1)} s, or drag onto the timeline`}</span>
+          <span class="gx-where">{t("Klick: bei {s} s einfügen, oder ziehen", { s: time.toFixed(1).replace(".", dec()) })}</span>
         )}
       </div>
     </div>
@@ -139,7 +141,7 @@ function Card({ preset, project, onInsert }: { preset: Preset; project: StudioPr
     if (!hover || !live.current) return;
     return playPreview(preset, project, live.current);
   }, [hover, preset.id, look, fmt]);
-  const where = WHERE[presetTarget(preset)];
+  const where = WHERE[presetTarget(preset)]();
   return (
     <button
       ref={ref}

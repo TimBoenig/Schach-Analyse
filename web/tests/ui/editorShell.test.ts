@@ -126,7 +126,7 @@ describe("history", () => {
 describe("docks", () => {
   it("opens the simple view like OpenShot and the advanced view with everything", () => {
     const s = simpleLayout();
-    expect(docksIn(s, "left").map((d) => d.id)).toEqual(["scenes", "gallery", "media", "effects", "transitions", "sounds"]);
+    expect(docksIn(s, "left").map((d) => d.id)).toEqual(["gallery", "media", "sounds", "effects", "transitions", "scenes", "tools"]);
     expect(frontOf(s, "left")).toBe("gallery");
     expect(docksIn(s, "right").map((d) => d.id)).toEqual(["properties"]);
     expect(docksIn(s, "bottom").map((d) => d.id)).toEqual(["timeline"]);
@@ -136,7 +136,7 @@ describe("docks", () => {
   it("closes, reopens, moves and resizes panels", () => {
     let l = simpleLayout();
     l = toggleDock(l, "gallery");
-    expect(frontOf(l, "left")).toBe("scenes");
+    expect(frontOf(l, "left")).toBe("media");
     l = showDock(l, "scenes");
     expect(frontOf(l, "left")).toBe("scenes");
     l = moveDock(l, "effects", "right");

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
-import { checkLimits, classicSource, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
+import { checkLimits, classicSource, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
 import { linkFacets } from "../../social/platforms";
-import { historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
+import { autoTarget, historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
 import { allTemplates, BANNED, pickText } from "../../social/texts";
 
 const evaluate: Evaluate = async () => ({ cp: 120, mate: null });
@@ -55,6 +55,26 @@ describe("social drafts", () => {
     }
   });
 
+  it("non-promo drafts carry no link or sales line, promo drafts do, both fit", async () => {
+    for (const promo of [false, true]) {
+      const drafts = [
+        await puzzleDraft(lichessSource(scholar), evaluate, [], promo),
+        ...(await Promise.all(TRAP_LIBRARY.filter((l) => l.kind === "trap").map((l) => trapDraft(l, evaluate, [], promo)))),
+        ...POST_LEGENDS.map((id) => legendDraft(id, [], promo)),
+      ];
+      for (const d of drafts) {
+        expect(checkLimits(d.posts), `${d.key} promo=${promo}`).toEqual([]);
+        const all = Object.values(d.posts).map((p) => p.main.text + (p.reply?.text ?? "")).join("\n");
+        expect(/endgameking\.com/.test(all), `${d.key} promo=${promo}`).toBe(promo);
+        expect(d.posts.instagram.main.text.match(/#\w+/g)).toHaveLength(3);
+      }
+    }
+    // Puzzles still get their answer as the reply without promo.
+    const quiet = await puzzleDraft(lichessSource(scholar), evaluate, [], false);
+    expect(quiet.posts.x.reply?.text).toContain("Qxf7");
+    expect([0, 1, 2, 3, 4, 5].map(isPromo)).toEqual([true, false, false, true, false, false]);
+  });
+
   it("only uses legends who are long dead", () => {
     expect(POST_LEGENDS).not.toContain("carlsen");
     expect(() => legendDraft("carlsen", [])).not.toThrow(); // exists in the app, just not offered for posts
@@ -101,5 +121,18 @@ describe("bluesky links", () => {
     const text = "Légal Trap: https://endgameking.com/?a=1";
     const [f] = linkFacets(text);
     expect(Buffer.from(text).subarray(f.index.byteStart, f.index.byteEnd).toString()).toBe("https://endgameking.com/?a=1");
+  });
+});
+
+describe("auto posting", () => {
+  const issue = (number: number, hoursAgo: number, labels: string[] = []) =>
+    ({ number, state: "open", created_at: new Date(Date.UTC(2026, 11, 12, 12) - hoursAgo * 3600_000).toISOString(), labels: labels.map((name) => ({ name })) }) as unknown as Issue;
+  const now = Date.UTC(2026, 11, 12, 12);
+
+  it("posts the oldest draft that waited long enough, never a fresh, posted or failed one", () => {
+    const newestFirst = [issue(5, 1), issue(4, 6), issue(3, 10, ["social-fehler"]), issue(2, 30, ["gepostet"])];
+    expect(autoTarget(newestFirst, now, 4)?.number).toBe(4);
+    expect(autoTarget([issue(5, 1)], now, 4)).toBeUndefined();
+    expect(autoTarget(newestFirst, now, 4, "5")).toBeUndefined();
   });
 });
