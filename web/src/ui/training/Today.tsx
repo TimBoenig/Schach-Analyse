@@ -29,6 +29,8 @@ import { navigate } from "../router";
 import { Stat } from "../viz/Bars";
 import { dayLong, pct, plural, type StartSession, weekdayShort } from "./shared";
 import { PuzzleTeaser } from "./Puzzles";
+import { ArcadeTeaser } from "../arcade/Teaser";
+import { MiniBoard } from "../openings/MiniBoard";
 import type { TrainingState } from "./useTraining";
 import { t, tj } from "../../i18n";
 
@@ -53,6 +55,8 @@ function SessionCard({ t: tk, start }: { t: TrainingState; start: StartSession }
   const total = allParts.reduce((s, p) => s + p.ids.length, 0);
   const done = total - open.length;
   const today = tk.log[tk.today];
+  // The positions that come next, as pictures: the session is chess, not a list.
+  const upNext = open.map((id) => tk.byId.get(id)!).filter((e) => e.kind === "puzzle").slice(0, 6);
   const firstOpen = allParts.findIndex((p) => p.ids.some(isOpen));
   // "Heute im Fokus: A und B": the lead goes into the small line, the topic is the headline.
   const cut = plan.headline.indexOf(": ");
@@ -155,6 +159,17 @@ function SessionCard({ t: tk, start }: { t: TrainingState; start: StartSession }
           <button class="btn ghost td-rebuild" onClick={tk.rebuild} title={t("Stellt die Einheit mit anderen Aufgaben neu zusammen")}>
             <IconSync />  {t("Andere Aufgaben")}
           </button>
+        </div>
+      )}
+
+      {upNext.length > 1 && (
+        <div class="td-strip" aria-label={t("Die nächsten Stellungen")}>
+          {upNext.map((ex, i) => (
+            <button key={ex.id} class="td-shot" style={{ animationDelay: `${i * 60}ms` }} onClick={() => start({ title: t("Einheit von heute"), ids: open, parts: openParts })}>
+              <MiniBoard fen={ex.fen} flipped={ex.fen.split(" ")[1] === "b"} />
+              <span class="td-shot-cap">{i === 0 ? t("Als Erstes") : CATEGORIES[ex.category].label}</span>
+            </button>
+          ))}
         </div>
       )}
 
@@ -345,6 +360,7 @@ export function TodayPage({ t: tk, start }: { t: TrainingState; start: StartSess
     <div class="dash tn">
       <SessionCard t={tk} start={start} />
       <PuzzleTeaser />
+      <ArcadeTeaser />
       <WeekCard t={tk} />
       <RhythmCard t={tk} start={start} />
       <FocusCard t={tk} />

@@ -1,9 +1,10 @@
 # Social-Posts (X, Threads, Instagram, Bluesky)
 
 Jeden Morgen entstehen Entwürfe als GitHub-Issues (Label `social`) mit Bildern und Texten pro Plattform.
-**Nichts geht ohne Freigabe raus:** Erst wenn der Repo-Owner das Label `freigegeben` setzt, postet der nächste
-Zeitslot (12:00 und 18:30 deutscher Winterzeit) den ältesten freigegebenen Entwurf. Texte kann man vorher direkt im
-Issue bearbeiten. Ein geschlossenes Issue gilt als verworfen.
+**Automatisch mit Einspruchsfrist:** Ein Entwurf, der 4 Stunden lang nicht geschlossen wurde, geht im nächsten
+Zeitslot (13:30 und 19:30 deutscher Winterzeit) raus, der älteste zuerst. Das Label `freigegeben` vom Repo-Owner hat
+Vorrang. Ein geschlossenes Issue gilt als verworfen. Texte kann man vorher direkt im Issue bearbeiten. Abschalten:
+`SOCIAL_AUTO` in `.github/workflows/social.yml` auf `"0"` setzen, dann zählt nur noch das Label.
 
 - Formate: **Puzzle** (Lichess-Tagespuzzle, CC0, sonst das Finale einer berühmten Partie), **Fallen-Autopsie**
   (`src/ui/studio/trapLibrary.ts`), **Stilkarte** einer historischen Legende (`src/domain/profile/lookalike.ts`, nur
@@ -16,6 +17,9 @@ Issue bearbeiten. Ein geschlossenes Issue gilt als verworfen.
   fehl, bleibt der Entwurf freigegeben, und der nächste Slot versucht nur die fehlgeschlagene Plattform erneut.
   Label entfernen stoppt das.
 - Stau-Schutz: Warten 6 Entwürfe auf Prüfung, entstehen keine neuen.
+- Reichweite und Spam-Schutz: Nur jeder dritte Entwurf wirbt (Link bzw. „Link in Bio“), die anderen sind reiner
+  Inhalt. Keine Köder-Sätze wie „Kommentiere JA“ oder „Markiere einen Freund“ (Meta stuft so etwas herab), 3 wechselnde
+  Hashtags statt eines festen Blocks, Instagram höchstens 1 Post am Tag.
 
 ## Lokal ansehen (Dry Run)
 

@@ -122,7 +122,8 @@ async function waitFinished(base: string, id: string, token: string, field: "sta
 }
 
 async function threadsContainer(token: string, text: string, imgs: Outgoing["images"], replyTo?: string): Promise<string> {
-  const base = { access_token: token, ...(replyTo ? { reply_to_id: replyTo } : {}) };
+  // Communities cannot be posted to through the API; the (single) topic tag puts a post into the topic's feed.
+  const base = { access_token: token, ...(replyTo ? { reply_to_id: replyTo } : { topic_tag: "Chess" }) };
   if (imgs.length === 0) return (await graphPost<{ id: string }>(THREADS_API, "/me/threads", { ...base, media_type: "TEXT", text }, "Threads text")).id;
   if (imgs.length === 1) return (await graphPost<{ id: string }>(THREADS_API, "/me/threads", { ...base, media_type: "IMAGE", image_url: imgs[0].url, alt_text: imgs[0].alt, text }, "Threads image")).id;
   const children: string[] = [];

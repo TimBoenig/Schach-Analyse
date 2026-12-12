@@ -1833,6 +1833,16 @@ html.focus-mode .main {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
 }
+.eg-fold > summary {
+  padding: 8px 0;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.eg-fold[open] > summary {
+  margin-bottom: 6px;
+}
 .eg-lesson {
   display: flex;
   flex-direction: column;
@@ -1932,5 +1942,61 @@ html.focus-mode .main {
 @media (max-width: 600px) {
   .pz-teaser {
     flex-wrap: wrap;
+  }
+  /* Own row for the text: beside rating and button it wrapped to one word per line. */
+  .pz-teaser > div {
+    flex-basis: 100%;
+  }
+}
+
+/* Heute: the next positions of the session as pictures. */
+.td-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.td-shot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  animation: td-shot-in 0.4s var(--ease, ease) both;
+}
+.td-shot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  transition: transform 0.2s var(--ease, ease);
+}
+.td-shot:hover svg {
+  transform: translateY(-3px) scale(1.02);
+}
+.td-shot:first-child .td-shot-cap {
+  color: var(--accent);
+}
+@keyframes td-shot-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .td-shot {
+    animation: none;
+  }
+}
+@media (max-width: 860px) {
+  .td-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 }

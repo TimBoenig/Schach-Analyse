@@ -6,89 +6,135 @@ import type { Format } from "./content";
 
 type Pool = Record<string, string[]>;
 
+// Hooks never carry a link or a sales line: only every third draft is promotional
+// (content.ts adds "reply"/"igpitch"/"bspitch" then). Meta demotes engagement bait
+// ("comment yes", "tag a friend"), so the questions are real questions.
 const POOLS: Record<Format, Pool> = {
   puzzle: {
     x: [
       "{source}. {side} to move and {goal}.\n\nWhat do you play?",
       "{side} to move. The goal: {goal}.\n\n{source}. Answer in the replies.",
       "{side} to move and {goal}. One move starts it. Which one?\n\n{source}.",
+      "Take your time on this one.\n\n{side} to move, {goal}. {source}.",
+      "Daily puzzle. {side} to move and {goal}.\n\n{source}. How long did it take you?",
+    ],
+    threads: [
+      "{side} to move and {goal}. {source}.\n\nWhat is your first move? No engines.",
+      "Be honest: how long did this one take you? {side} to move, {goal}. {source}.",
+      "{source}. {side} to move and {goal}.\n\nPost your answer before you open the replies.",
+      "Slow down and check every forcing move.\n\n{side} to move, {goal}. {source}.",
+      "Would you find this in a blitz game? {side} to move and {goal}. {source}.",
+    ],
+    instagram: [
+      "{side} to move and {goal}. {source}.\n\nWhat is your first move? The answer is on slide 2, so decide before you swipe.",
+      "{source}. {side} to move, {goal}.\n\nThink first, then swipe for the solution.",
+      "Can you solve it? {side} to move and {goal}. {source}.\n\nSolution on slide 2. How many seconds did you need?",
+      "Take your time on this one. {side} to move, {goal}. {source}.\n\nSolution on slide 2.",
+      "Daily puzzle: {side} to move and {goal}. {source}.\n\nWould you have seen it in a real game?",
+    ],
+    bluesky: [
+      "{source}. {side} to move and {goal}. Answer in the reply.",
+      "{side} to move, {goal}. {source}.\n\nWhat is your first move?",
+      "Daily puzzle: {side} to move and {goal}. {source}. Solution below.",
+      "Check every forcing move first. {side} to move, {goal}. {source}.",
     ],
     reply: [
       "Answer: {line}\n\nWe find the moves you missed in your own games, for free: {url}",
       "Solution: {line}\n\nHow many of these did you miss in your last games? Our engine checks: {url}",
       "{line}\n\nGot it? Now see which patterns you miss in your own games: {url}",
     ],
-    threads: [
-      "{side} to move and {goal}. {source}.\n\nWhat is your first move? No engines.",
-      "Be honest: how long did this one take you? {side} to move, {goal}. {source}.",
-      "{source}. {side} to move and {goal}.\n\nPost your answer before you open the replies.",
+    answer: ["Answer: {line}", "Solution: {line}", "{line}"],
+    igpitch: [
+      "Want to see which patterns you miss in your own games? Free analysis at endgameking.com, link in bio.",
+      "EndGameKing checks every one of your games and shows the moves you missed. Free, link in bio.",
+      "Your own missed wins, sorted by pattern: endgameking.com, link in bio.",
     ],
-    instagram: [
-      "{side} to move and {goal}. {source}.\n\nComment your first move. The answer is on slide 2, so decide before you swipe.\n\nWant to see which patterns you miss in your own games? Free analysis at endgameking.com, link in bio.\n\n#chess #chesspuzzle #chesstactics",
-      "{source}. {side} to move, {goal}.\n\nWrite your move in the comments, then swipe for the solution.\n\nEndGameKing checks every one of your games and shows the moves you missed. Free, link in bio.\n\n#chess #chesspuzzle #chessimprovement",
-      "Can you solve it? {side} to move and {goal}. {source}.\n\nSolution on slide 2. Comment how many seconds you needed.\n\nYour own missed wins, sorted by pattern: endgameking.com, link in bio.\n\n#chess #chesstactics #chesspuzzles",
-    ],
-    bluesky: [
-      "{source}. {side} to move and {goal}. Answer in the reply.\n\nYour own missed moves, found for free: {url}",
-      "{side} to move, {goal}. {source}.\n\nAnswer below. We check your own games for moves like this: {url}",
-    ],
-    answer: ["Answer: {line}", "Solution: {line}"],
+    bspitch: ["Your own missed moves, found for free: {url}", "We check your own games for moves like this: {url}"],
   },
   trap: {
     x: [
       "The {name}. Over in {moves} moves.\n\nThe losing move looks completely normal.",
       "{loser} plays the most natural move here, and the game ends {moves} moves in. The {name}:",
       "Know the {name}? {error} looks fine. It is not.",
+      "{moves} moves. That is all the {name} needs.",
+      "Club players lose to this every day. The {name}, step by step:",
+    ],
+    threads: [
+      "Would you have seen it? The {name}, over in {moves} moves. The losing move: {error}",
+      "The {name} in a few pictures. Have you ever lost like this?",
+      "{error} looks fine. It is not. The {name}:",
+      "{moves} moves and the game is over. Which move would you have stopped at?",
+      "Every club player meets the {name} sooner or later. Do you know the move that loses?",
+    ],
+    instagram: [
+      "The {name}: over in {moves} moves. Swipe to see the move that loses.\n\nHave you ever fallen for it?",
+      "{error} looks like a normal move. Swipe to see why it loses.\n\nWho in your club still falls for this?",
+      "The {name}, {moves} moves from start to finish.\n\nWhich side would you rather play here, {side} or {loser}?",
+      "Nothing about {error} looks wrong. Swipe through and see what happens to {loser}.",
+      "{moves} moves, one quiet mistake. The {name} in pictures.\n\nHave you seen it in your own games?",
+    ],
+    bluesky: [
+      "The {name}: over in {moves} moves. The losing move is {error}.",
+      "{error} looks normal and loses on the spot. The {name}.",
+      "{moves} moves. That is all the {name} needs. Have you ever fallen for it?",
     ],
     reply: [
       "Which traps do you fall for? We check every one of your games, free: {url}",
       "Opening traps decide a lot of club games. See which ones cost you points: {url}",
       "Our engine shows the openings where you lose the most: {url}",
     ],
-    threads: [
-      "Would you have seen it? The {name}, over in {moves} moves. The losing move: {error}",
-      "The {name} in a few pictures. Have you ever lost like this? Be honest.",
-      "{error} looks fine. It is not. The {name}:",
+    igpitch: [
+      "We show you which opening traps cost you games. Free at endgameking.com, link in bio.",
+      "Your own opening leaks, found by an engine: endgameking.com, link in bio.",
+      "Free analysis of all your games at endgameking.com, link in bio.",
     ],
-    instagram: [
-      "The {name}: over in {moves} moves. Swipe to see the move that loses.\n\nHave you ever fallen for it? Comment yes or no.\n\nWe show you which opening traps cost you games. Free at endgameking.com, link in bio.\n\n#chess #chesstrap #chessopenings #{tag}",
-      "{error} looks like a normal move. Swipe to see why it loses.\n\nTag a friend who plays this opening.\n\nYour own opening leaks, found by an engine: endgameking.com, link in bio.\n\n#chess #chessopenings #chesstraps #{tag}",
-      "Save this one: the {name}, {moves} moves from start to finish.\n\nWhich side would you rather play? Comment {side} or {loser}.\n\nFree analysis of all your games at endgameking.com, link in bio.\n\n#chess #chesstrap #{tag}",
-    ],
-    bluesky: [
-      "The {name}: over in {moves} moves. The losing move is {error}.\n\nSee which traps you fall for: {url}",
-      "{error} looks normal and loses on the spot. The {name}.\n\nWe check your own games for traps like this: {url}",
-    ],
+    bspitch: ["See which traps you fall for: {url}", "We check your own games for traps like this: {url}"],
   },
   legend: {
     x: [
       "{name}. {style}\n\nDo you play like {last}?",
       "{known}. Highest on our style scale: {top}.\n\nWhich legend plays like you?",
       "Do you play like {last}? Our reading of the style: {top} first, everything else second.",
+      "Some players attack, some squeeze. {last} was known for {top}. What about you?",
+    ],
+    threads: [
+      "Are you a {last}? {style}\n\nWhich legend would you be?",
+      "{name}: {known}. Our style card says {top} above all.\n\nWho do you play like?",
+      "Some players attack, some squeeze. {last} was known for {top}. What about you?",
+      "{last} in one line: {style}\n\nWhich legend is closest to how you play?",
+    ],
+    instagram: [
+      "{name}, {known}.\n\n{style}\n\nWhich legend do you think you play like?\n\nStyle values are our reading of a famous style, not a measurement.",
+      "Do you play like {last}? Swipe for how we would sum up the style.\n\nWhich legend are you?\n\nStyle values are our reading, not a measurement.",
+      "{last} was known for {top}. Swipe for the full style card.\n\nWhat is your own strongest side?\n\nStyle values are our reading, not a measurement.",
+    ],
+    bluesky: [
+      "{name}: {style}\n\nDo you play like {last}?",
+      "{known}. Our style card for {last}: {top} above all. Which legend plays like you?",
+      "Some players attack, some squeeze. {last} was known for {top}. What about you?",
     ],
     reply: [
       "Your own style card, measured from your games: {url}",
       "We compare your games with 15 famous players and tell you who is closest: {url}",
       "Find out which legend you play like, from your real games: {url}",
     ],
-    threads: [
-      "Are you a {last}? {style}\n\nWhich legend would you be?",
-      "{name}: {known}. Our style card says {top} above all.\n\nWho do you play like? Wrong answers only.",
-      "Some players attack, some squeeze. {last} was known for {top}. What about you?",
+    igpitch: [
+      "Your real answer, measured from your own games: endgameking.com, link in bio.",
+      "EndGameKing measures your style from your games and finds the closest legend. Free, link in bio.",
     ],
-    instagram: [
-      "{name}, {known}.\n\n{style}\n\nComment the legend you think you play like. Your real answer, measured from your own games: endgameking.com, link in bio.\n\nStyle values are our reading of a famous style, not a measurement.\n\n#chess #chesslegends #chesshistory",
-      "Do you play like {last}? Swipe for how we would sum up the style.\n\nWhich legend are you? Comment below.\n\nEndGameKing measures your style from your games and finds the closest legend. Free, link in bio.\n\nStyle values are our reading, not a measurement.\n\n#chess #chesslegends #chessplayer",
-    ],
-    bluesky: [
-      "{name}: {style}\n\nDo you play like {last}? Find out from your own games: {url}",
-      "{known}. Our style card for {last}: {top} above all.\n\nWhich legend plays like you? {url}",
-    ],
+    bspitch: ["Find out from your own games: {url}", "Your own style card, from your real games: {url}"],
   },
 };
 
+/** Hashtags rotate (a fixed block on every post reads as spam); 3 per post, #chess always first. */
+export const HASHTAGS: Record<Format, string[]> = {
+  puzzle: ["chesspuzzle", "chesstactics", "chesspuzzles", "chessimprovement", "dailypuzzle", "chesstraining"],
+  trap: ["chesstrap", "chessopenings", "chesstraps", "chesstips", "openingtrap"],
+  legend: ["chesslegends", "chesshistory", "chessplayer", "chessgreats"],
+};
+
 /** Phrases that read as machine-made or spammy; tests keep every template clean of them. */
-export const BANNED = [/—/, /\p{Extended_Pictographic}/u, /\bunlock\b/i, /game[- ]changer/i, /\bdive into\b/i, /\belevate\b/i, /\bfollow for more\b/i, /\blike and share\b/i];
+export const BANNED = [/—/, /\p{Extended_Pictographic}/u, /\bunlock\b/i, /game[- ]changer/i, /\bdive into\b/i, /\belevate\b/i, /\bfollow for more\b/i, /\blike and share\b/i, /\btag a friend\b/i, /\bcomment (yes|no|below)\b/i, /\bsave this\b/i, /\bshare this\b/i, /wrong answers only/i];
 
 export interface TextPick {
   id: string;
