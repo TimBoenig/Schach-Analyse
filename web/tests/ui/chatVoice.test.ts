@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatView } from "../../src/ui/stream/chatGame";
-import { spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
+import { sfxFor } from "../../src/ui/stream/chatSound";
+import { CLIPS, pickVoice, spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
+
+const line = (a: ChatView | null, b: ChatView) => voiceLine(a, b)?.text ?? null;
 
 const view = (sans: string[], extra: Partial<ChatView> = {}): ChatView =>
   ({ sans, chatColor: "white", botName: "Emil", level: 0, phase: "bot", left: 0, voters: 0, hero: null, verdict: null, result: null, ...extra }) as ChatView;
@@ -21,43 +24,88 @@ describe("spokenSan", () => {
 
 describe("voiceLine", () => {
   it("reads the chat's and the bot's moves, with drama for captures and mate", () => {
-    expect(voiceLine(view([]), view(["e4"]))).toMatch(/e4/);
-    expect(voiceLine(view(["e4"]), view(["e4", "Nc6"]))).toMatch(/^Emil.*knight c6\.$/);
-    expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))).toMatch(/e takes d5/);
-    expect(voiceLine(view(["f3", "e5", "g4"]), view(["f3", "e5", "g4", "Qh4#"]))).toBe("Emil plays queen h4, checkmate! Got you, chat!");
-    expect(voiceLine(view(["e4"], { chatColor: "black" }), view(["e4", "e5"], { chatColor: "black", hero: { name: "Lucena", san: "e5", count: 0, assisted: true } }))).toMatch(/Lucena plays e5/);
+    expect(line(view([]), view(["e4"]))).toMatch(/e4/);
+    expect(line(view(["e4"]), view(["e4", "Nc6"]))).toMatch(/^Emil.*knight c6\.$/);
+    expect(line(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))).toMatch(/e takes d5/);
+    expect(line(view(["f3", "e5", "g4"]), view(["f3", "e5", "g4", "Qh4#"]))).toBe("Emil plays queen h4, checkmate! Got you, chat!");
+    expect(line(view(["e4"], { chatColor: "black" }), view(["e4", "e5"], { chatColor: "black", hero: { name: "Lucena", san: "e5", count: 0, assisted: true } }))).toMatch(/Lucena plays e5/);
   });
   it("rotates the wording", () => {
-    const a = voiceLine(view([]), view(["e4"]));
-    const b = voiceLine(view(["e4", "e5"]), view(["e4", "e5", "d4"]));
+    const a = line(view([]), view(["e4"]));
+    const b = line(view(["e4", "e5"]), view(["e4", "e5", "d4"]));
     expect(a?.replace("e4", "X")).not.toBe(b?.replace("d4", "X"));
   });
   it("shouts the badge on the chat's move only while it is the last move", () => {
     const before = view(["e4"]);
-    expect(voiceLine(before, view(["e4"], { verdict: { ply: 0, cls: "Blunder", san: "e4" } }))).toMatch(/[Bb]lunder/);
-    expect(voiceLine(before, view(["e4"], { verdict: { ply: 0, cls: "Good", san: "e4" } }))).toBeNull();
+    expect(line(before, view(["e4"], { verdict: { ply: 0, cls: "Blunder", san: "e4" } }))).toMatch(/[Bb]lunder/);
+    expect(line(before, view(["e4"], { verdict: { ply: 0, cls: "Good", san: "e4" } }))).toBeNull();
     // Arrives after the bot already answered: stays quiet, the bot's move is read instead.
-    expect(voiceLine(before, view(["e4", "e5"], { verdict: { ply: 0, cls: "Best", san: "e4" } }))).toMatch(/^Emil/);
+    expect(line(before, view(["e4", "e5"], { verdict: { ply: 0, cls: "Best", san: "e4" } }))).toMatch(/^Emil/);
   });
   it("calls the last five seconds once, louder when nobody voted", () => {
-    expect(voiceLine(view([], { phase: "vote", left: 5200, voters: 2 }), view([], { phase: "vote", left: 4900, voters: 2 }))).toMatch(/[Ff]ive seconds|Last chance/);
-    expect(voiceLine(view([], { phase: "vote", left: 4900, voters: 2 }), view([], { phase: "vote", left: 4600, voters: 2 }))).toBeNull();
-    expect(voiceLine(view([], { phase: "vote", left: 5200 }), view([], { phase: "vote", left: 4900 }))).toMatch(/nobody voted|no votes/i);
+    expect(line(view([], { phase: "vote", left: 5200, voters: 2 }), view([], { phase: "vote", left: 4900, voters: 2 }))).toMatch(/[Ff]ive seconds|Last chance/);
+    expect(line(view([], { phase: "vote", left: 4900, voters: 2 }), view([], { phase: "vote", left: 4600, voters: 2 }))).toBeNull();
+    expect(line(view([], { phase: "vote", left: 5200 }), view([], { phase: "vote", left: 4900 }))).toMatch(/nobody voted|no votes/i);
   });
   it("announces the hint and calls for votes every fourth chat turn", () => {
-    expect(voiceLine(view(["e4", "e5"]), view(["e4", "e5"], { top: ["g1f3"] }))).toMatch(/top three/i);
+    expect(line(view(["e4", "e5"]), view(["e4", "e5"], { top: ["g1f3"] }))).toMatch(/top three/i);
     const sans = ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "d3"];
-    expect(voiceLine(view(sans), view([...sans, "Be7"]))).toMatch(/[Vv]ote|[Tt]ype/);
+    expect(line(view(sans), view([...sans, "Be7"]))).toMatch(/[Vv]ote|[Tt]ype/);
   });
   it("stays quiet without a new move and on a reload's replay", () => {
-    expect(voiceLine(null, view(["e4", "e5"]))).toBeNull();
-    expect(voiceLine(view(["e4"]), view(["e4"]))).toBeNull();
-    expect(voiceLine(view([]), view(["e4", "e5", "Nf3"]))).toBeNull();
+    expect(line(null, view(["e4", "e5"]))).toBeNull();
+    expect(line(view(["e4"]), view(["e4"]))).toBeNull();
+    expect(line(view([]), view(["e4", "e5", "Nf3"]))).toBeNull();
   });
   it("reads the result once and announces the new game", () => {
     const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil" };
-    expect(voiceLine(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
-    expect(voiceLine(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
-    expect(voiceLine(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("New game! Chat versus Mia. Type your moves in the chat!");
+    expect(line(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
+    expect(line(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
+    expect(line(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("New game! Chat versus Mia. Type your moves in the chat!");
+  });
+});
+
+describe("pickVoice", () => {
+  const voices = [
+    { name: "Microsoft David - English (United States)", lang: "en-US" },
+    { name: "Microsoft Katja - German", lang: "de-DE" },
+    { name: "Microsoft Sonia Online (Natural) - English (United Kingdom)", lang: "en-GB" },
+    { name: "Microsoft Aria Online (Natural) - English (United States)", lang: "en-US" },
+  ];
+  it("prefers a natural US voice over the robotic default", () => {
+    expect(pickVoice(voices, "")?.name).toMatch(/Aria/);
+    expect(pickVoice(voices.slice(0, 3), "")?.name).toMatch(/Sonia/);
+  });
+  it("takes the voice named in the address, and falls back when it is missing", () => {
+    expect(pickVoice(voices, "sonia")?.name).toMatch(/Sonia/);
+    expect(pickVoice(voices, "nobody")?.name).toMatch(/Aria/);
+    expect(pickVoice([{ name: "Katja", lang: "de-DE" }], "")).toBeNull();
+  });
+});
+
+describe("clips", () => {
+  it("names a recorded clip for moments, none for a plain move", () => {
+    expect(voiceLine(view(["e4"]), view(["e4"], { verdict: { ply: 0, cls: "Blunder", san: "e4" } }))?.clip).toBe("blunder_1");
+    expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))?.clip).toMatch(/^chat_capture_[1-3]$/);
+    expect(voiceLine(view([]), view(["e4"]))?.clip).toBeNull();
+    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: true, mvp: [], next: "Mia" } }), view([]))?.clip).toMatch(/^new_game_[12]$/);
+  });
+  it("every clip id the board can ask for is in the list for Tim", () => {
+    const ids = Object.entries(CLIPS).flatMap(([k, v]) => v.map((_, i) => `${k}_${i + 1}`));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBeGreaterThan(40);
+  });
+});
+
+describe("sfxFor", () => {
+  const s = (sans: string[], extra: Partial<ChatView> = {}) => view(sans, extra);
+  it("plays the right move sound, stamp, tick and result", () => {
+    expect(sfxFor(s([]), s(["e4"]))).toEqual(["move"]);
+    expect(sfxFor(s(["e4", "d5"]), s(["e4", "d5", "exd5"]))).toEqual(["capture"]);
+    expect(sfxFor(s(["f3", "e5", "g4"]), s(["f3", "e5", "g4", "Qh4#"]))).toEqual(["mate"]);
+    expect(sfxFor(s(["e4"]), s(["e4"], { verdict: { ply: 0, cls: "Brilliant", san: "e4" } }))).toEqual(["good"]);
+    expect(sfxFor(s([], { phase: "vote", left: 4100 }), s([], { phase: "vote", left: 3900 }))).toEqual(["tick"]);
+    expect(sfxFor(s([], { phase: "vote", left: 3900 }), s([], { phase: "vote", left: 3700 }))).toEqual([]);
+    expect(sfxFor(s(["e4"]), s(["e4"], { result: { text: "", chatWon: false, mvp: [], next: "" } }))).toEqual(["loss"]);
   });
 });
