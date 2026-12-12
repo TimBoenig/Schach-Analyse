@@ -91,8 +91,14 @@ export type AccountAsk = "start" | "late" | null;
 export const ASK_STEPS: AskStep[] = ["ask:call", "ask:goal", "ask:time"];
 export const isAsk = (s: OnboardStep): s is AskStep => s.startsWith("ask:");
 
-/** The tour steps, the stops that belong to the player's goals first. */
-const tourSteps = (goals: GoalKey[]): OnboardStep[] => orderStops(TOUR_STOPS.map((s) => s.id), goals).map((id) => `tour:${id}` as const);
+/** How many tour stops the first start shows; the other pages explain themselves on the first visit. */
+export const TOUR_LENGTH = 2;
+
+/** The tour steps: the stops that belong to the player's goals first, cut to TOUR_LENGTH. */
+const tourSteps = (goals: GoalKey[]): OnboardStep[] =>
+  orderStops(TOUR_STOPS.map((s) => s.id), goals)
+    .slice(0, TOUR_LENGTH)
+    .map((id) => `tour:${id}` as const);
 
 /**
  * The steps of the first start in order. Without an account the name, import
@@ -148,7 +154,7 @@ const PHASE_OF: { label: string; has: (s: OnboardStep) => boolean }[] = [
   { label: "Konto", has: (s) => s === "hello" || s === "site" || s === "name" || s === "nosite" }, // i18n: id
   { label: "Partien", has: (s) => s === "import" }, // i18n: id
   { label: "Fragen", has: isAsk }, // i18n: id
-  { label: "Analyse", has: (s) => s === "analysis" }, // i18n: id
+  { label: "Befund", has: (s) => s === "analysis" }, // i18n: id
   { label: "Rundgang", has: (s) => s.startsWith("tour:") || s === "ready" }, // i18n: id
 ];
 
@@ -178,7 +184,7 @@ export function onboardPhases(path: OnboardStep[], index: number, st: PhaseState
       if (st.phase === "busy") return { label: g.label, fill: 0, busy: true, detail: st.found ? String(st.found) : undefined };
       return { label: g.label, fill: 0 };
     }
-    if (g.label === "Analyse") { // i18n: id
+    if (g.label === "Befund") { // i18n: id
       if (st.passDone) return { label: g.label, fill: 1 };
       if (st.pass && st.pass.games > 0) return { label: g.label, fill: st.pass.fraction, detail: `${Math.round(st.pass.fraction * 100)} %` };
       return { label: g.label, fill: 0, busy: gi === at };

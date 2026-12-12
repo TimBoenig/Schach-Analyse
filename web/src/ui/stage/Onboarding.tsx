@@ -316,12 +316,20 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
         {...common}
         layout="center"
         mood="happy"
-        say={t("Hi, ich bin Lucena.")}
-        sub={
-          <p>
-            
-            {t("Ich lese deine Partien, finde heraus, wo du wirklich Punkte liegen lässt, und baue dir daraus ein Training. In zwei Minuten zeige ich dir alles.")}
-          </p>
+        say={t("Hi, ich bin Lucena, dein Schach-Coach.")}
+        sub={<p>{t("In zwei Minuten bist du startklar: Ich hole deine Partien, zeige dir deinen ersten Befund und erkläre dir dann die App.")}</p>}
+        children={
+          <div class="stage-points">
+            <StagePoint icon={<IconGames />} title={t("Jeder Zug bewertet")}>
+              {t("Ich gehe deine Partien von chess.com oder Lichess mit der Engine durch, Zug für Zug.")}
+            </StagePoint>
+            <StagePoint icon={<IconInsights />} title={t("Deine Stärken und Schwächen")}>
+              {t("Aus vielen Partien lese ich, wo du Punkte liegen lässt, und belege jede Aussage.")}
+            </StagePoint>
+            <StagePoint icon={<IconTraining />} title={t("Training aus deinen Fehlern")}>
+              {t("Aus deinen Fehlern baue ich Aufgaben, ein paar Minuten am Tag.")}
+            </StagePoint>
+          </div>
         }
         closeLabel={t("Ich kenne mich aus")}
         actions={
@@ -514,7 +522,7 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
         {...common}
         mood={finding?.costliest ? "wow" : "think"}
         say={finding ? t("Die ersten Partien sind durch.") : t("Jetzt schaue ich mir jeden Zug an.")}
-        sub={<p>{finding ? t("Hier ist, was ich bisher sehe. Mit jeder weiteren Partie wird das Bild genauer.") : t("Erst ein schneller Überblick über alle Partien, danach gehe ich alles noch einmal gründlich durch.")}</p>}
+        sub={<p>{finding ? t("Hier ist, was ich bisher sehe. Mit jeder weiteren Partie wird das Bild genauer.") : t("Erst ein schneller Überblick über alle Partien, danach schaue ich noch einmal genauer hin.")}</p>}
         actions={nextButton(passDone ? t("Zeig mir die App") : t("Weiter, die Analyse läuft mit"))}
       >
         <AnalysisPanel p={pass} done={passDone} />
@@ -531,6 +539,9 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
               <StagePoint icon={<IconCpu />} title={t("Alles bleibt auf deinem Gerät")}>
                 
                 {t("Die Engine rechnet in deinem Browser. Du kannst die App währenddessen normal benutzen.")}
+              </StagePoint>
+              <StagePoint icon={<IconCpu />} title={t("Schnell statt gründlich")}>
+                {t("Ich rechne zügig, damit du schnell Ergebnisse hast. Genauer geht es jederzeit: pro Partie im Bericht oder für alle in den Einstellungen.")}
               </StagePoint>
             </div>
           </>

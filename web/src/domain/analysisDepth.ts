@@ -55,12 +55,30 @@ export const SKIP_BULLET_KEY = "analysis.skipBullet";
 /** Statistics, profile, friends and training leave Bullet games out. */
 export const EXCLUDE_BULLET_KEY = "stats.excludeBullet";
 
-// Friends' games mostly feed the comparison, which needs many games more than
-// perfect evaluations, so they default to the faster preset.
+// New users should see their games analysed within minutes, so own games
+// default to "Schnell" (about 4x faster than "Normal"); friends' games mostly
+// feed the comparison, which needs many games more than perfect evaluations.
 export const DEFAULT_CHOICES: Record<DepthScope, DepthChoice> = {
+  own: { preset: "fast" },
+  friends: { preset: "blitz" },
+};
+
+/** The defaults before 2026-12; devices that analysed with them keep them. */
+export const OLD_DEFAULT_CHOICES: Record<DepthScope, DepthChoice> = {
   own: { preset: "normal" },
   friends: { preset: "fast" },
 };
+
+/**
+ * The old defaults to store for a device that already analysed games and
+ * never picked a depth itself, so the new faster defaults only reach new users.
+ */
+export function choicesToKeep(analysedBefore: boolean, stored: Record<DepthScope, unknown>): Partial<Record<DepthScope, DepthChoice>> {
+  if (!analysedBefore) return {};
+  const keep: Partial<Record<DepthScope, DepthChoice>> = {};
+  for (const scope of ["own", "friends"] as const) if (stored[scope] === undefined) keep[scope] = OLD_DEFAULT_CHOICES[scope];
+  return keep;
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
