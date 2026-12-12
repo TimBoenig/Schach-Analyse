@@ -17,6 +17,7 @@ import { newTextOverlay } from "../overlays";
 import { FORMAT_SIZE, scene, START_FEN, type EngageKind, type Effect, type Scene, type StudioProject, type TextStyle, type Transition } from "../model";
 import type { WipeKind } from "../fx/clipTransitions";
 import { MOTION, MOTION_STYLES, type MotionMeta } from "../motion/ids";
+import { FULL_VIDEOS } from "./fullVideos";
 
 /** Drag type of a gallery card: the preset id (dropped on the timeline at a second, or on the preview at the playhead). */
 export const PRESET_DRAG_TYPE = "application/x-endgameking-preset";
@@ -445,6 +446,7 @@ const TEMPLATES: Preset[] = [
     "series daily meme trap englund",
     [[0, "pov", ENGLUND_DAY, ""], [1, "pov", ENGLUND_DAY, ""], [2, "pov", ENGLUND_DAY, ""], [2, "tint", "", ""], [3, "tint", "", ""], [3, "followask", "Follow for day 4", "Accept | YES"]],
   ),
+  ...FULL_VIDEOS.map(([id, name, desc, steps, key, tags]) => template(id, name, desc, steps, key, tags)),
 ];
 
 const CALLS: Preset[] = [
