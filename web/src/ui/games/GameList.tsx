@@ -3,7 +3,7 @@
 // control and the opening, shows how the winning chance went, the moves
 // worth a look (brilliant, great, mistakes, blunders) and the accuracy.
 import { cancelGame, enqueue, type QueueState } from "../../app/analysisService";
-import { finishedDate, getUserColor } from "../../domain/metrics";
+import { finishedDate, getUserColor, playedOtherDay } from "../../domain/metrics";
 import type { Classification, StoredGame } from "../../domain/types";
 import { IconChevron, IconPlay, IconStop } from "../icons";
 import { CountUp, ResultRibbon } from "../kit";
@@ -223,6 +223,7 @@ export function GameRow({ g, usernames, queue }: { g: StoredGame; usernames: str
             {color && <span class={`side-dot ${color}`} title={color === "white" ? t("Du hattest Weiß") : t("Du hattest Schwarz")} />}
             {/* The month header above already names the year. */}
             <span class="gl-sub-text">{[speed, formatDate(finishedDate(g)).replace(/\.\d{4}$/, "."), opening].filter(Boolean).join(" · ")}</span>
+            {playedOtherDay(g) && <span class="faint" title={t("Importiert, nach dem Import-Tag einsortiert")}> · {t("gespielt am {d}", { d: formatDate(playedOtherDay(g)!) })}</span>}
           </span>
         </span>
         {analysed ? (

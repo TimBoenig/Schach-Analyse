@@ -2909,6 +2909,8 @@ export const EN: Record<string, string> = {
   "Öfter den besten Zug als die Gegner": "Best move more often than the opponents",
   "Ohne Bullet": "No Bullet",
   "Ohne Datum": "No date",
+  "gespielt am {d}": "played {d}",
+  "Importiert, nach dem Import-Tag einsortiert": "Imported, listed under the day of import",
   "Ohne Haken nur als Gegner zum Ausspionieren.": "Without the tick only as an opponent to scout.",
   "Ohne Hilfe abfragen": "Quiz without help",
   "Ohne Konto bleibt alles nur auf diesem Gerät. Mit einem kostenlosen Konto ist es gesichert und überall dabei.": "Without an account everything stays on this device only. With a free account it is backed up and with you everywhere.",
