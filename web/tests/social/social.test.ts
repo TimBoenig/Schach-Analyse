@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
 import { checkLimits, classicSource, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
 import { linkFacets } from "../../social/platforms";
-import { historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
+import { autoTarget, historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
 import { allTemplates, BANNED, pickText } from "../../social/texts";
 
 const evaluate: Evaluate = async () => ({ cp: 120, mate: null });
@@ -121,5 +121,18 @@ describe("bluesky links", () => {
     const text = "Légal Trap: https://endgameking.com/?a=1";
     const [f] = linkFacets(text);
     expect(Buffer.from(text).subarray(f.index.byteStart, f.index.byteEnd).toString()).toBe("https://endgameking.com/?a=1");
+  });
+});
+
+describe("auto posting", () => {
+  const issue = (number: number, hoursAgo: number, labels: string[] = []) =>
+    ({ number, state: "open", created_at: new Date(Date.UTC(2026, 11, 12, 12) - hoursAgo * 3600_000).toISOString(), labels: labels.map((name) => ({ name })) }) as unknown as Issue;
+  const now = Date.UTC(2026, 11, 12, 12);
+
+  it("posts the oldest draft that waited long enough, never a fresh, posted or failed one", () => {
+    const newestFirst = [issue(5, 1), issue(4, 6), issue(3, 10, ["social-fehler"]), issue(2, 30, ["gepostet"])];
+    expect(autoTarget(newestFirst, now, 4)?.number).toBe(4);
+    expect(autoTarget([issue(5, 1)], now, 4)).toBeUndefined();
+    expect(autoTarget(newestFirst, now, 4, "5")).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 name: Social posts
 
-# Drafts are made every morning and wait as issues for Tim's approval (label
-# "freigegeben"). Only approved drafts are posted, one per slot. See web/social/README.md.
+# Drafts are made every morning as issues. Closing one rejects it; otherwise it posts
+# by itself after 4 hours (label "freigegeben" posts it earlier), one per slot. See web/social/README.md.
 on:
   schedule:
     - cron: "0 6 * * *" # drafts (07:00 German winter time)
@@ -54,6 +54,8 @@ jobs:
       BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
       GH_ADMIN_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
       SOCIAL_DRY_RUN: ${{ inputs.dry && '1' || '0' }}
+      # Auto mode: a draft not closed within 4 hours posts by itself (the label still posts it sooner).
+      SOCIAL_AUTO: "1"
     steps:
       - uses: actions/checkout@v4
 

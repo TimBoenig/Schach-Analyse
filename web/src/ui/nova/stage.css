@@ -1208,7 +1208,7 @@ html.stage-open {
     display: none;
   }
   .stage-close {
-    padding: 8px;
+    padding: 13px;
   }
   .stage-body,
   .stage-split .stage-body {

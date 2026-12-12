@@ -14,7 +14,7 @@ import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
 import { checkLimits, classicSource, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
 import { startEngine } from "./engine";
 import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
-import { APPROVED, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, type Issue } from "./queue";
+import { APPROVED, autoTarget, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, type Issue } from "./queue";
 import { startRenderer } from "./render";
 
 setLangNow("en", EN);
@@ -198,6 +198,12 @@ async function publishCmd(): Promise<void> {
       break;
     }
     console.warn(`#${i.number}: approved by ${by ?? "unknown"}, not by ${owner}; skipped.`);
+  }
+  // Auto mode (Tim, 2026-12-12): a draft posts by itself once it waited SOCIAL_AUTO_DELAY_HOURS
+  // without being closed. Closing the issue is the veto; the label still jumps the queue.
+  if (!target && env.SOCIAL_AUTO === "1") {
+    target = autoTarget(await gh.issues(LABEL, "open"), Date.now(), num(env.SOCIAL_AUTO_DELAY_HOURS, 4), only);
+    if (target) console.log(`#${target.number}: posted automatically (not closed within the waiting time).`);
   }
   if (!target) {
     console.log("No approved draft waiting.");
