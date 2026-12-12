@@ -49,7 +49,17 @@ export interface CtaSlide {
   lines: string[];
   url: string;
 }
-export type Slide = BoardSlide | LegendSlide | CtaSlide;
+/** Photo slide of the news slideshow: picture full-bleed, big headline, page dots. No photo = own graphic. */
+export interface NewsSlide {
+  kind: "news";
+  kicker: string;
+  title: string;
+  source?: string;
+  photo?: { url: string; credit: string };
+  page: number;
+  pages: number;
+}
+export type Slide = BoardSlide | LegendSlide | CtaSlide | NewsSlide;
 
 export interface PostPart {
   text: string;

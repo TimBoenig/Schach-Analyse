@@ -50,13 +50,18 @@ describe("chess news slides", () => {
   });
   it("a broadcast draft shows the live boards, a headline draft more headlines", () => {
     const live = newsDraft({ title: "Live on Lichess: Candidates, Round 3", url: "https://lichess.org/broadcast/c/1", source: "Lichess", games: parseRoundPgn(pgn) }, []);
-    expect(live.slides.map((s) => s.kind)).toEqual(["cta", "board", "board"]);
-    expect(live.alt).toHaveLength(3);
+    expect(live.slides.map((s) => s.kind)).toEqual(["news", "board", "board", "cta"]);
+    expect(live.alt).toHaveLength(4);
     expect(checkLimits(live.posts)).toEqual([]);
     const items = parseFeed(rss, "Chess.com");
-    const head = newsDraft(items[0], [], [...items, ...parseFeed(atom, "Lichess")]);
-    expect(head.slides).toHaveLength(2);
-    expect(head.alt).toHaveLength(2);
+    const photo = { url: "https://upload.wikimedia.org/x.jpg", credit: "Photo: A, CC BY-SA 4.0, Wikimedia Commons", page: "https://commons.wikimedia.org/wiki/File:X.jpg", event: true };
+    const head = newsDraft({ ...items[0], photo }, [], [...items, ...parseFeed(atom, "Lichess")]);
+    expect(head.slides.map((s) => s.kind)).toEqual(["news", "news", "news", "cta"]);
+    expect(head.slides.map((s) => (s.kind === "news" ? `${s.page}/${s.pages}` : ""))).toEqual(["1/4", "2/4", "3/4", ""]);
+    expect(head.alt).toHaveLength(4);
+    expect(head.credit).toBe(photo.credit);
+    expect(head.posts.instagram.main.text).toContain(photo.credit);
+    expect(head.posts.x.main.images).toEqual([0, 1, 2, 3]);
     expect(checkLimits(head.posts)).toEqual([]);
   });
 });

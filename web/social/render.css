@@ -218,3 +218,104 @@ body {
   font-size: 28px;
   color: var(--text-3);
 }
+/* News slideshow: photo full-bleed, dark shade for the headline, accent kicker. */
+.sc--news {
+  position: relative;
+  justify-content: space-between;
+  background: radial-gradient(90% 60% at 80% 10%, color-mix(in srgb, var(--accent) 30%, var(--bg)) 0%, var(--bg) 70%);
+}
+.sc--news > .sc-top,
+.sn-body {
+  position: relative;
+  z-index: 2;
+}
+.sc--news .sc-chip {
+  background: var(--accent);
+  color: var(--accent-text, #000);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sn-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sn-mark {
+  position: absolute;
+  right: -120px;
+  top: 120px;
+  width: 760px;
+  height: 760px;
+  opacity: 0.12;
+  transform: rotate(-12deg);
+}
+.sn-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0.15) 42%, rgba(0, 0, 0, 0.88) 72%, #000 100%);
+}
+.sn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  color: #fff;
+}
+.sn-source {
+  align-self: flex-start;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-left: 18px;
+  border-left: 8px solid var(--accent);
+}
+.sn-body h1 {
+  margin: 0;
+  font-size: 92px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sn-body h1.sn-long {
+  font-size: 74px;
+}
+.sn-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 30px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.sn-pager b {
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sn-dots {
+  display: flex;
+  gap: 12px;
+}
+.sn-dots i {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.sn-dots i.on {
+  width: 56px;
+  background: var(--accent);
+}
+.sn-credit {
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.6);
+}
