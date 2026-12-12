@@ -9,6 +9,8 @@ export const INVITE_SLUG = "einladung";
 export const ALL_PLAYERS_SLUG = "alle";
 /** Path segment of the real-board page under Spielen; never handed out as a bot id. */
 export const EBOARD_SLUG = "brett";
+/** Path segment of the arcade page under Spielen; never handed out as a bot id. */
+export const ARCADE_SLUG = "arcade";
 
 export type TrainingTab = "heute" | "uebungen" | "endspiele" | "fortschritt";
 export type SettingsTab = "analyse" | "daten";
@@ -29,6 +31,7 @@ export type Route =
   | { view: "board"; fen?: string }
   | { view: "play"; bot?: string }
   | { view: "eboard" }
+  | { view: "arcade" }
   | { view: "profile" }
   | { view: "development" }
   | { view: "players"; playerId?: string; tab?: PlayersTab; invite?: string }
@@ -58,6 +61,7 @@ export function parseHash(hash: string): Route {
       return parts[1] ? { view: "board", fen: decodeURIComponent(parts[1]) } : { view: "board" };
     case "spielen":
       if (parts[1] === EBOARD_SLUG) return { view: "eboard" };
+      if (parts[1] === ARCADE_SLUG) return { view: "arcade" };
       return parts[1] ? { view: "play", bot: decodeURIComponent(parts[1]) } : { view: "play" };
     case "profil":
       return { view: "profile" };
@@ -122,6 +126,8 @@ export function toHash(r: Route): string {
       return r.bot ? `#/spielen/${encodeURIComponent(r.bot)}` : "#/spielen";
     case "eboard":
       return `#/spielen/${EBOARD_SLUG}`;
+    case "arcade":
+      return `#/spielen/${ARCADE_SLUG}`;
     case "profile":
       return "#/profil";
     case "development":

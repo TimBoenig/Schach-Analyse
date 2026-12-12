@@ -16,7 +16,7 @@ const KEY = "schach.social";
 // Wait a little: the note should never be the first thing someone sees.
 const DELAY_MS = 25000;
 // Pages where a note in the corner would cover work (board, studio, a running session).
-const QUIET_VIEWS: Route["view"][] = ["analysis", "board", "play", "eboard", "training", "studio", "admin", "landing", "legal", "account"];
+const QUIET_VIEWS: Route["view"][] = ["analysis", "board", "play", "eboard", "arcade", "training", "studio", "admin", "landing", "legal", "account"];
 
 const base = { fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", viewBox: "0 0 24 24" } as const;
 const ICONS: Record<SocialId, () => JSX.Element> = {
