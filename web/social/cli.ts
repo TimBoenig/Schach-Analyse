@@ -196,7 +196,14 @@ async function postedToday(gh: GitHub, posted: Issue[], pf: Platform): Promise<b
   return false;
 }
 
+/** Slot hours (UTC, cron fires at :30) per weekday, Sunday first: the times change by day on purpose, openly planned, never randomised. */
+const SLOT_HOURS: number[][] = [[11, 17], [12, 18], [11, 17], [12, 16], [11, 18], [12, 17], [7, 16]];
+
 async function publishCmd(): Promise<void> {
+  if (env.GITHUB_EVENT_NAME === "schedule") {
+    const now = new Date();
+    if (!SLOT_HOURS[now.getUTCDay()].includes(now.getUTCHours())) return console.log("Not a posting slot today.");
+  }
   const gh = github();
   if (!gh) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY are needed");
   const owner = (env.SOCIAL_OWNER ?? env.GITHUB_REPOSITORY_OWNER ?? "").toLowerCase();

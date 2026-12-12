@@ -2,7 +2,7 @@
 
 Jeden Morgen entstehen Entwürfe als GitHub-Issues (Label `social`) mit Bildern und Texten pro Plattform.
 **Automatisch mit Einspruchsfrist:** Ein Entwurf, der 4 Stunden lang nicht geschlossen wurde, geht im nächsten
-Zeitslot (13:30 und 19:30 deutscher Winterzeit) raus, der älteste zuerst. Das Label `freigegeben` vom Repo-Owner hat
+Zeitslot (zwei pro Tag, die Uhrzeiten wechseln je Wochentag, siehe `SLOT_HOURS` in `cli.ts`; feste Zeiten, nie zufällig) raus, der älteste zuerst. Das Label `freigegeben` vom Repo-Owner hat
 Vorrang. Ein geschlossenes Issue gilt als verworfen. Texte kann man vorher direkt im Issue bearbeiten. Abschalten:
 `SOCIAL_AUTO` in `.github/workflows/social.yml` auf `"0"` setzen, dann zählt nur noch das Label.
 
