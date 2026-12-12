@@ -53,32 +53,16 @@
     font-size: 13px;
   }
 
-  /* Small marks keep their look; an invisible margin catches the finger. */
+  /* Result tiles keep their look; an invisible margin catches the finger (phone.css does the same for text links). */
   :root .ar-ribbon-tile,
-  :root .rs-pip,
-  :root .tr-link,
-  :root .link-btn,
-  :root .foot > summary,
-  :root .explorer-nav .btn {
+  :root .rs-pip {
     position: relative;
   }
-  :root .link-btn::before,
   :root .ar-ribbon-tile::before,
-  :root .rs-pip::before,
-  :root .tr-link::before,
-  :root .foot > summary::before,
-  :root .ep-dots button::before {
+  :root .rs-pip::before {
     content: "";
     position: absolute;
     inset: -12px -3px;
-  }
-  :root .ep-dots button {
-    position: relative;
-  }
-  :root .tr-link::before,
-  :root .link-btn::before,
-  :root .foot > summary::before {
-    inset: -14px -8px;
   }
 
   /* ---------- small print ---------- */
