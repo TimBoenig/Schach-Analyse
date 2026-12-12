@@ -61,3 +61,5 @@ Plattform ergänzen.
 ## Nachrichten (Format `news`)
 
 Der Entwurfslauf holt selbst frische Schach-Meldungen (`news.ts`): laufende Top-Turniere aus der offenen Lichess-Übertragungs-API sowie Schlagzeilen der letzten 36 Stunden aus den Feeds von Chess.com, FIDE und Lichess. Gepostet wird eine eigene kurze Zeile mit Überschrift und Quellenlink, nie der Artikeltext. Höchstens jeder dritte Entwurf ist eine Meldung. Themen wie Todesfälle, Betrugsvorwürfe oder Rechtsstreit werden übersprungen. Fällt ein Feed aus, wird er ausgelassen. Weitere Feeds: `FEEDS` in `news.ts`.
+
+Bilder: Fotos aus Artikeln werden nie übernommen (Urheberrecht der Fotografen und Verlage). Stattdessen zeichnet die Pipeline eigene Folien: Überschriften-Karte, bei Live-Turnieren die drei Spitzenbretter als Stellung aus dem offenen Lichess-PGN (Züge und Namen sind Fakten), bei Schlagzeilen eine zweite Karte mit weiteren Überschriften des Tages samt Quelle.
