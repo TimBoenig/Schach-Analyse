@@ -90,7 +90,7 @@ export function openingParts(name: string): { main: string; variation: string } 
   return { main: openingLabel(main), variation: name.slice(main.length).replace(/^[:,]\s*/, "") };
 }
 
-const OPENINGS_DE: Record<string, string> = {
+export const OPENINGS_DE: Record<string, string> = {
   "Italian Game": t("Italienische Partie"),
   "Sicilian Defense": t("Sizilianische Verteidigung"),
   "French Defense": t("Französische Verteidigung"),

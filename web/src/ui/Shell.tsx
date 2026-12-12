@@ -11,7 +11,7 @@ import { IconAccount, IconSearch } from "./icons";
 import { MOD } from "./keys";
 import { AREAS, type Area, MAIN_AREAS } from "./Layout";
 import { navigate, type Route } from "./router";
-import { openStage } from "./stage/store";
+import { setChatOpen } from "./chat/store";
 import { t } from "../i18n";
 
 const SETTINGS_AREA = AREAS.find((a) => a.id === "settings")!;
@@ -106,7 +106,7 @@ export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellN
           <IconSearch />
         </span>
       </button>
-      <button class="side-item side-tool" onClick={() => openStage({ kind: "tour" })} title={t("Rundgang mit Lucena")} aria-label={t("Rundgang mit Lucena")}>
+      <button class="side-item side-tool" onClick={() => setChatOpen(true)} title={t("Lucena fragen")} aria-label={t("Lucena fragen")}>
         <span class="side-ico">
           <span class="orb-mini" aria-hidden="true" />
         </span>
