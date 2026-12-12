@@ -79,16 +79,16 @@ describe("IndexedDB storage", () => {
   it("sorts by date played, not by import order", async () => {
     const played = (id: string, ts: number, date?: string, time?: string) => {
       const head = date ? `[Date "${date}"]\n${time ? `[UTCDate "${date}"]\n[UTCTime "${time}"]\n` : ""}` : "";
-      return { ...toStoredGame(parsePgnText(head + PGN)[0], ts), id };
+      return { ...toStoredGame(parsePgnText(head + PGN)[0], ts), id, source: "chesscom" };
     };
     // Archives arrive oldest first, so the import timestamps run the wrong way.
     await putGames([
       played("old", 300, "2026.03.01"),
       played("evening", 200, "2026.05.02", "20:15:00"),
       played("morning", 100, "2026.05.02", "08:10:00"),
-      played("undated", 400),
+      played("undated", Date.UTC(2026, 5, 1) / 1000),
     ]);
-    // Undated games lead, then newest played first.
+    // An undated game sits at its import (here after all the others), then newest played first.
     expect((await listGames()).map((g) => g.id)).toEqual(["undated", "evening", "morning", "old"]);
   });
 
@@ -104,7 +104,7 @@ describe("IndexedDB storage", () => {
   it("sorts a correspondence game by when it ended, not when it started", async () => {
     const game = (id: string, start: string, end?: string) => {
       const head = `[UTCDate "${start}"]\n[UTCTime "10:00:00"]\n${end ? `[EndDate "${end}"]\n[EndTime "09:00:00"]\n` : ""}`;
-      return { ...toStoredGame(parsePgnText(head + PGN)[0], 1), id };
+      return { ...toStoredGame(parsePgnText(head + PGN)[0], 1), id, source: "chesscom" };
     };
     await putGames([
       game("blitz-today", "2026.11.20"),

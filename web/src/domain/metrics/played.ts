@@ -70,11 +70,33 @@ export function parseFinishedAt(game: Pick<RawGame, "pgn" | "date">): number | n
   return parseEndedAt(game) ?? parsePlayedAt(game);
 }
 
-/** "YYYY.MM.DD" of the end (UTC) for list headers, falling back to the start date. */
-export function finishedDate(game: Pick<RawGame, "pgn" | "date">): string {
-  const at = parseEndedAt(game);
+/**
+ * The moment a game sits at in the games list. A pasted or uploaded PGN and
+ * an undated game count from when they were imported: on top that day, then
+ * sliding down like any other game (Tim, 2026-12-12). `timestamp` is the save
+ * time in epoch seconds and survives later saves and the cloud sync.
+ */
+export function listedAt(game: Pick<RawGame, "pgn" | "date" | "source" | "timestamp">): number | null {
+  const at = parseFinishedAt(game);
+  return game.source === "file" || at === null ? (game.timestamp ?? at) : at;
+}
+
+const p2 = (n: number) => String(n).padStart(2, "0");
+
+/** "YYYY.MM.DD" a game is listed under: its end (UTC), or the local import day for imported/undated games. */
+export function finishedDate(game: Pick<RawGame, "pgn" | "date" | "source" | "timestamp">): string {
+  const at = listedAt(game);
   if (at === null) return game.date ?? "";
   const d = new Date(at * 1000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}.${p(d.getUTCMonth() + 1)}.${p(d.getUTCDate())}`;
+  if (at !== parseFinishedAt(game)) return `${d.getFullYear()}.${p2(d.getMonth() + 1)}.${p2(d.getDate())}`;
+  return `${d.getUTCFullYear()}.${p2(d.getUTCMonth() + 1)}.${p2(d.getUTCDate())}`;
+}
+
+/** "YYYY.MM.DD" a listed-as-imported game was really played on, when that is another day (else null). */
+export function playedOtherDay(game: Pick<RawGame, "pgn" | "date" | "source" | "timestamp">): string | null {
+  const at = parseFinishedAt(game);
+  if (at === null || at === listedAt(game)) return null;
+  const d = new Date(at * 1000);
+  const real = `${d.getUTCFullYear()}.${p2(d.getUTCMonth() + 1)}.${p2(d.getUTCDate())}`;
+  return real === finishedDate(game) ? null : real;
 }
