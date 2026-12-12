@@ -190,3 +190,44 @@ export function checksDeck(pool: readonly Exercise[], rand: () => number = Math.
   const none = cards.filter((c) => c.answer === 0).slice(0, Math.ceil(some.length / 2));
   return shuffle([...some, ...none], rand);
 }
+
+/** Setting: this device's account takes part in the online leaderboard. */
+export const BOARD_KEY = "arcade.board";
+
+/** One best score of one account, as the server's arcade_board() returns it. */
+export interface BoardRow {
+  /** Opaque, stable per account (not the user id). */
+  player: string;
+  name: string | null;
+  game: string;
+  score: number;
+  me: boolean;
+}
+
+export interface Standing {
+  player: string;
+  name: string | null;
+  me: boolean;
+  points: number;
+  rank: number;
+}
+
+/** Points of a score in the overall table: gold in a game = 100, so short and long games weigh the same. */
+export function boardPoints(game: ArcadeGame, score: number): number {
+  return Math.round((100 * score) / MEDALS[game][2]);
+}
+
+/** The table for one game (its scores) or for all ("all": sum of boardPoints); equal points share a place. */
+export function standings(rows: readonly BoardRow[], game: ArcadeGame | "all"): Standing[] {
+  const by = new Map<string, Standing>();
+  for (const r of rows) {
+    if (!(ARCADE_GAMES as readonly string[]).includes(r.game) || (game !== "all" && r.game !== game)) continue;
+    const pts = game === "all" ? boardPoints(r.game as ArcadeGame, r.score) : r.score;
+    const s = by.get(r.player) ?? { player: r.player, name: r.name, me: r.me, points: 0, rank: 0 };
+    s.points += pts;
+    by.set(r.player, s);
+  }
+  const list = [...by.values()].sort((a, b) => b.points - a.points || Number(b.me) - Number(a.me));
+  list.forEach((s, i) => (s.rank = i > 0 && s.points === list[i - 1].points ? list[i - 1].rank : i + 1));
+  return list;
+}
