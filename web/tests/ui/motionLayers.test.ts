@@ -1,9 +1,11 @@
 // The gallery's motion layers: every style has a painter that draws at its peak and never throws at any age, sits in the gallery,
 // and the 3D models really are meshes with their back faces dropped.
 import { describe, expect, it } from "vitest";
+import { Chess } from "chess.js";
 
 import { applyPreset, presetById, PRESETS, type ScenesPreset } from "../../src/ui/studio/gallery/presets";
-import { blankProject, scene, TEXT_STYLES } from "../../src/ui/studio/model";
+import { blankProject, scene, scenePositions, TEXT_STYLES } from "../../src/ui/studio/model";
+import { FULL_VIDEOS } from "../../src/ui/studio/gallery/fullVideos";
 import { parts, spokenWords } from "../../src/ui/studio/motion/storyFx";
 import { hasPainter, paintMotion } from "../../src/ui/studio/motion";
 import { clockSeconds, clockText } from "../../src/ui/studio/motion/hudFx";
@@ -108,6 +110,23 @@ describe("motion layers", () => {
     const again = applyPreset(r.project, tpl, { time: 0, spans: [{ start: 0, dur: 2 }], size: [1080, 1920] });
     expect(again.project.overlays).toHaveLength(10);
     expect(PRESETS.filter((x) => x.group === "templates").length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("ships whole collage and giant videos: legal moves to a mate, a card on top of every quiet scene", () => {
+    for (const [id] of FULL_VIDEOS) {
+      const tpl = presetById(`tpl_${id}`) as ScenesPreset;
+      const scenes = tpl.make();
+      const positions = scenePositions({ ...blankProject(), scenes });
+      positions.forEach((pos) => expect(pos.parsed.error, id).toBeUndefined());
+      expect(new Chess(positions.at(-1)!.after).isCheckmate(), id).toBe(true);
+      // Every scene without moves carries exactly one card; card texts stay English without emojis.
+      const cards = tpl.layers ?? [];
+      scenes.forEach((s, i) => expect(cards.filter((c) => c[0] === i).length, `${id} ${i}`).toBe(s.moves ? 0 : 1));
+      expect(cards.every((c) => ["collage", "giantworld"].includes(c[1]) && !/\p{Extended_Pictographic}/u.test(c[2] + c[3])), id).toBe(true);
+      const seconds = scenes.reduce((a, s) => a + s.duration, 0);
+      expect(seconds, id).toBeGreaterThan(17);
+      expect(seconds, id).toBeLessThan(36);
+    }
   });
 
   it("draws a 3D piece as shaded triangles, back faces dropped, far ones first", () => {
