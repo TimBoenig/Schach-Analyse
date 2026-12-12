@@ -12,7 +12,7 @@ import { PopItems, PopMenu, useContextMenu, type MenuItem } from "./ContextMenu"
 import { Icon, type IconName } from "./studioIcons";
 import { MENUS, mergeActions, type StudioAction } from "./shell/actions";
 import { GalleryPanel } from "./gallery/GalleryPanel";
-import { applyPreset, presetById, PRESET_DRAG_TYPE, type Preset } from "./gallery/presets";
+import { applyPreset, presetById, PRESET_DRAG_TYPE, promoWanted, withoutPromo, type Preset } from "./gallery/presets";
 import { MenuBar, keysLabel } from "./shell/MenuBar";
 import { DockArea, DockRail, HistoryPanel, StatusBar } from "./shell/Docks";
 import { ShortcutsDialog } from "./shell/ShortcutsDialog";
@@ -1282,7 +1282,7 @@ export function StudioView() {
 
   // ---- gallery: a ready-made piece at the playhead (or at the second it was dropped on), one undo step
   const insertPreset = (preset: Preset, at = time) => {
-    const r = applyPreset(project, preset, { time: at, spans: timeline.scenes.map((c) => ({ start: c.start, dur: c.dur })), size: [W, H] });
+    const r = applyPreset(project, promoWanted() ? preset : withoutPromo(preset), { time: at, spans: timeline.scenes.map((c) => ({ start: c.start, dur: c.dur })), size: [W, H] });
     update(() => r.project, `Insert ${preset.name}`);
     setPlaying(false);
     setPending(null);
