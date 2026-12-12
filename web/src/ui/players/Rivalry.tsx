@@ -209,7 +209,7 @@ export function DuelStory({ name, duel }: { name: string; duel: DuelInsights }) 
   const pad = { l: 30, r: 10, t: 12, b: 12 };
   const lo = Math.min(0, ...duel.balance);
   const hi = Math.max(0, ...duel.balance);
-  const span = Math.max(2, hi - lo);
+  const span = Math.max(1, hi - lo);
   const sx = (i: number) => pad.l + (games.length === 1 ? 0.5 : i / (games.length - 1)) * (w - pad.l - pad.r);
   const sy = (v: number) => pad.t + (1 - (v - lo) / span) * (h - pad.t - pad.b);
   let d = `M${sx(0).toFixed(1)},${sy(0).toFixed(1)}`;

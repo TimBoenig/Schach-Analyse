@@ -1284,3 +1284,29 @@
   top: auto;
   bottom: calc(100% + 6px);
 }
+
+/* ---------- Tippflächen auf Handy und Tablet ----------
+   Text-kleine Schalter (18 bis 22 px hoch) bekommen eine unsichtbare, größere Trefferfläche; das Layout bleibt gleich. */
+@media (max-width: 900px) {
+  .foot > summary,
+  .link-btn,
+  .tr-link,
+  .ep-dots button {
+    position: relative;
+  }
+  .foot > summary::before,
+  .link-btn::before,
+  .tr-link::before,
+  .ep-dots button::before {
+    content: "";
+    position: absolute;
+    inset: -11px -4px;
+  }
+}
+
+/* Duell-Kopf: die Zeile unter dem Stand bricht um, sonst drückt sie die Wertungen der beiden Spieler über den Kartenrand. */
+@media (max-width: 560px) {
+  .rv-score > .small {
+    max-width: 11em;
+  }
+}

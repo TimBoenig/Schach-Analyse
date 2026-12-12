@@ -1833,6 +1833,16 @@ html.focus-mode .main {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
 }
+.eg-fold > summary {
+  padding: 8px 0;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.eg-fold[open] > summary {
+  margin-bottom: 6px;
+}
 .eg-lesson {
   display: flex;
   flex-direction: column;
@@ -1932,5 +1942,9 @@ html.focus-mode .main {
 @media (max-width: 600px) {
   .pz-teaser {
     flex-wrap: wrap;
+  }
+  /* Own row for the text: beside rating and button it wrapped to one word per line. */
+  .pz-teaser > div {
+    flex-basis: 100%;
   }
 }
