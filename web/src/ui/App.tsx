@@ -20,6 +20,7 @@ import { StudioRoute } from "./studio/StudioRoute";
 import { StreamSetup } from "./stream/StreamSetup";
 import { AdminRoute } from "./admin/AdminRoute";
 import { startSeenSync } from "./stage/seenSync";
+import { ChatHost } from "./chat/Host";
 import { currentShow, markSeen, onSeenChange, openStage, takeAuto, wasSeen } from "./stage/store";
 import { dropHidden, type Kept, type Slot, slotOf } from "./keptPages";
 import { lazyView, preloadViews } from "./lazyView";
@@ -316,6 +317,7 @@ export function App() {
           {overlay === "palette" && <CommandPalette onClose={() => setOverlay(null)} onShortcuts={() => setOverlay("keys")} />}
           {overlay === "keys" && <ShortcutHelp onClose={() => setOverlay(null)} />}
         </ErrorBoundary>
+        <ChatHost view={route.view} />
         <StageHost />
         <ErrorBoundary area={t("Der Hinweis")}>
           <SocialNote view={route.view} />

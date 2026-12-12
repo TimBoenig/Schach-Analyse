@@ -1,0 +1,182 @@
+/* Lucena's chat: a panel beside the rail on tablets and desktops, the whole
+   screen on phones. */
+.chat {
+  position: fixed;
+  left: calc(var(--side-w) + 12px);
+  bottom: 12px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100vw - var(--side-w) - 24px));
+  height: min(720px, calc(100dvh - 24px));
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: chat-in 0.28s var(--ease);
+}
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.chat-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+.chat-title span {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.chat-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 14px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chat-msg {
+  max-width: 100%;
+  font-size: 14.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+  scroll-margin-top: 12px;
+}
+.chat-msg p {
+  margin: 0 0 8px;
+}
+.chat-msg.me {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 13px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--surface-3);
+  overflow-wrap: anywhere;
+}
+.chat-points {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.chat-points li {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.chat-points b {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+.chat-msg .chat-basis {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.chat-links,
+.chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.chat-chips .chip {
+  color: var(--text-2);
+}
+.chat-typing {
+  display: flex;
+  gap: 5px;
+  padding: 6px 2px;
+}
+.chat-typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  animation: chat-dot 1s infinite ease-in-out;
+}
+.chat-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.chat-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes chat-dot {
+  40% {
+    transform: translateY(-4px);
+    background: var(--text);
+  }
+}
+.chat-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px calc(10px + var(--safe-bottom));
+  border-top: 1px solid var(--border);
+}
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  /* 16px keeps iOS from zooming into the field. */
+  font-size: 16px;
+}
+.chat-form .btn.icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.chat-fab {
+  display: none;
+}
+@media (max-width: 899px) {
+  .chat {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    padding-top: var(--safe-top);
+  }
+  /* Phones have no rail: her button floats above the tab bar. */
+  .chat-fab {
+    position: fixed;
+    right: 14px;
+    bottom: calc(var(--nav-h) + 22px + var(--safe-bottom));
+    z-index: 38;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-2);
+    box-shadow: var(--shadow-pop);
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat,
+  .chat-typing i {
+    animation: none;
+  }
+}
