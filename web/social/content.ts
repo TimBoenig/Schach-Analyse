@@ -10,7 +10,7 @@ import { tr } from "../src/i18n";
 import { TRAP_LIBRARY, type LibraryLine } from "../src/ui/studio/trapLibrary";
 import { HASHTAGS, pickText, type TextPick } from "./texts";
 
-export type Format = "puzzle" | "trap" | "legend";
+export type Format = "puzzle" | "trap" | "legend" | "news";
 export type Platform = "x" | "threads" | "instagram" | "bluesky" | "facebook";
 export const PLATFORMS: readonly Platform[] = ["x", "threads", "instagram", "bluesky", "facebook"];
 
@@ -322,11 +322,13 @@ function ctaSlide(format: Format): CtaSlide {
     puzzle: "How often do you miss moves like this?",
     trap: "Which traps do you fall for?",
     legend: "Which legend plays like you?",
+    news: "Chess news, every day",
   };
   const lines: Record<Format, string[]> = {
     puzzle: ["Every one of your games, checked by an engine", "Your missed wins, sorted by pattern", "Free, no install"],
     trap: ["Every one of your games, checked by an engine", "The openings that cost you the most", "Free, no install"],
     legend: ["Your style measured from your own games", "Matched against 15 famous players", "Free, no install"],
+    news: [],
   };
   return { kind: "cta", title: titles[format], lines: lines[format], url: "endgameking.com" };
 }

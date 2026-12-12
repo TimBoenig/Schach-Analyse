@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { EN } from "../src/i18n/en";
 import { setLangNow } from "../src/i18n";
 import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
+import { fetchNews, newsDraft, newsKey } from "./news";
 import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
 import { startEngine } from "./engine";
 import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
@@ -73,6 +74,11 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
     const lichess = await easyPuzzle(taken());
     const source = lichess ? lichessSource(lichess) : TRAP_LIBRARY.filter((l) => l.kind === "classic" && l.key).map(classicSource).find((s) => !taken().has(s.key) && s.solution.length <= 5);
     if (source) drafts.push(await puzzleDraft(source, engine.evaluate, recent(), promo()));
+    // Slot 2: current chess news when there is something fresh, at most every third draft.
+    if (count >= 2 && !history.formats.slice(0, 3).includes("news")) {
+      const item = (await fetchNews()).find((i) => !taken().has(newsKey(i)));
+      if (item) drafts.push(newsDraft(item, recent()));
+    }
     // Further slots: traps and legends, alternating, never one twice.
     while (drafts.length < count) {
       const item = nextLibraryItem({ keys: taken(), templates: recent(), formats: [...drafts.map((d) => d.format).reverse(), ...history.formats] });

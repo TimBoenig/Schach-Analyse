@@ -106,6 +106,11 @@ const POOLS: Record<Format, Pool> = {
     ],
     bspitch: ["See which traps you fall for: {url}", "We check your own games for traps like this: {url}"],
   },
+  news: {
+    x: ["{title}\n\nvia {source}: {url}", "Chess news: {title}\n\n{source}: {url}", "Worth a look: {title}\n\n{url}"],
+    threads: ["{title}\n\nFull story at {source}: {url}\n\nWhat do you make of it?", "In the chess world today: {title}\n\nvia {source}: {url}", "{title}\n\nSource: {source}. {url}"],
+    bluesky: ["{title}\n\nvia {source}: {url}", "Chess news: {title} {url}", "{title}\n\n{source}: {url}"],
+  },
   legend: {
     x: [
       "{name}. {style}\n\nDo you play like {last}?",
@@ -146,6 +151,7 @@ const POOLS: Record<Format, Pool> = {
 export const HASHTAGS: Record<Format, string[]> = {
   puzzle: ["chesspuzzle", "chesstactics", "tactics", "chessmate", "chesspuzzles", "chessimprovement", "dailypuzzle", "chesstraining"],
   trap: ["chesstrap", "chessblunder", "chessopenings", "chesstraps", "chesstips", "openingtrap"],
+  news: ["chessnews", "chesscommunity", "chesstournament", "fide"],
   legend: ["chesslegends", "chesshistory", "chessplayer", "chessgreats"],
 };
 
