@@ -7,6 +7,12 @@ The cheap way to a new video (no code, no plan writing, nothing to look at first
                                                          renders it; every seed is another cut of the same idea
        python scripts/video.py new RECIPE [--seed N] ... [--out F.json]   only writes the plan and prints its storyboard
        python scripts/video.py shots [WORD]              every shot with what it shows and its sample text (no browser)
+A new shot (when no existing one fits), cheap too:
+       python scripts/video.py api                       the director's building blocks, one line each (no code reading)
+       python scripts/video.py newshot NAME --like SHOT  copies a similar shot in web/video/director.ts under NAME
+       python scripts/video.py try SHOT [--who a] [--piece rook] [--text "..."] [--seconds 2] [--frames 4] [--out F.jpg]
+                                                         paints a few frames and reports them as text: brightness, how
+                                                         much is drawn, motion, a coarse picture in characters, errors
 A recipe is a plan with "beats" in place of "shots": a beat is one shot, or {"pick": [shots], "take": 2 or [2, 3]} for
 that many of the options in random order. In a beat's shot, "text"/"piece" may be a list (one is chosen), "seconds" a
 [from, to] range, "who": "alt" alternates a, b and {name} is filled from the recipe's "words" or --set name=...;
@@ -81,6 +87,7 @@ const cfg = JSON.parse(fs.readFileSync(process.env.VIDEO, 'utf8'));
     for (let i = w; i < cfg.times.length; i += cfg.workers) {
       const url = await page.evaluate(([plan, t]) => window.frame(plan, t), [plan, cfg.times[i]]);
       fs.writeFileSync(`${cfg.dir}/f${String(i).padStart(5, '0')}.jpg`, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+      if (cfg.stats) fs.writeFileSync(`${cfg.dir}/f${String(i).padStart(5, '0')}.json`, JSON.stringify(await page.evaluate(() => window.stats())));
       if (++done % 60 === 0) process.stderr.write(`  ${done}/${cfg.times.length} frames\n`);
     }
   }));
@@ -180,6 +187,58 @@ def catalogue() -> dict[str, str]:
     for doc, name in re.findall(r"^  // (.*)\n  (\w+): \(age", (WEB / "video/director.ts").read_text(encoding="utf-8"), re.M):
         out[name] = doc
     return out
+
+
+DIRECTOR = WEB / "video" / "director.ts"
+SHADES = " .:-=+*#%@"
+
+
+def api(src: str) -> list[str]:
+    """The director's helpers with their parameters and the comment above them, one line each."""
+    out = []
+    for doc, name, params in re.findall(r"(?:^(?:/\*\*|//) ?(.*?)(?: \*/)?\n)?^(?:export )?(?:async )?function (\w+)\((.*?)\)", src, re.M):
+        out.append(f"{name}({params})" + (f"  {doc}" if doc else ""))
+    for name, params in re.findall(r"^const (\w+) = \((.*?)\)(?:: \w+)? =>", src, re.M):
+        out.append(f"{name}({params})")
+    for names, src_file in re.findall(r"^import \{ (.*?) \} from \"(.*?)\";", src, re.M):
+        out.append(f"from {src_file}: {names}")
+    p3 = re.search(r"^interface P3 \{(.*?)^\}", src, re.M | re.S)
+    if p3:
+        out.append("P3 (a piece for pieces()): " + ", ".join(re.findall(r"^  (\w+\??):", p3.group(1), re.M)))
+    return out
+
+
+def copy_shot(src: str, name: str, like: str) -> str:
+    """The director with shot `like` copied under `name` at the end of SHOTS, marked for its new comment."""
+    if re.search(rf"^  {name}: \(", src, re.M):
+        sys.exit(f"There is already a shot {name}")
+    m = re.search(rf"^  // [^\n]*\n  {like}: \(.*?\n  }},\n", src, re.M | re.S)
+    if not m:
+        sys.exit(f"No shot {like} in {DIRECTOR.name}; see `video.py shots`")
+    block = m.group(0).split("\n", 1)[1].replace(f"  {like}: (", f"  {name}: (", 1)
+    end = src.index("\n};\n", m.end() - 1)
+    return src[:end] + f"\n  // TODO {name}: what it shows (copied from {like})\n" + block.rstrip("\n") + src[end:]
+
+
+def report(frames: list[tuple[float, list[int]]], w: int = 18, h: int = 32) -> list[str]:
+    """Text instead of pictures: per frame brightness, drawn share, motion since the last frame, and a character picture."""
+    lines, prev, warn = [], None, []
+    for t, g in frames:
+        mean = sum(g) / len(g) / 2.55
+        lit = sum(v > 40 for v in g) / len(g) * 100
+        move = sum(abs(a - b) for a, b in zip(g, prev)) / len(g) / 2.55 if prev else 0
+        lines.append(f"{t:5.2f} s  bright {mean:3.0f}%  drawn {lit:3.0f}%  motion {move:3.0f}%")
+        # Two pixel rows per text row: characters are about twice as tall as wide.
+        for r in range(0, h, 2):
+            lines.append("    |" + "".join(SHADES[min(9, (g[r * w + x] + g[(r + 1) * w + x]) * 10 // 512)] for x in range(w)) + "|")
+        if lit < 1:
+            warn.append(f"{t:.2f} s is black")
+        elif mean > 85:
+            warn.append(f"{t:.2f} s is almost white")
+        if prev and move < 0.5:
+            warn.append(f"{t:.2f} s barely moves")
+        prev = g
+    return lines + [("warning: " + w_) for w_ in warn] + ([] if warn else ["no warnings"])
 
 
 def cuts(plan: dict) -> list[float]:
@@ -300,6 +359,16 @@ def selftest() -> None:
     assert [s.get("who") for s in made["shots"]][1:3] == ["a", "b"] and made["shots"][-1]["text"] == "rook wins"
     assert abs(cuts(made)[-1] - 10) < 0.5 and abs(cuts(build(rec, 7, 20))[-1] - 20) < 0.5
     assert build(rec, 7, words={"x": "queen"})["shots"][-1]["piece"] == "queen"
+    # building blocks, shot copy and the text report work on the real director
+    src = DIRECTOR.read_text(encoding="utf-8")
+    calls = api(src)
+    assert any(c.startswith("glow(x: number") for c in calls) and any(c.startswith("giant(who") and "giant" in c for c in calls)
+    copied = copy_shot(src, "zzz", "face")
+    assert len(copied) - len(src) < len(src) // 10 and copied.count("  zzz: (") == 1 and copied.count("  face: (") == 1 and "// TODO zzz" in copied and copied.rstrip().endswith("videoReady: true });")
+    dark, half = [0] * 576, [128] * 576
+    rep = report([(0.1, dark), (0.5, half), (0.9, half)])
+    assert rep[0].startswith(" 0.10 s  bright   0%") and rep[1] == "    |" + " " * 18 + "|"
+    assert "warning: 0.10 s is black" in rep and "warning: 0.90 s barely moves" in rep and "motion  50%" in rep[17]
     assert story(plan).splitlines() == ["  0.0 s   2.0  graveyard   x", "  2.0 s   1.5  kingsign", "  3.5 s  end"]
     for p in sorted(RECIPES.glob("*.json")):
         for seed in range(20):
@@ -351,9 +420,9 @@ def node(cfg: dict) -> str:
     return out.stdout
 
 
-def paint(base: str, plan: dict, times: list[float], workers: int) -> tempfile.TemporaryDirectory:
+def paint(base: str, plan: dict, times: list[float], workers: int, stats: bool = False) -> tempfile.TemporaryDirectory:
     tmp = tempfile.TemporaryDirectory(prefix="egk-video-")
-    node({"base": base, "plan": plan, "times": times, "workers": workers, "dir": tmp.name})
+    node({"base": base, "plan": plan, "times": times, "workers": workers, "dir": tmp.name, "stats": stats})
     return tmp
 
 
@@ -370,7 +439,7 @@ def ffmpeg(args: list[str]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", nargs="?", choices=["make", "new", "shots", "list", "check", "sheet", "render"])
+    ap.add_argument("command", nargs="?", choices=["make", "new", "shots", "api", "newshot", "try", "list", "check", "sheet", "render"])
     ap.add_argument("plan", nargs="?")
     ap.add_argument("--out")
     ap.add_argument("--music", help="song under the video (mp3, wav, m4a ...)")
@@ -385,6 +454,11 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0, help="make/new: which cut of the recipe")
     ap.add_argument("--seconds", type=float, help="make/new: length of the video")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=WORDS", help="make/new: fills {NAME} in the recipe")
+    ap.add_argument("--like", help="newshot: the shot to copy")
+    ap.add_argument("--who", help="try: a or b")
+    ap.add_argument("--piece", help="try: the piece (rook, queen ...)")
+    ap.add_argument("--text", help="try: the shot's text")
+    ap.add_argument("--frames", type=int, default=4, help="try: how many frames to report")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -393,6 +467,41 @@ def main() -> int:
     if not args.command:
         ap.print_help()
         return 1
+
+    if args.command == "api":
+        print("\n".join(api(DIRECTOR.read_text(encoding="utf-8"))))
+        print("\nShots are (age, life, text, shot) => void, painted around (0, 0) = the picture's middle, W x H = 1080 x 1920. "
+              "See an existing shot with `video.py shots` and copy it with `newshot`.")
+        return 0
+
+    if args.command == "newshot":
+        if not (args.plan and args.like and re.fullmatch(r"[a-z][a-z0-9]*", args.plan)):
+            sys.exit("Usage: video.py newshot NAME --like SHOT (NAME in lower case letters and digits)")
+        DIRECTOR.write_text(copy_shot(DIRECTOR.read_text(encoding="utf-8"), args.plan, args.like), encoding="utf-8")
+        print(f"{args.plan} is a copy of {args.like} at the end of SHOTS in {DIRECTOR.relative_to(ROOT)}: change it there, then `video.py try {args.plan}`.")
+        return 0
+
+    if args.command == "try":
+        if not args.plan:
+            sys.exit("Which shot? See `video.py shots`.")
+        secs = args.seconds or 2.0
+        shot = {"shot": args.plan, "seconds": secs, **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("text", args.text)) if v}}
+        n = max(1, args.frames)
+        times = [round(0.1 + i * (secs - 0.15) / max(1, n - 1), 3) for i in range(n)]
+        server = start_server(args.base)
+        try:
+            bad = plan_errors({"shots": [shot]}, set(json.loads(node({"base": args.base, "names": True}))))
+            if bad:
+                sys.exit("\n".join(bad))
+            tmp = paint(args.base, {"shots": [shot]}, times, min(args.workers, n), stats=True)
+            frames = [(t, json.loads(Path(f"{tmp.name}/f{i:05d}.json").read_text())) for i, t in enumerate(times)]
+            print("\n".join(report(frames)))
+            if args.out:
+                ffmpeg(["-i", f"{tmp.name}/f%05d.jpg", "-vf", f"scale=200:-1,tile={n}x1", "-frames:v", "1", "-q:v", "4", args.out])
+                print(args.out)
+        finally:
+            server and server.terminate()
+        return 0
 
     if args.command == "shots":
         for name, doc in catalogue().items():
