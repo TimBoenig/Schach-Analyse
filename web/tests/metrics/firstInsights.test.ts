@@ -65,7 +65,7 @@ describe("progress line of the first start", () => {
   const st = { phase: "idle" as const, found: 0, pass: null, passDone: false };
 
   it("names five parts with an account and three without", () => {
-    expect(onboardPhases(path, 0, st).list.map((p) => p.label)).toEqual(["Konto", "Partien", "Fragen", "Analyse", "Rundgang"]);
+    expect(onboardPhases(path, 0, st).list.map((p) => p.label)).toEqual(["Konto", "Partien", "Fragen", "Befund", "Rundgang"]);
     expect(onboardPhases(onboardPath("none"), 0, st).list.map((p) => p.label)).toEqual(["Konto", "Fragen", "Rundgang"]);
     // The account offer belongs to the part it sits in, so the line never jumps back.
     const start = onboardPath("chesscom", [], "start");
@@ -81,6 +81,6 @@ describe("progress line of the first start", () => {
     expect(busy.list[1]).toEqual({ label: "Partien", fill: 0, busy: true, detail: "42" });
     const tour = onboardPhases(path, path.indexOf("analysis") + 1, { phase: "done", found: 80, pass: { fraction: 0.25, games: 80 }, passDone: false });
     expect(tour.at).toBe(4);
-    expect(tour.list[3]).toEqual({ label: "Analyse", fill: 0.25, detail: "25 %" });
+    expect(tour.list[3]).toEqual({ label: "Befund", fill: 0.25, detail: "25 %" });
   });
 });

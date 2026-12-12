@@ -188,8 +188,8 @@ export const BOARD_TEMPLATES = {
   bishopKnightMate: "8/8/8/4k3/8/8/8/2B1KN2 w - - 0 1",
 } as const;
 
-/** The main line of a pasted PGN (from its [FEN] start if it has one); null when it holds no legal moves. */
-export function lineFromPgn(text: string): { start: string; ucis: string[] } | null {
+/** The main line of a pasted PGN (from its [FEN] start if it has one) with its filled-in headers; null when it holds no legal moves. */
+export function lineFromPgn(text: string): { start: string; ucis: string[]; tags: Record<string, string> } | null {
   const b = new Chess();
   try {
     b.loadPgn(text.trim());
@@ -198,7 +198,9 @@ export function lineFromPgn(text: string): { start: string; ucis: string[] } | n
   }
   const moves = b.history({ verbose: true });
   if (!moves.length) return null;
-  return { start: moves[0].before, ucis: moves.map((m) => m.from + m.to + (m.promotion ?? "")) };
+  // chess.js fills missing roster tags with "?" placeholders: keep only real values.
+  const tags = Object.fromEntries(Object.entries(b.getHeaders()).filter(([, v]) => v && !/^[?.*]+$/.test(v)));
+  return { start: moves[0].before, ucis: moves.map((m) => m.from + m.to + (m.promotion ?? "")), tags };
 }
 
 /** A line as PGN text; a non-standard start goes into the [SetUp]/[FEN] headers. */

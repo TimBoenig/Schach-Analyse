@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PAGE_GUIDES } from "../../src/ui/stage/guides";
-import { backStep, canAdvance, onboardPath, TOUR_STOPS, tourStop } from "../../src/ui/stage/script";
+import { backStep, canAdvance, onboardPath, TOUR_LENGTH, TOUR_STOPS, tourStop } from "../../src/ui/stage/script";
 import { autoFree, closeStage, currentShow, markSeen, mergeSeen, onSeenChange, openStage, resetSeen, type SeenStore, seenList, subscribeStage, takeAuto, wasSeen } from "../../src/ui/stage/store";
 import { AREAS } from "../../src/ui/Layout";
 import { toHash } from "../../src/ui/router";
@@ -110,7 +110,8 @@ describe("one show by herself per visit", () => {
 
 describe("first start", () => {
   it("fetches games only when there is an account to fetch from", () => {
-    const tour = TOUR_STOPS.map((s) => `tour:${s.id}`);
+    // A short tour: the first stops only; the other pages explain themselves on the first visit.
+    const tour = TOUR_STOPS.slice(0, TOUR_LENGTH).map((s) => `tour:${s.id}`);
     const asks = ["ask:call", "ask:goal", "ask:time"];
     expect(onboardPath("chesscom")).toEqual(["hello", "site", "name", "import", ...asks, "analysis", ...tour, "ready"]);
     expect(onboardPath("lichess")).toEqual(onboardPath("chesscom"));
@@ -119,7 +120,7 @@ describe("first start", () => {
     const mine = onboardPath("chesscom", ["friends"]);
     expect(mine.slice(0, mine.indexOf("ask:call"))).toEqual(onboardPath("chesscom").slice(0, mine.indexOf("ask:call")));
     expect(mine[mine.indexOf("analysis") + 1]).toBe("tour:players");
-    expect([...mine].sort()).toEqual([...onboardPath("chesscom")].sort());
+    expect(mine.filter((s) => s.startsWith("tour:"))).toEqual(["tour:players", "tour:games"]);
     // Before the choice the progress line already shows the common case.
     expect(onboardPath(null)).toEqual(onboardPath("chesscom"));
   });
