@@ -20,9 +20,10 @@ import { MOTION, MOTION_STYLES, type MotionMeta } from "../motion/ids";
 /** Drag type of a gallery card: the preset id (dropped on the timeline at a second, or on the preview at the playhead). */
 export const PRESET_DRAG_TYPE = "application/x-endgameking-preset";
 
-export type GalleryGroup = "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "combos" | "calls" | "effects" | "transitions" | "outros";
+export type GalleryGroup = "templates" | "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "story" | "combos" | "calls" | "effects" | "transitions" | "outros";
 
 export const GALLERY_GROUPS: { id: GalleryGroup; label: string; hint: string }[] = [
+  { id: "templates", label: "Video templates", hint: "Half-finished videos in formats that do well: put one in, change the words, pieces and moves, export, repeat" },
   { id: "hooks", label: "Hooks", hint: "Opening scenes that make people stay: title, question, poll, duel" },
   { id: "moments", label: "Board moments", hint: "One scene with a famous position, the move, its badge and arrows" },
   { id: "sequences", label: "Sequences", hint: "Several ready-cut scenes in a row: a whole trap or a puzzle with its answer" },
@@ -31,6 +32,7 @@ export const GALLERY_GROUPS: { id: GalleryGroup; label: string; hint: string }[]
   { id: "graphics", label: "Graphics", hint: "Animated rings, bars, ratings, checks and stamps over the picture" },
   { id: "screen", label: "Screen FX", hint: "Whole-picture animations over the scene under the playhead: hits, fire, rain, film looks" },
   { id: "models", label: "3D", hint: "Real 3D models over the picture: pieces that spin, drop, clash and fall" },
+  { id: "story", label: "Story cards", hint: "Whole-picture cards the templates are built from: character, roster, turn, duel, giant world, collage" },
   { id: "combos", label: "Combos", hint: "Several effects at once on the scene under the playhead, tuned to hit together" },
   { id: "calls", label: "Calls", hint: "Like, comment, save and follow moments at the playhead" },
   { id: "effects", label: "Effects", hint: "Applied to the scene under the playhead" },
@@ -52,6 +54,8 @@ export interface ScenesPreset extends Base {
   make: () => Scene[];
   /** The scene the thumbnail shows (default the first). */
   key?: number;
+  /** Layers that come with the scenes: [index of the scene, style, text, second line]. */
+  layers?: [number, TextStyle, string, string][];
 }
 export interface LayerPreset extends Base {
   kind: "layer";
@@ -251,7 +255,7 @@ const more = (style: TextStyle, n: number, name: string, text: string, sub = "",
   const base = PRE_MOTION.find((p) => p.kind === "layer" && p.style === style) as LayerPreset;
   return { ...base, id: `layer_${style}_${n}`, name, text, sub, tags: `${base.tags ?? ""} ${tags}` };
 };
-const PRE_MOTION: Preset[] = [...TEXT, ...GRAPHICS, ...motion("text"), ...motion("graphics"), ...motion("screen"), ...motion("models")];
+const PRE_MOTION: Preset[] = [...TEXT, ...GRAPHICS, ...motion("text"), ...motion("graphics"), ...motion("screen"), ...motion("models"), ...motion("story")];
 const VARIANTS: Preset[] = [
   more("piece3d", 2, "3D queen", "queen", "", "dame"),
   more("piece3d", 3, "3D knight", "knight", "", "horse"),
@@ -330,6 +334,118 @@ const COMBOS: Preset[] = [
   combo("glitchout", "System error", "Glitch, invert and a whip out", ["glitch", "invert", "whip"], { stamp: "??" }, "error mistake"),
 ];
 
+// ---- video templates: half-finished videos. A step is a board scene or a whole-picture card ([style, parts, narration, seconds]).
+type Step = Scene | [TextStyle, string, string, number];
+/** Builds a template from its steps; `extra` layers go on top of a step's scene ([step, style, text, second line]). */
+function template(id: string, name: string, desc: string, steps: () => Step[], key: number, tags: string, extra: [number, TextStyle, string, string][] = []): ScenesPreset {
+  const cards = steps().flatMap((st, i): [number, TextStyle, string, string][] => (Array.isArray(st) ? [[i, st[0], st[1], st[2]]] : []));
+  return {
+    id: `tpl_${id}`,
+    group: "templates",
+    kind: "scenes",
+    name,
+    desc,
+    key,
+    tags: `template ${tags}`,
+    // A card covers its scene, so the scene under it is a quiet one that only gives the card its time.
+    make: () => steps().map((st) => (Array.isArray(st) ? scene({ duration: st[3], camera: "white" }) : st)),
+    layers: [...cards, ...extra],
+  };
+}
+const ENGLUND_DAY = "Day 3 of playing only the Englund Gambit until I reach 1500";
+const TEMPLATES: Preset[] = [
+  template(
+    "story_pawn",
+    "Story: how the pawn turned evil",
+    "8 scenes, about 25 s: character, roster, two board proofs, the turn, a yes/no ending",
+    () => [
+      ["storyhero", "pawn; The nicest piece on the board; Just wants to become a queen", "The pawn was the *nicest* piece on the board.", 3.2],
+      ["storyroster", "Nobody picked him; queen; Queen - picked x1,000,000", "But everyone only cared about the *queen.*", 3.2],
+      board({ fen: FREE_QUEEN, moves: "3. Bxg5", title: "Queens left hanging", badge: "blunder", marks: [{ square: "g5", tone: "bad" }], duration: 2.6 }),
+      board({ fen: SCHOLAR, moves: "4. Qxf7#", title: "The same trick, again and again", effects: ["mate"], duration: 2.6 }),
+      ["storyroster", "One by one...; pawn; Traded off; out", "Then the other pieces started *disappearing,* one by one.", 4],
+      ["storytitle", "pawn; Evil pawn; was born", "And the evil pawn was *born.*", 2.6],
+      board({ fen: PROMOTE, moves: "1. a8=Q", title: "One square from the crown", badge: "brilliant", effects: ["flare"], marks: [{ square: "a8", tone: "good" }], duration: 2.6 }),
+      ["storyduel", "pawn | queen; Revenge?; YES | NO", "Should he take revenge? Comment *yes or no.*", 3.4],
+    ],
+    5,
+    "story explainer character comment",
+  ),
+  template(
+    "story_knight",
+    "Story: the piece nobody understands",
+    "6 scenes, about 19 s: the knight's story with a fork, a smothered mate and a duel ending",
+    () => [
+      ["storyhero", "knight; The strangest piece on the board; Jumps over everything", "The knight was the *strangest* piece on the board.", 3.2],
+      ["storyroster", "Everyone wanted the bishop; bishop; Bishop - picked first", "Everyone said the *bishop* is better.", 3.2],
+      board({ fen: FORK, moves: "1. Nxc7+", title: "Then this happened", badge: "brilliant", effects: ["spotlight"], arrows: [{ from: "c7", to: "e8", tone: "bad" }, { from: "c7", to: "a8", tone: "bad" }], duration: 2.8 }),
+      board({ fen: SMOTHERED, moves: "1. Nf7#", title: "And this", badge: "brilliant", effects: ["mate"], marks: [{ square: "h8", tone: "bad" }], duration: 2.8 }),
+      ["storytitle", "knight; The knight; does not forgive", "The knight does *not* forgive.", 2.6],
+      ["storyduel", "knight | bishop; Who wins?; KNIGHT | BISHOP", "Knight or bishop? *Comment* your side.", 3.4],
+    ],
+    0,
+    "story explainer character comment",
+  ),
+  template(
+    "story_king",
+    "Story: the king who had enough",
+    "5 scenes, about 16 s: the lazy king, the back rank, the turn and a question",
+    () => [
+      ["storyhero", "king; The laziest piece on the board; Hides in the corner all game", "The king was the *laziest* piece on the board.", 3.2],
+      ["storyroster", "Everyone protects him; king; King - never traded", "Every piece had to *protect* him.", 3.2],
+      board({ fen: BACK_RANK, moves: "1. Rd8#", title: "Until the corner became a trap", badge: "great", effects: ["mate"], arrows: [{ from: "d1", to: "d8", tone: "good" }], duration: 2.8 }),
+      ["storytitle", "king; The king; had enough", "That day the king had *enough.*", 2.6],
+      ["storyduel", "king | rook; Can he escape?; YES | NO", "Can a king win *alone?* Yes or no.", 3.4],
+    ],
+    3,
+    "story explainer character comment",
+  ),
+  template(
+    "giant",
+    "Cinematic: giant board",
+    "6 scenes, about 15 s: a dark world of giant pieces, a word at a time, then the mate",
+    () => [
+      ["giantworld", "king; Nobody", "", 2.2],
+      ["giantworld", "queen; saw it coming", "", 2.2],
+      board({ fen: START_FEN, moves: "1. e4 e5 2. Qh5 Nc6", duration: 2.2 }),
+      board({ moves: "3. Bc4 Nf6", arrows: [{ from: "c4", to: "f7", tone: "idea" }, { from: "h5", to: "f7", tone: "idea" }], duration: 2 }),
+      board({ moves: "4. Qxf7#", badge: "best", stamp: "#", effects: ["mate", "hitstop"], duration: 3 }),
+      ["giantworld", "king; Checkmate", "", 2.6],
+    ],
+    0,
+    "cinematic edit 3d world",
+  ),
+  template(
+    "collage",
+    "Collage edit: one line per cut",
+    "6 scenes, about 13 s: black-and-white paper cuts with a line each, then the move",
+    () => [
+      ["collage", "pawn; Pawn", "nobody plays for the pawn", 1.9],
+      ["collage", "queen; Queen", "they all bow to her", 1.9],
+      ["collage", "king; King", "and he pulls every string", 1.9],
+      ["collage", "pawn; One square", "one square at a time", 1.9],
+      board({ fen: PROMOTE, moves: "1. a8=Q", badge: "brilliant", effects: ["flare", "hitstop"], marks: [{ square: "a8", tone: "good" }], duration: 2.6 }),
+      ["collage", "queen; Checkmate", "until the board is mine", 2.4],
+    ],
+    2,
+    "edit lyric cutout strings black white",
+  ),
+  template(
+    "day",
+    "Series: day N of one opening",
+    "4 scenes, about 11 s: the caption on top, the trap in three cuts, a colour wash and a follow card",
+    () => [
+      board({ fen: START_FEN, moves: "1. d4 e5 2. dxe5 Nc6 3. Nf3 Qe7 4. Bf4 Qb4+", duration: 3.2 }),
+      board({ moves: "5. Bd2 Qxb2 6. Bc3 Bb4", effects: ["zoom"], duration: 2.6 }),
+      board({ moves: "7. Qd2 Bxc3 8. Qxc3 Qc1#", stamp: "#", effects: ["mate", "hitstop"], duration: 3 }),
+      board({ duration: 2.4 }),
+    ],
+    2,
+    "series daily meme trap englund",
+    [[0, "pov", ENGLUND_DAY, ""], [1, "pov", ENGLUND_DAY, ""], [2, "pov", ENGLUND_DAY, ""], [2, "tint", "", ""], [3, "tint", "", ""], [3, "followask", "Follow for day 4", "Accept | YES"]],
+  ),
+];
+
 const CALLS: Preset[] = [
   call("like", "Double-tap heart", "A fingertip double-taps a heart"),
   call("comment", "Comment prompt", "A comment field types the question", { text: "Which move would you play?" }),
@@ -392,7 +508,7 @@ function outroDesc(id: EndClipId): string {
   return `${s.length === 1 ? "One scene" : `${s.length} scenes`}, ${secs.toFixed(1)} s`;
 }
 
-export const PRESETS: Preset[] = [...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...PRE_MOTION, ...VARIANTS, ...COMBOS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
+export const PRESETS: Preset[] = [...TEMPLATES, ...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...PRE_MOTION, ...VARIANTS, ...COMBOS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
 
 export const presetById = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id);
 
@@ -451,6 +567,10 @@ export function boundaryAt(spans: SceneSpan[], time: number): number {
   return time - s.start < s.dur / 2 ? i : i + 1;
 }
 
+/** The layers a scenes preset brings, bound to its freshly made scenes. */
+const presetLayers = (preset: ScenesPreset, fresh: Scene[], W: number, H: number, safe: StudioProject["video"]["safeZone"]) =>
+  (preset.layers ?? []).filter(([i]) => fresh[i]).map(([i, style, text, sub]) => newTextOverlay(style, fresh[i].id, W, H, text, sub, safe));
+
 /** The project with the preset added at the playhead (see the header for where each kind goes). */
 export function applyPreset(project: StudioProject, preset: Preset, ctx: InsertContext): InsertResult {
   const { spans, time } = ctx;
@@ -464,7 +584,8 @@ export function applyPreset(project: StudioProject, preset: Preset, ctx: InsertC
       if (firstEnd >= 0 && i > firstEnd) i = firstEnd;
       const fresh = preset.make();
       const start = i < spans.length ? spans[i].start : spans.reduce((a, s) => Math.max(a, s.start + s.dur), 0);
-      return { project: { ...project, scenes: [...project.scenes.slice(0, i), ...fresh, ...project.scenes.slice(i)] }, scene: i, seek: start };
+      const layers = presetLayers(preset, fresh, W, H, project.video.safeZone);
+      return { project: { ...project, scenes: [...project.scenes.slice(0, i), ...fresh, ...project.scenes.slice(i)], ...(layers.length ? { overlays: [...(project.overlays ?? []), ...layers] } : {}) }, scene: i, seek: start };
     }
     case "layer": {
       const sc = project.scenes[at];
@@ -523,7 +644,8 @@ export function previewOf(preset: Preset, base: Pick<StudioProject, "style" | "v
   switch (preset.kind) {
     case "scenes": {
       const sc = preset.make();
-      return { project: shell(sc), scene: Math.min(preset.key ?? 0, sc.length - 1), at: 0.85 };
+      const [W, H] = FORMAT_SIZE[base.video.format];
+      return { project: { ...shell(sc), overlays: presetLayers(preset, sc, W, H, base.video.safeZone) }, scene: Math.min(preset.key ?? 0, sc.length - 1), at: 0.85 };
     }
     case "outro":
       return { project: shell(endClipScenes(preset.outro, "en")), scene: 0, at: 0.85 };
