@@ -7,6 +7,7 @@ import { EN } from "../../src/i18n/en";
 import { END_CLIP_IDS } from "../../src/ui/studio/endClip";
 import { applyPreset, boundaryAt, findPresets, GALLERY_GROUPS, presetById, PRESETS, previewOf, sceneIndexAt, type InsertContext } from "../../src/ui/studio/gallery/presets";
 import { blankProject, scene, TEXT_STYLES, type StudioProject } from "../../src/ui/studio/model";
+import { sceneTextLayers } from "../../src/ui/studio/overlays";
 import { compile } from "../../src/ui/studio/timeline";
 
 beforeAll(() => setLangNow("en", EN));
@@ -107,5 +108,32 @@ describe("inserting at the playhead", () => {
     expect(b.project.scenes.filter((s) => s.endClip).length).toBe(2);
     expect(b.project.scenes.slice(0, 3)).toEqual(p.scenes);
     expect(b.scene).toBe(3);
+  });
+
+  it("a board style changes the look of the whole video and keeps its other settings", () => {
+    const p = { ...base(), style: { ...base().style, textScale: 1.2, captionStyle: "pop" as const } };
+    const r = applyPreset(p, presetById("board_haunt")!, ctx(p, 3));
+    expect([r.project.style.view, r.project.style.reelLook, r.project.style.theme]).toEqual(["reel", "aura", "mono"]);
+    expect([r.project.style.textScale, r.project.style.captionStyle]).toEqual([1.2, "pop"]);
+    expect(r.project.scenes).toEqual(p.scenes);
+    // Every intro has its board, and the thumbnail shows that board.
+    for (const id of ["royal", "neon", "haunt", "chalk"]) {
+      expect(presetById(`layer_intro${id}`), id).toBeTruthy();
+      expect(previewOf(presetById(`board_${id}`)!, p).project.style).toEqual(applyPreset(p, presetById(`board_${id}`)!, ctx(p, 0)).project.style);
+    }
+  });
+
+  it("a whole-video template brings intro, camera cuts and its board style, and the intro's words are found on its scene", () => {
+    const p = base();
+    const r = applyPreset(p, presetById("tpl_video_royal")!, ctx(p, 99));
+    expect(r.project.style.theme).toBe("walnuss");
+    const fresh = r.project.scenes.slice(3);
+    expect(fresh.some((s) => s.cameras.length > 1)).toBe(true);
+    expect(new Set(fresh.map((s) => s.camera)).size).toBeGreaterThan(2);
+    // The intro is a text layer on the first new scene: the scene editor lists it, so its words can be changed there.
+    const words = sceneTextLayers(r.project, fresh[0].id);
+    expect(words.map((o) => [o.textStyle, o.text])).toEqual([["introroyal", "queen; Legal's trap"]]);
+    expect(sceneTextLayers(r.project, fresh[1].id)).toEqual([]);
+    expect(sceneTextLayers({}, "x")).toEqual([]);
   });
 });

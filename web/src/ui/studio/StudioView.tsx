@@ -1,7 +1,7 @@
 // The hidden video studio: prepare a chess explainer as scenes (moves, texts,
 // arrows, camera) on a 3D board and export it as a vertical video for TikTok,
 // Reels or Shorts, with the EndGameKing branding in the picture.
-import { MOTION, MOTION_STYLES, type MotionStyle } from "./motion/ids";
+import { isScreenMotion, MOTION, MOTION_STYLES, type MotionStyle } from "./motion/ids";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 
@@ -106,11 +106,11 @@ import { Field, Section, Seg, Slider, Toggle } from "./studioUi";
 import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
 import { PgnImport } from "./PgnImport";
-import { GamePanel, LayersPanel, VoiceSession } from "./GameTools";
+import { TEXT_STYLE_LABEL, GamePanel, LayersPanel, VoiceSession } from "./GameTools";
 import { clipLength, type TrackClip } from "./tracks";
 import { boxHandle, clipAt, clipBox, layerFx, moveFx, scaleFx, type ClipSpot } from "./clipLayer";
 import { fxOf } from "./fx/clipRender";
-import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, overlayHandle, rememberImage, spotPlace } from "./overlays";
+import { decodeImage, imageAspect, loadOverlayImages, newOverlay, newTextOverlay, overlayAt, overlayHandle, rememberImage, sceneTextLayers, spotPlace } from "./overlays";
 import { BADGE_ANIMS, BADGE_RINGS, BADGE_SIZE_MAX, BADGE_SIZE_MIN, badgeBox, BADGE_LOOK_DEFAULT, handleOf, isBadgeLookDefault, type BadgeAnim, type BadgeRing } from "./badgeLook";
 import { saveAsset, sweepAssets } from "./audioStore";
 import { SoundLibrary } from "./SoundLibraryDialog";
@@ -2127,6 +2127,8 @@ export function StudioView() {
                 }}
                 onTone={setTone}
                 onChange={updateScene}
+                layers={sceneTextLayers(project, scene.id)}
+                onLayer={(id, patch) => update((p) => ({ ...p, overlays: (p.overlays ?? []).map((o) => (o.id === id ? { ...o, ...patch } : o)) }))}
                 onBoard={() => setDialog("board")}
                 first={sel === 0}
                 onCameraAll={() => cameraToAll(sel)}
@@ -2814,11 +2816,16 @@ function SceneEditor({
   onTool,
   onTone,
   onChange,
+  layers,
+  onLayer,
   onBoard,
   onAuto,
   first,
   onCameraAll,
 }: {
+  /** Text layers that come in with this scene (cards and words of gallery presets): edited here, where their words are looked for. */
+  layers: Overlay[];
+  onLayer: (id: string, patch: { text?: string; sub?: string }) => void;
   onCameraAll: () => void;
   onBoard: () => void;
   onAuto: () => void;
@@ -2845,6 +2852,13 @@ function SceneEditor({
   useEffect(() => setFenOpen(Boolean(scene.fen)), [scene.id]);
   return (
     <div class="studio-form">
+      {/* Always in view, above the folding groups: the words of a preset card are what people look for first. */}
+      {layers.map((o) => (
+        <Field key={o.id} label={t("Text im Bild: {art}", { art: TEXT_STYLE_LABEL[o.textStyle ?? "lower"]() })} hint={isScreenMotion(o.textStyle) ? t("Karten und Intros: mehrere Teile mit ; trennen, zum Beispiel „knight; Titel“. Die zweite Zeile ist der Satz darunter.") : undefined}>
+          <input value={o.text ?? ""} maxLength={160} onInput={(e) => onLayer(o.id, { text: e.currentTarget.value })} />
+          {o.textStyle !== "tag" && <input value={o.sub ?? ""} maxLength={160} placeholder={t("Zweite Zeile")} onInput={(e) => onLayer(o.id, { sub: e.currentTarget.value })} />}
+        </Field>
+      ))}
       <Section id="timing" title={t("Dauer und Tempo")} summary={`${effective.toFixed(1).replace(".", dec())} s · ${String(Math.round(scene.tempo * 100) / 100).replace(".", dec())}×`}>
         {/* The slider shows the length the scene really plays (real seconds, tempo included). Below the scene's natural length it plays moves and effects faster. */}
         {lengthAuto ? (
@@ -2945,7 +2959,7 @@ function SceneEditor({
           </Field>
         )}
       </Section>
-      <Section id="texts" title={t("Texte und Sprechtext")} summary={scene.title.trim() || (scene.text.trim() ? scene.text.trim().slice(0, 24) : t("kein Text"))}>
+      <Section id="texts" title={t("Texte und Sprechtext")} summary={scene.title.trim() || (scene.text.trim() ? scene.text.trim().slice(0, 24) : layers[0]?.text?.trim().slice(0, 24) || t("kein Text"))}>
         <Field label={t("Kleine Zeile über der Überschrift")} hint={t("z. B. „Variante 2“ oder „Teil 1“.")}>
           <input value={scene.label} onInput={(e) => onChange({ label: e.currentTarget.value })} maxLength={40} />
         </Field>
