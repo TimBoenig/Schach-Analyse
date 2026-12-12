@@ -17,13 +17,13 @@ const NAMES: [RegExp, PieceSymbol][] = [[/^(kn|n|sp)/, "n"], [/^(q|d)/, "q"], [/
 export const pieceOf = (text: string): PieceSymbol => NAMES.find(([re]) => re.test(text.trim().toLowerCase()))?.[1] ?? "k";
 
 const softs = new Map<string, Soft>();
-const piece = (type: PieceSymbol): Soft => softs.get(type) ?? (softs.set(type, soften(pieceMesh(type), TALL[type])), softs.get(type)!);
+export const piece = (type: PieceSymbol): Soft => softs.get(type) ?? (softs.set(type, soften(pieceMesh(type), TALL[type])), softs.get(type)!);
 const trophy = (): Soft => softs.get("trophy") ?? (softs.set("trophy", soften(modelMesh("trophy"))), softs.get("trophy")!);
 
-const GOLD: [number, number, number] = [1, 0.76, 0.28];
-const IVORY: [number, number, number] = [0.96, 0.93, 0.86];
-const EBONY: [number, number, number] = [0.2, 0.2, 0.25];
-const ALL: PieceSymbol[] = ["k", "q", "r", "b", "n", "p"];
+export const GOLD: [number, number, number] = [1, 0.76, 0.28];
+export const IVORY: [number, number, number] = [0.96, 0.93, 0.86];
+export const EBONY: [number, number, number] = [0.2, 0.2, 0.25];
+export const ALL: PieceSymbol[] = ["k", "q", "r", "b", "n", "p"];
 
 /** Soft shadow on the ground under a model. */
 const ground = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number) => {

@@ -4,7 +4,7 @@
 -- return per sign-up week, last seen. Rows go with the account (cascade) and
 -- after 400 days. The privacy notice (account section) names it.
 --
--- NOT applied to production yet: needs Tim's OK. Apply after 20261211_site_areas.sql.
+-- Applied to production 2026-12-12 with Tim's OK.
 
 create table if not exists public.account_days (
   user_id uuid not null references auth.users (id) on delete cascade,

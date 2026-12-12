@@ -1,7 +1,8 @@
 // Training domain (headless): exercise pool from the player's own games,
 // spaced-repetition progress and the daily training plan.
 
-export { BASIC_ENDGAMES } from "./basics";
+export { BASIC_ENDGAMES, ENDGAME_CHAPTERS, ENDGAME_RANKS, schoolState } from "./basics";
+export type { EndgameChapter, SchoolState } from "./basics";
 export {
   buildExercisePool,
   CATEGORIES,

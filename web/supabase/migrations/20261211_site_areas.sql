@@ -6,7 +6,7 @@
 -- per visitor and day, nothing else is stored. The privacy notice (section 4)
 -- names the areas.
 --
--- NOT applied to production yet: needs Tim's OK.
+-- Applied to production 2026-12-12 with Tim's OK.
 
 alter table public.site_events drop constraint if exists site_events_event_check;
 alter table public.site_events add constraint site_events_event_check check (event in (

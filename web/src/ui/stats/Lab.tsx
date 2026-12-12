@@ -3,8 +3,10 @@
 import { useMemo, useState } from "preact/hooks";
 
 import { trSpeed } from "../../domain/i18n";
+import { finishedDate } from "../../domain/metrics";
 import {
   type ConditionPick,
+  conditionGameIds,
   conditionResult,
   conditionValues,
   DAYPARTS,
@@ -14,6 +16,8 @@ import {
   OPP_GAP,
   standoutCondition,
 } from "../../domain/profile";
+import type { StoredGame } from "../../domain/types";
+import { GameRow } from "../games/GameList";
 import { IconReset, IconSpark } from "../icons";
 import { ChoiceChips, CountUp, WdlBar } from "../kit";
 import { t, dec } from "../../i18n";
@@ -33,9 +37,19 @@ function pickText(pick: ConditionPick): string {
   return parts.join(" · ");
 }
 
-export function ConditionFinder({ facts }: { facts: GameFact[] }) {
+/** So many of the newest games of a picked condition are listed. */
+const SHOWN_GAMES = 5;
+
+export function ConditionFinder({ facts, games, usernames }: { facts: GameFact[]; games: StoredGame[]; usernames: string[] }) {
   const [pick, setPick] = useState<ConditionPick>({});
   const [note, setNote] = useState("");
+  const [listed, setListed] = useState(false);
+  // The games behind the number, newest first.
+  const behind = useMemo(() => {
+    if (!listed) return [];
+    const ids = new Set(conditionGameIds(facts, pick));
+    return games.filter((g) => ids.has(g.id)).sort((a, b) => finishedDate(b).localeCompare(finishedDate(a)));
+  }, [listed, facts, pick, games]);
   const result = useMemo(() => conditionResult(facts, pick), [facts, pick]);
   const speeds = conditionValues(facts, "speed");
   const dayparts = new Set(conditionValues(facts, "daypart"));
@@ -106,8 +120,23 @@ export function ConditionFinder({ facts }: { facts: GameFact[] }) {
           </span>
           {verdict && <strong class={`small ${verdict.cls}`}>{verdict.text}</strong>}
           {note && <span class="small muted">{note}</span>}
+          {active && result.games > 0 && facts.some((f) => f.id) && (
+            <button class="btn small finder-list-btn" aria-expanded={listed} onClick={() => setListed(!listed)}>
+              {listed ? t("Partien ausblenden") : t("Diese Partien ansehen")}
+            </button>
+          )}
         </div>
       </div>
+      {listed && active && behind.length > 0 && (
+        <div class="finder-games">
+          {behind.length > SHOWN_GAMES && <span class="faint small">{t("Die neuesten {shown} von {n} Partien in dieser Lage", { shown: SHOWN_GAMES, n: behind.length })}</span>}
+          <ul class="gl-rows">
+            {behind.slice(0, SHOWN_GAMES).map((g) => (
+              <GameRow key={g.id} g={g} usernames={usernames} queue={null} />
+            ))}
+          </ul>
+        </div>
+      )}
       <p class="faint small finder-foot">
         
         {t("Stärkere und Schwächere: ab {OPP_GAP} Wertungspunkten Abstand. Verglichen wird immer mit allen übrigen Partien.", { OPP_GAP })}
