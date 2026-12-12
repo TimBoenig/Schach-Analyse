@@ -183,27 +183,6 @@
 }
 
 @media (max-width: 640px) {
-  /* The time-control table fits the screen instead of hiding its last columns off to the side. */
-  :root .rs-table th,
-  :root .rs-table td {
-    padding-right: 8px;
-  }
-  :root .rs-table th:last-child,
-  :root .rs-table td:last-child {
-    padding-right: 0;
-  }
-  :root .rs-table thead th {
-    white-space: normal;
-    line-height: 1.2;
-    vertical-align: bottom;
-    hyphens: auto;
-  }
-  :root .rs-table .rs-bar {
-    min-width: 76px;
-  }
-}
-
-@media (max-width: 640px) {
   /* Tab and chapter rows that scroll sideways fade out at the right edge, so a cut-off pill reads as "more this way". */
   :root .area-tabs-row,
   :root .st-jump {
