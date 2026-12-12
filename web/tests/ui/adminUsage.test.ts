@@ -1,8 +1,8 @@
 // Admin usage numbers: change against the period before, and hints only where the numbers carry them.
 import { describe, expect, it } from "vitest";
 
-import type { AdminFunnel } from "../../src/app/adminApi";
-import { change, visitorHints } from "../../src/ui/admin/AdminPanel";
+import type { AdminActivity, AdminFunnel } from "../../src/app/adminApi";
+import { activityHints, change, visitorHints } from "../../src/ui/admin/AdminPanel";
 
 const funnel = (over: Partial<AdminFunnel> = {}): AdminFunnel => ({
   days: 30,
@@ -38,5 +38,36 @@ describe("admin usage", () => {
   it("keeps quiet on the older SQL function without device details", () => {
     const hints = visitorHints(funnel({ devices: [{ device: "phone", visitors: 70 }], areasSince: undefined })).join("\n");
     expect(hints).not.toMatch(/Handy|verlassen/);
+  });
+});
+
+describe("account regularity hints", () => {
+  const act = (over: Partial<AdminActivity> = {}): AdminActivity => ({
+    since: "2026-11-01",
+    accounts: 10,
+    dau: 1,
+    wau: 3,
+    mau: 6,
+    avgDaily28: 0.5,
+    activeDays: { d1: 4, d2_3: 1, d4_7: 1, d8_14: 0, d15: 0 },
+    lastSeen: { today: 1, week: 2, month: 3, gone: 4, never: 0 },
+    byDay: [],
+    cohorts: [
+      { week: "2026-11-16", size: 4, back: [1, 0, null, null] },
+      { week: "2026-11-23", size: 2, back: [1, null, null, null] },
+      { week: "2026-12-07", size: 3, back: [null, null, null, null] },
+    ],
+    ...over,
+  });
+
+  it("names one-day accounts, week-1 return over finished weeks only, and gone accounts", () => {
+    const hints = activityHints(act()).join("\n");
+    expect(hints).toMatch(/67 %.*einem Tag/);
+    expect(hints).toMatch(/33 %/); // 2 of 6 in finished weeks; the running week is left out
+    expect(hints).toMatch(/4 Konten/);
+  });
+
+  it("stays quiet with too few accounts", () => {
+    expect(activityHints(act({ mau: 2, accounts: 3, cohorts: [] }))).toEqual([]);
   });
 });

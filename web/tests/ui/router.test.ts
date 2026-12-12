@@ -14,6 +14,7 @@ describe("router", () => {
       { view: "settings", tab: "analyse" },
       { view: "settings", tab: "daten" },
       { view: "board" },
+      { view: "arcade" },
       { view: "players" },
       { view: "moves" },
       { view: "players", tab: "saison" },

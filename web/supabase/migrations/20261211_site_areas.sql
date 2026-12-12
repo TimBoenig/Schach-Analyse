@@ -1,15 +1,16 @@
 -- Visitor counting v2: which app areas visitors open (Start, Spielen, Partien,
 -- Statistik, Training, Spieler, Einstellungen), how deep they go, conversion
--- per device and the change against the previous period.
+-- per device, the change against the previous period, and the step 'imported'
+-- (an import that brought games), which tells a failed import from a missing analysis.
 -- Same privacy design as 20261130_site_visits.sql: an area is one more step
 -- per visitor and day, nothing else is stored. The privacy notice (section 4)
 -- names the areas.
 --
--- NOT applied to production yet: needs Tim's OK.
+-- Applied to production 2026-12-12 with Tim's OK.
 
 alter table public.site_events drop constraint if exists site_events_event_check;
 alter table public.site_events add constraint site_events_event_check check (event in (
-  'visit', 'landing', 'import', 'analysed', 'signup',
+  'visit', 'landing', 'import', 'imported', 'analysed', 'signup',
   'area-home', 'area-play', 'area-games', 'area-stats', 'area-training', 'area-players', 'area-settings'
 ));
 
@@ -25,7 +26,7 @@ declare
   s bytea;
 begin
   if p_fp is null or length(p_fp) < 16 or length(p_fp) > 128 then return; end if;
-  if p_event not in ('visit', 'landing', 'import', 'analysed', 'signup',
+  if p_event not in ('visit', 'landing', 'import', 'imported', 'analysed', 'signup',
                      'area-home', 'area-play', 'area-games', 'area-stats', 'area-training', 'area-players', 'area-settings') then return; end if;
   if p_device is not null and p_device not in ('phone', 'tablet', 'desktop') then p_device := null; end if;
 
@@ -75,6 +76,7 @@ with
     select day, visitor,
            bool_or(event = 'landing') as landing,
            bool_or(event = 'import') as import,
+           bool_or(event = 'imported') as imported,
            bool_or(event = 'analysed') as analysed,
            bool_or(event = 'signup') as signup,
            count(*) filter (where event like 'area-%') as areas,
@@ -105,12 +107,14 @@ select jsonb_build_object(
     'visitors', (select count(*) from per_visitor),
     'landing', (select count(*) filter (where landing) from per_visitor),
     'import', (select count(*) filter (where import) from per_visitor),
+    'imported', (select count(*) filter (where imported) from per_visitor),
     'analysed', (select count(*) filter (where analysed) from per_visitor),
     'signup', (select count(*) filter (where signup) from per_visitor)
   ),
   'landing', jsonb_build_object(
     'visitors', (select count(*) filter (where landing) from per_visitor),
     'import', (select count(*) filter (where landing and import) from per_visitor),
+    'imported', (select count(*) filter (where landing and imported) from per_visitor),
     'analysed', (select count(*) filter (where landing and analysed) from per_visitor),
     'signup', (select count(*) filter (where landing and signup) from per_visitor),
     'converted', (select count(*) filter (where landing and (analysed or signup)) from per_visitor)

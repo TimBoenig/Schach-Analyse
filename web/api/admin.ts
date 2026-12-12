@@ -3,6 +3,7 @@
 //   {action:"verify"}           → {ok:true}            (Authorization: Bearer <token>)
 //   {action:"stats"}            → aggregated numbers   (Authorization: Bearer <token>)
 //   {action:"funnel", days}     → visitors + conversion (Authorization: Bearer <token>)
+//   {action:"activity"}         → how regularly accounts are active (Authorization: Bearer <token>)
 //   {action:"ai-status"}        → {configured}           (Authorization: Bearer <token>)
 //   {action:"ai", prompt, images?, effort?} → {text, model}: the studio's AI editor (Authorization: Bearer <token>)
 //   {action:"voice-status"}     → {configured}           ElevenLabs key set? (Authorization: Bearer <token>)
@@ -12,7 +13,7 @@
 // No CORS headers are sent, so only the app's own origin can read answers.
 import { aiConfigured, readAiRequest, runStudioAi, type StudioAiEnv } from "./_studioAi.js";
 import { readAlignRequest, readTtsRequest, runAlign, runTts, runVoices, voiceConfigured, type VoiceAiEnv, type VoiceResult } from "./_voiceAi.js";
-import { bearer, checkPassword, fetchFunnel, fetchStats, issueToken, LoginThrottle, passwordConfigured, verifyToken, type AdminEnv } from "./_admin.js";
+import { bearer, checkPassword, callRpc, fetchFunnel, fetchStats, issueToken, LoginThrottle, passwordConfigured, verifyToken, type AdminEnv } from "./_admin.js";
 
 const throttle = new LoginThrottle();
 const FAIL_DELAY_MS = 700;
@@ -53,6 +54,10 @@ export async function POST(req: Request): Promise<Response> {
   }
   if (body.action === "funnel") {
     const r = await fetchFunnel(env, body.days);
+    return r.ok ? json(200, r.stats) : json(r.status, { error: r.error, detail: r.detail });
+  }
+  if (body.action === "activity") {
+    const r = await callRpc(env, "admin_activity");
     return r.ok ? json(200, r.stats) : json(r.status, { error: r.error, detail: r.detail });
   }
   if (body.action === "ai-status") return json(200, { configured: aiConfigured(process.env as StudioAiEnv) });

@@ -43,6 +43,8 @@ export async function importAccount(
     site === "chesscom"
       ? (await importChesscomGames(name, gameExists, months, opts)).result
       : (await importLichessGames(name, gameExists, count, opts)).result;
+  // "imported" = the import brought games; tells a failed import from a missing analysis in the dashboard.
+  if (result.imported + result.already_known > 0) track("imported");
   const names = await getSetting<string[]>("usernames", []);
   if (name && !names.some((n) => n.toLowerCase() === name.toLowerCase())) await setSetting("usernames", [...names, name]);
   return { result, games };

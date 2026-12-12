@@ -2,7 +2,7 @@
 // counts arrive here, never names, e-mail addresses or game contents.
 import { useCallback, useEffect, useState } from "preact/hooks";
 
-import { adminFunnel, adminStats, clearAdmin, hasAdminToken, type AdminFunnel, type AdminStats, type StatsResult } from "../../app/adminApi";
+import { adminActivity, adminFunnel, adminStats, clearAdmin, hasAdminToken, type AdminActivity, type AdminFunnel, type AdminStats, type StatsResult } from "../../app/adminApi";
 import { BarList } from "../charts";
 import { locale, t } from "../../i18n";
 import { AdminLogin } from "./AdminLogin";
@@ -227,6 +227,7 @@ function Visitors() {
                 steps={[
                   { label: t("Startseite gesehen"), n: l.visitors },
                   { label: t("Import gestartet"), n: l.import },
+                  ...(l.imported !== undefined ? [{ label: t("Import mit Partien"), n: l.imported }] : []),
                   { label: t("Mind. 1 Partie analysiert"), n: l.analysed },
                   { label: t("Konto erstellt"), n: l.signup },
                 ]}
@@ -258,7 +259,11 @@ function Visitors() {
                 <p class="small faint">{t("Noch keine Besuche in diesem Zeitraum.")}</p>
               )}
             </Card>
-            {f.depth && <Usage f={f} />}
+            {f.depth ? (
+              <Usage f={f} />
+            ) : (
+              <p class="small faint admin-wide">{t("Genutzte Bereiche, Besuchstiefe und Geräte-Conversion erscheinen, sobald die Migration {file} eingespielt ist.", { file: "20261211_site_areas.sql" })}</p>
+            )}
             <Card wide title={t("Besucher pro Tag")} sub={t("Alle Besucher je Tag")}>
               <Bars
                 items={f.byDay.map((d) => ({ key: d.day, n: d.visitors }))}
@@ -348,6 +353,128 @@ function Usage({ f }: { f: AdminFunnel }) {
   );
 }
 
+/** What the account activity suggests, only with enough accounts behind it. */
+export function activityHints(a: AdminActivity): string[] {
+  const hints: string[] = [];
+  if (a.mau >= 5 && pct(a.activeDays.d1, a.mau) >= 50)
+    hints.push(t("{p} % der aktiven Konten waren in 28 Tagen nur an einem Tag da: Ein Grund zum Wiederkommen fehlt (Tagesaufgabe, Erinnerung).", { p: pct(a.activeDays.d1, a.mau) }));
+  const done = a.cohorts.filter((c) => c.size > 0 && c.back[0] !== null);
+  const size = done.reduce((n, c) => n + c.size, 0);
+  const back = done.reduce((n, c) => n + (c.back[0] ?? 0), 0);
+  if (size >= 5) hints.push(t("In der Woche nach der Anmeldung kommen {p} % der neuen Konten wieder.", { p: pct(back, size) }));
+  if (a.accounts >= 5 && pct(a.lastSeen.gone, a.accounts) >= 40)
+    hints.push(t("{n} Konten waren seit über 30 Tagen nicht mehr da.", { n: a.lastSeen.gone }));
+  return hints;
+}
+
+/** How regularly accounts come back: active days, last seen, return per sign-up week. */
+function Regularity() {
+  const [a, setA] = useState<AdminActivity | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void adminActivity().then((r) => {
+      if (!alive) return;
+      if (r.ok) return setA(r.stats);
+      setProblem(problemText(r, "20261212_account_activity.sql"));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const perAccount = a && a.mau ? (a.avgDaily28 * 28) / a.mau : 0;
+  const cohorts = a?.cohorts.filter((c) => c.size > 0) ?? [];
+  const hints = a ? activityHints(a) : [];
+  return (
+    <section class="admin-block admin-visitors">
+      <h4>{t("Wie regelmäßig Konten aktiv sind")}</h4>
+      <p class="small faint admin-sub">
+        {t("Ein aktiver Tag: die App lief an dem Tag mit Konto.")}
+        {a?.since && ` ${t("Gezählt seit {d}; Tage davor nur aus Sync-Spuren.", { d: dayLabel(a.since) })}`}
+      </p>
+      {problem && <p class="small error">{problem}</p>}
+      {a && (
+        <>
+          <div class="admin-tiles">
+            <Tile label={t("Heute aktiv")} value={num(a.dau)} sub={t("von {n} Konten", { n: num(a.accounts) })} />
+            <Tile label={t("7 Tage aktiv")} value={num(a.wau)} sub={`${pct(a.wau, a.accounts)} %`} />
+            <Tile label={t("28 Tage aktiv")} value={num(a.mau)} sub={`${pct(a.mau, a.accounts)} %`} />
+            <Tile label={t("Aktive Tage je Konto")} value={num(perAccount, 1)} sub={t("Schnitt in 28 Tagen, aktive Konten")} tone="admin-tile-accent" />
+          </div>
+          <div class="admin-grid">
+            <Card title={t("Aktive Tage in 28 Tagen")} sub={t("Konten, die in dieser Zeit da waren")}>
+              <BarList
+                max={Math.max(1, a.mau)}
+                rows={[
+                  { label: t("1 Tag"), n: a.activeDays.d1 },
+                  { label: t("2–3 Tage"), n: a.activeDays.d2_3 },
+                  { label: t("4–7 Tage"), n: a.activeDays.d4_7 },
+                  { label: t("8–14 Tage"), n: a.activeDays.d8_14 },
+                  { label: t("15 und mehr"), n: a.activeDays.d15 },
+                ].map((r) => ({ label: r.label, value: r.n, valueText: `${num(r.n)} · ${pct(r.n, a.mau)} %` }))}
+              />
+            </Card>
+            <Card title={t("Zuletzt aktiv")} sub={t("Alle Konten")}>
+              <BarList
+                max={Math.max(1, a.accounts)}
+                rows={[
+                  { label: t("heute"), n: a.lastSeen.today },
+                  { label: t("vor 1–7 Tagen"), n: a.lastSeen.week },
+                  { label: t("vor 8–30 Tagen"), n: a.lastSeen.month },
+                  { label: t("vor über 30 Tagen"), n: a.lastSeen.gone },
+                  ...(a.lastSeen.never ? [{ label: t("nie"), n: a.lastSeen.never }] : []),
+                ].map((r) => ({ label: r.label, value: r.n, valueText: `${num(r.n)} · ${pct(r.n, a.accounts)} %` }))}
+              />
+            </Card>
+            <Card wide title={t("Rückkehr nach Anmeldewoche")} sub={t("Anteil der neuen Konten, die in Woche 1 bis 4 nach der Anmeldung wieder aktiv waren")}>
+              {cohorts.length ? (
+                <table class="admin-table small">
+                  <thead>
+                    <tr>
+                      <th>{t("Anmeldewoche")}</th>
+                      <th class="tnum">{t("Konten")}</th>
+                      {[1, 2, 3, 4].map((k) => (
+                        <th key={k} class="tnum">
+                          {t("Woche {k}", { k })}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cohorts.map((c) => (
+                      <tr key={c.week}>
+                        <td>{t("ab {d}", { d: dayLabel(c.week) })}</td>
+                        <td class="tnum">{num(c.size)}</td>
+                        {c.back.map((b, i) => (
+                          <td key={i} class="tnum" style={b === null ? undefined : { background: `color-mix(in srgb, var(--accent) ${Math.round(6 + 50 * (b / c.size))}%, transparent)` }}>
+                            {b === null ? "" : `${pct(b, c.size)} %`}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p class="small faint">{t("Keine neuen Konten in den letzten 8 Wochen.")}</p>
+              )}
+            </Card>
+            <Card wide title={t("Aktive Konten pro Tag")} sub={t("Letzte 60 Tage")}>
+              <Bars items={a.byDay.map((d) => ({ key: d.day, n: d.n }))} label={dayLabel} ariaLabel={t("Aktive Konten pro Tag")} tick={(_k, i) => i % 10 === 0} />
+            </Card>
+          </div>
+          {hints.length > 0 && (
+            <ul class="admin-hints small" style={{ marginTop: "12px" }}>
+              {hints.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function deviceName(d: string): string {
   return d === "phone" ? t("Handy") : d === "tablet" ? t("Tablet") : d === "desktop" ? t("PC") : t("unbekannt");
 }
@@ -401,6 +528,7 @@ export function AdminPanel() {
       </div>
       {problem && <p class="small error">{problem}</p>}
       {round > 0 && <Visitors key={round} />}
+      {round > 0 && <Regularity key={round} />}
       {s && (
         <>
           <div class="admin-tiles">
