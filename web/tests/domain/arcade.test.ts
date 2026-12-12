@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { boardPoints, checksDeck, countChecks, evalAnswer, evalDeck, gameOfDay, hangingDeck, isLight, knightMoves, knightTarget, medalOf, nextSquare, shuffle, stormDeck, standings, stormSolved, withRound, withScore } from "../../src/domain/arcade";
-import type { Exercise, PuzzleExercise } from "../../src/domain/training";
+import { boardPoints, checksDeck, countChecks, evalAnswer, evalDeck, gameOfDay, hangingDeck, isLight, knightMoves, knightTarget, medalOf, nextSquare, shuffle, stormDeck, standings, stormSolved, STORM_CARDS, stormTarget, withRound, withScore } from "../../src/domain/arcade";
+import type { PuzzleExercise } from "../../src/domain/training";
 
 const puzzle = (id: string, over: Partial<PuzzleExercise> = {}): PuzzleExercise =>
   ({ id, kind: "puzzle", fen: "8/8/8/8/8/8/8/K6k w - - 0 1", accept: ["a1a2"], wp_before: 0.5, wp_loss: 0.2, ...over }) as PuzzleExercise;
@@ -17,15 +17,14 @@ describe("arcade", () => {
     expect(shuffle([1, 2, 3, 4, 5], seq(0.9, 0.1, 0.5, 0.3)).sort()).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it("storm deck deals only puzzles, the costliest errors in the first third", () => {
-    const pool = [
-      ...[0.1, 0.9, 0.5, 0.8, 0.2, 0.4].map((l, i) => puzzle(`p${i}`, { wp_loss: l })),
-      { id: "r", kind: "repertoire" } as Exercise,
-    ];
-    const deck = stormDeck(pool, seq(0.7, 0.2));
-    expect(deck).toHaveLength(6);
-    expect(deck.slice(0, 2).map((e) => e.wp_loss).sort()).toEqual([0.8, 0.9]);
-    expect(deck.slice(4).map((e) => e.wp_loss).sort()).toEqual([0.1, 0.2]);
+  it("storm deck starts very easy and never gets easier", () => {
+    const all = Array.from({ length: 400 }, (_, i) => ({ id: `z${i}`, fen: "", moves: [], rating: 400 + i * 6, themes: [] }));
+    const deck = stormDeck(all, seq(0.7, 0.2, 0.5));
+    expect(deck).toHaveLength(STORM_CARDS);
+    expect(new Set(deck.map((p) => p.id)).size).toBe(STORM_CARDS);
+    expect(deck[0].rating).toBeLessThanOrEqual(stormTarget(0) + 75);
+    expect(deck.map((p) => p.rating)).toEqual(deck.map((p) => p.rating).sort((x, y) => x - y));
+    expect(deck.at(-1)!.rating).toBeGreaterThan(stormTarget(STORM_CARDS / 2));
     expect(stormDeck([])).toEqual([]);
   });
 

@@ -12,6 +12,9 @@ import {
   scopeOf,
   statsFormat,
   TYPICAL_POSITIONS,
+  choicesToKeep,
+  DEFAULT_CHOICES,
+  OLD_DEFAULT_CHOICES,
 } from "../../src/domain/analysisDepth";
 import { filterGames } from "../../src/domain/metrics";
 import { buildPlayerProfile } from "../../src/domain/profile";
@@ -20,8 +23,17 @@ import { buildMoves, gameRow } from "../profile/fixtures";
 describe("depth choices", () => {
   it("reads legacy preset names and falls back per scope", () => {
     expect(resolveSettings(normalizeChoice("deep"))).toEqual(DEPTH_PRESETS.deep.settings);
-    expect(normalizeChoice(undefined, "own")).toEqual({ preset: "normal" });
-    expect(normalizeChoice("nonsense", "friends")).toEqual({ preset: "fast" });
+    expect(normalizeChoice(undefined, "own")).toEqual({ preset: "fast" });
+    expect(normalizeChoice("nonsense", "friends")).toEqual({ preset: "blitz" });
+  });
+
+  it("gives new users faster defaults and keeps the old ones where games were analysed", () => {
+    for (const scope of ["own", "friends"] as const) {
+      expect(resolveSettings(DEFAULT_CHOICES[scope]).depth).toBeLessThan(resolveSettings(OLD_DEFAULT_CHOICES[scope]).depth);
+    }
+    expect(choicesToKeep(false, { own: undefined, friends: undefined })).toEqual({});
+    expect(choicesToKeep(true, { own: undefined, friends: undefined })).toEqual(OLD_DEFAULT_CHOICES);
+    expect(choicesToKeep(true, { own: { preset: "deep" }, friends: undefined })).toEqual({ friends: OLD_DEFAULT_CHOICES.friends });
   });
 
   it("clamps custom limits and always keeps two lines for Great/Brilliant", () => {

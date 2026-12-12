@@ -2,6 +2,7 @@
 // open game never compete for the CPU. How many engines run side by side is a
 // per-device performance setting (one by default on phones, to stay cool).
 import {
+  choicesToKeep,
   DEFAULT_CHOICES,
   DEPTH_KEYS,
   isBulletGame,
@@ -39,6 +40,7 @@ import { fromStoredGame, toStoredGame } from "../storage/rows";
 
 /** Depth choice for own games or friends' games (older versions stored a bare preset name). */
 export async function loadDepthChoice(scope: DepthScope): Promise<DepthChoice> {
+  await (defaultsKept ??= keepOldDefaults().catch(() => undefined));
   return normalizeChoice(await getSetting<unknown>(DEPTH_KEYS[scope], DEFAULT_CHOICES[scope]), scope);
 }
 
@@ -218,6 +220,26 @@ const liveDepth: Record<DepthScope, AnalysisSettings> = {
   friends: resolveSettings(DEFAULT_CHOICES.friends),
 };
 let depthLoaded: Promise<void> | null = null;
+
+// Set once the faster defaults were checked on this device (see choicesToKeep).
+const DEFAULTS_CHECKED_KEY = "schach.analysis.defaults";
+
+let defaultsKept: Promise<void> | null = null;
+
+/** First run after the faster defaults: a device that analysed before keeps the old depth. */
+async function keepOldDefaults(): Promise<void> {
+  try {
+    if (localStorage.getItem(DEFAULTS_CHECKED_KEY)) return;
+    localStorage.setItem(DEFAULTS_CHECKED_KEY, "1");
+  } catch {
+    return;
+  }
+  const stored = {
+    own: await getSetting<unknown>(DEPTH_KEYS.own, undefined),
+    friends: await getSetting<unknown>(DEPTH_KEYS.friends, undefined),
+  };
+  for (const [scope, c] of Object.entries(choicesToKeep(Object.keys(loadSpeedLog()).length > 0, stored))) await setSetting(DEPTH_KEYS[scope as DepthScope], c);
+}
 
 function refreshDepth(): Promise<void> {
   depthLoaded = (async () => {

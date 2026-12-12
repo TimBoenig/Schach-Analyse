@@ -9,12 +9,14 @@ import {
   disconnectEboard,
   eboardSupport,
   resumeEboard,
+  retryEboard,
   setBrightness,
   testLights,
   turnBoard,
   type LinkKind,
 } from "../../../app/eboard";
 import { placementFen } from "../../../domain/eboard/chesslink";
+import type { BoardHint } from "../../../domain/eboard/support";
 import { t } from "../../../i18n";
 import { Toggle } from "../../AnalysisSettingsCard";
 import { Board } from "../../Board";
@@ -27,6 +29,26 @@ import { loadFun, saveFun, type FunPrefs } from "./extras";
 import { useEboard } from "./useBoardSync";
 
 const SETUP_KEY = "schach.eboard.setup";
+
+const HINTS: Record<BoardHint, () => string> = {
+  ios: () =>
+    t("Safari auf iPhone und iPad lässt Webseiten nicht an Bluetooth oder USB. Öffne EndGameKing im Browser „Bluefy“ (App Store), dann geht das Brett per Bluetooth. Ohne Brett kannst du unten trotzdem zu zweit spielen."),
+  brave: () => t("Brave hat Bluetooth für Webseiten ausgeschaltet. Gib brave://flags/#brave-web-bluetooth-api in die Adresszeile ein, stell es auf „Enabled“ und starte Brave neu. Oder nimm Chrome oder Edge."),
+  linux: () => t("Chrome auf Linux braucht für Bluetooth einen Schalter: chrome://flags/#enable-experimental-web-platform-features auf „Enabled“, dann neu starten. Per USB-Kabel geht es sofort."),
+  "firefox-old": () => t("Firefox verbindet Bretter erst ab Version 151, und nur per USB-Kabel. Aktualisiere Firefox oder nimm Chrome oder Edge, dort geht auch Bluetooth."),
+  "firefox-usb": () => t("Firefox verbindet Bretter nur per USB-Kabel. Für Bluetooth nimm Chrome oder Edge."),
+  "android-other": () => t("Dieser Browser auf Android kann keine Bretter verbinden. Nimm Chrome, Edge oder Samsung Internet."),
+  none: () => t("Dieser Browser kann keine Bretter verbinden. Nimm Chrome oder Edge (Bluetooth und USB) oder Firefox ab Version 151 (USB). Ohne Brett kannst du unten trotzdem zu zweit spielen."),
+};
+
+const ERRORS: Record<string, () => string> = {
+  lost: () => t("Die Verbindung ist abgebrochen. Ist das Brett an und der Schalter auf Bluetooth oder USB?"),
+  "bt-off": () => t("Bluetooth ist an diesem Gerät aus. Schalte es ein und versuche es noch mal."),
+  range: () => t("Das Brett antwortet nicht. Ist es an, in der Nähe und nicht gerade mit einer anderen App verbunden?"),
+  busy: () => t("Der USB-Anschluss ist belegt. Schließe andere Programme oder Tabs, die das Brett nutzen, und versuche es noch mal."),
+  blocked: () => t("Der Browser erlaubt den Zugriff hier nicht. Prüfe die Website-Berechtigungen für Bluetooth und USB."),
+  timeout: () => t("Das Brett hat zu lange nicht geantwortet. Schalte es kurz aus und wieder an und versuche es noch mal."),
+};
 
 interface DuelSetup {
   white: string;
@@ -97,15 +119,20 @@ function ConnectCard() {
               {t("Brett taucht nicht auf? Alle Geräte zeigen")}
             </button>
           )}
-          {!support.ble && !support.usb && (
-            <p class="small eb-nosupport">
-              {support.ios
-                ? t("Safari auf iPhone und iPad lässt Webseiten nicht an Bluetooth oder USB. Öffne EndGameKing im Browser „Bluefy“ (App Store), dann geht das Brett per Bluetooth. Ohne Brett kannst du unten trotzdem zu zweit spielen.")
-                : t("Dieser Browser kann keine Bretter verbinden. Nimm Chrome oder Edge (Bluetooth und USB) oder Firefox ab Version 151 (USB). Ohne Brett kannst du unten trotzdem zu zweit spielen.")}
+          {support.hint && <p class="small eb-nosupport">{HINTS[support.hint]()}</p>}
+          {eb.error && (
+            <p class="small eb-error">
+              {ERRORS[eb.error]?.() ?? t("Verbinden hat nicht geklappt: {e}", { e: eb.error })}
+              {eb.error === "lost" && (
+                <>
+                  {" "}
+                  <button class="btn small ghost" onClick={retryEboard}>
+                    {t("Erneut verbinden")}
+                  </button>
+                </>
+              )}
             </p>
           )}
-          {eb.error && eb.error !== "lost" && <p class="small eb-error">{t("Verbinden hat nicht geklappt: {e}", { e: eb.error })}</p>}
-          {eb.error === "lost" && <p class="small eb-error">{t("Die Verbindung ist abgebrochen. Ist das Brett an und der Schalter auf Bluetooth oder USB?")}</p>}
         </>
       )}
 
@@ -337,7 +364,7 @@ export function BoardPage() {
             </button>
           </div>
           <Foot label={t("Welche Geräte gehen?")}>
-            {t("Bluetooth: Chrome oder Edge auf Windows, Mac, Android und Chromebook.")}
+            {t("Bluetooth: Chrome, Edge oder Opera auf Windows, Mac, Android und Chromebook, Samsung Internet auf Android.")}
             <br />
             {t("USB-Kabel: Chrome oder Edge am Computer, Firefox ab Version 151 am Computer, Chrome auf Android ab Version 148.")}
             <br />
