@@ -155,12 +155,13 @@ import { currentId, loadProjects, mergeProjects, PROJECTS_KEY, saveProjects, set
 import { compile, REEL_BEAT, type Timeline } from "./timeline";
 import { t, dec, lang } from "../../i18n";
 
-type Tab = "szene" | "game" | "layers" | "clip" | "stil" | "sound" | "video" | "edit" | "ki";
+type Tab = "szene" | "layers" | "clip" | "stil" | "sound" | "video";
+type ToolTab = "game" | "edit" | "ki";
 type Tool = "none" | "arrow" | "mark";
 
 /**
- * The inspector shows five groups instead of eight tabs; a group with several tabs shows them as a switch under the bar.
- * (Tab keys stay as they are: other code jumps to "szene", "layers" or "game".)
+ * The inspector shows the properties of what is selected, in five groups; a group with several tabs shows them as a switch
+ * under the bar. Workflow tools (game and voice, edit help, AI) are not properties: they live in the "Werkzeuge" dock.
  */
 const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[] }[] = [
   { id: "szene", icon: "scene", label: () => t("Szene"), tabs: ["szene"] },
@@ -168,7 +169,11 @@ const TAB_GROUPS: { id: string; icon: IconName; label: () => string; tabs: Tab[]
   { id: "clip", icon: "spark", label: () => t("Clip"), tabs: ["clip"] },
   { id: "look", icon: "look", label: () => t("Look"), tabs: ["stil", "video"] },
   { id: "sound", icon: "sound", label: () => t("Ton"), tabs: ["sound"] },
-  { id: "tools", icon: "tools", label: () => t("Tools"), tabs: ["game", "edit", "ki"] },
+];
+const TOOL_TABS: [ToolTab, () => string][] = [
+  ["game", () => t("Partie & Stimme")],
+  ["edit", () => t("Edit")],
+  ["ki", () => t("KI & Check")],
 ];
 const TAB_LABEL: Record<Tab, () => string> = {
   szene: () => t("Szene"),
@@ -177,9 +182,6 @@ const TAB_LABEL: Record<Tab, () => string> = {
   stil: () => t("Brett & Stil"),
   video: () => t("Video & Format"),
   sound: () => t("Ton"),
-  game: () => t("Partie & Stimme"),
-  edit: () => t("Edit"),
-  ki: () => t("KI & Check"),
 };
 
 interface ExportState {
@@ -204,7 +206,7 @@ const NO_MEDIA: MediaItem[] = [];
 /** Long side of the editor preview in pixels (the export always renders at full size). */
 const PREVIEW_MAX = 1280;
 /** Panels StudioView renders (see dockBody); a dock of the catalog without a body here is not offered. */
-const DOCK_IDS = new Set(["scenes", "gallery", "media", "sounds", "history", "properties", "timeline", "effects", "transitions"]);
+const DOCK_IDS = new Set(["scenes", "gallery", "media", "sounds", "tools", "history", "properties", "timeline", "effects", "transitions"]);
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Moment of a scene that shows its finished state (moves done, arrows drawn). */
@@ -283,13 +285,15 @@ export function StudioView() {
   const project = projects.find((p) => p.id === projectId) ?? projects[0];
   const [selRaw, setSel] = useState(0);
   const [tab, setTab] = useState<Tab>("szene");
+  const [toolTab, setToolTab] = useState<ToolTab>("game");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [tool, setTool] = useState<Tool>("none");
   const [tone, setTone] = useState<Tone>("accent");
   const [pending, setPending] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [safe, setSafe] = useState(true);
+  // Off by default: the guides are a check before export, not something to look at while editing.
+  const [safe, setSafe] = useState(false);
   const [viralIdeas, setViralIdeas] = useState<VideoIdea[] | null>(null);
   const [dialog, setDialog] = useState<"viral" | "new" | "templates" | "script" | "board" | "ai" | "aiAnswer" | "pgn" | "sounds" | "quick" | "promo" | "outros" | null>(null);
   const [pgnText, setPgnText] = useState("");
@@ -1884,7 +1888,7 @@ export function StudioView() {
     mediaActions({ importFiles: () => pickMediaFiles((f) => void importMedia(f, "")), openExport: () => setExportOpen(true), saveFrame, canExport: !!type && ready }),
     effectActions({ target: () => clipTarget(clipArgs) }) as StudioAction[],
     audioActions({ clip: () => audioClip(), detach: () => detachClipAudio(), extract: () => void extractClipAudio(), toggleSound: () => toggleClipSound(), normalize: () => normalizeClip() }) as StudioAction[],
-    [{ id: "openGallery", label: "Gallery: insert presets", menu: "view", group: "gallery", icon: "gallery", run: () => setLayout((l) => showDock(l, "gallery", dockDefs)), desc: "Ready-made scenes, cards, text, graphics, effects and outros, one click at the playhead" }],
+    [{ id: "openGallery", label: t("Vorlagen einfügen"), menu: "view", group: "gallery", icon: "gallery", run: () => setLayout((l) => showDock(l, "gallery", dockDefs)), desc: t("Fertige Szenen, Karten, Texte, Grafiken, Effekte und Outros, ein Klick am Abspielkopf") }],
   );
   const actionMap = new Map(actions.map((a) => [a.id, a]));
   useShortcuts(actions, keymap, !session && !keysOpen);
@@ -2003,7 +2007,13 @@ export function StudioView() {
             onMusicToClip={project.video.music === "file" && clipsLive && clips.music ? () => void musicToClip() : undefined}
             localKeys={false}
             transport={false}
-          />
+          >
+            <div class="etl-tools nle-insert" role="group" aria-label={t("Einfügen")}>
+              <ToolBtn id="importFiles" />
+              <ToolBtn id="addTitle" />
+              <ToolBtn id="arrowTool" />
+            </div>
+          </EditTimeline>
         </div>
       );
     if (id === "media")
@@ -2018,6 +2028,60 @@ export function StudioView() {
         <div class="studio-panel-body nle-sounds">
           <SfxLibraryPanel project={project} timeline={timeline} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} />
           <SfxPanel project={project} time={time} audio={audio} onChange={(sfx) => update((p) => ({ ...p, sfx }))} onSeek={setTime} />
+        </div>
+      );
+    if (id === "tools")
+      return (
+        <div class="studio-panel nle-tools">
+          <div class="studio-subtabs" role="tablist">
+            {TOOL_TABS.map(([tk, label]) => (
+              <button key={tk} role="tab" aria-selected={toolTab === tk} class={toolTab === tk ? "on" : ""} onClick={() => setToolTab(tk)}>
+                {label()}
+              </button>
+            ))}
+          </div>
+          <div class="studio-panel-body">
+            {toolTab === "game" && (
+              <GamePanel
+                project={project}
+                timeline={timeline}
+                sel={sel}
+                hasVoice={!!ownVoice}
+                onProject={update}
+                onVideo={setVideo}
+                onPgn={() => (setPgnText(""), setDialog("pgn"))}
+                onSession={(mode, first) => {
+                  setPlaying(false);
+                  setSession({ mode, first });
+                }}
+              />
+            )}
+            {toolTab === "ki" && (
+              <AiPanel
+                project={project}
+                timeline={timeline}
+                onProject={(next) => update(() => next)}
+                onScene={(i) => {
+                  setPlaying(false);
+                  setSel(i);
+                  setTab("szene");
+                  setTime(showcase(timeline, i));
+                }}
+                renderSheet={renderSheet}
+              />
+            )}
+            {toolTab === "edit" && (
+              <EditHelp
+                project={project}
+                onProject={(next) => {
+                  update(() => next);
+                  setSel(0);
+                }}
+                onFirstTitle={(title) => updateScene({ title }, 0)}
+              />
+            )}
+            {toolTab === "edit" && <PostText value={project.post ?? ""} onChange={(post) => update((p) => ({ ...p, post }))} />}
+          </div>
         </div>
       );
     if (id === "properties")
@@ -2075,21 +2139,6 @@ export function StudioView() {
                 }}
               />
             )}
-            {tab === "game" && (
-              <GamePanel
-                project={project}
-                timeline={timeline}
-                sel={sel}
-                hasVoice={!!ownVoice}
-                onProject={update}
-                onVideo={setVideo}
-                onPgn={() => (setPgnText(""), setDialog("pgn"))}
-                onSession={(mode, first) => {
-                  setPlaying(false);
-                  setSession({ mode, first });
-                }}
-              />
-            )}
             {tab === "layers" && (
               <LayersPanel
                 project={project}
@@ -2116,31 +2165,6 @@ export function StudioView() {
             {tab === "layers" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
             {tab === "clip" && clipArgs && <ClipTab {...clipArgs} />}
             {tab === "stil" && <StyleEditor style={project.style} onChange={setStyle} />}
-            {tab === "ki" && (
-              <AiPanel
-                project={project}
-                timeline={timeline}
-                onProject={(next) => update(() => next)}
-                onScene={(i) => {
-                  setPlaying(false);
-                  setSel(i);
-                  setTab("szene");
-                  setTime(showcase(timeline, i));
-                }}
-                renderSheet={renderSheet}
-              />
-            )}
-            {tab === "edit" && (
-              <EditHelp
-                project={project}
-                onProject={(next) => {
-                  update(() => next);
-                  setSel(0);
-                }}
-                onFirstTitle={(title) => updateScene({ title }, 0)}
-              />
-            )}
-            {tab === "edit" && <PostText value={project.post ?? ""} onChange={(post) => update((p) => ({ ...p, post }))} />}
             {tab === "sound" && (
               <SoundPanel
                 video={project.video}
@@ -2264,19 +2288,13 @@ export function StudioView() {
         >
           {saved.state === "pending" ? t("Speichert …") : saved.state === "error" ? t("⚠ Nicht gespeichert") : t("✓ Gespeichert {time}", { time: new Date(saved.at).toLocaleTimeString(lang() === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }) })}
         </span>
+        <span class="studio-top-gap" />
         {layout.toolbar && !layout.focus && (
           <div class="nle-quick" role="toolbar" aria-label={t("Werkzeugleiste")}>
             <ToolBtn id="undo" />
             <ToolBtn id="redo" />
-            <i class="nle-tool-sep" />
-            <ToolBtn id="openGallery" />
-            <ToolBtn id="importFiles" />
-            <ToolBtn id="addTitle" />
-            <ToolBtn id="arrowTool" />
-            <ToolBtn id="fullscreen" />
           </div>
         )}
-        <span class="studio-top-gap" />
         <PopMenu
           class="btn ghost studio-create-btn"
           label={
@@ -2304,14 +2322,16 @@ export function StudioView() {
             />
           )}
         </PopMenu>
+        {!hasSound && (
         <span
-          class={`studio-soundbadge ${hasSound ? "on" : "off"}`}
+          class="studio-soundbadge off"
           role="img"
-          aria-label={hasSound ? t("Ton an") : t("Kein Ton")}
-          title={hasSound ? t("Dieses Video wird mit Ton exportiert (Musik, Stimme, Zug- und Effekt-Töne).") : t("Dieses Video hätte keinen Ton: Musik, Stimme und Töne sind aus oder ganz leise.")}
+          aria-label={t("Kein Ton")}
+          title={t("Dieses Video hätte keinen Ton: Musik, Stimme und Töne sind aus oder ganz leise.")}
         >
           <Icon name="sound" size={16} />
         </span>
+        )}
         <button class="btn primary studio-export" onClick={() => actionMap.get("exportVideo")?.run()} disabled={actionMap.get("exportVideo")?.enabled === false} title={t("Video exportieren")}>
           <Icon name="export" size={15} />
           {t("Exportieren")}
@@ -2391,25 +2411,27 @@ export function StudioView() {
             </div>
           )}
         </div>
-        <div class="studio-viewbar">
+        <div class="studio-viewbar nle-player">
+          <div class="nle-player-side">
+            <span class="nle-timecode">
+              <span ref={tcRef}>{timecode(time)}</span>
+              <span class="faint"> / {timecode(timeline.total)}</span>
+            </span>
+            {project.style.view === "reel" && (
+              <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Ein Edit wirkt schnell am besten: 10 bis 18 Sekunden, in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
+                <Icon name="clock" size={14} />
+                {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
+              </span>
+            )}
+          </div>
           <div class="nle-transport" role="group" aria-label={t("Wiedergabe")}>
             <ToolBtn id="jumpStart" />
             <ToolBtn id="prevFrame" />
             <ToolBtn id="playToggle" />
             <ToolBtn id="nextFrame" />
             <ToolBtn id="jumpEnd" />
-            <span class="nle-timecode">
-              <span ref={tcRef}>{timecode(time)}</span>
-              <span class="faint"> / {timecode(timeline.total)}</span>
-            </span>
           </div>
-          {project.style.view === "reel" && (
-            <span class={`studio-len ${timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? "ok" : timeline.total <= EDIT_TARGET_SECONDS[1] + 10 ? "warn" : "long"}`} title={t("Ein Edit wirkt schnell am besten: 10 bis 18 Sekunden, in jeder Sekunde passiert etwas. Der Tab „Edit“ strafft leere Stellen automatisch.")}>
-              <Icon name="clock" size={14} />
-              {timeline.total <= EDIT_TARGET_SECONDS[1] + 0.5 ? t("Gute Länge") : t("Ideal: {lo} bis {hi} s", { lo: EDIT_TARGET_SECONDS[0], hi: EDIT_TARGET_SECONDS[1] })}
-            </span>
-          )}
-          <span class="studio-top-gap" />
+          <div class="nle-player-side end">
           <PopMenu
             class="studio-viewbtn"
             label={
@@ -2433,11 +2455,10 @@ export function StudioView() {
             )}
           </PopMenu>
           <span class="studio-safe">
-            <button class={`studio-viewbtn ${safe ? "on" : ""}`} onClick={() => setSafe(!safe)} aria-pressed={safe} title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
+            <button class={`studio-viewbtn ${safe ? "on" : ""}`} onClick={() => setSafe(!safe)} aria-pressed={safe} aria-label={t("Sichere Zone")} title={t("Zeigt, wo die App ihre Knöpfe hinlegt (nicht im Video)")}>
               <Icon name="shield" size={15} />
-              {t("Sichere Zone")}
             </button>
-            {project.video.format === "9:16" && (
+            {safe && project.video.format === "9:16" && (
               <select
                 value={project.video.safeZone}
                 aria-label={t("Sichere Zone für")}
@@ -2455,6 +2476,8 @@ export function StudioView() {
               </select>
             )}
           </span>
+          <ToolBtn id="fullscreen" />
+          </div>
         </div>
       </main>
 
@@ -2535,7 +2558,8 @@ export function StudioView() {
           onClose={() => setDialog(null)}
           onCreate={(p) => {
             openProject(p);
-            setTab("game");
+            setToolTab("game");
+            setLayout((l) => showDock(l, "tools", dockDefs));
           }}
         />
       )}

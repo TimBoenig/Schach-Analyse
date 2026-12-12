@@ -7100,3 +7100,117 @@
   background: var(--warn, #f5a524);
   box-shadow: 0 0 0 2px var(--surface-2);
 }
+
+/* ---- Editor order 2026-12-12: library | preview | inspector, player bar in three parts, tool groups at the timeline */
+.nle-rail-btn.sep {
+  margin-top: 6px;
+  position: relative;
+}
+.nle-rail-btn.sep::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 14px;
+  right: 14px;
+  border-top: 1px solid var(--border);
+}
+.nle-player-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.studio.nle .nle-player .nle-timecode {
+  margin-left: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.studio.nle .nle-player .nle-timecode {
+  white-space: nowrap;
+}
+/* Wide windows: timecode left, transport in the middle under the picture, view options right, as in a program monitor.
+   Narrower ones keep the single scrolling row. */
+@media (min-width: 1280px) {
+  .studio.nle .studio-viewbar.nle-player {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 12px;
+    overflow: visible;
+  }
+  .studio.nle .nle-player-side.end {
+    justify-content: flex-end;
+  }
+  .studio.nle .nle-player .nle-transport .nle-tool {
+    width: 34px;
+    height: 34px;
+  }
+}
+/* The insert tools (files, title, arrow) sit as their own group next to the timeline's cut tools. */
+.etl-tools.nle-insert {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+.studio.nle .nle-player .studio-safe select {
+  max-width: none;
+}
+.studio.nle .nle-player .studio-safe .studio-viewbtn {
+  padding: 0 9px;
+}
+.etl-tools.nle-insert .nle-tool {
+  width: 30px;
+  height: 30px;
+}
+/* Track heads: an icon per kind; picture rows blue, text and layers violet, sound green. */
+.etl-h-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.etl-h.lane-scenes .etl-h-icon,
+.etl-h.is-video .etl-h-icon {
+  color: #5aa9ff;
+}
+.etl-h.lane-layers .etl-h-icon,
+.etl-h.lane-caps .etl-h-icon,
+.etl-h.lane-engage .etl-h-icon {
+  color: #a58bff;
+}
+.etl-h.lane-sfx .etl-h-icon,
+.etl-h.lane-voice .etl-h-icon,
+.etl-h.lane-music .etl-h-icon,
+.etl-h.is-audio .etl-h-icon {
+  color: #3ddc97;
+}
+.etl-row > .etl-h.is-lane.lane-scenes {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, #5aa9ff 70%, transparent);
+}
+.etl-row > .etl-h.is-lane:is(.lane-layers, .lane-caps, .lane-engage) {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, #a58bff 60%, transparent);
+}
+.etl-row > .etl-h.is-lane:is(.lane-sfx, .lane-voice, .lane-music) {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, #3ddc97 70%, transparent);
+}
+/* The workflow tools dock: its switch sits on top like the inspector's. */
+.studio.nle .nle-tools {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.studio.nle .nle-tools > .studio-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.nle-rail-btn.sep {
+  margin-top: 12px;
+}
+.nle-rail-btn.sep::before {
+  top: -7px;
+  border-top-color: var(--border-strong, var(--border));
+}
