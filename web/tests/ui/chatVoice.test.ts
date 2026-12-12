@@ -58,7 +58,7 @@ describe("voiceLine", () => {
     expect(line(view([]), view(["e4", "e5", "Nf3"]))).toBeNull();
   });
   it("reads the result once and announces the new game", () => {
-    const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil" };
+    const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil", stats: [] };
     expect(line(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
     expect(line(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
     // The result line is followed by the site call while the game stats show.
@@ -91,7 +91,7 @@ describe("clips", () => {
     expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))?.clip).toMatch(/^chat_capture_[1-3]$/);
     expect(voiceLine(view(["e4", "e5"]), view(["e4", "e5", "d4"]))?.clip).toMatch(/^bot_think_\d$/);
     expect(voiceLine(view([]), view(["e4"]))?.clip).toBeNull();
-    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: null, mvp: [], next: "Mia" } }), view([]))?.clip).toMatch(/^round_[123]$/);
+    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: null, mvp: [], next: "Mia", stats: [] } }), view([]))?.clip).toMatch(/^round_[123]$/);
   });
   it("every clip id the board can ask for is in the list for Tim", () => {
     const ids = Object.entries(CLIPS).flatMap(([k, v]) => v.map((_, i) => `${k}_${i + 1}`));
@@ -109,11 +109,11 @@ describe("sfxFor", () => {
     expect(sfxFor(s(["e4"]), s(["e4"], { verdict: { ply: 0, cls: "Brilliant", san: "e4" } }))).toEqual(["good"]);
     expect(sfxFor(s([], { phase: "vote", left: 3100 }), s([], { phase: "vote", left: 2900 }))).toEqual(["tick"]);
     expect(sfxFor(s([], { phase: "vote", left: 2900 }), s([], { phase: "vote", left: 2700 }))).toEqual([]);
-    expect(sfxFor(s(["e4"]), s(["e4"], { result: { text: "", chatWon: false, mvp: [], next: "" } }))).toEqual(["loss"]);
+    expect(sfxFor(s(["e4"]), s(["e4"], { result: { text: "", chatWon: false, mvp: [], next: "", stats: [] } }))).toEqual(["loss"]);
     // A new pop-up tip gets a soft pop; the same tip staying on screen does not.
     expect(sfxFor({ ...s([]), tip: null }, { ...s([]), tip: "Analyse your games free" })).toEqual(["pop"]);
     expect(sfxFor({ ...s([]), tip: "x" }, { ...s([]), tip: "x" })).toEqual([]);
-    expect(sfxFor(s(["e4"], { result: { text: "", chatWon: true, mvp: [], next: "" } }), s([]))).toEqual(["round"]);
+    expect(sfxFor(s(["e4"], { result: { text: "", chatWon: true, mvp: [], next: "", stats: [] } }), s([]))).toEqual(["round"]);
     expect(sfxFor({ ...s(["e4"]), leaders: [{ name: "a" }] }, { ...s(["e4"]), leaders: [{ name: "b" }] })).toEqual(["leader"]);
   });
 });
@@ -134,7 +134,7 @@ describe("quiet filler and round start", () => {
     expect(voiceLine(t4(10500), t4(9900))?.clip).toMatch(/^filler_/);
   });
   it("starts the next round with the countdown line, or level up after a win", () => {
-    const res = (chatWon: boolean | null) => view(["e4"], { result: { text: "", chatWon, mvp: [], next: "Mia" } });
+    const res = (chatWon: boolean | null) => view(["e4"], { result: { text: "", chatWon, mvp: [], next: "Mia", stats: [] } });
     expect(voiceLine(res(true), view([]))?.clip).toMatch(/^level_up_/);
     expect(voiceLine(res(false), view([]))?.clip).toMatch(/^round_/);
   });
