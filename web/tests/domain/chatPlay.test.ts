@@ -1,0 +1,78 @@
+// Chat vs Bot rules: reading moves from chat lines, votes, ladder, names.
+import { describe, expect, it } from "vitest";
+
+import { castVote, LADDER, nextLevel, readChatMove, screenName, tally, type Vote } from "../../src/domain/chatPlay";
+
+const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+// After 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6: White can castle short, the c4 bishop can take on f7.
+const ITALIAN = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
+
+describe("readChatMove", () => {
+  it("reads English, German and coordinate notation", () => {
+    expect(readChatMove("e4", START)).toBe("e2e4");
+    expect(readChatMove("Nf3", START)).toBe("g1f3");
+    expect(readChatMove("nf3", START)).toBe("g1f3");
+    expect(readChatMove("Sf3", START)).toBe("g1f3");
+    expect(readChatMove("g1f3", START)).toBe("g1f3");
+    expect(readChatMove("e2-e4", START)).toBe("e2e4");
+    expect(readChatMove("Lxf7+", ITALIAN)).toBe("c4f7");
+    expect(readChatMove("Bxf7!!", ITALIAN)).toBe("c4f7");
+  });
+
+  it("reads castling with letters or zeros", () => {
+    expect(readChatMove("O-O", ITALIAN)).toBe("e1g1");
+    expect(readChatMove("0-0", ITALIAN)).toBe("e1g1");
+    expect(readChatMove("oo", ITALIAN)).toBe("e1g1");
+  });
+
+  it("keeps lower-case b and d as pawn files", () => {
+    expect(readChatMove("d4", START)).toBe("d2d4");
+    expect(readChatMove("b3", START)).toBe("b2b3");
+  });
+
+  it("finds the move in the first words only and ignores illegal or long lines", () => {
+    expect(readChatMove("e4 lets go!!", START)).toBe("e2e4");
+    expect(readChatMove("I think we should play e4 now", START)).toBeNull();
+    expect(readChatMove("e5", START)).toBeNull();
+    expect(readChatMove("hello", START)).toBeNull();
+    expect(readChatMove("e4 " + "x".repeat(300), START)).toBeNull();
+  });
+
+  it("reads promotions", () => {
+    const fen = "8/4P3/8/8/8/8/k7/4K3 w - - 0 1";
+    expect(readChatMove("e8=Q", fen)).toBe("e7e8q");
+    expect(readChatMove("e8D", fen)).toBe("e7e8q");
+    expect(readChatMove("e7e8n", fen)).toBe("e7e8n");
+  });
+});
+
+describe("votes", () => {
+  it("counts one vote per person, the last move wins, a tie goes to the earlier move", () => {
+    const v = new Map<string, Vote>();
+    castVote(v, "ann", "e2e4", 1);
+    castVote(v, "ann", "e2e4", 5); // same move again: keeps the early time
+    castVote(v, "bob", "d2d4", 2);
+    castVote(v, "cid", "d2d4", 3);
+    castVote(v, "cid", "e2e4", 4); // changed mind
+    const t = tally(v);
+    expect(t.map((x) => [x.uci, x.count])).toEqual([["e2e4", 2], ["d2d4", 1]]);
+    expect(t[0].by).toBe("ann");
+    castVote(v, "dan", "d2d4", 6);
+    expect(tally(v)[0].uci).toBe("e2e4"); // 2:2, e4 was named first
+  });
+});
+
+describe("ladder and names", () => {
+  it("climbs on a win and stops at the top", () => {
+    expect(nextLevel(0, true)).toBe(1);
+    expect(nextLevel(2, false)).toBe(2);
+    expect(nextLevel(LADDER.length - 1, true)).toBe(LADDER.length - 1);
+  });
+
+  it("cleans names for the screen", () => {
+    expect(screenName("  chessfan99 ")).toBe("chessfan99");
+    expect(screenName("a".repeat(30))).toBe("a".repeat(20));
+    expect(screenName("visit www.spam.com")).toBeNull();
+    expect(screenName("")).toBeNull();
+  });
+});

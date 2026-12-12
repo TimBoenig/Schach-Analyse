@@ -1412,3 +1412,366 @@ html.stream-page #app {
   display: grid;
   gap: 10px;
 }
+
+/* Chat vs Bot (chatplay.tsx): a portrait 1080x1920 stage for TikTok LIVE. The top ~140 px
+   and the lower left (comments) and right edge (buttons) are covered by TikTok's own UI,
+   so the board and the vote panel sit in the middle band. */
+.cp-root {
+  background: #07080d;
+}
+.cp-stage {
+  position: absolute;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+.cp-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 48px;
+  opacity: 0.7;
+}
+.cp-head {
+  position: absolute;
+  top: 130px;
+  left: 60px;
+  right: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cp-vs {
+  display: flex;
+  align-items: baseline;
+  gap: 22px;
+  font-size: 64px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+.cp-vs i {
+  font-size: 40px;
+  opacity: 0.6;
+}
+.cp-chat {
+  color: var(--accent);
+}
+.cp-elo {
+  font-size: 34px;
+  font-weight: 700;
+  opacity: 0.65;
+}
+.cp-ladder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 30px;
+}
+.cp-ladder > i {
+  width: 34px;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.cp-ladder > i.done {
+  background: var(--accent);
+}
+.cp-ladder > i.now {
+  background: #fff;
+  box-shadow: 0 0 16px var(--accent);
+}
+.cp-ladder b {
+  margin-left: 12px;
+}
+.cp-record {
+  margin-left: auto;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+.cp-say {
+  position: absolute;
+  top: 300px;
+  left: 60px;
+  right: 60px;
+  font-size: 32px;
+  line-height: 1.3;
+  padding: 14px 22px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--st-edge);
+  animation: cp-pop 0.35s ease-out;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-board {
+  position: absolute;
+  top: 390px;
+  left: 80px;
+  width: 920px;
+  height: 920px;
+}
+.cp-result {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  border-radius: 10px;
+  background: rgba(7, 8, 13, 0.86);
+  animation: cp-pop 0.45s ease-out;
+  padding: 40px;
+}
+.cp-result h2 {
+  margin: 0;
+  font-size: 110px;
+  font-weight: 900;
+  line-height: 1;
+}
+.cp-result.won h2 {
+  color: var(--accent);
+}
+.cp-result p {
+  margin: 0;
+  font-size: 38px;
+}
+.cp-mvp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 40px;
+}
+.cp-mvp span {
+  font-size: 28px;
+  opacity: 0.7;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.cp-result .cp-cta {
+  font-size: 34px;
+  opacity: 0.85;
+}
+.cp-eval {
+  position: absolute;
+  top: 1322px;
+  left: 60px;
+  right: 60px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 28px;
+}
+.cp-evalbar,
+.cp-vbar,
+.cp-timebar,
+.cp-likebar {
+  flex: 1;
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.cp-evalbar i,
+.cp-vbar i,
+.cp-timebar i,
+.cp-likebar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+.cp-panel {
+  position: absolute;
+  top: 1360px;
+  left: 60px;
+  right: 60px;
+}
+.cp-panel h3 {
+  margin: 10px 0 0;
+  font-size: 46px;
+  font-weight: 900;
+}
+.cp-how {
+  margin: 4px 0 14px;
+  font-size: 30px;
+  opacity: 0.7;
+}
+.cp-timer {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.cp-timer b {
+  font-size: 56px;
+  font-weight: 900;
+  min-width: 70px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cp-timer b.hot,
+.cp-timebar.hot i {
+  color: var(--blunder, #ff5a5a);
+  background-color: var(--blunder, #ff5a5a);
+}
+.cp-timer b.hot {
+  background: none;
+  animation: cp-pulse 0.5s ease-in-out infinite alternate;
+}
+.cp-votes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cp-vote {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 38px;
+  animation: cp-pop 0.25s ease-out;
+}
+.cp-vote b {
+  min-width: 150px;
+}
+.cp-vote span {
+  min-width: 60px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cp-vote.v1 .cp-vbar i {
+  background: var(--arrow-hint, #7fb2ff);
+}
+.cp-vote.v2 .cp-vbar i {
+  background: rgba(255, 255, 255, 0.45);
+}
+.cp-novote {
+  font-size: 34px;
+  opacity: 0.7;
+}
+.cp-hero {
+  margin: 0;
+  font-size: 36px;
+  animation: cp-pop 0.35s ease-out;
+}
+.cp-hero b {
+  color: var(--accent);
+}
+.cp-thinking h3 {
+  opacity: 0.75;
+}
+.cp-foot {
+  position: absolute;
+  left: 60px;
+  right: 60px;
+  bottom: 50px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 28px;
+}
+.cp-likes {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.cp-site {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  opacity: 0.85;
+}
+.cp-site img {
+  width: 40px;
+  height: 40px;
+}
+.cp-site b {
+  color: var(--accent);
+}
+.cp-follow {
+  position: absolute;
+  top: 300px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 16px 30px;
+  border-radius: 40px;
+  background: var(--accent);
+  color: #07080d;
+  font-size: 36px;
+  white-space: nowrap;
+  animation: cp-pop 0.4s ease-out;
+  z-index: 3;
+}
+.cp-offline {
+  position: absolute;
+  top: 100px;
+  right: 60px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: rgba(255, 90, 90, 0.85);
+  font-size: 24px;
+}
+@keyframes cp-pop {
+  from {
+    transform: scale(0.94);
+    opacity: 0;
+  }
+}
+.cp-follow {
+  animation-name: cp-pop-x;
+}
+@keyframes cp-pop-x {
+  from {
+    transform: translateX(-50%) scale(0.9);
+    opacity: 0;
+  }
+}
+@keyframes cp-pulse {
+  to {
+    transform: scale(1.12);
+  }
+}
+/* The helper's input page is an ordinary page, not an overlay. */
+html.stream-page .cp-input {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: #0b0d14;
+  color: #f4f6fb;
+  padding: 24px;
+  font-family: var(--font);
+  cursor: auto;
+  user-select: text;
+}
+.cp-input form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 420px;
+}
+.cp-input label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cp-input input {
+  font-size: 22px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #151925;
+  color: inherit;
+}
+.cp-input button {
+  font-size: 20px;
+  padding: 14px;
+}
+.cp-input ul {
+  padding-left: 18px;
+  opacity: 0.8;
+}
