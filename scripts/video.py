@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Make the studio's 3D promo videos from JSON plans (web/video/plans/*.json), without touching code.
+
+Usage: python scripts/video.py list                      plans with length, shots and cut times
+       python scripts/video.py check PLAN                checks a plan: known shots, lengths, total
+       python scripts/video.py sheet PLAN [--out F.jpg]  contact sheet: start, middle and end of every shot
+       python scripts/video.py render PLAN [--out F.mp4] [--music SONG.mp3] [--drone] [--workers 4]
+                                                         [--from S] [--to S] [--fps 30]
+       python scripts/video.py --selftest
+PLAN is a plan's name ("graveyard") or a path to a .json file. A plan is
+  {"grain": true, "drone": true, "shots": [{"shot": "graveyard", "text": "king; Here lies; your rating", "seconds": 3.4}, ...]}
+where "shot" is a studio motion style (gallery 3D worlds, story cards, screen effects ...) or "lasers"/"shield", and
+"offset" (seconds) starts a shot later in its animation. `list` prints every shot name.
+--music lays a song under the video (cut to length, faded in and out, loudness for TikTok); --drone (or "drone": true in
+the plan) adds a dark synth drone with a hit on every cut. Both together mix the drone quieter under the song.
+Needs Node with Playwright and ffmpeg. Starts the web dev server itself when none answers at --base.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+PLANS = WEB / "video" / "plans"
+NPX = "npx.cmd" if os.name == "nt" else "npx"
+SIZE = (1080, 1920)
+
+# Runs in Node; settings come in the VIDEO environment variable. Each worker page paints every n-th frame.
+JS = r"""
+const { chromium } = require('playwright');
+const fs = require('fs');
+const cfg = JSON.parse(process.env.VIDEO);
+(async () => {
+  const browser = await chromium.launch();
+  if (cfg.names) {
+    const page = await browser.newPage();
+    await page.goto(cfg.base + 'video/index.html');
+    await page.waitForFunction('window.videoReady', null, { timeout: 120000 });
+    console.log(JSON.stringify(await page.evaluate(() => window.shotNames())));
+    return browser.close();
+  }
+  let done = 0;
+  await Promise.all(Array.from({ length: cfg.workers }, async (_, w) => {
+    const page = await browser.newPage({ viewport: { width: 300, height: 300 } });
+    page.on('pageerror', (e) => console.error('page error: ' + e.message));
+    await page.goto(cfg.base + 'video/index.html');
+    await page.waitForFunction('window.videoReady', null, { timeout: 120000 });
+    for (let i = w; i < cfg.times.length; i += cfg.workers) {
+      const url = await page.evaluate(([plan, t]) => window.frame(plan, t), [cfg.plan, cfg.times[i]]);
+      fs.writeFileSync(`${cfg.dir}/f${String(i).padStart(5, '0')}.jpg`, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+      if (++done % 60 === 0) process.stderr.write(`  ${done}/${cfg.times.length} frames\n`);
+    }
+  }));
+  await browser.close();
+})().catch((e) => { console.error(String(e)); process.exit(1); });
+"""
+
+
+# ---------------------------------------------------------------- plans (pure, checked by --selftest)
+
+
+def load_plan(name: str) -> dict:
+    path = Path(name) if name.endswith(".json") else PLANS / f"{name}.json"
+    if not path.exists():
+        sys.exit(f"No plan {path}. Plans: {', '.join(p.stem for p in sorted(PLANS.glob('*.json')))}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def plan_errors(plan: dict, names: set[str] | None = None) -> list[str]:
+    """What is wrong with a plan (empty when it is fine). Shot names are only checked when `names` is given."""
+    shots = plan.get("shots")
+    if not isinstance(shots, list) or not shots:
+        return ["the plan has no shots"]
+    errs = []
+    for i, s in enumerate(shots, 1):
+        if not isinstance(s, dict) or not isinstance(s.get("shot"), str):
+            errs.append(f"shot {i}: needs a \"shot\" name")
+            continue
+        if names is not None and s["shot"] not in names:
+            errs.append(f"shot {i}: unknown shot \"{s['shot']}\"")
+        secs = s.get("seconds")
+        if not isinstance(secs, (int, float)) or not 0.3 <= secs <= 20:
+            errs.append(f"shot {i}: \"seconds\" must be a number from 0.3 to 20")
+        if not isinstance(s.get("text", ""), str):
+            errs.append(f"shot {i}: \"text\" must be text")
+    return errs
+
+
+def cuts(plan: dict) -> list[float]:
+    """Seconds where each shot ends; the last one is the video's length."""
+    out, t = [], 0.0
+    for s in plan["shots"]:
+        t = round(t + s["seconds"], 3)
+        out.append(t)
+    return out
+
+
+def frame_times(length: float, fps: int, start: float = 0, end: float | None = None) -> list[float]:
+    end = length if end is None else min(end, length)
+    n = max(0, round((end - start) * fps))
+    return [round(start + i / fps, 4) for i in range(n)]
+
+
+def sheet_times(plan: dict) -> list[float]:
+    """Start (just after the cut's punch), middle and end of every shot."""
+    out, t = [], 0.0
+    for s in plan["shots"]:
+        d = s["seconds"]
+        out += [t + min(0.35, d / 4), t + d / 2, t + d - 0.05]
+        t += d
+    return [round(x, 3) for x in out]
+
+
+def drone_expr(cut_times: list[float]) -> str:
+    """ffmpeg aevalsrc expression: a low detuned drone that breathes, plus a sub hit and a noise crack on every cut."""
+    ex = (
+        "0.22*sin(2*PI*55*t)*(0.6+0.4*sin(2*PI*0.13*t))+0.12*sin(2*PI*58.2*t)"
+        "+0.06*sin(2*PI*82.4*t)*(0.5+0.5*sin(2*PI*0.31*t))+0.03*sin(2*PI*311*t)*(0.5+0.5*sin(2*PI*0.07*t))"
+    )
+    for c in [0.0, *cut_times]:
+        ex += f"+0.55*gt(t\\,{c})*exp(-4*(t-{c}))*sin(2*PI*44*(t-{c}))+0.1*gt(t\\,{c})*exp(-9*(t-{c}))*(random(1)-0.5)"
+    return ex
+
+
+def audio_args(length: float, music: str | None, drone: bool, cut_times: list[float], first_input: int = 1) -> list[str]:
+    """ffmpeg inputs and filter for the sound track (empty = silent video)."""
+    if not music and not drone:
+        return []
+    args, parts, labels = [], [], []
+    k = first_input
+    if music:
+        args += ["-i", music]
+        fade = max(0.0, length - 1.5)
+        parts.append(f"[{k}:a]atrim=0:{length},asetpts=PTS-STARTPTS,afade=t=in:d=0.3,afade=t=out:st={fade}:d=1.5[m]")
+        labels.append("[m]")
+        k += 1
+    if drone:
+        args += ["-f", "lavfi", "-t", str(length), "-i", f"aevalsrc={drone_expr(cut_times)}:s=44100"]
+        parts.append(f"[{k}:a]afade=t=in:d=0.4,volume={0.45 if music else 1}[d]")
+        labels.append("[d]")
+    mix = f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0" if len(labels) > 1 else f"{labels[0]}anull"
+    parts.append(f"{mix},loudnorm=I=-14:TP=-1.5,aresample=44100[a]")
+    return args + ["-filter_complex", ";".join(parts), "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+
+
+def selftest() -> None:
+    plan = {"shots": [{"shot": "graveyard", "text": "x", "seconds": 2}, {"shot": "kingsign", "seconds": 1.5}]}
+    assert plan_errors(plan, {"graveyard", "kingsign"}) == []
+    assert plan_errors(plan, {"graveyard"}) == ['shot 2: unknown shot "kingsign"']
+    assert plan_errors({"shots": [{"shot": "a", "seconds": 0}]}) == ['shot 1: "seconds" must be a number from 0.3 to 20']
+    assert plan_errors({}) == ["the plan has no shots"]
+    assert cuts(plan) == [2, 3.5]
+    assert len(frame_times(3.5, 30)) == 105 and frame_times(3.5, 30)[1] == round(1 / 30, 4)
+    assert frame_times(3.5, 30, 1, 2) == [round(1 + i / 30, 4) for i in range(30)]
+    assert sheet_times(plan) == [0.35, 1.0, 1.95, 2.35, 2.75, 3.45]
+    assert drone_expr([2]).count("gt(t") == 4  # two parts per hit, hits at 0 and 2
+    assert audio_args(3.5, None, False, [2]) == []
+    a = audio_args(3.5, "song.mp3", True, [2])
+    assert a[:2] == ["-i", "song.mp3"] and "amix=inputs=2" in a[a.index("-filter_complex") + 1]
+    d = audio_args(3.5, None, True, [2])
+    assert "anull" in d[d.index("-filter_complex") + 1] and "-i" in d
+    for p in sorted(PLANS.glob("*.json")):
+        assert plan_errors(json.loads(p.read_text(encoding="utf-8"))) == [], p.name
+    print("selftest ok")
+
+
+# ---------------------------------------------------------------- browser and ffmpeg
+
+
+def up(base: str) -> bool:
+    try:
+        urllib.request.urlopen(base + "video/index.html", timeout=2)
+        return True
+    except OSError:
+        return False
+
+
+def start_server(base: str) -> subprocess.Popen | None:
+    """Starts `vite` in web/ when nothing answers at base; returns the process to stop afterwards."""
+    if up(base):
+        return None
+    port = base.rstrip("/").rsplit(":", 1)[-1]
+    proc = subprocess.Popen([NPX, "vite", "--port", port, "--strictPort"], cwd=WEB, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(60):
+        if up(base):
+            return proc
+        time.sleep(1)
+    proc.terminate()
+    sys.exit(f"The dev server did not come up at {base}")
+
+
+def node(cfg: dict) -> str:
+    out = subprocess.run(["node", "-e", JS], env={**os.environ, "VIDEO": json.dumps(cfg)}, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    if out.returncode:
+        sys.exit("Rendering failed (see above). Is Playwright installed for Node?")
+    return out.stdout
+
+
+def paint(base: str, plan: dict, times: list[float], workers: int) -> tempfile.TemporaryDirectory:
+    tmp = tempfile.TemporaryDirectory(prefix="egk-video-")
+    node({"base": base, "plan": plan, "times": times, "workers": workers, "dir": tmp.name})
+    return tmp
+
+
+def ffmpeg(args: list[str]) -> None:
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg is missing (https://ffmpeg.org/download.html, or `winget install ffmpeg` on Windows)")
+    out = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *args])
+    if out.returncode:
+        sys.exit("ffmpeg failed")
+
+
+# ---------------------------------------------------------------- commands
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", nargs="?", choices=["list", "check", "sheet", "render"])
+    ap.add_argument("plan", nargs="?")
+    ap.add_argument("--out")
+    ap.add_argument("--music", help="song under the video (mp3, wav, m4a ...)")
+    ap.add_argument("--drone", action="store_true", help="dark drone with hits on the cuts")
+    ap.add_argument("--workers", type=int, default=max(1, min(4, (os.cpu_count() or 2) - 1)))
+    ap.add_argument("--fps", type=int, default=30)
+    ap.add_argument("--from", dest="start", type=float, default=0, help="render only from this second (preview)")
+    ap.add_argument("--to", dest="end", type=float, help="render only up to this second (preview)")
+    ap.add_argument("--base", default="http://localhost:5174/")
+    ap.add_argument("--selftest", action="store_true")
+    args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return 0
+    if not args.command:
+        ap.print_help()
+        return 1
+
+    if args.command == "list":
+        for p in sorted(PLANS.glob("*.json")):
+            plan = json.loads(p.read_text(encoding="utf-8"))
+            c = cuts(plan)
+            print(f"{p.stem:14} {c[-1]:5.1f} s  {len(c)} shots  cuts {' '.join(f'{x:g}' for x in c[:-1])}")
+            if plan.get("about"):
+                print(f"{'':14} {plan['about']}")
+        server = start_server(args.base)
+        try:
+            print("\nShots:", ", ".join(json.loads(node({"base": args.base, "names": True}))))
+        finally:
+            server and server.terminate()
+        return 0
+
+    if not args.plan:
+        sys.exit("Which plan? See `python scripts/video.py list`.")
+    plan = load_plan(args.plan)
+    errs = plan_errors(plan)
+    if errs:
+        sys.exit("\n".join(errs))
+    length = cuts(plan)[-1]
+    server = start_server(args.base)
+    try:
+        bad = plan_errors(plan, set(json.loads(node({"base": args.base, "names": True}))))
+        if bad:
+            sys.exit("\n".join(bad))
+        if args.command == "check":
+            print(f"ok: {len(plan['shots'])} shots, {length:g} s, cuts at {' '.join(f'{x:g}' for x in cuts(plan)[:-1])}")
+            return 0
+        name = Path(args.plan).stem
+        if args.command == "sheet":
+            times = sheet_times(plan)
+            tmp = paint(args.base, plan, times, args.workers)
+            out = args.out or f"{name}-sheet.jpg"
+            # Three frames per shot side by side: one row per shot.
+            ffmpeg(["-i", f"{tmp.name}/f%05d.jpg", "-vf", "scale=240:-1,tile=3x" + str(len(plan["shots"])), "-frames:v", "1", "-q:v", "3", out])
+            print(out)
+            return 0
+        times = frame_times(length, args.fps, args.start, args.end)
+        began = time.time()
+        tmp = paint(args.base, plan, times, args.workers)
+        out = args.out or f"{name}.mp4"
+        seconds = len(times) / args.fps
+        snd = audio_args(seconds, args.music, args.drone or bool(plan.get("drone")), [c - args.start for c in cuts(plan)[:-1] if args.start < c < args.start + seconds])
+        video = ["-framerate", str(args.fps), "-i", f"{tmp.name}/f%05d.jpg"]
+        enc = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        ffmpeg(video + snd + enc + (["-shortest"] if snd else []) + [out])
+        print(f"{out}: {seconds:g} s, {SIZE[0]}x{SIZE[1]}, rendered in {time.time() - began:.0f} s")
+        return 0
+    finally:
+        server and server.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

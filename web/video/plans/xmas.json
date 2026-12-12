@@ -1,0 +1,12 @@
+{
+  "about": "Christmas, 30 s: sleigh, gift, tree, EndGameKing sign in snow. Silent: add your own song with --music",
+  "shots": [
+    { "shot": "xmassleigh", "text": "Santa's gambit; Delivering checkmates all night", "seconds": 4.4 },
+    { "shot": "xmasgift", "text": "queen; Unwrap your best move", "seconds": 4.2 },
+    { "shot": "xmastree", "text": "Merry Checkmas; from EndGameKing", "seconds": 4.6 },
+    { "shot": "xmasgift", "text": "knight; Not socks; A fork", "seconds": 3.8 },
+    { "shot": "xmassleigh", "text": "He knows; if you blundered", "seconds": 3.6 },
+    { "shot": "xmastree", "text": "All he wants; is checkmate", "seconds": 3.6, "offset": 2.5 },
+    { "shot": "kingsign", "text": "EndGameKing; Your free game review is waiting; endgameking.com; snow", "seconds": 5.6 }
+  ]
+}
