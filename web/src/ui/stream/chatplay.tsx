@@ -292,7 +292,7 @@ export function ChatPlay({ query }: { query: string }) {
             </footer>
 
             {(online === false || bridgeDown) && <div class="cp-offline">{online === false ? "Chat reconnecting" : "Waiting for the TikTok chat"}</div>}
-            {voiceBlocked && <div class="cp-offline">Click the board once to turn on the voice</div>}
+            {voiceBlocked && <div class="cp-offline">Click the board once to turn on the sound</div>}
             {!cfg.room && !cfg.demo && <div class="cp-offline">No room code: open this page from the stream setup</div>}
           </>
         )}
