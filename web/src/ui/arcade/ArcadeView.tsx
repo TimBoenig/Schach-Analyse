@@ -1,279 +1,156 @@
-// Spielen > Arcade: three short games against the clock (see domain/arcade).
-// Sturm and "Wer steht besser?" are dealt from the player's own games, so they
-// need analysed games; Brettblick always works.
-import { Chess, type Square } from "chess.js";
-import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+// Spielen > Arcade: short games against the clock (see domain/arcade). Four of
+// them are dealt from the player's own games, so they need analysed games; the
+// other three always work.
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import {
+  ARCADE_GAMES,
   type ArcadeGame,
   type Best,
   BEST_KEY,
+  checksDeck,
   evalDeck,
-  LIVES,
+  gameOfDay,
+  hangingDeck,
+  type History,
+  HISTORY_KEY,
+  medalOf,
+  MEDALS,
   MIN_DECK,
-  nextSquare,
   ROUND_SECONDS,
-  type Side,
   stormDeck,
-  stormSolved,
+  withRound,
   withScore,
 } from "../../domain/arcade";
-import type { Exercise } from "../../domain/training";
+import { type Exercise, localDay } from "../../domain/training";
 import { t } from "../../i18n";
 import { getSetting, setSetting } from "../../storage/db";
-import { type Arrow, Board, type Promotion } from "../Board";
+import { CountUp } from "../kit";
 import { PageHeader } from "../Layout";
 import { navigate } from "../router";
+import { playSound } from "../play/sounds";
 import { loadFullProfile } from "../training/useTraining";
+import { GameArt } from "./art";
+import { GAME_VIEWS } from "./games";
+import { clock, type RoundResult, useRound } from "./round";
 
-const GAMES: { id: ArcadeGame; name: string; text: string; own: boolean }[] = [
-  { id: "storm", name: t("Sturm"), text: t("Deine eigenen Fehler im Schnelldurchlauf: Finde in 3 Minuten so oft wie möglich den besten Zug."), own: true },
-  { id: "eval", name: t("Wer steht besser?"), text: t("Stellungen aus deinen Partien: Schätze in 60 Sekunden, wer besser steht."), own: true },
-  { id: "squares", name: t("Brettblick"), text: t("Tippe in 30 Sekunden so viele genannte Felder wie möglich. Ohne Koordinaten am Rand."), own: false },
-];
+const INFO: Record<ArcadeGame, { name: string; text: string }> = {
+  storm: { name: t("Sturm"), text: t("Deine eigenen Fehler im Schnelldurchlauf: Finde so oft wie möglich den besten Zug.") },
+  eval: { name: t("Wer steht besser?"), text: t("Stellungen aus deinen Partien: Schätze, wer besser steht.") },
+  hanging: { name: t("Was hängt?"), text: t("Stellungen aus deinen Partien: Tippe die Figur, die sich gewinnen lässt.") },
+  checks: { name: t("Schach-Zähler"), text: t("Der erste Schritt jedes Blunder-Checks: Zähle alle Schachgebote.") },
+  squares: { name: t("Brettblick"), text: t("Tippe so viele genannte Felder wie möglich. Ohne Koordinaten am Rand.") },
+  knight: { name: t("Springerjagd"), text: t("Jage den Springer Sprung für Sprung von Zielfeld zu Zielfeld.") },
+  colors: { name: t("Farbenblitz"), text: t("Hell oder dunkel? Sag die Farbe eines Feldes, ohne das Brett zu sehen.") },
+};
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const MEDAL_CLS = ["", "bronze", "silver", "gold"] as const;
+const MEDAL_NAME = ["", t("Bronze"), t("Silber"), t("Gold")];
 
-/** Clock, score and lives of one round; `over` once the time or the lives run out (or the game ends it). */
-function useRound(game: ArcadeGame, onOver: (score: number) => void) {
-  const total = ROUND_SECONDS[game];
-  const [left, setLeft] = useState(total);
-  const [score, setScore] = useState(0);
-  const [lives, setLives] = useState(LIVES);
-  const [ended, setEnded] = useState(false);
-  const over = ended || left <= 0 || lives <= 0;
-  useEffect(() => {
-    if (over) return;
-    // A deadline instead of counting ticks: a throttled tab does not stretch the round.
-    const deadline = Date.now() + left * 1000;
-    const id = window.setInterval(() => setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 200);
-    return () => window.clearInterval(id);
-  }, [over]);
-  useEffect(() => {
-    if (over) onOver(score);
-  }, [over]);
-  return { total, left, score, lives, over, hit: () => setScore((s) => s + 1), miss: () => setLives((l) => l - 1), end: () => setEnded(true) };
-}
-type Round = ReturnType<typeof useRound>;
-
-/** Runs `fn` after a pause unless the round was left meanwhile. */
-function useLater() {
-  const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
-  return (ms: number, fn: () => void) => window.setTimeout(() => alive.current && fn(), ms);
-}
-
-function Hud({ round, lives, children }: { round: Round; lives: boolean; children?: ComponentChildren }) {
+function Medals({ game, score }: { game: ArcadeGame; score: number }) {
+  const got = medalOf(game, score);
   return (
-    <div class="card arc-hud">
-      <div class="arc-hud-row">
-        <div class="arc-num">
-          <strong class={round.left <= 10 ? "low" : ""}>{clock(round.left)}</strong>
-          <span>{t("Zeit")}</span>
-        </div>
-        <div class="arc-num">
-          <strong class="own">{round.score}</strong>
+    <span class="arc-medals" aria-label={got ? MEDAL_NAME[got] : t("Noch keine Medaille")}>
+      {MEDALS[game].map((need, i) => (
+        <span key={i} class={`arc-medal ${MEDAL_CLS[i + 1]}${i < got ? " on" : ""}`} title={t("{name} ab {need} Punkten", { name: MEDAL_NAME[i + 1], need })} />
+      ))}
+    </span>
+  );
+}
+
+/** The last rounds of one game as bars; the best one carries the accent. */
+function Spark({ scores }: { scores: number[] }) {
+  const max = Math.max(1, ...scores);
+  return (
+    <div class="arc-spark" aria-hidden="true">
+      {scores.map((s, i) => (
+        <span key={i} class={s === max ? "top" : ""} style={{ height: `${Math.max(8, (s / max) * 100)}%` }} />
+      ))}
+    </div>
+  );
+}
+
+function Result({ game, result, best, onAgain, onExit }: { game: ArcadeGame; result: RoundResult; best: number; onAgain: () => void; onExit: () => void }) {
+  const record = result.score > best;
+  const medal = medalOf(game, result.score);
+  const next: number | undefined = MEDALS[game].slice(medal)[0];
+  const hits = result.tries ? Math.round((result.score / result.tries) * 100) : 0;
+  useEffect(() => playSound(record ? "win" : "draw"), []);
+  const more = next === undefined ? null : next - result.score;
+  return (
+    <div class={`card arc-over${record ? " record" : ""}`} role="status">
+      <div class="arc-over-main">
+        {record && <span class="arc-ribbon">{t("Neuer Rekord!")}</span>}
+        <div class="arc-num big">
+          <strong class="own">
+            <CountUp value={result.score} />
+          </strong>
           <span>{t("Punkte")}</span>
         </div>
-        {lives && (
-          <div class="arc-lives" aria-label={t("{n} Fehler frei", { n: round.lives })}>
-            {Array.from({ length: LIVES }, (_, i) => (
-              <span key={i} class={i < round.lives ? "on" : ""} />
-            ))}
-          </div>
-        )}
+        <div class="arc-over-medal">
+          <Medals game={game} score={result.score} />
+          <span>
+            {more === null
+              ? t("Gold geholt. Mehr geht nicht.")
+              : medal === 0
+                ? t("Noch {n} bis Bronze", { n: more })
+                : medal === 1
+                  ? t("Bronze geholt. Noch {n} bis Silber", { n: more })
+                  : t("Silber geholt. Noch {n} bis Gold", { n: more })}
+          </span>
+        </div>
       </div>
-      <div class="arc-time" aria-hidden="true">
-        <span style={{ width: `${(round.left / round.total) * 100}%` }} />
+      <div class="arc-over-stats">
+        <div class="arc-num">
+          <strong>{hits} %</strong>
+          <span>{t("Treffer")}</span>
+        </div>
+        <div class="arc-num">
+          <strong>{result.streak}</strong>
+          <span>{t("Längste Serie")}</span>
+        </div>
+        <div class="arc-num">
+          <strong>{Math.max(best, result.score)}</strong>
+          <span>{t("Rekord")}</span>
+        </div>
       </div>
-      {children}
-    </div>
-  );
-}
-
-function Turn({ fen }: { fen: string }) {
-  const white = fen.split(" ")[1] !== "b";
-  return (
-    <div class="puzzle-turn">
-      <span class={`turn-dot ${white ? "w" : "b"}`} />
-      <h3>{t("{n} am Zug", { n: white ? t("Weiß") : t("Schwarz") })}</h3>
-    </div>
-  );
-}
-
-function Storm({ pool, round }: { pool: Exercise[]; round: Round }) {
-  const deck = useMemo(() => stormDeck(pool), []);
-  const [i, setI] = useState(0);
-  // The verdict on the last try; the board is locked while it shows.
-  const [mark, setMark] = useState<{ ok: boolean; from: string; to: string; fen: string } | null>(null);
-  const later = useLater();
-  const ex = deck[i];
-  const board = useMemo(() => new Chess(ex.fen), [ex]);
-  const open = !mark && !round.over;
-
-  const tryMove = (from: string, to: string, chosen?: Promotion) => {
-    if (!open) return false;
-    const b = new Chess(ex.fen);
-    const pawn = b.get(from as Square)?.type === "p" && (to[1] === "8" || to[1] === "1");
-    let uci = "";
-    try {
-      const m = b.move({ from, to, promotion: pawn ? (chosen ?? "q") : undefined });
-      uci = m.from + m.to + (m.promotion ?? "");
-    } catch {
-      return false;
-    }
-    // shortcut: only the stored answers (and any mate) count, no engine check of other moves; upgrade if good tries get marked wrong too often.
-    const ok = stormSolved(ex, uci) || b.isCheckmate();
-    if (ok) round.hit();
-    else round.miss();
-    setMark({ ok, from, to, fen: b.fen() });
-    later(ok ? 350 : 1300, () => {
-      if (i + 1 >= deck.length) return round.end();
-      setI(i + 1);
-      setMark(null);
-    });
-    return true;
-  };
-
-  const sol = { from: ex.solution.slice(0, 2), to: ex.solution.slice(2, 4) };
-  const arrows: Arrow[] = mark && !mark.ok ? [{ ...mark, kind: "wrong" }, { ...sol, kind: "best" }] : [];
-  return (
-    <div class="puzzle">
-      <div>
-        <Board
-          fen={mark?.ok ? mark.fen : ex.fen}
-          flipped={ex.fen.split(" ")[1] === "b"}
-          arrows={arrows}
-          lastMove={mark?.ok ? mark : null}
-          badge={mark?.ok ? "Best" : undefined}
-          onMove={tryMove}
-          legalTargets={(from) => (open ? board.moves({ square: from as Square, verbose: true }).map((m) => m.to) : [])}
-        />
-      </div>
-      <div class="side-panel">
-        <Hud round={round} lives>
-          <Turn fen={ex.fen} />
-          <p class={`arc-say${mark ? (mark.ok ? " ok" : " bad") : ""}`}>
-            {mark ? (mark.ok ? t("Richtig!") : t("Besser war {san}.", { san: ex.solution_san })) : t("Finde den besten Zug.")}
-          </p>
-        </Hud>
+      <div class="arc-over-actions">
+        <button class="btn primary big" onClick={onAgain}>
+          {t("Nochmal")}
+        </button>
+        <button class="btn" onClick={onExit}>
+          {t("Anderes Spiel")}
+        </button>
       </div>
     </div>
   );
 }
 
-const SIDES: { id: Side; label: string }[] = [
-  { id: "white", label: t("Weiß steht besser") },
-  { id: "equal", label: t("Ausgeglichen") },
-  { id: "black", label: t("Schwarz steht besser") },
-];
-
-function EvalGuess({ pool, round }: { pool: Exercise[]; round: Round }) {
-  const deck = useMemo(() => evalDeck(pool), []);
-  const [i, setI] = useState(0);
-  const [picked, setPicked] = useState<Side | null>(null);
-  const later = useLater();
-  const card = deck[i];
-
-  const answer = (side: Side) => {
-    if (picked || round.over) return;
-    const ok = side === card.answer;
-    if (ok) round.hit();
-    else round.miss();
-    setPicked(side);
-    later(ok ? 350 : 1000, () => {
-      if (i + 1 >= deck.length) return round.end();
-      setI(i + 1);
-      setPicked(null);
-    });
-  };
-
-  return (
-    <div class="puzzle">
-      <div>
-        <Board fen={card.fen} />
-      </div>
-      <div class="side-panel">
-        <Hud round={round} lives>
-          <Turn fen={card.fen} />
-          <div class="arc-answers">
-            {SIDES.map((s) => (
-              <button
-                key={s.id}
-                class={`arc-answer${picked && s.id === card.answer ? " ok" : ""}${picked === s.id && s.id !== card.answer ? " bad" : ""}`}
-                onClick={() => answer(s.id)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        </Hud>
-      </div>
-    </div>
-  );
-}
-
-const EMPTY = "8/8/8/8/8/8/8/8 w - - 0 1";
-
-function Squares({ round }: { round: Round }) {
-  const [target, setTarget] = useState(() => nextSquare(null));
-  const [flipped, setFlipped] = useState(false);
-  const [wrong, setWrong] = useState<string | null>(null);
-
-  const tap = (sq: string) => {
-    if (round.over) return;
-    if (sq !== target) return setWrong(sq);
-    round.hit();
-    setWrong(null);
-    setTarget(nextSquare(target));
-  };
-
-  return (
-    <div class="puzzle">
-      <div class="arc-nocoords">
-        <Board fen={EMPTY} flipped={flipped} highlight={round.over ? [target] : []} circles={wrong ? [{ at: wrong, kind: "wrong" }] : []} edit={{ tap, move: () => undefined }} />
-      </div>
-      <div class="side-panel">
-        <Hud round={round} lives={false}>
-          <div class="arc-target" aria-live="polite">
-            {target}
-          </div>
-          <button class="btn small ghost" onClick={() => setFlipped(!flipped)}>
-            {flipped ? t("Aus Sicht von Weiß") : t("Aus Sicht von Schwarz")}
-          </button>
-        </Hud>
-      </div>
-    </div>
-  );
-}
-
-function Play({ game, pool, best, onScore, onAgain, onExit }: { game: ArcadeGame; pool: Exercise[]; best: number; onScore: (score: number) => void; onAgain: () => void; onExit: () => void }) {
-  const round = useRound(game, onScore);
-  const info = GAMES.find((g) => g.id === game)!;
+function Play({ game, pool, best, onResult, onAgain, onExit }: { game: ArcadeGame; pool: Exercise[]; best: number; onResult: (r: RoundResult) => void; onAgain: () => void; onExit: () => void }) {
+  const [result, setResult] = useState<RoundResult | null>(null);
+  const round = useRound(game, (r) => {
+    setResult(r);
+    onResult(r);
+  });
+  const Game = GAME_VIEWS[game];
   return (
     <div class="arc-play">
       <div class="arc-bar">
         <button class="btn small ghost" onClick={onExit}>
           {t("Zur Übersicht")}
         </button>
-        <h2>{info.name}</h2>
+        <h2>{INFO[game].name}</h2>
+        <Medals game={game} score={Math.max(best, round.score)} />
       </div>
-      {round.over && (
-        <div class="card arc-over">
-          <div class="arc-num big">
-            <strong class="own">{round.score}</strong>
-            <span>{t("Punkte")}</span>
+      {result && <Result game={game} result={result} best={best} onAgain={onAgain} onExit={onExit} />}
+      <div class={`arc-stage${round.count ? " wait" : ""}${round.over ? " done" : ""}`}>
+        <Game pool={pool} round={round} />
+        {round.count > 0 && (
+          <div key={round.count} class="arc-count" aria-live="assertive">
+            {round.count}
           </div>
-          <p>{round.score > best ? t("Neuer Rekord!") : t("Dein Rekord: {best}", { best })}</p>
-          <button class="btn primary" onClick={onAgain}>
-            {t("Nochmal")}
-          </button>
-        </div>
-      )}
-      {game === "storm" && <Storm pool={pool} round={round} />}
-      {game === "eval" && <EvalGuess pool={pool} round={round} />}
-      {game === "squares" && <Squares round={round} />}
+        )}
+      </div>
     </div>
   );
 }
@@ -282,23 +159,30 @@ export function ArcadeView() {
   // null while the games load.
   const [pool, setPool] = useState<Exercise[] | null>(null);
   const [best, setBest] = useState<Best>({});
+  const [history, setHistory] = useState<History>({});
   // The running round; `n` remounts it for "Nochmal", `best` is the record it has to beat.
   const [run, setRun] = useState<{ game: ArcadeGame; n: number; best: number } | null>(null);
+  const today = localDay();
 
   useEffect(() => {
     void getSetting<Best>(BEST_KEY, {}).then(setBest);
+    void getSetting<History>(HISTORY_KEY, {}).then(setHistory);
     loadFullProfile()
       .then((p) => setPool(p?.exercises ?? []))
       .catch(() => setPool([]));
   }, []);
 
-  const ready = useMemo(
-    () => ({ storm: stormDeck(pool ?? []).length >= MIN_DECK, eval: evalDeck(pool ?? []).length >= MIN_DECK, squares: true }),
-    [pool],
-  );
+  const ready = useMemo((): Record<ArcadeGame, boolean> => {
+    const p = pool ?? [];
+    const enough = (deck: unknown[]) => deck.length >= MIN_DECK;
+    return { storm: enough(stormDeck(p)), eval: enough(evalDeck(p)), hanging: enough(hangingDeck(p)), checks: enough(checksDeck(p)), squares: true, knight: true, colors: true };
+  }, [pool]);
   const start = (game: ArcadeGame) => setRun({ game, n: (run?.n ?? 0) + 1, best: best[game] ?? 0 });
-  const onScore = (game: ArcadeGame, score: number) => {
-    const next = withScore(best, game, score);
+  const onResult = (game: ArcadeGame, r: RoundResult) => {
+    const h = withRound(history, game, r.score, today);
+    setHistory(h);
+    void setSetting(HISTORY_KEY, h);
+    const next = withScore(best, game, r.score);
     if (next === best) return;
     setBest(next);
     void setSetting(BEST_KEY, next);
@@ -308,26 +192,67 @@ export function ArcadeView() {
     return (
       <div>
         <PageHeader />
-        <Play key={run.n} game={run.game} pool={pool ?? []} best={run.best} onScore={(s) => onScore(run.game, s)} onAgain={() => start(run.game)} onExit={() => setRun(null)} />
+        <Play key={run.n} game={run.game} pool={pool ?? []} best={run.best} onResult={(r) => onResult(run.game, r)} onAgain={() => start(run.game)} onExit={() => setRun(null)} />
       </div>
     );
   }
 
+  const medals = ARCADE_GAMES.reduce((n, g) => n + medalOf(g, best[g] ?? 0), 0);
+  const rounds = ARCADE_GAMES.flatMap((g) => history[g] ?? []);
+  const daily = gameOfDay(today);
+  // Games that still need analysed games come last.
+  const order = [...ARCADE_GAMES].sort((a, b) => Number(ready[b]) - Number(ready[a]));
+
   return (
     <div>
       <PageHeader />
+      <div class="arc-hero">
+        <div class="arc-hero-daily">
+          <GameArt game={daily} />
+          <div>
+            <span class="arc-kicker">{t("Spiel des Tages")}</span>
+            <h2>{INFO[daily].name}</h2>
+            <p>{INFO[daily].text}</p>
+            {ready[daily] && (
+              <button class="btn primary big" onClick={() => start(daily)}>
+                {t("Jetzt spielen")}
+              </button>
+            )}
+          </div>
+        </div>
+        <div class="arc-hero-stats">
+          <div class="arc-num">
+            <strong class="own">
+              {medals}
+              <small>/{ARCADE_GAMES.length * 3}</small>
+            </strong>
+            <span>{t("Medaillen")}</span>
+          </div>
+          <div class="arc-num">
+            <strong>{rounds.filter((r) => r.day === today).length}</strong>
+            <span>{t("Runden heute")}</span>
+          </div>
+        </div>
+      </div>
       <div class="arc-lobby">
-        {GAMES.map((g) => (
-          <div key={g.id} class={`card arc-card arc-${g.id}`}>
-            <span class="arc-secs">{clock(ROUND_SECONDS[g.id])}</span>
-            <h3>{g.name}</h3>
-            <p>{g.text}</p>
-            <div class="arc-num">
-              <strong class="own">{best[g.id] ?? "–"}</strong>
-              <span>{t("Rekord")}</span>
+        {order.map((g) => (
+          <div key={g} class={`card arc-card arc-${g}${ready[g] ? "" : " locked"}`}>
+            <div class="arc-card-top">
+              <GameArt game={g} />
+              <span class="arc-secs">{clock(ROUND_SECONDS[g])}</span>
             </div>
-            {ready[g.id] ? (
-              <button class="btn primary" onClick={() => start(g.id)}>
+            <h3>{INFO[g].name}</h3>
+            <p>{INFO[g].text}</p>
+            <div class="arc-card-score">
+              <div class="arc-num">
+                <strong class="own">{best[g] ?? "–"}</strong>
+                <span>{t("Rekord")}</span>
+              </div>
+              <Spark scores={(history[g] ?? []).map((r) => r.score)} />
+              <Medals game={g} score={best[g] ?? 0} />
+            </div>
+            {ready[g] ? (
+              <button class="btn primary" onClick={() => start(g)}>
                 {t("Los")}
               </button>
             ) : pool === null ? (

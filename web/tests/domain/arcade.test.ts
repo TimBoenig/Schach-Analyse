@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { evalAnswer, evalDeck, nextSquare, shuffle, stormDeck, stormSolved, withScore } from "../../src/domain/arcade";
+import { checksDeck, countChecks, evalAnswer, evalDeck, gameOfDay, hangingDeck, isLight, knightMoves, knightTarget, medalOf, nextSquare, shuffle, stormDeck, stormSolved, withRound, withScore } from "../../src/domain/arcade";
 import type { Exercise, PuzzleExercise } from "../../src/domain/training";
 
 const puzzle = (id: string, over: Partial<PuzzleExercise> = {}): PuzzleExercise =>
@@ -57,5 +57,33 @@ describe("arcade", () => {
     expect(withScore(best, "storm", 5)).toBe(best);
     expect(withScore(best, "storm", 9)).toEqual({ storm: 9 });
     expect(withScore(best, "squares", 3)).toEqual({ storm: 7, squares: 3 });
+  });
+
+  it("gives medals and keeps the last rounds", () => {
+    expect([0, 8, 15, 30].map((n) => medalOf("storm", n))).toEqual([0, 1, 2, 3]);
+    let h = {};
+    for (let i = 0; i < 14; i++) h = withRound(h, "colors", i, "2026-12-12");
+    expect((h as { colors: { score: number }[] }).colors.map((r) => r.score)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(gameOfDay("2026-12-12")).not.toBe(gameOfDay("2026-12-13"));
+  });
+
+  it("knows square colours and knight jumps", () => {
+    expect(isLight("a1")).toBe(false);
+    expect(isLight("h1")).toBe(true);
+    expect(isLight("e4")).toBe(true);
+    expect(knightMoves("a1").sort()).toEqual(["b3", "c2"]);
+    expect(knightMoves("d4")).toHaveLength(8);
+    // a1 and b3 (one jump) are refused, c3 is taken.
+    expect(knightTarget("a1", seq(0, 0, 0.13, 0.26, 0.26, 0.26))).toBe("c3");
+  });
+
+  it("finds pieces that hang and counts checks", () => {
+    // White to move, the black queen on d5 is attacked by the pawn on e4 and not worth defending.
+    const hang = "4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1";
+    expect(hangingDeck([puzzle("h", { fen: hang }), puzzle("n")])).toEqual([{ id: "h", fen: hang, squares: ["d5"] }]);
+    // Only Rh8 checks: the rook's way along the first rank ends at its own king.
+    expect(countChecks("4k3/8/8/8/8/8/8/4K2R w - - 0 1")).toBe(1);
+    const deck = checksDeck([puzzle("a", { fen: "4k3/8/8/8/8/8/8/4K2R w - - 0 1" }), puzzle("b"), puzzle("c"), puzzle("d")]);
+    expect(deck.filter((c) => c.answer === 0)).toHaveLength(1);
   });
 });
