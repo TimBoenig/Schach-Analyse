@@ -1434,7 +1434,27 @@ html.stream-page #app {
   transform-origin: 0 0;
   overflow: hidden;
   font-weight: 700;
-  background: linear-gradient(180deg, #0f0f0f, #070707 70%);
+  /* Versus backdrop: chat colour glows from the left, the bot's from the right. */
+  background:
+    radial-gradient(900px 700px at 0% 38%, color-mix(in srgb, var(--cp-chat) 22%, transparent), transparent 70%),
+    radial-gradient(900px 700px at 100% 38%, color-mix(in srgb, var(--cp-bot) 24%, transparent), transparent 70%),
+    radial-gradient(circle at 50% 45%, #141826, #07080d 65%);
+}
+.cp-rays {
+  position: absolute;
+  left: 540px;
+  top: 900px;
+  width: 2200px;
+  height: 2200px;
+  margin: -1100px 0 0 -1100px;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.045) 0 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 15%, transparent 60%);
+  animation: cp-spin 60s linear infinite;
+}
+@keyframes cp-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .cp-loading {
   position: absolute;
@@ -1871,7 +1891,7 @@ html.stream-page #app {
 }
 .cp-follow {
   position: absolute;
-  top: 1222px;
+  top: 1130px;
   left: 50%;
   padding: 14px 30px;
   border-radius: 12px;
@@ -1883,54 +1903,60 @@ html.stream-page #app {
   transform: translateX(-50%);
   z-index: 5;
 }
-/* Points table of the stream, under the board (TikTok's comments may cover it on short phones). */
+/* Points table of the stream: a tall card under the board, five places. TikTok's comments may lie over
+   its left part on a phone, so names and points are big. */
 .cp-lb {
   position: absolute;
-  top: 1222px;
+  top: 1226px;
   left: 110px;
   right: 110px;
-  height: 68px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 24px 22px;
+  border-radius: 18px;
+  background: rgba(16, 16, 16, 0.92);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+}
+.cp-lb-title {
+  margin-bottom: 4px;
+  font-size: 40px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--cp-chat);
+}
+.cp-lb-row {
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 0 16px;
-  border-radius: 14px;
-  background: var(--cp-panel);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.cp-lb-title {
-  flex: none;
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.6);
-}
-.cp-lb-row {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 32px;
+  height: 78px;
+  padding: 0 18px 0 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 46px;
 }
 .cp-lb-row i {
   flex: none;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
   font-style: normal;
-  font-size: 24px;
+  font-size: 36px;
   font-weight: 900;
   color: var(--cp-ink);
   background: #cfd3de;
+}
+.cp-lb-row.r0 {
+  background: color-mix(in srgb, var(--cp-chat) 16%, transparent);
 }
 .cp-lb-row.r0 i {
   background: var(--cp-chat);
 }
 .cp-lb-row b {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1942,6 +1968,10 @@ html.stream-page #app {
   color: var(--cp-chat);
   font-weight: 900;
   font-variant-numeric: tabular-nums;
+}
+.cp-lb-row.open b,
+.cp-lb-row.open i {
+  opacity: 0.35;
 }
 
 /* Round intro: both sides slide in, then 3-2-1-GO; the whole card fades out by itself. */
@@ -2123,7 +2153,7 @@ html.stream-page #app {
 }
 .cp-offline {
   position: absolute;
-  top: 1306px;
+  top: 196px;
   right: 110px;
   padding: 8px 16px;
   border-radius: 10px;

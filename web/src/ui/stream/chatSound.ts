@@ -122,7 +122,6 @@ export function sfxFor(prev: { sans: string[]; verdict: { ply: number; cls: stri
     if (/Brilliant|Great|Best/.test(v.cls)) out.push("good");
     else if (/Mistake|Miss|Blunder/.test(v.cls)) out.push("bad");
   }
-  if (next.tip && next.tip !== prev.tip) out.push("pop");
   if (prev.result && !next.result && next.sans.length === 0) out.push("round");
   const lead = next.leaders?.[0]?.name;
   const wasLead = prev.leaders?.[0]?.name;
@@ -145,11 +144,12 @@ let musicTimer = 0;
 export function startMusic(level: number): () => void {
   const a = audio();
   if (!a || !music || level <= 0) return () => undefined;
-  musicLevel = level * 0.12;
+  musicLevel = level * 0.4;
   music.gain.setTargetAtTime(musicLevel, a.currentTime, 1);
   const lp = a.createBiquadFilter();
   lp.type = "lowpass";
-  lp.frequency.value = 900;
+  // Open enough that phone speakers (little below 300 Hz) still carry the pad.
+  lp.frequency.value = 2400;
   lp.connect(music);
   let bar = 0;
   let next = a.currentTime + 0.1;

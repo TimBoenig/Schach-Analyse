@@ -154,7 +154,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       chatWp,
       verdict,
       result,
-      leaders: ranking(streamPts, names, 3),
+      leaders: ranking(streamPts, names, 5),
       tip,
     });
   };

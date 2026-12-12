@@ -226,7 +226,7 @@ async function loadClips(): Promise<Set<string>> {
 
 /**
  * Voice, effects and music for the board. Address options: `voice=0` (no voice), `voicename=aria` (browser voice by name),
- * `sfx=0..100` (effect volume, default 50, 0 = off), `music=0..100` (pad volume, default 15, 0 = off).
+ * `sfx=0..100` (effect volume, default 50, 0 = off), `music=0..100` (pad volume, default 40, 0 = off).
  * With recorded clips present, moves are only heard as effects and a missing clip stays silent (no robot voice in between).
  * Returns true while the browser blocks sound until someone taps or clicks the page once.
  */
@@ -240,7 +240,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
   };
   const sfxLevel = level("sfx", 50);
   const sfxOn = sfxLevel > 0;
-  const musicLevel = level("music", 15);
+  const musicLevel = level("music", 40);
   const wanted = q.get("voicename") ?? "";
   const prev = useRef<ChatView | null>(null);
   const queued = useRef(0);
