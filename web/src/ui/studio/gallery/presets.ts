@@ -8,7 +8,7 @@
 //   - "outro"      replaces the closing clip at the end of the video (endClip.ts), wherever the playhead is.
 // Video texts are English (Tim's default language for videos) and never carry emojis. The editor UI is English only, so the names
 // here are plain English. Pure: tested headless; the thumbnails are painted by thumbs.ts from `previewOf`.
-import { BRAND_DOMAIN } from "../../../brand";
+import { BRAND, BRAND_DOMAIN } from "../../../brand";
 import { t } from "../../../i18n";
 import { END_CLIP_IDS, END_CLIP_LABEL, endClipScenes, withEndClip, type EndClipId } from "../endClip";
 import { newEngage } from "../engage";
@@ -22,7 +22,7 @@ import { FULL_VIDEOS } from "./fullVideos";
 /** Drag type of a gallery card: the preset id (dropped on the timeline at a second, or on the preview at the playhead). */
 export const PRESET_DRAG_TYPE = "application/x-endgameking-preset";
 
-export type GalleryGroup = "templates" | "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "story" | "combos" | "calls" | "effects" | "transitions" | "outros";
+export type GalleryGroup = "templates" | "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "story" | "worlds" | "combos" | "calls" | "effects" | "transitions" | "outros";
 
 export const GALLERY_GROUPS: { id: GalleryGroup; label: () => string; hint: () => string }[] = [
   { id: "templates", label: () => t("Videovorlagen"), hint: () => t("Halbfertige Videos in Formaten, die gut laufen: einfügen, Wörter, Figuren und Züge ändern, exportieren, wiederholen") },
@@ -35,6 +35,7 @@ export const GALLERY_GROUPS: { id: GalleryGroup; label: () => string; hint: () =
   { id: "screen", label: () => t("Bild-Effekte"), hint: () => t("Animationen über das ganze Bild der Szene am Abspielkopf: Treffer, Feuer, Regen, Filmlooks") },
   { id: "models", label: () => t("3D"), hint: () => t("Echte 3D-Modelle über dem Bild: Figuren, die sich drehen, fallen, zusammenstoßen und umkippen") },
   { id: "story", label: () => t("Story-Karten"), hint: () => t("Vollbild-Karten, aus denen die Vorlagen gebaut sind: Figur, Aufstellung, Wende, Duell, Riesenwelt, Collage") },
+  { id: "worlds", label: () => t("3D-Welten"), hint: () => t("Vollbild-Animationen ohne Brett mit Kamerafahrt: Friedhof, Geisterkönig, Abgrund, Weihnachtsbaum, Schlitten, Geschenk und das EndGameKing-Schild") },
   { id: "combos", label: () => t("Kombis"), hint: () => t("Mehrere Effekte gleichzeitig auf der Szene am Abspielkopf, aufeinander abgestimmt") },
   { id: "calls", label: () => t("Aufrufe"), hint: () => t("Like-, Kommentar-, Speichern- und Folgen-Momente am Abspielkopf") },
   { id: "effects", label: () => t("Effekte"), hint: () => t("Wirkt auf die Szene am Abspielkopf") },
@@ -58,6 +59,8 @@ export interface ScenesPreset extends Base {
   key?: number;
   /** Layers that come with the scenes: [index of the scene, style, text, second line]. */
   layers?: [number, TextStyle, string, string][];
+  /** How many scenes at the end advertise EndGameKing (left out when the gallery's advert switch is off). */
+  promo?: number;
 }
 export interface LayerPreset extends Base {
   kind: "layer";
@@ -257,7 +260,7 @@ const more = (style: TextStyle, n: number, name: string, text: string, sub = "",
   const base = PRE_MOTION.find((p) => p.kind === "layer" && p.style === style) as LayerPreset;
   return { ...base, id: `layer_${style}_${n}`, name, text, sub, tags: `${base.tags ?? ""} ${tags}` };
 };
-const PRE_MOTION: Preset[] = [...TEXT, ...GRAPHICS, ...motion("text"), ...motion("graphics"), ...motion("screen"), ...motion("models"), ...motion("story")];
+const PRE_MOTION: Preset[] = [...TEXT, ...GRAPHICS, ...motion("text"), ...motion("graphics"), ...motion("screen"), ...motion("models"), ...motion("story"), ...motion("worlds")];
 const VARIANTS: Preset[] = [
   more("piece3d", 2, "3D queen", "queen", "", "dame"),
   more("piece3d", 3, "3D knight", "knight", "", "horse"),
@@ -339,7 +342,7 @@ const COMBOS: Preset[] = [
 // ---- video templates: half-finished videos. A step is a board scene or a whole-picture card ([style, parts, narration, seconds]).
 type Step = Scene | [TextStyle, string, string, number];
 /** Builds a template from its steps; `extra` layers go on top of a step's scene ([step, style, text, second line]). */
-function template(id: string, name: string, desc: string, steps: () => Step[], key: number, tags: string, extra: [number, TextStyle, string, string][] = []): ScenesPreset {
+function template(id: string, name: string, desc: string, steps: () => Step[], key: number, tags: string, extra: [number, TextStyle, string, string][] = [], promo = 0): ScenesPreset {
   const cards = steps().flatMap((st, i): [number, TextStyle, string, string][] => (Array.isArray(st) ? [[i, st[0], st[1], st[2]]] : []));
   return {
     id: `tpl_${id}`,
@@ -352,10 +355,92 @@ function template(id: string, name: string, desc: string, steps: () => Step[], k
     // A card covers its scene, so the scene under it is a quiet one that only gives the card its time.
     make: () => steps().map((st) => (Array.isArray(st) ? scene({ duration: st[3], camera: "white" }) : st)),
     layers: [...cards, ...extra],
+    ...(promo ? { promo } : {}),
   };
 }
+/** The closing scene that advertises the site: the EndGameKing sign, dressed for a dark night or for Christmas. */
+const sign = (line: string, mood: "night" | "snow"): Step => ["kingsign", `${BRAND}; ${line}; ${BRAND_DOMAIN}; ${mood}`, "", 2.8];
 const ENGLUND_DAY = "Day 3 of playing only the Englund Gambit until I reach 1500";
 const TEMPLATES: Preset[] = [
+  template(
+    "spooky_graveyard",
+    "Spooky: graveyard of blunders",
+    "5 scenes, about 13 s: a flight over the graveyard, the blunder, a ghost rising, the mate, the EndGameKing sign",
+    () => [
+      ["graveyard", "king; Here lies; your rating", "", 2.6],
+      board({ fen: FREE_QUEEN, moves: "3. Bxg5", badge: "blunder", effects: ["glitch", "hitstop"], marks: [{ square: "g5", tone: "bad" }], duration: 2.4 }),
+      ["ghostrise", "queen; She came back; for your king", "", 2.6],
+      board({ fen: SCHOLAR, moves: "4. Qxf7#", stamp: "#", effects: ["mate", "hitstop"], duration: 2.6 }),
+      sign("Find the blunders that haunt you", "night"),
+    ],
+    0,
+    "spooky halloween horror ghost 3d camera",
+    [],
+    1,
+  ),
+  template(
+    "spooky_king",
+    "Spooky: the haunted king",
+    "5 scenes, about 13 s: an orbit round the dark king, a dive into the abyss, the back-rank mate, the EndGameKing sign",
+    () => [
+      ["haunted", "king; He never resigned", "", 2.6],
+      ["abyss", "rook; No way back", "", 2.2],
+      board({ fen: BACK_RANK, moves: "1. Rd8#", stamp: "#", effects: ["mate", "hitstop"], arrows: [{ from: "d1", to: "d8", tone: "bad" }], duration: 2.6 }),
+      ["haunted", "king; Checkmate", "", 2.2],
+      sign("Your games hide worse", "night"),
+    ],
+    0,
+    "spooky halloween horror king 3d camera",
+    [],
+    1,
+  ),
+  template(
+    "spooky_world",
+    "Spooky: no board at all",
+    "5 scenes, about 13 s: graveyard, ghost, abyss and the dark king, pure 3D without a board, then the EndGameKing sign",
+    () => [
+      ["graveyard", "pawn; Every blunder; ends up here", "", 2.6],
+      ["ghostrise", "pawn; But some; come back", "", 2.6],
+      ["abyss", "queen; Deeper", "", 2.2],
+      ["haunted", "king; He is waiting", "", 2.6],
+      sign("Dare to see your blunders", "night"),
+    ],
+    3,
+    "spooky halloween horror offboard 3d camera",
+    [],
+    1,
+  ),
+  template(
+    "xmas",
+    "Christmas: Merry Checkmas",
+    "5 scenes, about 15 s: sleigh ride, a gift bursting open, the promotion, the tree orbit, the EndGameKing sign. Add your own song under Music",
+    () => [
+      ["xmassleigh", "Santa's gambit; Delivering checkmates all night", "", 3],
+      ["xmasgift", "queen; Unwrap your best move", "", 3.2],
+      board({ fen: PROMOTE, moves: "1. a8=Q", badge: "brilliant", effects: ["flare"], marks: [{ square: "a8", tone: "good" }], duration: 2.6 }),
+      ["xmastree", "Merry Checkmas; from EndGameKing", "", 3.4],
+      sign("Your free game review is waiting", "snow"),
+    ],
+    3,
+    "christmas xmas winter snow santa 3d camera",
+    [],
+    1,
+  ),
+  template(
+    "xmas_world",
+    "Christmas: no board at all",
+    "4 scenes, about 13 s: sleigh, gift and tree, pure 3D without a board, then the EndGameKing sign. Add your own song under Music",
+    () => [
+      ["xmassleigh", "He knows; if you blundered", "", 3.2],
+      ["xmasgift", "king; All I want; is checkmate", "", 3.4],
+      ["xmastree", "Merry Checkmas; from EndGameKing", "", 3.6],
+      sign("Give yourself better chess", "snow"),
+    ],
+    2,
+    "christmas xmas winter snow santa offboard 3d camera",
+    [],
+    1,
+  ),
   template(
     "story_pawn",
     "Story: how the pawn turned evil",
@@ -512,6 +597,30 @@ function outroDesc(id: EndClipId): string {
 }
 
 export const PRESETS: Preset[] = [...TEMPLATES, ...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...PRE_MOTION, ...VARIANTS, ...COMBOS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
+
+/** The preset without its advertising scenes at the end (and their layers), for when the gallery's advert switch is off. */
+export function withoutPromo(p: Preset): Preset {
+  if (p.kind !== "scenes" || !p.promo) return p;
+  const cut = p.promo;
+  const keep = p.make().length - cut;
+  return { ...p, make: () => p.make().slice(0, -cut), layers: (p.layers ?? []).filter(([i]) => i < keep), key: Math.min(p.key ?? 0, keep - 1) };
+}
+const PROMO_KEY = "schach.studio.gallery.promo";
+/** Whether templates bring their EndGameKing advert (the gallery's switch; on until switched off). */
+export function promoWanted(): boolean {
+  try {
+    return localStorage.getItem(PROMO_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+export function setPromoWanted(on: boolean): void {
+  try {
+    localStorage.setItem(PROMO_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode: the switch holds for this insert only */
+  }
+}
 
 export const presetById = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id);
 
