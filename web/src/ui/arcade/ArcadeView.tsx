@@ -8,6 +8,8 @@ import {
   type ArcadeGame,
   type Best,
   BEST_KEY,
+  BOARD_KEY,
+  type BoardRow,
   checksDeck,
   evalDeck,
   gameOfDay,
@@ -18,6 +20,7 @@ import {
   MEDALS,
   MIN_DECK,
   ROUND_SECONDS,
+  standings,
   stormDeck,
   withRound,
   withScore,
@@ -25,6 +28,7 @@ import {
 import { type Exercise, localDay } from "../../domain/training";
 import { t } from "../../i18n";
 import { getSetting, setSetting } from "../../storage/db";
+import { accountInfo, leaveArcadeBoard, loadArcadeBoard, submitArcadeScores, syncAvailable } from "../../storage/sync";
 import { CountUp } from "../kit";
 import { PageHeader } from "../Layout";
 import { navigate } from "../router";
@@ -70,7 +74,7 @@ function Spark({ scores }: { scores: number[] }) {
   );
 }
 
-function Result({ game, result, best, onAgain, onExit }: { game: ArcadeGame; result: RoundResult; best: number; onAgain: () => void; onExit: () => void }) {
+function Result({ game, result, best, place, onAgain, onExit }: { game: ArcadeGame; result: RoundResult; best: number; place: Place | null; onAgain: () => void; onExit: () => void }) {
   const record = result.score > best;
   const medal = medalOf(game, result.score);
   const next: number | undefined = MEDALS[game].slice(medal)[0];
@@ -113,6 +117,15 @@ function Result({ game, result, best, onAgain, onExit }: { game: ArcadeGame; res
           <strong>{Math.max(best, result.score)}</strong>
           <span>{t("Rekord")}</span>
         </div>
+        {place && (
+          <div class="arc-num">
+            <strong class="own">
+              {place.rank}
+              <small>/{place.of}</small>
+            </strong>
+            <span>{t("Platz online")}</span>
+          </div>
+        )}
       </div>
       <div class="arc-over-actions">
         <button class="btn primary big" onClick={onAgain}>
@@ -126,7 +139,7 @@ function Result({ game, result, best, onAgain, onExit }: { game: ArcadeGame; res
   );
 }
 
-function Play({ game, pool, best, onResult, onAgain, onExit }: { game: ArcadeGame; pool: Exercise[]; best: number; onResult: (r: RoundResult) => void; onAgain: () => void; onExit: () => void }) {
+function Play({ game, pool, best, place, onResult, onAgain, onExit }: { game: ArcadeGame; pool: Exercise[]; best: number; place: Place | null; onResult: (r: RoundResult) => void; onAgain: () => void; onExit: () => void }) {
   const [result, setResult] = useState<RoundResult | null>(null);
   const round = useRound(game, (r) => {
     setResult(r);
@@ -142,7 +155,7 @@ function Play({ game, pool, best, onResult, onAgain, onExit }: { game: ArcadeGam
         <h2>{INFO[game].name}</h2>
         <Medals game={game} score={Math.max(best, round.score)} />
       </div>
-      {result && <Result game={game} result={result} best={best} onAgain={onAgain} onExit={onExit} />}
+      {result && <Result game={game} result={result} best={best} place={place} onAgain={onAgain} onExit={onExit} />}
       <div class={`arc-stage${round.count ? " wait" : ""}${round.over ? " done" : ""}`}>
         <Game pool={pool} round={round} />
         {round.count > 0 && (
@@ -155,6 +168,85 @@ function Play({ game, pool, best, onResult, onAgain, onExit }: { game: ArcadeGam
   );
 }
 
+type Place = { rank: number; of: number };
+const SHOWN = 10;
+const MEDAL_PLACE = ["", "gold", "silver", "bronze"];
+
+/** Online leaderboard of all accounts that joined: overall (gold = 100 points per game) and per game. */
+function Board({ rows, signedIn, joined, name, busy, error, onJoin, onLeave }: { rows: BoardRow[] | null; signedIn: boolean; joined: boolean; name: string; busy: boolean; error: string | null; onJoin: () => void; onLeave: () => void }) {
+  const [tab, setTab] = useState<ArcadeGame | "all">("all");
+  if (!signedIn) {
+    return (
+      <div class="card arc-board">
+        <div class="arc-board-head">
+          <div>
+            <span class="arc-kicker">{t("Rangliste")}</span>
+            <h3>{t("Tritt gegen alle an")}</h3>
+            <p>{t("Mit einem kostenlosen Konto landen deine Rekorde in der Rangliste aller Spieler.")}</p>
+          </div>
+          <button class="btn primary" onClick={() => navigate({ view: "account" })}>
+            {t("Konto anlegen")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!rows) return null;
+  const table = standings(rows, tab);
+  const me = table.find((s) => s.me);
+  const shown = table.slice(0, SHOWN);
+  const label = (s: { name: string | null; player: string; me: boolean }) => (s.me && !s.name ? name || t("Du") : (s.name ?? t("Spieler {id}", { id: s.player.slice(0, 4).toUpperCase() })));
+  const Row = ({ s }: { s: (typeof table)[number] }) => (
+    <li class={`arc-board-row${s.me ? " me" : ""}`}>
+      <span class={`arc-board-rank ${MEDAL_PLACE[s.rank] ?? ""}`}>{s.rank}</span>
+      <span class="arc-board-name">
+        {label(s)}
+        {s.me && <em>{t("Du")}</em>}
+      </span>
+      <strong>{s.points}</strong>
+    </li>
+  );
+  return (
+    <div class="card arc-board">
+      <div class="arc-board-head">
+        <div>
+          <span class="arc-kicker">{t("Rangliste")}</span>
+          <h3>{me ? t("Platz {rank} von {n}", { rank: me.rank, n: table.length }) : t("{n} Spieler", { n: table.length })}</h3>
+          <p>{tab === "all" ? t("Gesamt: pro Spiel zählt dein Rekord, Gold-Niveau gibt 100 Punkte.") : t("Bester Wert pro Spieler.")}</p>
+        </div>
+        {joined ? (
+          <button class="btn small ghost" disabled={busy} onClick={onLeave}>
+            {t("Aus der Rangliste austreten")}
+          </button>
+        ) : (
+          <button class="btn primary" disabled={busy} onClick={onJoin}>
+            {t("Mitmachen")}
+          </button>
+        )}
+      </div>
+      {!joined && <p class="arc-board-note">{name ? t("Du erscheinst als „{name}“ mit deinen Rekorden. Austreten geht jederzeit.", { name }) : t("Ohne Anzeigenamen erscheinst du als „Spieler“ mit Kennung. Den Namen legst du unter Konto fest. Austreten geht jederzeit.")}</p>}
+      {error && <p class="arc-board-note err">{error}</p>}
+      <div class="arc-board-tabs" role="tablist">
+        {(["all", ...ARCADE_GAMES] as const).map((g) => (
+          <button key={g} role="tab" aria-selected={tab === g} class={`chip${tab === g ? " on" : ""}`} onClick={() => setTab(g)}>
+            {g === "all" ? t("Gesamt") : INFO[g].name}
+          </button>
+        ))}
+      </div>
+      {table.length === 0 ? (
+        <p class="arc-board-note">{t("Noch niemand hier. Hol dir Platz 1.")}</p>
+      ) : (
+        <ol class="arc-board-list">
+          {shown.map((s) => (
+            <Row key={s.player} s={s} />
+          ))}
+          {me && me.rank > SHOWN && !shown.includes(me) && <Row s={me} />}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 export function ArcadeView() {
   // null while the games load.
   const [pool, setPool] = useState<Exercise[] | null>(null);
@@ -163,8 +255,26 @@ export function ArcadeView() {
   // The running round; `n` remounts it for "Nochmal", `best` is the record it has to beat.
   const [run, setRun] = useState<{ game: ArcadeGame; n: number; best: number } | null>(null);
   const today = localDay();
+  // Leaderboard: rows null = signed out or no leaderboard on the server.
+  const [rows, setRows] = useState<BoardRow[] | null>(null);
+  // undefined while loading, null = signed out.
+  const [me, setMe] = useState<{ name: string } | null | undefined>(undefined);
+  const [joined, setJoined] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const refreshBoard = () =>
+    loadArcadeBoard()
+      .then(setRows)
+      .catch(() => undefined);
 
   useEffect(() => {
+    if (syncAvailable()) {
+      void accountInfo()
+        .then((a) => setMe(a && { name: a.displayName }))
+        .catch(() => undefined);
+      void getSetting<boolean>(BOARD_KEY, false).then(setJoined);
+      void refreshBoard();
+    }
     void getSetting<Best>(BEST_KEY, {}).then(setBest);
     void getSetting<History>(HISTORY_KEY, {}).then(setHistory);
     loadFullProfile()
@@ -179,6 +289,11 @@ export function ArcadeView() {
   }, [pool]);
   const start = (game: ArcadeGame) => setRun({ game, n: (run?.n ?? 0) + 1, best: best[game] ?? 0 });
   const onResult = (game: ArcadeGame, r: RoundResult) => {
+    if (joined && me && r.score > 0) {
+      submitArcadeScores({ [game]: r.score })
+        .then(refreshBoard)
+        .catch(() => undefined);
+    }
     const h = withRound(history, game, r.score, today);
     setHistory(h);
     void setSetting(HISTORY_KEY, h);
@@ -188,11 +303,29 @@ export function ArcadeView() {
     void setSetting(BEST_KEY, next);
   };
 
+  const join = async (on: boolean) => {
+    setBusy(true);
+    setBoardError(null);
+    try {
+      if (on) await submitArcadeScores(best);
+      else await leaveArcadeBoard();
+      setJoined(on);
+      await setSetting(BOARD_KEY, on);
+      await refreshBoard();
+    } catch (e) {
+      setBoardError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (run) {
+    const mine = joined && rows ? standings(rows, run.game) : [];
+    const pos = mine.find((s) => s.me);
     return (
       <div>
         <PageHeader />
-        <Play key={run.n} game={run.game} pool={pool ?? []} best={run.best} onResult={(r) => onResult(run.game, r)} onAgain={() => start(run.game)} onExit={() => setRun(null)} />
+        <Play key={run.n} game={run.game} pool={pool ?? []} best={run.best} place={pos ? { rank: pos.rank, of: mine.length } : null} onResult={(r) => onResult(run.game, r)} onAgain={() => start(run.game)} onExit={() => setRun(null)} />
       </div>
     );
   }
@@ -234,6 +367,7 @@ export function ArcadeView() {
           </div>
         </div>
       </div>
+      {syncAvailable() && me !== undefined && <Board rows={rows} signedIn={me !== null} joined={joined} name={me?.name ?? ""} busy={busy} error={boardError} onJoin={() => void join(true)} onLeave={() => void join(false)} />}
       <div class="arc-lobby">
         {order.map((g) => (
           <div key={g} class={`card arc-card arc-${g}${ready[g] ? "" : " locked"}`}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checksDeck, countChecks, evalAnswer, evalDeck, gameOfDay, hangingDeck, isLight, knightMoves, knightTarget, medalOf, nextSquare, shuffle, stormDeck, stormSolved, withRound, withScore } from "../../src/domain/arcade";
+import { boardPoints, checksDeck, countChecks, evalAnswer, evalDeck, gameOfDay, hangingDeck, isLight, knightMoves, knightTarget, medalOf, nextSquare, shuffle, stormDeck, standings, stormSolved, withRound, withScore } from "../../src/domain/arcade";
 import type { Exercise, PuzzleExercise } from "../../src/domain/training";
 
 const puzzle = (id: string, over: Partial<PuzzleExercise> = {}): PuzzleExercise =>
@@ -85,5 +85,18 @@ describe("arcade", () => {
     expect(countChecks("4k3/8/8/8/8/8/8/4K2R w - - 0 1")).toBe(1);
     const deck = checksDeck([puzzle("a", { fen: "4k3/8/8/8/8/8/8/4K2R w - - 0 1" }), puzzle("b"), puzzle("c"), puzzle("d")]);
     expect(deck.filter((c) => c.answer === 0)).toHaveLength(1);
+  });
+});
+
+describe("arcade leaderboard", () => {
+  const row = (player: string, game: string, score: number, me = false) => ({ player, name: null, game, score, me });
+  it("ranks one game by score, equal scores share a place", () => {
+    const s = standings([row("a", "storm", 10), row("b", "storm", 20), row("c", "storm", 10, true), row("b", "eval", 99)], "storm");
+    expect(s.map((x) => [x.player, x.rank])).toEqual([["b", 1], ["c", 2], ["a", 2]]);
+  });
+  it("sums gold-normalised points over all games and drops unknown games", () => {
+    const s = standings([row("a", "storm", 25), row("a", "knight", 13), row("b", "colors", 56), row("b", "old", 500)], "all");
+    expect(s.map((x) => [x.player, x.points, x.rank])).toEqual([["a", 200, 1], ["b", 200, 1]]);
+    expect(boardPoints("storm", 12)).toBe(48);
   });
 });

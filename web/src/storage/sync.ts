@@ -18,6 +18,7 @@
 // supabase-js is loaded on demand so it stays out of the startup bundle.
 import type { AuthChangeEvent, EmailOtpType, SupabaseClient, User } from "@supabase/supabase-js";
 
+import type { BoardRow } from "../domain/arcade";
 import type { StoredGame } from "../domain/types";
 import {
   getSetting,
@@ -774,6 +775,9 @@ export async function cloudGameStats(): Promise<CloudStats | null> {
   return all.error || done.error ? null : { games: all.count ?? 0, analysed: done.count ?? 0 };
 }
 
+/** The server lacks this function (migration not applied yet). */
+const missingFn = (e: { code?: string; message?: string }) => /could not find|does not exist|PGRST202/i.test(`${e.code} ${e.message}`);
+
 /**
  * Deletes the account itself together with its online data. Returns false
  * when the server has no delete function yet; then only the online data is
@@ -783,7 +787,7 @@ export async function deleteAccount(): Promise<boolean> {
   const sb = await requireClient();
   const { error } = await sb.rpc("delete_account");
   if (error) {
-    if (/could not find|does not exist|PGRST202/i.test(`${error.code} ${error.message}`)) {
+    if (missingFn(error)) {
       await deleteCloudData();
       return false;
     }
@@ -828,4 +832,38 @@ function translateAuthError(msg: string): string {
   if (/weak|pwned|leaked/i.test(msg)) return t("Dieses Passwort ist zu unsicher oder schon in Datenlecks aufgetaucht. Bitte wähle ein anderes.");
   if (/password/i.test(msg)) return t("Das Passwort braucht mindestens {MIN_PASSWORD} Zeichen.", { MIN_PASSWORD });
   return msg;
+}
+
+// ---- arcade leaderboard (supabase/migrations/20261212b_arcade_scores.sql) ----
+
+
+/** All accounts' arcade bests; null when signed out or the server has no leaderboard yet. */
+export async function loadArcadeBoard(): Promise<BoardRow[] | null> {
+  const sb = await supabase();
+  if (!sb || !(await currentUser())) return null;
+  const { data, error } = await sb.rpc("arcade_board");
+  if (error) {
+    if (missingFn(error)) return null;
+    throw new Error(describeSyncError(error));
+  }
+  return (data ?? []) as BoardRow[];
+}
+
+/** Sends best scores; the server keeps the higher one per game. */
+export async function submitArcadeScores(best: Partial<Record<string, number>>): Promise<void> {
+  const sb = await requireClient();
+  for (const [game, score] of Object.entries(best)) {
+    if (!score) continue;
+    const { error } = await sb.rpc("arcade_submit", { p_game: game, p_score: score });
+    if (error) throw new Error(describeSyncError(error));
+  }
+}
+
+/** Takes this account off the leaderboard (deletes its scores online). */
+export async function leaveArcadeBoard(): Promise<void> {
+  const sb = await requireClient();
+  const user = await currentUser();
+  if (!user) return;
+  const { error } = await sb.from("arcade_scores").delete().eq("user_id", user.id);
+  if (error) throw new Error(describeSyncError(error));
 }
