@@ -1,6 +1,6 @@
 // Sound for "Chat vs Bot": move/capture/check/mate effects, verdict stamps, a ticking last
 // five seconds and a quiet ambient pad, all made with WebAudio (no files, no licences).
-export type Sfx = "move" | "capture" | "check" | "mate" | "good" | "bad" | "tick" | "win" | "loss";
+export type Sfx = "move" | "capture" | "check" | "mate" | "good" | "bad" | "tick" | "win" | "loss" | "pop" | "round" | "leader";
 
 let ctx: AudioContext | null = null;
 let fx: GainNode | null = null;
@@ -13,8 +13,12 @@ function audio(): AudioContext | null {
   if (!AC) return null;
   ctx = new AC();
   fx = ctx.createGain();
-  fx.gain.value = 0.5;
-  fx.connect(ctx.destination);
+  fx.gain.value = 0.25;
+  // A limiter keeps stacked effects (capture + stamp + voice) from ever getting loud.
+  const limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -24;
+  limit.ratio.value = 12;
+  fx.connect(limit).connect(ctx.destination);
   music = ctx.createGain();
   music.gain.value = 0;
   music.connect(ctx.destination);
@@ -22,6 +26,11 @@ function audio(): AudioContext | null {
 }
 
 /** Browsers start audio suspended until a tap or key; call from such an event. */
+/** Effect volume 0..1 (the `sfx=0..100` address option); the default is kept low for hours of listening. */
+export function setSfxVolume(v: number): void {
+  if (audio() && fx) fx.gain.value = 0.5 * v;
+}
+
 export function resumeAudio(): void {
   void audio()?.resume();
 }
@@ -71,27 +80,36 @@ export function playSfx(s: Sfx): void {
   const a = audio();
   if (!a || a.state !== "running") return;
   const t = a.currentTime + 0.01;
-  if (s === "move") knock(t, 1.4);
+  if (s === "move") knock(t, 0.9);
   else if (s === "capture") {
-    knock(t, 1.6, 1300);
-    knock(t + 0.07, 1.2, 900);
+    knock(t, 1, 1300);
+    knock(t + 0.07, 0.7, 900);
     tone(160, t, 0.25, "sine", 0.5, 60);
   } else if (s === "check") {
-    knock(t, 1.2);
+    knock(t, 0.8);
     tone(880, t + 0.02, 0.18, "triangle", 0.25);
     tone(1320, t + 0.12, 0.25, "triangle", 0.25);
   } else if (s === "mate") {
-    tone(110, t, 1.2, "sine", 0.7, 45);
+    tone(110, t, 0.8, "sine", 0.4, 55);
     [523, 659, 784, 1047].forEach((f, i) => tone(f, t + 0.05 + i * 0.03, 1.4, "triangle", 0.12));
   } else if (s === "good") [1047, 1319, 1568, 2093].forEach((f, i) => tone(f, t + i * 0.06, 0.35, "sine", 0.18));
-  else if (s === "bad") tone(330, t, 0.6, "sawtooth", 0.12, 110);
-  else if (s === "tick") tone(1000, t, 0.05, "square", 0.05);
+  else if (s === "bad") tone(330, t, 0.4, "sine", 0.15, 160);
+  else if (s === "tick") tone(880, t, 0.04, "sine", 0.04);
   else if (s === "win") [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.1, 0.5, "triangle", 0.2));
+  else if (s === "pop") {
+    tone(660, t, 0.12, "sine", 0.12, 990);
+    tone(1320, t + 0.08, 0.2, "sine", 0.08);
+  } else if (s === "round") {
+    // Fits the round intro (3.6 s): a soft rise, three quiet blips at 0.9/1.8/2.7 s, a "go" note.
+    tone(220, t, 0.8, "sine", 0.08, 660);
+    [0.9, 1.8, 2.7].forEach((d) => tone(660, t + d, 0.08, "sine", 0.06));
+    tone(1320, t + 3.6, 0.35, "sine", 0.1);
+  } else if (s === "leader") [784, 1175].forEach((f, i) => tone(f, t + i * 0.09, 0.3, "sine", 0.08));
   else if (s === "loss") [392, 349, 311, 262].forEach((f, i) => tone(f, t + i * 0.18, 0.5, "triangle", 0.16));
 }
 
-/** Which effects a board change gets: the move sound, the verdict stamp, the clock tick, the result. */
-export function sfxFor(prev: { sans: string[]; verdict: { ply: number; cls: string } | null; result: { chatWon: boolean | null } | null; phase: string; left: number } | null, next: typeof prev & object): Sfx[] {
+/** Which effects a board change gets: the move sound, the verdict stamp, the clock tick, the result, a pop-up tip. */
+export function sfxFor(prev: { sans: string[]; verdict: { ply: number; cls: string } | null; result: { chatWon: boolean | null } | null; phase: string; left: number; tip?: string | null; leaders?: { name: string }[] } | null, next: typeof prev & object): Sfx[] {
   if (!prev) return [];
   const out: Sfx[] = [];
   if (next.result && !prev.result) out.push(next.result.chatWon === false ? "loss" : "win");
@@ -104,7 +122,12 @@ export function sfxFor(prev: { sans: string[]; verdict: { ply: number; cls: stri
     if (/Brilliant|Great|Best/.test(v.cls)) out.push("good");
     else if (/Mistake|Miss|Blunder/.test(v.cls)) out.push("bad");
   }
-  if (next.phase === "vote" && next.left > 0 && next.left <= 5000 && Math.ceil(next.left / 1000) < Math.ceil(prev.left / 1000)) out.push("tick");
+  if (next.tip && next.tip !== prev.tip) out.push("pop");
+  if (prev.result && !next.result && next.sans.length === 0) out.push("round");
+  const lead = next.leaders?.[0]?.name;
+  const wasLead = prev.leaders?.[0]?.name;
+  if (lead && wasLead && lead !== wasLead) out.push("leader");
+  if (next.phase === "vote" && next.left > 0 && next.left <= 3000 && Math.ceil(next.left / 1000) < Math.ceil(prev.left / 1000)) out.push("tick");
   return out;
 }
 

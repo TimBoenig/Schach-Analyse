@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { ChatView } from "./chatGame";
-import { audioRunning, duckMusic, playSfx, resumeAudio, sfxFor, startMusic } from "./chatSound";
+import { audioRunning, duckMusic, setSfxVolume, playSfx, resumeAudio, sfxFor, startMusic } from "./chatSound";
 
 const PIECES: Record<string, string> = { N: "knight", B: "bishop", R: "rook", Q: "queen", K: "king" };
 
@@ -52,7 +52,50 @@ export const CLIPS = {
   win: ["The chat wins! Follow to see the next fight.", "Victory for the chat! On to the next bot."],
   loss: ["The bot wins. Rematch in a few seconds. You can do this, chat!", "The bot wins this one. Revenge game coming up."],
   draw: ["It's a draw. Nobody wins this one."],
-  new_game: ["New game! Type your moves in the chat!", "Let's go, new game! Vote for your move in the chat."],
+  // Round 2 list (project files stream-voice/voicelines-runde-2.md), written with the look thread.
+  round: ["New round! Three. Two. One. Go!", "Here we go again. Three, two, one, fight!", "Round starts now. Good luck, chat!"],
+  level_up: ["On to the next bot! It only gets harder from here.", "One bot down. Who's next?"],
+  filler: [
+    "Take your time, chat. But not too much.",
+    "Hmm. What's the plan here?",
+    "Look for checks, captures and threats.",
+    "Is there a trap? Look closely.",
+    "The bot is waiting. Who has an idea?",
+    "I see some interesting moves in the chat.",
+    "Develop your pieces, castle your king.",
+    "Every good move scores points on the leaderboard.",
+    "Don't just copy the last vote. Think!",
+    "Who's the strongest player in this chat?",
+    "Careful. What is the bot threatening?",
+    "One good move can change everything.",
+  ],
+  welcome: [
+    "Welcome to the stream! The chat plays chess against a bot. Type a move to join in.",
+    "Just joined? Type a move like e4 in the chat. Most votes gets played.",
+    "New here? You are the player. Vote for the next move in the chat.",
+    "The chat is climbing a ladder of seven bots. Help us win!",
+  ],
+  leader: ["New leader on the board!", "Somebody just took first place!", "The leaderboard is heating up!"],
+  bot_think: ["The bot is thinking.", "Let's see how the bot answers that.", "Did we just scare the bot?", "Hmm. The bot takes its time."],
+  // After every game, right after the result line, while the game stats show.
+  outro: [
+    "Want to check your own games like this? Go to endgameking dot com. It's free.",
+    "Want stats like these for your own games? Endgameking dot com.",
+    "See how you really play. Your own game stats, free, on endgameking dot com.",
+  ],
+  site: [
+    "Want to find your own mistakes? Try endgameking dot com, it's free.",
+    "Analyse your own games for free on endgameking dot com.",
+    // Round 3 list (project files stream-voice/voicelines-website.md).
+    "Fun fact: every move you vote on gets judged by the same engine we use on endgameking dot com.",
+    "Want to know your real level? Upload your games on endgameking dot com. It's free.",
+    "After the stream, check your own games on endgameking dot com. You'll be surprised.",
+    "Endgameking dot com shows you the mistakes you keep making. Free, no catch.",
+    "Chat, if you liked this, you'll love endgameking dot com. Your games, explained.",
+    "Endgameking dot com. Find your blunders before your opponents do.",
+  ],
+  ahead: ["The chat is winning. Don't let it slip!", "Big advantage. Stay focused, chat."],
+  behind: ["The chat is in trouble. Find a defence!", "Tough position. Can the chat hold on?"],
 } as const;
 
 export type ClipKind = keyof typeof CLIPS;
@@ -61,6 +104,8 @@ export type ClipKind = keyof typeof CLIPS;
 export interface Cue {
   clip: string | null;
   text: string;
+  /** A second line straight after this one (the site call after the result). */
+  then?: Cue;
 }
 
 /** Rotates through the variants so the voice does not sound like a loop. */
@@ -77,7 +122,10 @@ function chatMoveCue(san: string, assisted: boolean, n: number): Cue {
   if (san.includes("+")) return cue("chat_check", n, `Check! Chat plays ${move}.`);
   if (san.includes("x")) return cue("chat_capture", n, `${move}! The chat takes.`);
   if (san.startsWith("O-O")) return cue("chat_castle", n, `The chat ${move}. King safe.`);
-  return { clip: null, text: [`Chat plays ${move}.`, `The chat goes ${move}.`, `Chat picks ${move}.`][n % 3] };
+  // A plain move has no recorded line of its own; every other one, the bot-thinking clip fills the wait for the answer.
+  // n grows by 2 per chat move, so n >> 1 counts chat moves.
+  const k = n >> 1;
+  return { clip: k % 2 ? `bot_think_${((k >> 1) % CLIPS.bot_think.length) + 1}` : null, text: [`Chat plays ${move}.`, `The chat goes ${move}.`, `Chat picks ${move}.`][n % 3] };
 }
 
 function botMoveCue(bot: string, san: string, n: number, call: boolean): Cue {
@@ -101,16 +149,38 @@ export function voiceLine(prev: ChatView | null, next: ChatView): Cue | null {
   const n = next.sans.length + next.level;
   if (next.result && !prev?.result) {
     const r = next.result;
-    if (r.chatWon === true) return cue("win", n, `The chat wins! Next up: ${r.next}. Follow to see the next fight.`);
-    if (r.chatWon === false) return cue("loss", n, `${r.text}. Rematch in a few seconds. You can do this, chat!`);
-    return cue("draw", n, `${r.text}. Nobody wins this one. Next up: ${r.next}.`);
+    const then = cue("outro", n);
+    if (r.chatWon === true) return { ...cue("win", n, `The chat wins! Next up: ${r.next}. Follow to see the next fight.`), then };
+    if (r.chatWon === false) return { ...cue("loss", n, `${r.text}. Rematch in a few seconds. You can do this, chat!`), then };
+    return { ...cue("draw", n, `${r.text}. Nobody wins this one. Next up: ${r.next}.`), then };
   }
   if (!prev) return null;
-  if (prev.result && !next.result && next.sans.length === 0) return cue("new_game", n, `New game! Chat versus ${next.botName}. Type your moves in the chat!`);
+  if (prev.result && !next.result && next.sans.length === 0) {
+    // Plays over the round animation (versus, then 3-2-1-go); after a win the ladder already moved to a stronger bot.
+    if (prev.result.chatWon === true) return cue("level_up", n, `On to the next bot! Chat versus ${next.botName}.`);
+    return cue("round", n, `New round! Chat versus ${next.botName}. Three, two, one, go!`);
+  }
   // The badge only counts while the chat's move is still the last one; later it would talk over the bot.
   const v = next.verdict;
   if (v && v.ply !== prev.verdict?.ply && v.ply === next.sans.length - 1) return VERDICT[v.cls] ? cue(VERDICT[v.cls], v.ply) : null;
   if (next.top?.length && !prev.top?.length) return cue("hint", n);
+  // Halfway through a vote the voice fills the quiet: the score if one side is clearly better, else a nudge or how to play.
+  const half = next.windowMs / 2;
+  // Hint turns already have their own call, so they get no filler.
+  if (next.phase === "vote" && !next.top?.length && next.windowMs >= 12000 && prev.phase === "vote" && prev.left > half && next.left <= half) {
+    if (next.chatWp !== null && next.chatWp > 0.65) return cue("ahead", n);
+    if (next.chatWp !== null && next.chatWp < 0.35) return cue("behind", n);
+    const turn = Math.floor(next.sans.length / 2);
+    // Every sixth turn greets newcomers, the rest are nudges. The site is only named with its pop-up, so it stays rare (TikTok LIVE rules).
+    return turn % 6 === 0 ? cue("welcome", Math.floor(turn / 6)) : cue("filler", turn);
+  }
+  // Fields of the look thread's leaderboard and pop-ups (read loosely so this works before and after they land).
+  const extra = (v: ChatView) => v as ChatView & { leaders?: { name: string }[]; tip?: string | null };
+  const lead = extra(next).leaders?.[0]?.name;
+  const wasLead = extra(prev).leaders?.[0]?.name;
+  if (lead && wasLead && lead !== wasLead) return cue("leader", n);
+  const tip = extra(next).tip;
+  if (tip && tip !== extra(prev).tip && /endgameking\.com/i.test(tip)) return cue("site", n);
   if (next.phase === "vote" && prev.left > 5000 && next.left <= 5000 && next.left > 0) return cue(next.voters > 0 ? "five" : "five_novote", n);
   if (next.sans.length !== prev.sans.length + 1) return null;
   const ply = next.sans.length - 1;
@@ -133,6 +203,14 @@ export function pickVoice<V extends { name: string; lang: string }>(all: V[], wa
   return [...en].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
+/** The clip itself if it was recorded, else another recorded take of the same kind ("five_3" -> "five_1"), else null. */
+export function recordedClip(id: string, have: Set<string>): string | null {
+  if (have.has(id)) return id;
+  const kind = id.replace(/_\d+$/, "");
+  for (const h of have) if (h.replace(/_\d+$/, "") === kind) return h;
+  return null;
+}
+
 /** Recorded clips that exist (public/stream-voice/clips.json); empty = use the browser voice. */
 async function loadClips(): Promise<Set<string>> {
   try {
@@ -146,26 +224,32 @@ async function loadClips(): Promise<Set<string>> {
 
 /**
  * Voice, effects and music for the board. Address options: `voice=0` (no voice), `voicename=aria` (browser voice by name),
- * `sfx=0` (no effects), `music=0..100` (pad volume, default 30, 0 = off).
+ * `sfx=0..100` (effect volume, default 50, 0 = off), `music=0..100` (pad volume, default 15, 0 = off).
  * With recorded clips present, moves are only heard as effects and a missing clip stays silent (no robot voice in between).
  * Returns true while the browser blocks sound until someone taps or clicks the page once.
  */
 export function useChatVoice(view: ChatView | null, query: string): boolean {
   const q = new URLSearchParams(query.replace(/^\?/, ""));
   const on = q.get("voice") !== "0" && typeof window !== "undefined";
-  const sfxOn = q.get("sfx") !== "0";
-  const musicRaw = Number(q.get("music") ?? 30);
-  const musicLevel = Number.isFinite(musicRaw) ? Math.min(100, Math.max(0, musicRaw)) / 100 : 0.3;
+  // Volumes 0..100 from the address; defaults are quiet on purpose (Tim: not annoying, not too loud).
+  const level = (key: string, def: number) => {
+    const raw = Number(q.get(key) ?? def);
+    return Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) / 100 : def / 100;
+  };
+  const sfxLevel = level("sfx", 50);
+  const sfxOn = sfxLevel > 0;
+  const musicLevel = level("music", 15);
   const wanted = q.get("voicename") ?? "";
   const prev = useRef<ChatView | null>(null);
   const queued = useRef(0);
   const clips = useRef<Set<string>>(new Set());
   const playing = useRef<HTMLAudioElement | null>(null);
-  const waiting = useRef<string | null>(null);
+  const waiting = useRef<string[]>([]);
   const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
     void loadClips().then((c) => (clips.current = c));
+    setSfxVolume(sfxLevel);
     let stopMusic = startMusic(musicLevel);
     const check = window.setTimeout(() => {
       if (!audioRunning()) setBlocked(true);
@@ -187,7 +271,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
       playing.current?.pause();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
-  }, [musicLevel]);
+  }, [musicLevel, sfxLevel]);
 
   useEffect(() => {
     if (!view) return;
@@ -198,15 +282,15 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
     if (!on || !line) return;
 
     if (clips.current.size) {
-      if (!line.clip || !clips.current.has(line.clip)) return;
+      const ids = [line.clip, line.then?.clip].map((id) => id && recordedClip(id, clips.current)).filter((id): id is string => !!id);
+      if (!ids.length) return;
       const play = (id: string) => {
         const el = new Audio(`/stream-voice/${id}.mp3`);
         playing.current = el;
         duckMusic(true);
         el.onended = el.onerror = () => {
           playing.current = null;
-          const nextId = waiting.current;
-          waiting.current = null;
+          const nextId = waiting.current.shift();
           if (nextId) play(nextId);
           else duckMusic(false);
         };
@@ -216,9 +300,12 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
           setBlocked(true);
         });
       };
-      // One clip may wait behind the one playing; a newer one replaces it so the voice never lags the board.
-      if (playing.current) waiting.current = line.clip;
-      else play(line.clip);
+      // Only the newest cue waits behind the one playing (older waiting ones are dropped), so the voice never lags the board.
+      if (playing.current) waiting.current = ids;
+      else {
+        waiting.current = ids.slice(1);
+        play(ids[0]);
+      }
       return;
     }
 
@@ -229,7 +316,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
       synth.cancel();
       queued.current = 0;
     }
-    const u = new SpeechSynthesisUtterance(line.text);
+    const u = new SpeechSynthesisUtterance(line.then ? `${line.text} ${line.then.text}` : line.text);
     const voice = pickVoice(synth.getVoices(), wanted);
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? "en-US";
