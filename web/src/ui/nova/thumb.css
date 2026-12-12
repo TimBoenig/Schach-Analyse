@@ -1,0 +1,214 @@
+/* Phone comfort: finger-sized controls and readable small print.
+   Phones draw the page at 0.86 by default (ui/phoneScale.ts), so every size
+   here is about a seventh smaller on the glass: 46px is a 40px finger target,
+   12px is the smallest text still read without effort. Loaded last; ":root"
+   lifts each rule over the page layers that set the old sizes. */
+
+@media (max-width: 640px) {
+  /* ---------- controls ---------- */
+  :root .btn,
+  :root .btn.small,
+  :root .chip,
+  :root .check-chip,
+  :root .link-chip,
+  :root .area-tabs-row button,
+  :root .area-tabs-row button:first-child,
+  :root .main select,
+  :root .ph select,
+  :root .ph .filters select,
+  :root .gl-filters select,
+  :root .gl-filters .check-chip,
+  :root .gl-search,
+  :root .st-jump .chip,
+  :root .pl-tabs button,
+  :root .pl-times button,
+  :root .pl-seg button,
+  :root .examples .pill,
+  :root .suggest-row .btn.small,
+  :root .ep-ex,
+  :root button.mv-row,
+  :root .engine-line,
+  :root .social-links a,
+  :root .crumb,
+  :root .pl-dock-text {
+    min-height: 46px;
+  }
+  :root .btn.icon,
+  :root .btn.icon.small,
+  :root .stage-close {
+    min-width: 46px;
+    min-height: 46px;
+  }
+  :root .segmented button,
+  :root .card .segmented button {
+    min-height: 40px;
+  }
+  :root .btn.small,
+  :root .segmented button {
+    font-size: 13.5px;
+  }
+  :root .examples .pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+  }
+
+  /* Small marks keep their look; an invisible margin catches the finger. */
+  :root .ar-ribbon-tile,
+  :root .rs-pip,
+  :root .tr-link,
+  :root .link-btn,
+  :root .foot > summary,
+  :root .explorer-nav .btn {
+    position: relative;
+  }
+  :root .link-btn::before,
+  :root .ar-ribbon-tile::before,
+  :root .rs-pip::before,
+  :root .tr-link::before,
+  :root .foot > summary::before,
+  :root .ep-dots button::before {
+    content: "";
+    position: absolute;
+    inset: -12px -3px;
+  }
+  :root .ep-dots button {
+    position: relative;
+  }
+  :root .tr-link::before,
+  :root .link-btn::before,
+  :root .foot > summary::before {
+    inset: -14px -8px;
+  }
+
+  /* ---------- small print ---------- */
+  :root .dock-tab,
+  :root .eyebrow,
+  :root .ph-kpi small,
+  :root .gl-acc span,
+  :root .an-bar-sub,
+  :root .player-meta span.pill,
+  :root .stat-sub,
+  :root .stat-sub b,
+  :root .num small,
+  :root .axis-end,
+  :root .bar-note,
+  :root .pg-col-label,
+  :root .pg-col-n,
+  :root .card dt,
+  :root .card-sub,
+  :root .op-eco,
+  :root .mv-head > span,
+  :root .tw-n,
+  :root .pl-fighter-elo,
+  :root .pl-trait,
+  :root .pl-slider-scale span,
+  :root .pl-kicker,
+  :root .arc-num span,
+  :root .sk-badge .small,
+  :root .engine-line .depth,
+  :root .set-label,
+  :root .fold-text small,
+  :root .recent-blunders,
+  :root .tile-sub,
+  :root .sk-grade,
+  :root .tr-tier,
+  :root .tr-tag,
+  :root .card-tag,
+  :root .eg-lesson small,
+  :root .filter-fold-hint,
+  :root .pl-elo,
+  :root .pl-label,
+  :root .sk-head > span {
+    font-size: 12px;
+  }
+  :root .gl-sub-text,
+  :root .recent-sub,
+  :root .tr-count,
+  :root .tn-state,
+  :root .tw-theme,
+  :root .tw-dow,
+  :root .pl-rung-tag,
+  :root .pl-card-title,
+  :root .foot > summary,
+  :root .foot p,
+  :root .guide-btn-text,
+  :root .td-step-why,
+  :root .tf-text small,
+  :root .tn-row-title small {
+    font-size: 13px;
+  }
+  /* Axis labels inside charts are SVG text. */
+  :root .card svg text {
+    font-size: 12px;
+  }
+}
+
+/* The search box lists keyboard keys; a phone has none. */
+@media (pointer: coarse) {
+  :root .palette kbd,
+  :root .palette-foot {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* ---------- page header ---------- */
+  /* Two or more text buttons do not fit beside the title: they get a row of their own, equally wide. */
+  :root .ph-row:has(> .btn:not(.icon):not(.guide-btn):not(.small) ~ .btn:not(.icon):not(.guide-btn):not(.small)) > .btn:not(.icon):not(.guide-btn):not(.small) {
+    order: 3;
+    flex: 1 1 40%;
+    padding-inline: 10px;
+  }
+
+  /* ---------- games filters ---------- */
+  /* Selects pair up; the tick box and the search take a full row, so no cell stays empty. */
+  :root .gl-filters .check-chip {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+  :root .gl-filters .gl-search {
+    order: 2;
+  }
+  :root .gl-filters select:last-of-type:nth-of-type(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* ---------- stat tiles in pairs ---------- */
+  /* Both tiles of the second row share one top line (the third used to sit higher than the fourth). */
+  :root .pf-stats .stat:nth-child(n + 3) {
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 640px) {
+  /* The time-control table fits the screen instead of hiding its last columns off to the side. */
+  :root .rs-table th,
+  :root .rs-table td {
+    padding-right: 8px;
+  }
+  :root .rs-table th:last-child,
+  :root .rs-table td:last-child {
+    padding-right: 0;
+  }
+  :root .rs-table thead th {
+    white-space: normal;
+    line-height: 1.2;
+    vertical-align: bottom;
+    hyphens: auto;
+  }
+  :root .rs-table .rs-bar {
+    min-width: 76px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Tab and chapter rows that scroll sideways fade out at the right edge, so a cut-off pill reads as "more this way". */
+  :root .area-tabs-row,
+  :root .st-jump {
+    padding-right: 28px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+}

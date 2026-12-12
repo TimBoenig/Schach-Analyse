@@ -27,6 +27,8 @@ import { useData } from "../PlayersView";
 import { StreakShelf } from "../streak/StreakShelf";
 import { useStreak } from "../streak/useStreak";
 import { Medal } from "./Medal";
+import { Fold } from "../Fold";
+import { useNarrow } from "../useNarrow";
 import { t } from "../../i18n";
 
 const SEEN_KEY = "trophies.seen";
@@ -357,6 +359,7 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
   const [quirky, setQuirky] = useState(false);
   const [holder, setHolder] = useState<Holder>("all");
   const [query, setQuery] = useState("");
+  const narrow = useNarrow();
   const [sort, setSort] = useState<Sort>("tier");
 
   // A link to #/trophaeen/<friend> opens with that friend picked.
@@ -522,28 +525,39 @@ export function TrophiesView({ playerId }: { playerId?: string }) {
                 ))}
             </div>
           )}
-          {sort === "tier" && TIERS.map((tier) => {
+          {sort === "tier" && TIERS.map((tier, i) => {
             const list = shown.filter((s) => s.def.tier === tier).sort(first);
             if (!list.length) return null;
             const b = mine.byTier[tier];
+            const count = `${b.unlocked} / ${b.total}`;
+            const grid = (
+              <div class="tr-grid">
+                {list.map((s) => (
+                  <TrophyCard
+                    key={s.def.id}
+                    s={s}
+                    fresh={fresh.has(s.def.id)}
+                    who={friend && theirs ? { name: friend.name, tone: toneOf(friends, friend.id), theirs: theirsById.get(s.def.id) ?? false } : null}
+                  />
+                ))}
+              </div>
+            );
+            // 237 cards in one column are 40 screens on a phone: there each rarity is a row that opens.
+            // A search or filter opens every row that still has a hit (the key rebuilds the rows).
+            const narrowed = Boolean(q || tiers.length || quirky || status !== "all");
+            if (narrow)
+              return (
+                <Fold key={`${tier}${narrowed}`} title={TIER_LABEL[tier]} sub={count} defaultOpen={narrowed || i === 0}>
+                  {grid}
+                </Fold>
+              );
             return (
               <section key={tier} class={`tr-group tier-${tier}`}>
                 <h2 class="tr-group-head">
                   <span>{TIER_LABEL[tier]}</span>
-                  <span class="tr-count tnum">
-                    {b.unlocked} / {b.total}
-                  </span>
+                  <span class="tr-count tnum">{count}</span>
                 </h2>
-                <div class="tr-grid">
-                  {list.map((s) => (
-                    <TrophyCard
-                      key={s.def.id}
-                      s={s}
-                      fresh={fresh.has(s.def.id)}
-                      who={friend && theirs ? { name: friend.name, tone: toneOf(friends, friend.id), theirs: theirsById.get(s.def.id) ?? false } : null}
-                    />
-                  ))}
-                </div>
+                {grid}
               </section>
             );
           })}
