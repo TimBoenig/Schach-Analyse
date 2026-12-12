@@ -103,13 +103,13 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   let extended = false;
   const votes = new Map<string, Vote>();
   const names = new Map<string, string>();
-  // Points per viewer for this game and for the whole stream.
-  // shortcut: stream points live in memory, a reload of the page starts them at zero; persist them if reloads happen mid-stream.
+  // Points per viewer for this game (MVP, result card) and for the current game's TOP CHAT.
+  // shortcut: points live in memory, a reload of the page starts them at zero; persist them if reloads happen mid-stream.
   let gamePts = new Map<string, number>();
   // shortcut: numbers for the result card start at zero after a reload mid-game; fine for a show.
   let chatMoves: ChatMoveStat[] = [];
   let gameVoters = new Set<string>();
-  const streamPts = new Map<string, number>();
+  let streamPts = new Map<string, number>();
   let tip: string | null = null;
   let tips = 0;
   let say: string | null = null;
@@ -288,6 +288,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     chess = new Chess();
     history = [];
     gamePts = new Map();
+    // TOP CHAT is per game: a new game starts the table at zero.
+    streamPts = new Map();
     chatMoves = [];
     gameVoters = new Set();
     hero = null;
