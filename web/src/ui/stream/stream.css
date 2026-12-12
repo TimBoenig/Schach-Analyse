@@ -1429,6 +1429,11 @@ html.stream-page #app {
   transform-origin: 0 0;
   overflow: hidden;
   font-weight: 800;
+  /* Versus backdrop: chat colour glows from the left, the bot's from the right. */
+  background:
+    radial-gradient(900px 700px at 0% 38%, color-mix(in srgb, var(--cp-chat) 22%, transparent), transparent 70%),
+    radial-gradient(900px 700px at 100% 38%, color-mix(in srgb, var(--cp-bot) 24%, transparent), transparent 70%),
+    radial-gradient(circle at 50% 45%, #141826, #07080d 65%);
 }
 .cp-rays {
   position: absolute;
@@ -1720,6 +1725,9 @@ html.stream-page #app {
   height: 540px;
 }
 .cp-board .board {
+  --sq-light: #e4e8f4;
+  --sq-dark: #56659b;
+  --sq-last: rgba(255, 214, 79, 0.62);
   border-radius: 14px;
   box-shadow: 0 0 0 8px #10131e, 0 0 0 12px color-mix(in srgb, var(--cp-chat) 60%, transparent), 0 0 60px color-mix(in srgb, var(--cp-chat) 35%, transparent);
 }
@@ -1903,26 +1911,49 @@ html.stream-page #app {
   top: 384px;
   left: 110px;
   right: 110px;
-  height: 60px;
+  height: 62px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 16px;
-  background: var(--cp-chat);
+  border-radius: 18px;
+  background: #fff;
   color: #0b0d02;
   line-height: 1.05;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45), 0 0 30px rgba(255, 255, 255, 0.18);
+  transform: rotate(-1deg);
+  animation: cp-nudge 6s ease-in-out infinite;
 }
 .cp-howto b {
   font-size: 32px;
   font-weight: 900;
   letter-spacing: 0.02em;
 }
+.cp-howto b em {
+  font-style: normal;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #0b0d02;
+  color: var(--cp-chat);
+}
 .cp-howto span {
   font-size: 21px;
   font-weight: 800;
-  opacity: 0.8;
+  opacity: 0.7;
+}
+/* A small wiggle every few seconds so the eye lands on the how-to line. */
+@keyframes cp-nudge {
+  0%,
+  88%,
+  100% {
+    transform: rotate(-1deg) scale(1);
+  }
+  92% {
+    transform: rotate(1deg) scale(1.04);
+  }
+  96% {
+    transform: rotate(-2deg) scale(1.02);
+  }
 }
 /* Points table of the stream: a dark card under the board, medals for the top 3. */
 .cp-lb {

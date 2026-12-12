@@ -174,7 +174,9 @@ export function ChatPlay({ query }: { query: string }) {
             </header>
             {/* For viewers who swipe in: what to do, in one glance. */}
             <div class="cp-howto">
-              <b>TYPE A MOVE IN THE CHAT TO PLAY</b>
+              <b>
+                TYPE A MOVE IN THE <em>CHAT</em> TO PLAY
+              </b>
               <span>like e4, Nf3 or O-O · the move with the most votes is played</span>
             </div>
 
