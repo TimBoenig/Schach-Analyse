@@ -80,10 +80,13 @@ export const CLIPS = {
   site: [
     "Want to find your own mistakes? Try endgameking dot com, it's free.",
     "Analyse your own games for free on endgameking dot com.",
-    "Want to beat this bot yourself? Play it on endgameking dot com.",
-    "Find out your real chess strength on endgameking dot com.",
-    "Your games from chess dot com and Lichess, analysed for free. Endgameking dot com.",
-    "Train your weak spots with puzzles from your own games. Endgameking dot com.",
+    // Round 3 list (project files stream-voice/voicelines-website.md).
+    "Fun fact: every move you vote on gets judged by the same engine we use on endgameking dot com.",
+    "Want to know your real level? Upload your games on endgameking dot com. It's free.",
+    "After the stream, check your own games on endgameking dot com. You'll be surprised.",
+    "Endgameking dot com shows you the mistakes you keep making. Free, no catch.",
+    "Chat, if you liked this, you'll love endgameking dot com. Your games, explained.",
+    "Endgameking dot com. Find your blunders before your opponents do.",
   ],
   ahead: ["The chat is winning. Don't let it slip!", "Big advantage. Stay focused, chat."],
   behind: ["The chat is in trouble. Find a defence!", "Tough position. Can the chat hold on?"],
@@ -159,10 +162,8 @@ export function voiceLine(prev: ChatView | null, next: ChatView): Cue | null {
     if (next.chatWp !== null && next.chatWp > 0.65) return cue("ahead", n);
     if (next.chatWp !== null && next.chatWp < 0.35) return cue("behind", n);
     const turn = Math.floor(next.sans.length / 2);
-    // Every sixth turn greets newcomers, every ninth points to the site, the rest are nudges.
-    if (turn % 6 === 0) return cue("welcome", Math.floor(turn / 6));
-    if (turn % 9 === 4) return cue("site", Math.floor(turn / 9));
-    return cue("filler", turn);
+    // Every sixth turn greets newcomers, the rest are nudges. The site is only named with its pop-up, so it stays rare (TikTok LIVE rules).
+    return turn % 6 === 0 ? cue("welcome", Math.floor(turn / 6)) : cue("filler", turn);
   }
   // Fields of the look thread's leaderboard and pop-ups (read loosely so this works before and after they land).
   const extra = (v: ChatView) => v as ChatView & { leaders?: { name: string }[]; tip?: string | null };
