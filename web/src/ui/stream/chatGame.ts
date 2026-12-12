@@ -6,7 +6,7 @@ import { Chess } from "chess.js";
 import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
-import { award, castVote, gameStats, type ChatMoveStat, type GameStat, hintTurn, LADDER, nextLevel, ranking, readChatMove, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { award, castVote, gameStats, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, readChatMove, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
@@ -53,8 +53,6 @@ export interface ChatView {
   hero: Hero | null;
   /** The chat's winning chance after the bot's last move, if the bot knows it. */
   chatWp: number | null;
-  /** The engine's top 3 moves (UCI) for this vote, on hint turns only. */
-  top: string[] | null;
   /** How the analysis rates the chat's last move; `ply` is its index in `sans`. */
   verdict: { ply: number; cls: Exclude<Classification, "">; san: string } | null;
   /** Set while the result card shows. */
@@ -117,7 +115,6 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   let say: string | null = null;
   let hero: Hero | null = null;
   let chatWp: number | null = null;
-  let top: string[] | null = null;
   let verdict: ChatView["verdict"] = null;
   let result: ChatView["result"] = null;
   let dead = false;
@@ -155,7 +152,6 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       say,
       hero,
       chatWp,
-      top,
       verdict,
       result,
       leaders: ranking(streamPts, names, 3),
@@ -208,16 +204,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     votes.clear();
     extended = false;
     deadline = Date.now() + opts.windowMs;
-    top = null;
-    const fen = chess.fen();
-    const my = token;
-    // Searched on every turn: the same lines judge the chat's move afterwards, the hint only shows some turns.
-    const show = hintTurn(history.filter((h) => h.by === "me").length);
-    void positionLines(fen, 3).then((lines) => {
-      if (my !== token || !show || chess.fen() !== fen) return;
-      top = lines.slice(0, 3).map((l) => l.pv[0]).filter(Boolean);
-      emit();
-    });
+    // Searched while the chat votes: the same lines judge the chat's move afterwards.
+    void positionLines(chess.fen(), 3);
     emit();
   };
 
@@ -304,7 +292,6 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     gameVoters = new Set();
     hero = null;
     chatWp = null;
-    top = null;
     verdict = null;
     result = null;
     // Replays a game that was running before a reload.

@@ -127,11 +127,6 @@ export function tally(votes: Map<string, Vote>): Tally[] {
   return [...out.values()].sort((a, b) => b.count - a.count || a.first - b.first);
 }
 
-/** Every third chat move shows the engine's top 3, so the chat still has to think most of the time. */
-export function hintTurn(chatMovesPlayed: number): boolean {
-  return chatMovesPlayed % 3 === 2;
-}
-
 /** Move verdicts as viewers read them (the analysis stores the English ids). */
 export const VERDICT_TEXT: Record<string, string> = {
   Brilliant: "BRILLIANT",

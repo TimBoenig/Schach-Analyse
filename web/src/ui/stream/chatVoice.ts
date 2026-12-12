@@ -163,11 +163,9 @@ export function voiceLine(prev: ChatView | null, next: ChatView): Cue | null {
   // The badge only counts while the chat's move is still the last one; later it would talk over the bot.
   const v = next.verdict;
   if (v && v.ply !== prev.verdict?.ply && v.ply === next.sans.length - 1) return VERDICT[v.cls] ? cue(VERDICT[v.cls], v.ply) : null;
-  if (next.top?.length && !prev.top?.length) return cue("hint", n);
   // Halfway through a vote the voice fills the quiet: the score if one side is clearly better, else a nudge or how to play.
   const half = next.windowMs / 2;
-  // Hint turns already have their own call, so they get no filler.
-  if (next.phase === "vote" && !next.top?.length && next.windowMs >= 12000 && prev.phase === "vote" && prev.left > half && next.left <= half) {
+  if (next.phase === "vote" && next.windowMs >= 12000 && prev.phase === "vote" && prev.left > half && next.left <= half) {
     if (next.chatWp !== null && next.chatWp > 0.65) return cue("ahead", n);
     if (next.chatWp !== null && next.chatWp < 0.35) return cue("behind", n);
     const turn = Math.floor(next.sans.length / 2);
@@ -203,12 +201,16 @@ export function pickVoice<V extends { name: string; lang: string }>(all: V[], wa
   return [...en].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
-/** The clip itself if it was recorded, else another recorded take of the same kind ("five_3" -> "five_1"), else null. */
-export function recordedClip(id: string, have: Set<string>): string | null {
-  if (have.has(id)) return id;
+/**
+ * The recorded take to play for `id`: the take of the same kind ("five_3" -> "five_1", "five_2") that was played
+ * longest ago (`recent` = played ids, oldest first), preferring `id` itself on a tie. Null if no take of that kind
+ * is recorded, or if the only one is the clip that just played (no line twice in a row).
+ */
+export function freshClip(id: string, have: Set<string>, recent: string[]): string | null {
   const kind = id.replace(/_\d+$/, "");
-  for (const h of have) if (h.replace(/_\d+$/, "") === kind) return h;
-  return null;
+  const takes = [id, ...have].filter((h) => have.has(h) && h.replace(/_\d+$/, "") === kind);
+  const pick = takes.sort((a, b) => recent.lastIndexOf(a) - recent.lastIndexOf(b))[0] ?? null;
+  return pick && pick === recent[recent.length - 1] ? null : pick;
 }
 
 /** Recorded clips that exist (public/stream-voice/clips.json); empty = use the browser voice. */
@@ -243,6 +245,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
   const prev = useRef<ChatView | null>(null);
   const queued = useRef(0);
   const clips = useRef<Set<string>>(new Set());
+  const recent = useRef<string[]>([]);
   const playing = useRef<HTMLAudioElement | null>(null);
   const waiting = useRef<string[]>([]);
   const [blocked, setBlocked] = useState(false);
@@ -282,7 +285,13 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
     if (!on || !line) return;
 
     if (clips.current.size) {
-      const ids = [line.clip, line.then?.clip].map((id) => id && recordedClip(id, clips.current)).filter((id): id is string => !!id);
+      const ids: string[] = [];
+      for (const want of [line.clip, line.then?.clip]) {
+        const id = want && freshClip(want, clips.current, recent.current);
+        if (!id) continue;
+        ids.push(id);
+        recent.current = [...recent.current.filter((r) => r !== id), id].slice(-40);
+      }
       if (!ids.length) return;
       const play = (id: string) => {
         const el = new Audio(`/stream-voice/${id}.mp3`);
