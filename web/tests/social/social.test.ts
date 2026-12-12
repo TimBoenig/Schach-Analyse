@@ -138,6 +138,19 @@ describe("approval issue", () => {
     const issue = { body, state: "closed", labels: [] } as unknown as Issue;
     expect(historyFrom([issue]).keys.has(d.key)).toBe(true);
   });
+
+  it("still reads drafts made before Facebook existed", async () => {
+    const d = await puzzleDraft(lichessSource(scholar), evaluate, []);
+    const body = issueBody(d, ["https://x/1.jpg"]);
+    const old = body.replace(/### facebook[\s\S]*?````\n/g, "").replace(/(<!-- social-draft\n)([\s\S]*?)(\n-->)/, (_, a, json, c) => {
+      const meta = JSON.parse(json);
+      delete meta.layout.facebook;
+      return a + JSON.stringify(meta) + c;
+    });
+    const parsed = parseIssue(old)!;
+    expect(parsed.posts.facebook).toBeUndefined();
+    expect(checkLimits(parsed.posts)).toEqual([]);
+  });
 });
 
 describe("bluesky links", () => {
