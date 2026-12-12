@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatView } from "../../src/ui/stream/chatGame";
 import { sfxFor } from "../../src/ui/stream/chatSound";
-import { CLIPS, pickVoice, recordedClip, spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
+import { CLIPS, freshClip, pickVoice, spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
 
 const line = (a: ChatView | null, b: ChatView) => voiceLine(a, b)?.text ?? null;
 
@@ -47,8 +47,7 @@ describe("voiceLine", () => {
     expect(line(view([], { phase: "vote", left: 4900, voters: 2 }), view([], { phase: "vote", left: 4600, voters: 2 }))).toBeNull();
     expect(line(view([], { phase: "vote", left: 5200 }), view([], { phase: "vote", left: 4900 }))).toMatch(/nobody voted|no votes/i);
   });
-  it("announces the hint and calls for votes every fourth chat turn", () => {
-    expect(line(view(["e4", "e5"]), view(["e4", "e5"], { top: ["g1f3"] }))).toMatch(/top three/i);
+  it("calls for votes every fourth chat turn", () => {
     const sans = ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "d3"];
     expect(line(view(sans), view([...sans, "Be7"]))).toMatch(/[Vv]ote|[Tt]ype/);
   });
@@ -125,10 +124,9 @@ describe("quiet filler and round start", () => {
     expect(voiceLine(vote(9900), vote(9600))).toBeNull();
     expect(voiceLine(vote(10500, { chatWp: 0.8 }), vote(9900, { chatWp: 0.8 }))?.clip).toMatch(/^ahead_/);
     expect(voiceLine(vote(10500, { chatWp: 0.2 }), vote(9900, { chatWp: 0.2 }))?.clip).toMatch(/^behind_/);
-    // Every sixth turn welcomes viewers who just swiped in; hint turns stay quiet.
+    // Every sixth turn welcomes viewers who just swiped in.
     const start = (left: number, extra: Partial<ChatView> = {}) => view([], { phase: "vote", windowMs: 20000, left, chatWp: null, ...extra });
     expect(voiceLine(start(10500), start(9900))?.clip).toMatch(/^welcome_/);
-    expect(voiceLine(start(10500, { top: ["e2e4"] }), start(9900, { top: ["e2e4"] }))).toBeNull();
     // The site is never named by the filler, only with its pop-up.
     const t4 = (left: number) => view(["a3", "a6", "b3", "b6", "c3", "c6", "d3", "d6"], { phase: "vote", windowMs: 20000, left, chatWp: 0.5 });
     expect(voiceLine(t4(10500), t4(9900))?.clip).toMatch(/^filler_/);
@@ -148,13 +146,28 @@ describe("quiet filler and round start", () => {
   });
 });
 
-describe("recordedClip", () => {
+describe("freshClip", () => {
   it("falls back to another take of the same kind, never to another kind", () => {
     const have = new Set(["five_1", "filler_2", "five_novote_1"]);
-    expect(recordedClip("five_1", have)).toBe("five_1");
-    expect(recordedClip("five_3", have)).toBe("five_1");
-    expect(recordedClip("filler_12", have)).toBe("filler_2");
-    expect(recordedClip("site_7", have)).toBeNull();
+    expect(freshClip("five_1", have, [])).toBe("five_1");
+    expect(freshClip("five_3", have, [])).toBe("five_1");
+    expect(freshClip("filler_12", have, [])).toBe("filler_2");
+    expect(freshClip("site_7", have, [])).toBeNull();
+  });
+  it("never plays the same line twice in a row and takes the take heard longest ago", () => {
+    const have = new Set(["filler_1", "filler_2", "filler_3", "five_1"]);
+    expect(freshClip("filler_1", have, ["filler_1"])).toBe("filler_2");
+    expect(freshClip("filler_2", have, ["filler_3", "filler_1", "filler_2"])).toBe("filler_3");
+    // The only take of a kind stays quiet straight after itself, but plays again once something else came between.
+    expect(freshClip("five_1", have, ["five_1"])).toBeNull();
+    expect(freshClip("five_1", have, ["five_1", "filler_1"])).toBe("five_1");
+    // Over many calls of the same id no clip follows itself.
+    const played: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const id = freshClip("filler_1", have, played)!;
+      expect(id).not.toBe(played[played.length - 1]);
+      played.push(id);
+    }
   });
   it("every recorded file is a known clip id", async () => {
     const { readFileSync } = await import("node:fs");

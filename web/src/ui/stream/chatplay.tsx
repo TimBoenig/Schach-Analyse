@@ -138,11 +138,6 @@ export function ChatPlay({ query }: { query: string }) {
   return (
     <div class="st-root cp-root">
       <div class="cp-stage" style={{ transform: `scale(${scale})`, left: `${(window.innerWidth - W * scale) / 2}px` }}>
-        <div class="st-bg" aria-hidden="true">
-          <div class="glow a" />
-          <div class="glow b" />
-        </div>
-        <div class="cp-rays" aria-hidden="true" />
         {!view ? (
           <div class="cp-loading">Setting up the board</div>
         ) : (
@@ -159,12 +154,14 @@ export function ChatPlay({ query }: { query: string }) {
                   </small>
                 </div>
               </div>
-              <div class="cp-vsx">VS</div>
+              <div class={`cp-ring${hot ? " hot" : ""}${view.phase === "vote" && !view.result ? "" : " idle"}`} style={{ "--p": view.phase === "vote" ? String(Math.min(1, view.left / view.windowMs)) : "0" }}>
+                <b>{view.phase === "vote" && !view.result ? secs : "VS"}</b>
+              </div>
               <div class="cp-side bot" style={{ "--h": String(spec?.hue ?? 330) }}>
                 <div>
                   <b>{view.botName}</b>
                   <small>
-                    Bot {view.level + 1}/{LADDER.length} · {view.botElo !== null ? `Elo ~${view.botElo}` : "Max"}
+                    {view.level + 1}/{LADDER.length} · {view.botElo !== null ? `Elo ${view.botElo}` : "Max"}
                   </small>
                 </div>
                 <span class={`cp-face bot${view.phase === "bot" ? " live" : ""}`} aria-hidden="true">
@@ -172,86 +169,44 @@ export function ChatPlay({ query }: { query: string }) {
                 </span>
               </div>
             </header>
-            {/* For viewers who swipe in: what to do, in one glance. */}
-            <div class="cp-howto">
-              <b>
-                TYPE A MOVE IN THE <em>CHAT</em> TO PLAY
-              </b>
-              <span>like e4, Nf3 or knight f3 · the move with the most votes is played</span>
-            </div>
-
-            {!view.result && (
-              <section class={`cp-strip ${view.phase}`}>
-                <div class={`cp-ring${hot ? " hot" : ""}`} style={{ "--p": view.phase === "vote" ? String(Math.min(1, view.left / view.windowMs)) : "0" }}>
-                  <b>{view.phase === "vote" ? secs : "..."}</b>
-                </div>
-                {view.phase === "vote" ? (
-                  <div class="cp-strip-main">
-                    {/* On hint turns the engine's top 3 take the place of the call to vote. */}
-                    {view.top?.length ? (
-                      <h3 class="cp-top">
-                        Hint: {view.top.map((u) => san(view.fen, u)).join("  ")}
-                      </h3>
-                    ) : (
-                      <h3>
-                        YOUR MOVE! <span>Type it in chat</span>
-                      </h3>
-                    )}
-                    <div class="cp-chips">
-                      {view.votes.length === 0 ? (
-                        <span class="cp-chip empty">e4 · Nf3 · O-O · be the first!</span>
-                      ) : (
-                        view.votes.slice(0, 3).map((v, i) => (
-                          <span class={`cp-chip v${i}`} key={v.uci}>
-                            {san(view.fen, v.uci)}
-                            <em>{v.count}</em>
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
+            {/* For viewers who swipe in: what to do, in one glance; the second line is what happens right now. */}
+            <section class={`cp-call ${view.phase}`}>
+              <h2>
+                TYPE YOUR MOVE IN THE <em>CHAT</em>
+              </h2>
+              {view.result ? (
+                <p>Next game starts in a moment</p>
+              ) : view.phase === "vote" ? (
+                view.votes.length === 0 ? (
+                  <p>e4 · Nf3 · knight f3 · most votes is played</p>
                 ) : (
-                  <div class="cp-strip-main">
-                    {view.hero ? (
-                      <h3 key={view.sans.length}>
-                        {view.hero.assisted ? (
-                          <>
-                            Lucena played <span class="mv">{view.hero.san}</span>
-                          </>
-                        ) : (
-                          <>
-                            Chat played <span class="mv">{view.hero.san}</span>
-                          </>
-                        )}
-                      </h3>
-                    ) : (
-                      <h3>{view.botName} moves first</h3>
-                    )}
-                    <p class="cp-sub">
-                      {view.hero && !view.hero.assisted ? (
-                        <>
-                          {view.hero.count} {view.hero.count === 1 ? "vote" : "votes"} · first: <b>{view.hero.name}</b> ·{" "}
-                        </>
-                      ) : view.hero ? (
-                        <>Nobody voted · </>
-                      ) : null}
-                      {view.botName} is thinking<span class="cp-dots" />
-                    </p>
-                  </div>
-                )}
-              </section>
-            )}
+                  <p class="cp-chips">
+                    {view.votes.slice(0, 3).map((v, i) => (
+                      <span class={`cp-chip v${i}`} key={v.uci}>
+                        {san(view.fen, v.uci)}
+                        <em>{v.count}</em>
+                      </span>
+                    ))}
+                  </p>
+                )
+              ) : (
+                <p key={view.sans.length}>
+                  {view.hero ? (
+                    <>
+                      {view.hero.assisted ? "Lucena played" : "Chat played"} <b>{view.hero.san}</b>
+                      {!view.hero.assisted && ` · ${view.hero.count} ${view.hero.count === 1 ? "vote" : "votes"}`} ·{" "}
+                    </>
+                  ) : null}
+                  {view.botName} is thinking<span class="cp-dots" />
+                </p>
+              )}
+            </section>
 
             <div class="cp-board">
               {evalOn && view.chatWp !== null && !view.result && (
                 <div class="cp-evalv" aria-hidden="true">
                   <i style={{ height: `${Math.round(view.chatWp * 100)}%` }} />
                   <b>{Math.round(view.chatWp * 100)}</b>
-                </div>
-              )}
-              {view.tip && !view.result && (
-                <div class="cp-pop" key={view.tip}>
-                  {view.tip}
                 </div>
               )}
               <Board fen={view.fen} flipped={flip} lastMove={view.lastMove} arrows={arrows} badge={verdict && verdict.ply === view.sans.length - 1 ? verdict.cls : undefined} />
@@ -293,22 +248,16 @@ export function ChatPlay({ query }: { query: string }) {
               )}
             </div>
 
-            {!view.result && (
+            {!view.result && view.leaders.length > 0 && (
               <div class="cp-lb">
                 <span class="cp-lb-title">TOP CHAT</span>
-                {view.leaders.length ? (
-                  view.leaders.map((l, i) => (
-                    <span class={`cp-lb-row r${i}`} key={l.name}>
-                      <i>{i + 1}</i>
-                      <b>{l.name}</b>
-                      <em>{l.pts}</em>
-                    </span>
-                  ))
-                ) : (
-                  <span class="cp-lb-empty">
-                    Good votes earn points: <b class="br">Brilliant +5</b> <b class="gr">Great +3</b> <b class="be">Best +2</b>
+                {view.leaders.map((l, i) => (
+                  <span class={`cp-lb-row r${i}`} key={l.name}>
+                    <i>{i + 1}</i>
+                    <b>{l.name}</b>
+                    <em>{l.pts}</em>
                   </span>
-                )}
+                ))}
               </div>
             )}
 
