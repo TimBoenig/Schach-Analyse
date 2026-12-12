@@ -163,27 +163,20 @@ export function ChatPlay({ query }: { query: string }) {
               <div class="cp-side bot" style={{ "--h": String(spec?.hue ?? 330) }}>
                 <div>
                   <b>{view.botName}</b>
-                  <small>{view.botElo !== null ? `Elo ~${view.botElo}` : "Max strength"}</small>
+                  <small>
+                    Bot {view.level + 1}/{LADDER.length} · {view.botElo !== null ? `Elo ~${view.botElo}` : "Max"}
+                  </small>
                 </div>
                 <span class={`cp-face bot${view.phase === "bot" ? " live" : ""}`} aria-hidden="true">
                   <i style={{ backgroundImage: `url(/pieces/black-${PIECE_FILE[spec?.glyph ?? "k"]}.svg)` }} />
                 </span>
               </div>
             </header>
-            {view.tip && !view.result ? (
-              <div class="cp-pop" key={view.tip}>
-                {view.tip}
-              </div>
-            ) : (
-              <div class="cp-ladder">
-                <span>Beat all {LADDER.length} bots</span>
-                {LADDER.map((_, i) => (
-                  <i key={i} class={i < view.level ? "done" : i === view.level ? "now" : ""}>
-                    {i + 1}
-                  </i>
-                ))}
-              </div>
-            )}
+            {/* For viewers who swipe in: what to do, in one glance. */}
+            <div class="cp-howto">
+              <b>TYPE A MOVE IN THE CHAT TO PLAY</b>
+              <span>like e4, Nf3 or O-O · the move with the most votes is played</span>
+            </div>
 
             {!view.result && (
               <section class={`cp-strip ${view.phase}`}>
@@ -254,6 +247,11 @@ export function ChatPlay({ query }: { query: string }) {
                   <b>{Math.round(view.chatWp * 100)}</b>
                 </div>
               )}
+              {view.tip && !view.result && (
+                <div class="cp-pop" key={view.tip}>
+                  {view.tip}
+                </div>
+              )}
               <Board fen={view.fen} flipped={flip} lastMove={view.lastMove} arrows={arrows} badge={verdict && verdict.ply === view.sans.length - 1 ? verdict.cls : undefined} />
               {view.say && !view.result && (
                 <div class="cp-say" key={view.say} style={{ "--h": String(spec?.hue ?? 330) }}>
@@ -290,17 +288,19 @@ export function ChatPlay({ query }: { query: string }) {
 
             {!view.result && (
               <div class="cp-lb">
+                <span class="cp-lb-title">TOP CHAT</span>
                 {view.leaders.length ? (
-                  <>
-                    <span>Top chat</span>
-                    {view.leaders.map((l, i) => (
-                      <b key={l.name}>
-                        {i + 1}. {l.name} <em>{l.pts}</em>
-                      </b>
-                    ))}
-                  </>
+                  view.leaders.map((l, i) => (
+                    <span class={`cp-lb-row r${i}`} key={l.name}>
+                      <i>{i + 1}</i>
+                      <b>{l.name}</b>
+                      <em>{l.pts}</em>
+                    </span>
+                  ))
                 ) : (
-                  <span>Good moves score points: Brilliant 5 · Great 3 · Best 2</span>
+                  <span class="cp-lb-empty">
+                    Good votes earn points: <b class="br">Brilliant +5</b> <b class="gr">Great +3</b> <b class="be">Best +2</b>
+                  </span>
                 )}
               </div>
             )}
