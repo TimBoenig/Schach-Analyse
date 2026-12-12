@@ -1,0 +1,15 @@
+{
+  "about": "Christmas promo, one story: Santa checked your games, the naughty list, the gift, the sign. Silent: add a song with --music.",
+  "seconds": 28,
+  "words": { "brand": "EndGameKing", "site": "endgameking.com", "line": "Get on next year's nice list" },
+  "beats": [
+    { "shot": "xmassleigh", "text": ["Santa checked; every game you played this year", "Santa watched; all your games this year"], "seconds": 4.6 },
+    { "shot": "xmastree", "text": ["Naughty list; all your blunders", "The naughty list; is full of blunders"], "seconds": 4.6 },
+    { "shot": "xmasgift", "text": ["queen; So he got you; a gift", "king; So he brought you; something better"], "seconds": 4.8 },
+    { "pick": [
+      { "shot": "xmastree", "text": "A coach; that finds your blunders", "seconds": 4, "offset": 2.5 },
+      { "shot": "xmassleigh", "text": "A coach; that finds your blunders", "seconds": 4, "offset": 2 }
+    ] },
+    { "shot": "kingsign", "text": "{brand}; {line}; {site}; snow", "seconds": 6 }
+  ]
+}

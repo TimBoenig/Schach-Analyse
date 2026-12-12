@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
 """Make the studio's 3D promo videos from JSON plans (web/video/plans/*.json), without touching code.
 
+The cheap way to a new video (no code, no plan writing, nothing to look at first):
+       python scripts/video.py make RECIPE [--seed N] [--seconds 30] [--set key=words ...] [--out F.mp4] [--music SONG.mp3]
+                                                         rolls a plan from a recipe (web/video/recipes/*.json) and
+                                                         renders it; every seed is another cut of the same idea
+       python scripts/video.py new RECIPE [--seed N] ... [--out F.json]   only writes the plan and prints its storyboard
+       python scripts/video.py shots [WORD]              every shot with what it shows and its sample text (no browser)
+A recipe is a plan with "beats" in place of "shots": a beat is one shot, or {"pick": [shots], "take": 2 or [2, 3]} for
+that many of the options in random order. In a beat's shot, "text"/"piece" may be a list (one is chosen), "seconds" a
+[from, to] range, "who": "alt" alternates a, b and {name} is filled from the recipe's "words" or --set name=...;
+"seconds" at the top (or --seconds) stretches the whole video to that length.
+
 Usage: python scripts/video.py list                      plans with length, shots and cut times
        python scripts/video.py check PLAN                checks a plan: known shots, lengths, total
        python scripts/video.py sheet PLAN [--out F.jpg]  contact sheet: start, middle and end of every shot
@@ -20,6 +31,8 @@ import argparse
 import base64
 import json
 import os
+import random
+import re
 import shutil
 import subprocess
 import sys
@@ -31,6 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 PLANS = WEB / "video" / "plans"
+RECIPES = WEB / "video" / "recipes"
 NPX = "npx.cmd" if os.name == "nt" else "npx"
 SIZE = (1080, 1920)
 
@@ -110,6 +124,54 @@ def inline_pictures(plan: dict, folder: Path) -> None:
             sys.exit(f"picture \"{who}\": no file {path}")
         kind = "jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else path.suffix.lower().lstrip(".")
         p["src"] = f"data:image/{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
+
+
+def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict | None = None) -> dict:
+    """Rolls a plan from a recipe; the same seed always gives the same plan."""
+    rng = random.Random(seed)
+    words = {**recipe.get("words", {}), **(words or {})}
+    shots = []
+    for beat in recipe["beats"]:
+        opts = beat.get("pick", [beat])
+        take = beat.get("take", 1)
+        pool = rng.sample(opts, len(opts))
+        for i in range(rng.randint(*take) if isinstance(take, list) else take):
+            s = dict(pool[i % len(pool)])
+            for key in ("text", "piece"):
+                if isinstance(s.get(key), list):
+                    s[key] = rng.choice(s[key])
+                if key in s:
+                    s[key] = s[key].format_map(words)
+            if s.get("who") == "alt":
+                s["who"] = "ab"[i % 2]
+            if isinstance(s["seconds"], list):
+                s["seconds"] = rng.uniform(*s["seconds"])
+            shots.append(s)
+    k = (seconds or recipe.get("seconds") or 0) / sum(s["seconds"] for s in shots) or 1
+    for s in shots:
+        s["seconds"] = max(0.4, round(s["seconds"] * k, 1))
+    return {**{key: v for key, v in recipe.items() if key not in ("beats", "words", "seconds")}, "shots": shots}
+
+
+def story(plan: dict) -> str:
+    """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
+    t, lines = 0.0, []
+    for s in plan["shots"]:
+        extra = " ".join(str(s[k]) for k in ("who", "piece", "text") if s.get(k))
+        lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
+        t += s["seconds"]
+    return "\n".join(lines + [f"{t:5.1f} s  end"])
+
+
+def catalogue() -> dict[str, str]:
+    """Every shot with what it shows, read from the sources (the style table and the comments over the director's shots)."""
+    out = {}
+    # shortcut: reads the two files by their line shape, a renamed helper there needs this pattern updated (selftest notices)
+    for name, fn, _, b, c, d in re.findall(r'^  (\w+): (\w+)\("([^"]*)", "([^"]*)"(?:, "([^"]*)", "([^"]*)")?', (WEB / "src/ui/studio/motion/ids.ts").read_text(encoding="utf-8"), re.M):
+        out[name] = f"{c}  [text: {d}]" if fn == "m" else b
+    for doc, name in re.findall(r"^  // (.*)\n  (\w+): \(age", (WEB / "video/director.ts").read_text(encoding="utf-8"), re.M):
+        out[name] = doc
+    return out
 
 
 def cuts(plan: dict) -> list[float]:
@@ -194,6 +256,21 @@ def selftest() -> None:
     assert "anull" in d[d.index("-filter_complex") + 1] and "-i" in d
     for p in sorted(PLANS.glob("*.json")):
         assert plan_errors(json.loads(p.read_text(encoding="utf-8"))) == [], p.name
+    names = catalogue()
+    assert "text: king; Here lies; your rating" in names["graveyard"] and names["shockwave"].startswith("A flash") and "sacrifice" in names["strike"]
+    rec = {"grain": True, "seconds": 10, "words": {"x": "rook"}, "beats": [
+        {"shot": "face", "seconds": 1},
+        {"take": [2, 3], "pick": [{"shot": "move", "who": "alt", "piece": ["pawn", "queen"], "seconds": [1, 2]}]},
+        {"pick": [{"shot": "hero", "piece": "{x}", "text": "{x} wins", "seconds": 2}]}]}
+    made = build(rec, 7)
+    assert made == build(rec, 7) and made["grain"] and "beats" not in made and plan_errors(made, set(names)) == []
+    assert [s.get("who") for s in made["shots"]][1:3] == ["a", "b"] and made["shots"][-1]["text"] == "rook wins"
+    assert abs(cuts(made)[-1] - 10) < 0.5 and abs(cuts(build(rec, 7, 20))[-1] - 20) < 0.5
+    assert build(rec, 7, words={"x": "queen"})["shots"][-1]["piece"] == "queen"
+    assert story(plan).splitlines() == ["  0.0 s   2.0  graveyard   x", "  2.0 s   1.5  kingsign", "  3.5 s  end"]
+    for p in sorted(RECIPES.glob("*.json")):
+        for seed in range(20):
+            assert plan_errors(build(json.loads(p.read_text(encoding="utf-8")), seed), set(names)) == [], (p.name, seed)
     print("selftest ok")
 
 
@@ -250,7 +327,7 @@ def ffmpeg(args: list[str]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", nargs="?", choices=["list", "check", "sheet", "render"])
+    ap.add_argument("command", nargs="?", choices=["make", "new", "shots", "list", "check", "sheet", "render"])
     ap.add_argument("plan", nargs="?")
     ap.add_argument("--out")
     ap.add_argument("--music", help="song under the video (mp3, wav, m4a ...)")
@@ -260,6 +337,9 @@ def main() -> int:
     ap.add_argument("--from", dest="start", type=float, default=0, help="render only from this second (preview)")
     ap.add_argument("--to", dest="end", type=float, help="render only up to this second (preview)")
     ap.add_argument("--base", default="http://localhost:5174/")
+    ap.add_argument("--seed", type=int, default=0, help="make/new: which cut of the recipe")
+    ap.add_argument("--seconds", type=float, help="make/new: length of the video")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=WORDS", help="make/new: fills {NAME} in the recipe")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -269,7 +349,15 @@ def main() -> int:
         ap.print_help()
         return 1
 
+    if args.command == "shots":
+        for name, doc in catalogue().items():
+            if (args.plan or "").lower() in f"{name} {doc}".lower():
+                print(f"{name:14} {doc}")
+        return 0
+
     if args.command == "list":
+        for p in sorted(RECIPES.glob("*.json")):
+            print(f"recipe {p.stem:10} {json.loads(p.read_text(encoding='utf-8')).get('about', '')}")
         for p in sorted(PLANS.glob("*.json")):
             plan = json.loads(p.read_text(encoding="utf-8"))
             c = cuts(plan)
@@ -284,12 +372,35 @@ def main() -> int:
         return 0
 
     if not args.plan:
-        sys.exit("Which plan? See `python scripts/video.py list`.")
-    plan = load_plan(args.plan)
+        sys.exit("Which plan or recipe? See `python scripts/video.py list`.")
+    if args.command in ("make", "new"):
+        path = Path(args.plan) if args.plan.endswith(".json") else RECIPES / f"{args.plan}.json"
+        if not path.exists():
+            sys.exit(f"No recipe {path}. Recipes: {', '.join(p.stem for p in sorted(RECIPES.glob('*.json')))}")
+        try:
+            plan = build(json.loads(path.read_text(encoding="utf-8")), args.seed, args.seconds, dict(w.split("=", 1) for w in args.set))
+        except (KeyError, ValueError) as e:
+            sys.exit(f"Recipe {path.name}: {e!r} (a {{name}} without --set name=..., or a --set without =)")
+        bad = plan_errors(plan, set(catalogue()))
+        if bad:
+            sys.exit("\n".join(bad))
+        out = Path(args.out or f"{path.stem}-{args.seed}.mp4")
+        folder = path.parent
+        # The rolled plan is kept next to the video: change a line there and `render` it instead of rolling again.
+        args.plan = str(out.with_suffix(".json"))
+        Path(args.plan).write_text(json.dumps(plan, indent=1), encoding="utf-8")
+        print(story(plan))
+        if args.command == "new":
+            print(args.plan)
+            return 0
+        args.command, args.out = "render", str(out.with_suffix(".mp4"))
+    else:
+        plan = load_plan(args.plan)
+        folder = Path(args.plan).parent if args.plan.endswith(".json") else PLANS
     errs = plan_errors(plan)
     if errs:
         sys.exit("\n".join(errs))
-    inline_pictures(plan, Path(args.plan).parent if args.plan.endswith(".json") else PLANS)
+    inline_pictures(plan, folder)
     length = cuts(plan)[-1]
     server = start_server(args.base)
     try:
