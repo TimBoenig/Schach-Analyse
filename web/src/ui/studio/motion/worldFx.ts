@@ -896,6 +896,15 @@ export const WORLD_FX: Partial<Record<MotionStyle, FxPainter>> = {
     vignette(ctx, w, h, 0.6);
     // Name, line and address under the king, clear of the apps' caption block.
     const name = brand ?? "";
+    if (snowy && age > 0.4) {
+      // On snow the light letters need a night-blue plate behind them.
+      ctx.save();
+      ctx.globalAlpha = clamp01((age - 0.4) / 0.3) * 0.82;
+      roundRect(ctx, -w * 0.46, h * 0.13 - base * 0.1, w * 0.92, base * 0.37, base * 0.04);
+      ctx.fillStyle = "#07102e";
+      ctx.fill();
+      ctx.restore();
+    }
     if (name) {
       const sz = fit(ctx, name, w * 0.84, base * 0.13);
       ctx.save();
