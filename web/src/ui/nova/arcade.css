@@ -1,40 +1,6 @@
-/* Spielen > Arcade (ui/arcade/ArcadeView.tsx). */
+/* Spielen > Arcade (ui/arcade). */
 
-.arc-lobby {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.arc-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 24px;
-  min-height: 300px;
-}
-.arc-lobby .arc-card h3 {
-  margin: 0;
-  font-size: 26px;
-  letter-spacing: -0.02em;
-}
-.arc-card p {
-  margin: 0;
-  flex: 1;
-  color: var(--text-2);
-  font-size: 14px;
-  line-height: 1.45;
-}
-.arc-secs {
-  align-self: flex-start;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
+/* ---------- numbers ---------- */
 
 .arc-num {
   display: flex;
@@ -47,8 +13,14 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
+.arc-num strong small {
+  font-size: 0.5em;
+  font-weight: 650;
+  color: var(--text-3);
+}
 .arc-num.big strong {
-  font-size: 64px;
+  font-size: 84px;
+  line-height: 0.95;
 }
 .arc-num strong.own {
   color: var(--accent);
@@ -56,13 +28,181 @@
 .arc-num strong.low {
   color: var(--loss);
 }
-.arc-num span {
+.arc-num > span {
   color: var(--text-3);
   font-size: 11.5px;
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.arc-kicker {
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- medals and history ---------- */
+
+.arc-medals {
+  display: inline-flex;
+  gap: 5px;
+}
+.arc-medal {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--surface-3, var(--surface-2));
+}
+.arc-medal.on {
+  box-shadow: none;
+}
+.arc-medal.bronze.on {
+  background: linear-gradient(135deg, #e0a36b, #a5672f);
+}
+.arc-medal.silver.on {
+  background: linear-gradient(135deg, #eef1f5, #9aa3b0);
+}
+.arc-medal.gold.on {
+  background: linear-gradient(135deg, #ffe27a, #e0a100);
+}
+.arc-spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 34px;
+  flex: 1;
+  min-width: 0;
+}
+.arc-spark span {
+  flex: 0 1 7px;
+  border-radius: 2px;
+  background: var(--surface-3, var(--surface-2));
+}
+.arc-spark span.top {
+  background: var(--accent);
+}
+
+/* ---------- lobby ---------- */
+
+.arc-art {
+  width: 96px;
+  height: 96px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text);
+  flex: none;
+}
+.arc-hero {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.arc-hero-daily {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 28px 32px;
+  border-radius: 24px;
+  background:
+    radial-gradient(70% 140% at 0% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 60%),
+    var(--surface);
+  overflow: hidden;
+}
+.arc-hero-daily .arc-art {
+  width: 168px;
+  height: 168px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  animation: arc-float 5s ease-in-out infinite;
+}
+.arc-hero-daily h2 {
+  margin: 6px 0 6px;
+  font-size: 40px;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.arc-hero-daily p {
+  margin: 0 0 18px;
+  max-width: 44ch;
+  color: var(--text-2);
+}
+.arc-hero-stats {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+  min-width: 190px;
+  padding: 28px;
+  border-radius: 24px;
+  background: var(--surface);
+}
+.arc-hero-stats .arc-num strong {
+  font-size: 44px;
+}
+
+.arc-lobby {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+}
+.arc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  transition: transform 0.2s var(--ease, ease);
+}
+.arc-card:hover {
+  transform: translateY(-3px);
+}
+.arc-card:hover .arc-art {
+  color: var(--accent);
+}
+.arc-card.locked .arc-art {
+  opacity: 0.45;
+}
+.arc-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.arc-lobby .arc-card h3 {
+  margin: 6px 0 0;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.arc-card p {
+  margin: 0;
+  flex: 1;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.arc-card-score {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin: 6px 0 4px;
+}
+.arc-card-score .arc-medals {
+  padding-bottom: 4px;
+}
+.arc-secs {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- a running round ---------- */
 
 .arc-bar {
   display: flex;
@@ -74,6 +214,29 @@
   margin: 0;
   font-size: 20px;
 }
+.arc-stage {
+  position: relative;
+}
+/* Nothing to study before the clock runs. */
+.arc-stage.wait .board,
+.arc-stage.wait .arc-target {
+  filter: blur(14px);
+}
+.arc-stage.done {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.arc-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 180px;
+  font-weight: 800;
+  color: var(--accent);
+  pointer-events: none;
+  animation: arc-count 0.65s var(--ease, ease) both;
+}
 .arc-hud {
   display: flex;
   flex-direction: column;
@@ -83,6 +246,20 @@
   display: flex;
   align-items: flex-end;
   gap: 28px;
+}
+.arc-num strong.pop {
+  animation: arc-pop 0.3s var(--ease, ease);
+  transform-origin: left bottom;
+}
+.arc-streak {
+  align-self: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  animation: arc-pop 0.3s var(--ease, ease);
 }
 .arc-lives {
   display: flex;
@@ -95,9 +272,13 @@
   height: 14px;
   border-radius: 50%;
   background: var(--surface-2);
+  transition: background 0.2s, transform 0.2s;
 }
 .arc-lives span.on {
   background: var(--loss);
+}
+.arc-lives span:not(.on) {
+  transform: scale(0.7);
 }
 .arc-time {
   height: 6px;
@@ -111,6 +292,9 @@
   border-radius: inherit;
   background: var(--accent);
   transition: width 0.25s linear;
+}
+.arc-time span.low {
+  background: var(--loss);
 }
 .arc-say {
   margin: 0;
@@ -127,22 +311,49 @@
   flex-direction: column;
   gap: 8px;
 }
+.arc-answers.row {
+  flex-direction: row;
+}
 .arc-answer {
-  min-height: 48px;
+  position: relative;
+  flex: 1;
+  min-height: 52px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 16px;
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  transition: transform 0.12s;
+}
+.arc-answer:active {
+  transform: scale(0.97);
+}
+.arc-answer.light,
+.arc-answer.dark {
+  min-height: 120px;
+  font-size: 20px;
+}
+.arc-answer.light {
+  background: #d5d9e2;
+  color: #1c2233;
+}
+.arc-answer.dark {
+  background: #5b6b86;
+  color: #fff;
 }
 .arc-answer.ok {
-  box-shadow: inset 0 0 0 2px var(--win);
-  color: var(--win);
+  box-shadow: inset 0 0 0 3px var(--win);
 }
 .arc-answer.bad {
-  box-shadow: inset 0 0 0 2px var(--loss);
+  box-shadow: inset 0 0 0 3px var(--loss);
+  animation: arc-shake 0.3s;
+}
+.arc-answer.ok:not(.light):not(.dark) {
+  color: var(--win);
+}
+.arc-answer.bad:not(.light):not(.dark) {
   color: var(--loss);
 }
 .arc-target {
@@ -152,31 +363,204 @@
   letter-spacing: -0.03em;
   text-align: center;
   color: var(--accent);
+  animation: arc-pop 0.25s var(--ease, ease);
+}
+.arc-target.big {
+  padding: 24px 0 8px;
+  font-size: 140px;
 }
 .arc-nocoords .coord {
   display: none;
 }
-.arc-over {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  margin-bottom: 14px;
+.arc-solo {
+  max-width: 520px;
+  margin: 0 auto;
 }
-.arc-over p {
-  margin: 0;
-  flex: 1;
-  font-weight: 650;
+.arc-solo .arc-say {
+  text-align: center;
+}
+
+/* ---------- result ---------- */
+
+.arc-over {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 16px;
+  padding: 28px 32px;
+  animation: arc-rise 0.35s var(--ease, ease) both;
+}
+.arc-over.record {
+  background:
+    radial-gradient(60% 160% at 0% 0%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 62%),
+    var(--surface);
+}
+.arc-over-main {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  gap: 10px 24px;
+}
+.arc-ribbon {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  animation: arc-pop 0.5s var(--ease, ease) 0.3s both;
+}
+.arc-over-medal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.arc-over-medal .arc-medal {
+  width: 22px;
+  height: 22px;
+}
+.arc-over-stats {
+  display: flex;
+  gap: 28px;
+}
+.arc-over-stats .arc-num strong {
+  font-size: 26px;
+}
+.arc-over-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@keyframes arc-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes arc-count {
+  0% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  30% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}
+@keyframes arc-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+@keyframes arc-shake {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+@keyframes arc-float {
+  50% {
+    transform: translateY(-6px) rotate(-2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arc-hero-daily .arc-art,
+  .arc-num strong.pop,
+  .arc-streak,
+  .arc-target,
+  .arc-answer.bad,
+  .arc-over,
+  .arc-ribbon {
+    animation: none;
+  }
 }
 
 @media (max-width: 860px) {
+  .arc-hero {
+    flex-direction: column;
+  }
+  .arc-hero-daily {
+    gap: 16px;
+    padding: 20px;
+  }
+  .arc-hero-daily .arc-art {
+    width: 96px;
+    height: 96px;
+    align-self: flex-start;
+  }
+  .arc-hero-daily h2 {
+    font-size: 28px;
+  }
+  .arc-hero-stats {
+    flex-direction: row;
+    gap: 36px;
+    padding: 18px 20px;
+  }
   .arc-lobby {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
   .arc-card {
-    min-height: 0;
+    padding: 14px;
   }
-  /* The score stays next to the board while playing. */
+  .arc-card .arc-art {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+  }
+  .arc-lobby .arc-card h3 {
+    font-size: 17px;
+  }
+  .arc-card p,
+  .arc-card .arc-spark {
+    display: none;
+  }
+  .arc-card-score {
+    justify-content: space-between;
+  }
   .arc-target {
     font-size: 56px;
+  }
+  .arc-target.big {
+    font-size: 110px;
+  }
+  .arc-count {
+    font-size: 120px;
+  }
+  .arc-over {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 20px;
+  }
+  .arc-num.big strong {
+    font-size: 64px;
+  }
+  .arc-over-actions {
+    flex-direction: row;
+  }
+  .arc-over-actions .btn {
+    flex: 1;
   }
 }
