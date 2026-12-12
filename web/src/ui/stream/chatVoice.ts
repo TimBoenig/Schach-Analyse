@@ -77,6 +77,12 @@ export const CLIPS = {
   ],
   leader: ["New leader on the board!", "Somebody just took first place!", "The leaderboard is heating up!"],
   bot_think: ["The bot is thinking.", "Let's see how the bot answers that.", "Did we just scare the bot?", "Hmm. The bot takes its time."],
+  // After every game, right after the result line, while the game stats show.
+  outro: [
+    "Want to check your own games like this? Go to endgameking dot com. It's free.",
+    "Want stats like these for your own games? Endgameking dot com.",
+    "See how you really play. Your own game stats, free, on endgameking dot com.",
+  ],
   site: [
     "Want to find your own mistakes? Try endgameking dot com, it's free.",
     "Analyse your own games for free on endgameking dot com.",
@@ -98,6 +104,8 @@ export type ClipKind = keyof typeof CLIPS;
 export interface Cue {
   clip: string | null;
   text: string;
+  /** A second line straight after this one (the site call after the result). */
+  then?: Cue;
 }
 
 /** Rotates through the variants so the voice does not sound like a loop. */
@@ -141,9 +149,10 @@ export function voiceLine(prev: ChatView | null, next: ChatView): Cue | null {
   const n = next.sans.length + next.level;
   if (next.result && !prev?.result) {
     const r = next.result;
-    if (r.chatWon === true) return cue("win", n, `The chat wins! Next up: ${r.next}. Follow to see the next fight.`);
-    if (r.chatWon === false) return cue("loss", n, `${r.text}. Rematch in a few seconds. You can do this, chat!`);
-    return cue("draw", n, `${r.text}. Nobody wins this one. Next up: ${r.next}.`);
+    const then = cue("outro", n);
+    if (r.chatWon === true) return { ...cue("win", n, `The chat wins! Next up: ${r.next}. Follow to see the next fight.`), then };
+    if (r.chatWon === false) return { ...cue("loss", n, `${r.text}. Rematch in a few seconds. You can do this, chat!`), then };
+    return { ...cue("draw", n, `${r.text}. Nobody wins this one. Next up: ${r.next}.`), then };
   }
   if (!prev) return null;
   if (prev.result && !next.result && next.sans.length === 0) {
@@ -227,7 +236,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
   const queued = useRef(0);
   const clips = useRef<Set<string>>(new Set());
   const playing = useRef<HTMLAudioElement | null>(null);
-  const waiting = useRef<string | null>(null);
+  const waiting = useRef<string[]>([]);
   const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
@@ -265,15 +274,15 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
     if (!on || !line) return;
 
     if (clips.current.size) {
-      if (!line.clip || !clips.current.has(line.clip)) return;
+      const ids = [line.clip, line.then?.clip].filter((id): id is string => !!id && clips.current.has(id));
+      if (!ids.length) return;
       const play = (id: string) => {
         const el = new Audio(`/stream-voice/${id}.mp3`);
         playing.current = el;
         duckMusic(true);
         el.onended = el.onerror = () => {
           playing.current = null;
-          const nextId = waiting.current;
-          waiting.current = null;
+          const nextId = waiting.current.shift();
           if (nextId) play(nextId);
           else duckMusic(false);
         };
@@ -283,9 +292,12 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
           setBlocked(true);
         });
       };
-      // One clip may wait behind the one playing; a newer one replaces it so the voice never lags the board.
-      if (playing.current) waiting.current = line.clip;
-      else play(line.clip);
+      // Only the newest cue waits behind the one playing (older waiting ones are dropped), so the voice never lags the board.
+      if (playing.current) waiting.current = ids;
+      else {
+        waiting.current = ids.slice(1);
+        play(ids[0]);
+      }
       return;
     }
 
@@ -296,7 +308,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
       synth.cancel();
       queued.current = 0;
     }
-    const u = new SpeechSynthesisUtterance(line.text);
+    const u = new SpeechSynthesisUtterance(line.then ? `${line.text} ${line.then.text}` : line.text);
     const voice = pickVoice(synth.getVoices(), wanted);
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? "en-US";

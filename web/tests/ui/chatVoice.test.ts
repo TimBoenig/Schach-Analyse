@@ -61,6 +61,8 @@ describe("voiceLine", () => {
     const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil" };
     expect(line(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
     expect(line(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
+    // The result line is followed by the site call while the game stats show.
+    expect(voiceLine(view(["e4"]), view(["e4"], { result }))?.then?.clip).toMatch(/^outro_[123]$/);
     expect(line(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("New round! Chat versus Mia. Three, two, one, go!");
   });
 });
