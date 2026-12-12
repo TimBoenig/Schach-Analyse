@@ -9304,4 +9304,10 @@ export const EN: Record<string, string> = {
   "Du erscheinst als „{name}“ mit deinen Rekorden. Austreten geht jederzeit.": "You appear as “{name}” with your records. You can leave at any time.",
   "Ohne Anzeigenamen erscheinst du als „Spieler“ mit Kennung. Den Namen legst du unter Konto fest. Austreten geht jederzeit.": "Without a display name you appear as “Player” with an ID. Set the name under Account. You can leave at any time.",
   "Noch niemand hier. Hol dir Platz 1.": "Nobody here yet. Grab first place.",
+  "Partie-Auswertung": "Game review",
+  "Nur zum Analysieren: diese Partie landet nicht in deinen Partien.": "Analysis only: this game is not added to your games.",
+  "Starte die Engine, um die Partie auszuwerten.": "Start the engine to review the game.",
+  "{0} von {1} Zügen bewertet …": "{0} of {1} moves rated …",
+  "Einige Züge konnten nicht bewertet werden.": "Some moves could not be rated.",
+  "Tippe auf ein Symbol, um zu diesen Zügen zu springen.": "Tap a badge to jump to those moves.",
 };
