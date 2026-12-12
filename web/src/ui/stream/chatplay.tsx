@@ -158,14 +158,20 @@ export function ChatPlay({ query }: { query: string }) {
                 </span>
               </div>
             </header>
-            <div class="cp-ladder">
-              <span>Beat all {LADDER.length} bots</span>
-              {LADDER.map((_, i) => (
-                <i key={i} class={i < view.level ? "done" : i === view.level ? "now" : ""}>
-                  {i + 1}
-                </i>
-              ))}
-            </div>
+            {view.tip && !view.result ? (
+              <div class="cp-pop" key={view.tip}>
+                {view.tip}
+              </div>
+            ) : (
+              <div class="cp-ladder">
+                <span>Beat all {LADDER.length} bots</span>
+                {LADDER.map((_, i) => (
+                  <i key={i} class={i < view.level ? "done" : i === view.level ? "now" : ""}>
+                    {i + 1}
+                  </i>
+                ))}
+              </div>
+            )}
 
             {!view.result && (
               <section class={`cp-strip ${view.phase}`}>
@@ -255,9 +261,9 @@ export function ChatPlay({ query }: { query: string }) {
                   {view.result.mvp.length > 0 && (
                     <div class="cp-mvp">
                       <span>Best voters</span>
-                      {view.result.mvp.map((n, i) => (
-                        <b key={n}>
-                          {i + 1}. {n}
+                      {view.result.mvp.map((l, i) => (
+                        <b key={l.name}>
+                          {i + 1}. {l.name} <em>{l.pts}</em>
                         </b>
                       ))}
                     </div>
@@ -269,6 +275,23 @@ export function ChatPlay({ query }: { query: string }) {
                 </div>
               )}
             </div>
+
+            {!view.result && (
+              <div class="cp-lb">
+                {view.leaders.length ? (
+                  <>
+                    <span>Top chat</span>
+                    {view.leaders.map((l, i) => (
+                      <b key={l.name}>
+                        {i + 1}. {l.name} <em>{l.pts}</em>
+                      </b>
+                    ))}
+                  </>
+                ) : (
+                  <span>Good moves score points: Brilliant 5 · Great 3 · Best 2</span>
+                )}
+              </div>
+            )}
 
             {follow && (
               <div class="cp-follow" key={follow.id}>

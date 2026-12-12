@@ -101,6 +101,47 @@ export const VERDICT_TEXT: Record<string, string> = {
   Blunder: "BLUNDER",
 };
 
+/** Points for the viewers who voted for the chat's move, by its verdict; inaccuracies and worse give none. */
+export const VERDICT_POINTS: Record<string, number> = { Brilliant: 5, Great: 3, Best: 2, Excellent: 1, Good: 1, Book: 1 };
+
+/** Gives every backer of a judged move its points; returns the points per backer. */
+export function award(scores: Map<string, number>, backers: string[], cls: string): number {
+  const pts = VERDICT_POINTS[cls] ?? 0;
+  if (pts) for (const u of backers) scores.set(u, (scores.get(u) ?? 0) + pts);
+  return pts;
+}
+
+export interface Leader {
+  name: string;
+  pts: number;
+}
+
+/** The top `n` viewers by points, shown by their screen name (rude names and links left out). */
+export function ranking(scores: Map<string, number>, names: Map<string, string>, n: number): Leader[] {
+  return [...scores.entries()]
+    .filter(([, pts]) => pts > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([u, pts]) => ({ name: screenName(names.get(u) ?? u) ?? "", pts }))
+    .filter((l) => l.name)
+    .slice(0, n);
+}
+
+/**
+ * The short pop-up line number `i` of the stream: mostly what keeps viewers watching, every third
+ * one the site. No rewards for likes or follows (TikTok's LIVE rules), and the site not too often.
+ */
+export function tipText(i: number, ctx: { botName: string; level: number }): string {
+  const site = ["Analyse your own games free at endgameking.com", "Find your biggest weaknesses at endgameking.com"];
+  const stay = [
+    `Can the chat beat ${ctx.botName}? Type your move!`,
+    `Bot ${ctx.level + 1} of ${LADDER.length}. Every win brings a stronger bot.`,
+    "Good moves score points: Brilliant 5, Great 3, Best 2",
+    "Every chat move is rated like a real game review",
+    "Type moves like e4, Nf3 or O-O in the chat",
+  ];
+  return i % 3 === 2 ? site[Math.floor(i / 3) % site.length] : stay[(i - Math.floor(i / 3)) % stay.length];
+}
+
 /** Ladder step after a game: a win climbs one bot (the top stays the top), anything else stays. */
 export function nextLevel(level: number, chatWon: boolean): number {
   return chatWon ? Math.min(level + 1, LADDER.length - 1) : level;
