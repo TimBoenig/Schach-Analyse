@@ -50,3 +50,7 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 | **lite** | Build what was asked. Name the smaller option in one line and let the user pick. |
 | **full** | The rules above. Default. |
 | **ultra** | Also question the request: before building, push back on any part the need does not justify. |
+
+## Videos
+
+A promo video is one command, not new code: `python scripts/video.py make RECIPE --seed N` (recipes: `python scripts/video.py list`, shots: `python scripts/video.py shots`). Judge it from the printed storyboard; look at a contact sheet (`sheet`) only when a shot is new. For a new idea write a recipe or a plan (JSON) from existing shots first, and add a shot to `web/video/director.ts` only when no existing one fits.
