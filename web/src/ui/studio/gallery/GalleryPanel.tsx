@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { StudioProject } from "../model";
 import { dec, t } from "../../../i18n";
 import { Icon } from "../studioIcons";
-import { findPresets, GALLERY_GROUPS, presetById, presetTarget, PRESET_DRAG_TYPE, PRESETS, type GalleryGroup, type Preset } from "./presets";
+import { findPresets, GALLERY_GROUPS, presetById, presetTarget, PRESET_DRAG_TYPE, PRESETS, promoWanted, setPromoWanted, type GalleryGroup, type Preset } from "./presets";
 import { cachedThumb, playPreview, thumbFor, thumbSize } from "./thumbs";
 import "./gallery.css";
 
@@ -37,6 +37,7 @@ export function GalleryPanel({ project, time, onInsert, onUndo }: { project: Stu
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [done, setDone] = useState<{ name: string; at: number } | null>(null);
+  const [promo, setPromo] = useState(promoWanted);
   const shown = useMemo(() => {
     if (tab === "recent") return recent.map((id) => presetById(id)).filter((p): p is Preset => !!p && findPresets("all", query, [p]).length > 0);
     return findPresets(tab, query);
@@ -77,6 +78,12 @@ export function GalleryPanel({ project, time, onInsert, onUndo }: { project: Stu
         </select>
       </div>
       {group && <p class="gx-hint">{group.hint()}</p>}
+      {(tab === "templates" || tab === "all") && (
+        <label class="gx-promo">
+          <input type="checkbox" checked={promo} onChange={(e) => (setPromoWanted(e.currentTarget.checked), setPromo(e.currentTarget.checked))} />
+          {t("Vorlagen enden mit EndGameKing-Werbung")}
+        </label>
+      )}
       <div class="gx-scroll" style={{ "--gx-ratio": `${tw} / ${th}` }}>
         {!shown.length && <p class="gx-empty">{query ? t("Nichts passt zu „{q}“.", { q: query }) : t("Noch nichts benutzt. Eingefügte Vorlagen erscheinen hier.")}</p>}
         {sections.map(({ g, list }) => (

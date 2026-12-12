@@ -7,7 +7,7 @@ export interface MotionMeta {
   name: string;
   desc: string;
   /** Gallery group. */
-  group: "screen" | "models" | "graphics" | "text" | "story" | "intros";
+  group: "screen" | "models" | "graphics" | "text" | "story" | "worlds" | "intros";
   /** Sample words: main line and second line (what each means is in the painter's comment). */
   text: string;
   sub: string;
@@ -104,6 +104,15 @@ export const MOTION = {
   introneon: m("intros", "Intro: neon night", "A neon grid floor, a glowing piece, the title flickering on like a sign", "queen; Mate in 4", "Do not blink", 0, 1, 0.5, 2, "intro opener start synthwave"),
   introhaunt: m("intros", "Intro: haunted", "Fog under a red moon, eyes that open, lightning, a shivering title", "knight; The trap", "Nobody gets out", 0, 1, 0.5, 2, "intro opener start horror scary dark spooky"),
   introchalk: m("intros", "Intro: chalkboard", "A board sketched in chalk, the title written and underlined", "bishop; The Italian Game", "Three moves to learn first", 0, 1, 0.5, 2, "intro opener start lesson school"),
+  // ---- 3D worlds with a moving camera and no board (motion/worldFx.ts; parts of the main text are separated by ";")
+  graveyard: m("worlds", "Graveyard flight", "The camera flies low between graves to a ghost piece", "king; Here lies; your rating", "", 0, 1, 0.5, 1.9, "spooky halloween horror ghost camera"),
+  haunted: m("worlds", "Haunted orbit", "The camera circles a dark king with red eyes, candles and ghost pawns", "king; He never resigned", "", 0, 1, 0.5, 1.6, "spooky halloween horror candles camera"),
+  ghostrise: m("worlds", "Rise from the grave", "A ghost piece climbs out of its grave, the camera cranes up, bats scatter", "queen; She came back; for your king", "", 0, 1, 0.5, 1.9, "spooky halloween horror bats camera"),
+  abyss: m("worlds", "Into the abyss", "A dive down a turning shaft after falling pieces, eyes at the bottom", "pawn; No way back", "", 0, 1, 0.5, 1.4, "spooky halloween horror fall tunnel camera"),
+  xmastree: m("worlds", "Christmas tree orbit", "The camera spirals up a tree of lights with a golden king as its star", "Merry Checkmas; from EndGameKing", "", 0, 1, 0.5, 2.2, "christmas xmas winter snow santa camera"),
+  xmassleigh: m("worlds", "Sleigh ride", "Three knights pull the king's sleigh across the moon", "Santa's gambit; Delivering checkmates all night", "", 0, 1, 0.5, 1.5, "christmas xmas winter snow santa reindeer"),
+  xmasgift: m("worlds", "Gift reveal", "A present bursts open and a golden piece rises out of the light", "queen; Unwrap your best move; Free game review", "", 0, 1, 0.5, 2.2, "christmas xmas winter snow present"),
+  kingsign: m("worlds", "EndGameKing sign", "The closing sign: a golden king, the name, a line and the address (mood: night or snow)", "EndGameKing; Find the blunders that haunt you; endgameking.com; night", "", 0, 1, 0.5, 2.4, "promo brand outro advert site"),
   followask: m("graphics", "Follow card", "A paper card with a request and two buttons that both mean yes", "Follow EndGameKing", "Accept | YES", 1.5, 0.36, 0.4, 1, "follow outro meme"),
 } as const satisfies Record<string, MotionMeta>;
 
