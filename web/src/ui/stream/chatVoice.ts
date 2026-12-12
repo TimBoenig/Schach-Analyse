@@ -84,17 +84,28 @@ export function voiceLine(prev: ChatView | null, next: ChatView): string | null 
   return chatMoveLine(next.sans[ply], Boolean(next.hero?.assisted), n);
 }
 
-function englishVoice(): SpeechSynthesisVoice | null {
-  const all = window.speechSynthesis.getVoices();
-  return all.find((v) => v.lang === "en-US" && v.localService) ?? all.find((v) => v.lang.startsWith("en")) ?? null;
+// Natural/neural voices (Edge "Online (Natural)", Chrome "Google", Apple "Premium"/"Enhanced") sound far less robotic than the old SAPI ones.
+const GOOD = /natural|neural|online|google|premium|enhanced|siri/i;
+
+/** The best English voice, or the one whose name contains `wanted` (`?voicename=` in the page address). */
+export function pickVoice<V extends { name: string; lang: string }>(all: V[], wanted: string): V | null {
+  const en = all.filter((v) => v.lang.toLowerCase().startsWith("en"));
+  if (wanted) {
+    const hit = all.find((v) => v.name.toLowerCase().includes(wanted.toLowerCase()));
+    if (hit) return hit;
+  }
+  const rank = (v: V) => (GOOD.test(v.name) ? 0 : 2) + (/^en[-_]us$/i.test(v.lang) ? 0 : 1);
+  return [...en].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
 /**
- * Speaks each new move, the analysis badge on the chat's move, the last five seconds and the result. `?voice=0` in the page address turns it off.
+ * Speaks each new move, the analysis badge on the chat's move, the last five seconds and the result. `?voice=0` in the page address turns it off, `?voicename=aria` picks a voice by name.
  * Returns true while the browser blocks speech until someone taps or clicks the page once.
  */
 export function useChatVoice(view: ChatView | null, query: string): boolean {
-  const on = new URLSearchParams(query.replace(/^\?/, "")).get("voice") !== "0" && typeof window !== "undefined" && "speechSynthesis" in window;
+  const q = new URLSearchParams(query.replace(/^\?/, ""));
+  const on = q.get("voice") !== "0" && typeof window !== "undefined" && "speechSynthesis" in window;
+  const wanted = q.get("voicename") ?? "";
   const prev = useRef<ChatView | null>(null);
   const queued = useRef(0);
   const [blocked, setBlocked] = useState(false);
@@ -124,10 +135,10 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
       queued.current = 0;
     }
     const u = new SpeechSynthesisUtterance(line);
-    const voice = englishVoice();
+    const voice = pickVoice(synth.getVoices(), wanted);
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? "en-US";
-    u.rate = 1.1;
+    u.rate = 1;
     u.onend = () => (queued.current = Math.max(0, queued.current - 1));
     u.onerror = (e) => {
       queued.current = Math.max(0, queued.current - 1);
@@ -135,7 +146,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
     };
     queued.current++;
     synth.speak(u);
-  }, [view, on]);
+  }, [view, on, wanted]);
 
   return on && blocked;
 }

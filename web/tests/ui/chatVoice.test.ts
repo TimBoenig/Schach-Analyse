@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatView } from "../../src/ui/stream/chatGame";
-import { spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
+import { pickVoice, spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
 
 const view = (sans: string[], extra: Partial<ChatView> = {}): ChatView =>
   ({ sans, chatColor: "white", botName: "Emil", level: 0, phase: "bot", left: 0, voters: 0, hero: null, verdict: null, result: null, ...extra }) as ChatView;
@@ -59,5 +59,23 @@ describe("voiceLine", () => {
     expect(voiceLine(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
     expect(voiceLine(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
     expect(voiceLine(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("New game! Chat versus Mia. Type your moves in the chat!");
+  });
+});
+
+describe("pickVoice", () => {
+  const voices = [
+    { name: "Microsoft David - English (United States)", lang: "en-US" },
+    { name: "Microsoft Katja - German", lang: "de-DE" },
+    { name: "Microsoft Sonia Online (Natural) - English (United Kingdom)", lang: "en-GB" },
+    { name: "Microsoft Aria Online (Natural) - English (United States)", lang: "en-US" },
+  ];
+  it("prefers a natural US voice over the robotic default", () => {
+    expect(pickVoice(voices, "")?.name).toMatch(/Aria/);
+    expect(pickVoice(voices.slice(0, 3), "")?.name).toMatch(/Sonia/);
+  });
+  it("takes the voice named in the address, and falls back when it is missing", () => {
+    expect(pickVoice(voices, "sonia")?.name).toMatch(/Sonia/);
+    expect(pickVoice(voices, "nobody")?.name).toMatch(/Aria/);
+    expect(pickVoice([{ name: "Katja", lang: "de-DE" }], "")).toBeNull();
   });
 });
