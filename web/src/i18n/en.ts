@@ -9214,4 +9214,9 @@ export const EN: Record<string, string> = {
   "Wie viele Schachgebote gibt es?": "How many checks are there?",
   "Bring den Springer auf das markierte Feld. Tippe Sprung für Sprung.": "Get the knight to the marked square. Tap jump by jump.",
   "Ist dieses Feld hell oder dunkel?": "Is this square light or dark?",
+  "Kurz aufwärmen?": "A quick warm-up?",
+  "Sieben Minispiele gegen die Uhr, eine Runde dauert keine Minute.": "Seven mini games against the clock, a round takes less than a minute.",
+  "Zur Arcade": "To the arcade",
+  "Die nächsten Stellungen": "The next positions",
+  "Als Erstes": "First up",
 };

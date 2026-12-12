@@ -231,7 +231,7 @@ export function PuzzleTeaser() {
   if (!s) return null;
   const today = s.days[localDay()]?.[0] ?? 0;
   return (
-    <section class="card span-12 pz-teaser">
+    <section class="card span-6 pz-teaser">
       <div>
         <div class="card-title">{t("Puzzles von Lichess")}</div>
         <p class="small faint">{today ? t("Heute schon {n} Puzzles. Noch eins?", { n: today }) : t("Kurz und leicht zum Einstieg: ein Puzzle dauert keine Minute.")}</p>

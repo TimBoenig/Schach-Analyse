@@ -564,3 +564,23 @@
     flex: 1;
   }
 }
+
+/* Training > Heute: the way into the arcade. */
+.arc-teaser {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.arc-teaser .arc-art {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+}
+.arc-teaser > div {
+  flex: 1;
+  min-width: 0;
+}
+.arc-teaser h3,
+.arc-teaser p {
+  margin: 0;
+}
