@@ -1,10 +1,10 @@
 {
-  "about": "Christmas, 28 s, one story: Santa checked your games, you are on the naughty list, his gift is a coach that finds every blunder, EndGameKing sign. Silent: add your song with --music",
+  "about": "Christmas, 28 s, one story: Santa checked your games, you are on the naughty list, his gift is a coach that finds your blunders, EndGameKing sign. Silent: add your song with --music",
   "shots": [
     { "shot": "xmassleigh", "text": "Santa checked; every game you played this year", "seconds": 4.6 },
-    { "shot": "xmastree", "text": "Naughty list; 147 blunders", "seconds": 4.6 },
+    { "shot": "xmastree", "text": "Naughty list; all your blunders", "seconds": 4.6 },
     { "shot": "xmasgift", "text": "queen; So he got you; a gift", "seconds": 4.8 },
-    { "shot": "xmastree", "text": "A coach; that finds every blunder", "seconds": 4, "offset": 2.5 },
+    { "shot": "xmastree", "text": "A coach; that finds your blunders", "seconds": 4, "offset": 2.5 },
     { "shot": "xmassleigh", "text": "Free; for every game you play", "seconds": 4, "offset": 2 },
     { "shot": "kingsign", "text": "EndGameKing; Get on next year's nice list; endgameking.com; snow", "seconds": 6 }
   ]
