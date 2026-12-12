@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { lineScoreWhite } from "../../src/domain/analyzer";
-import { accClass, balanceText, loadedAgo, monthLabel, outcomeFor, shortOpening, splitProof, streakText } from "../../src/ui/labels";
+import { accClass, balanceText, loadedAgo, monthLabel, playedAgo, outcomeFor, shortOpening, splitProof, streakText } from "../../src/ui/labels";
 
 describe("game list labels", () => {
   it.each([
@@ -59,6 +59,8 @@ describe("player freshness", () => {
     expect(loadedAgo(new Date(2026, 10, 5, 0, 30).getTime(), now)).toBe("heute geladen");
     expect(loadedAgo(new Date(2026, 10, 4, 23, 30).getTime(), now)).toBe("gestern geladen");
     expect(loadedAgo(new Date(2026, 10, 1, 12, 0).getTime(), now)).toBe("vor 4 Tagen geladen");
+    expect(playedAgo(new Date(2026, 10, 4, 23, 30).getTime(), now)).toBe("zuletzt gestern gespielt");
+    expect(playedAgo(new Date(2026, 10, 1, 12, 0).getTime(), now)).toBe("zuletzt vor 4 Tagen gespielt");
   });
 });
 
