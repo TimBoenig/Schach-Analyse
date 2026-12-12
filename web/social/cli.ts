@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { EN } from "../src/i18n/en";
 import { setLangNow } from "../src/i18n";
 import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
-import { fetchNews, newsDraft, newsKey } from "./news";
+import { fetchNews, newsDraft, newsKey, withPhotos } from "./news";
 import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
 import { startEngine } from "./engine";
 import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
@@ -77,7 +77,9 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
     // Slot 2: current chess news when there is something fresh, at most every third draft.
     if (count >= 2 && !history.formats.slice(0, 3).includes("news")) {
       const news = (await fetchNews()).filter((i) => !taken().has(newsKey(i)));
-      if (news[0]) drafts.push(newsDraft(news[0], recent(), news.slice(1)));
+      // Live boards fill the slideshow; a headline gets up to 3 more headlines, every slide with its own photo.
+      const shown = news[0] ? await withPhotos(news[0].games?.length ? [news[0]] : [news[0], ...news.slice(1).filter((i) => !i.games?.length).slice(0, 3)]) : [];
+      if (shown[0]) drafts.push(newsDraft(shown[0], recent(), shown.slice(1)));
     }
     // Further slots: traps and legends, alternating, never one twice.
     while (drafts.length < count) {
