@@ -5,7 +5,7 @@ import type { ChatView } from "../../src/ui/stream/chatGame";
 import { spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
 
 const view = (sans: string[], extra: Partial<ChatView> = {}): ChatView =>
-  ({ sans, chatColor: "white", botName: "Emil", hero: null, result: null, ...extra }) as ChatView;
+  ({ sans, chatColor: "white", botName: "Emil", level: 0, phase: "bot", left: 0, voters: 0, hero: null, verdict: null, result: null, ...extra }) as ChatView;
 
 describe("spokenSan", () => {
   it("says pieces, captures, checks, castling and promotion", () => {
@@ -20,19 +20,39 @@ describe("spokenSan", () => {
 });
 
 describe("voiceLine", () => {
-  it("reads the chat's and the bot's moves", () => {
-    expect(voiceLine(view([]), view(["e4"]))).toBe("Chat plays e4.");
-    expect(voiceLine(view(["e4"]), view(["e4", "Nc6"]))).toBe("Emil: knight c6.");
-    expect(voiceLine(view(["e4"], { chatColor: "black" }), view(["e4", "e5"], { chatColor: "black", hero: { name: "Lucena", san: "e5", count: 0, assisted: true } }))).toBe("Lucena plays e5 for the chat.");
+  it("reads the chat's and the bot's moves, with drama for captures and mate", () => {
+    expect(voiceLine(view([]), view(["e4"]))).toMatch(/e4/);
+    expect(voiceLine(view(["e4"]), view(["e4", "Nc6"]))).toMatch(/^Emil.*knight c6\.$/);
+    expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))).toMatch(/e takes d5/);
+    expect(voiceLine(view(["f3", "e5", "g4"]), view(["f3", "e5", "g4", "Qh4#"]))).toBe("Emil plays queen h4, checkmate! Got you, chat!");
+    expect(voiceLine(view(["e4"], { chatColor: "black" }), view(["e4", "e5"], { chatColor: "black", hero: { name: "Lucena", san: "e5", count: 0, assisted: true } }))).toMatch(/Lucena plays e5/);
+  });
+  it("rotates the wording", () => {
+    const a = voiceLine(view([]), view(["e4"]));
+    const b = voiceLine(view(["e4", "e5"]), view(["e4", "e5", "d4"]));
+    expect(a?.replace("e4", "X")).not.toBe(b?.replace("d4", "X"));
+  });
+  it("shouts the badge on the chat's move only while it is the last move", () => {
+    const before = view(["e4"]);
+    expect(voiceLine(before, view(["e4"], { verdict: { ply: 0, cls: "Blunder", san: "e4" } }))).toMatch(/[Bb]lunder/);
+    expect(voiceLine(before, view(["e4"], { verdict: { ply: 0, cls: "Good", san: "e4" } }))).toBeNull();
+    // Arrives after the bot already answered: stays quiet, the bot's move is read instead.
+    expect(voiceLine(before, view(["e4", "e5"], { verdict: { ply: 0, cls: "Best", san: "e4" } }))).toMatch(/^Emil/);
+  });
+  it("calls the last five seconds once, only when someone voted", () => {
+    expect(voiceLine(view([], { phase: "vote", left: 5200, voters: 2 }), view([], { phase: "vote", left: 4900, voters: 2 }))).toMatch(/[Ff]ive seconds|Last chance/);
+    expect(voiceLine(view([], { phase: "vote", left: 4900, voters: 2 }), view([], { phase: "vote", left: 4600, voters: 2 }))).toBeNull();
+    expect(voiceLine(view([], { phase: "vote", left: 5200 }), view([], { phase: "vote", left: 4900 }))).toBeNull();
   });
   it("stays quiet without a new move and on a reload's replay", () => {
     expect(voiceLine(null, view(["e4", "e5"]))).toBeNull();
     expect(voiceLine(view(["e4"]), view(["e4"]))).toBeNull();
     expect(voiceLine(view([]), view(["e4", "e5", "Nf3"]))).toBeNull();
   });
-  it("reads the result once", () => {
-    const result = { text: "Chat wins by checkmate", chatWon: true, mvp: [], next: "Mia" };
-    expect(voiceLine(view(["e4"]), view(["e4"], { result }))).toBe("Chat wins by checkmate. Next up: Mia.");
+  it("reads the result once and announces the new game", () => {
+    const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil" };
+    expect(voiceLine(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
     expect(voiceLine(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
+    expect(voiceLine(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("New game! Chat versus Mia. Type your moves in the chat!");
   });
 });
