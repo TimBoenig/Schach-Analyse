@@ -11,6 +11,7 @@ import { BRAND_DOMAIN } from "../../brand";
 import { LADDER, screenName } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
 import { startChatGame, type ChatView } from "./chatGame";
+import { useChatVoice } from "./chatVoice";
 import { logoSrc } from "./parts";
 
 const W = 1080;
@@ -61,6 +62,7 @@ export function ChatPlay({ query }: { query: string }) {
   const [follow, setFollow] = useState<{ name: string; id: number } | null>(null);
   const [evalOn, setEvalOn] = useState(false);
   const game = useRef<ReturnType<typeof startChatGame> | null>(null);
+  const voiceBlocked = useChatVoice(view, query);
 
   useEffect(() => {
     document.title = "Chat vs Bot";
@@ -248,6 +250,7 @@ export function ChatPlay({ query }: { query: string }) {
               </div>
             )}
             {(online === false || bridgeDown) && <div class="cp-offline">{online === false ? "Chat reconnecting" : "Waiting for the TikTok chat"}</div>}
+            {voiceBlocked && <div class="cp-offline">Click the board once to turn on the voice</div>}
             {!cfg.room && !cfg.demo && <div class="cp-offline">No room code: open this page from the stream setup</div>}
           </>
         )}
