@@ -25,10 +25,8 @@ import {
   type MomentumRow,
   pairForecast,
   type Ranking,
-  SEASON_MIN_GAMES,
   seasonOf,
   type TrackedPlayer,
-  WEEK_MIN_GAMES,
   weekEndOf,
   weekNumber,
   weekStartOf,
@@ -403,18 +401,18 @@ export function SaisonPage({ players, games, me }: { players: TrackedPlayer[]; g
   const records = useMemo(() => groupRecords(group, games, fmt, date), [group, games, fmt, date]);
 
   const season = seasonOf(now);
-  const table = useMemo(() => ligaTable(league, season.from, season.to, SEASON_MIN_GAMES), [league, season.from]);
+  const table = useMemo(() => ligaTable(league, season.from, season.to), [league, season.from]);
   // Who won what so far: the finished weeks of this month, then the champions of the months before.
   const winners = useMemo(() => {
     const out: { label: string; name: string; id: string; points: number }[] = [];
-    const first = (from: number, to: number, min: number) => ligaTable(league, from, to, min).find((r) => r.rank === 1);
+    const first = (from: number, to: number) => ligaTable(league, from, to).find((r) => r.rank === 1 && r.points > 0);
     for (let from = weekStartOf(weekStartOf(now) - 86400); weekEndOf(from) > season.from; from = weekStartOf(from - 86400)) {
-      const w = first(from, weekEndOf(from), WEEK_MIN_GAMES);
+      const w = first(from, weekEndOf(from));
       if (w) out.push({ label: t("Woche {n}", { n: weekNumber(from) }), name: w.name, id: w.id, points: w.points });
     }
     let s = seasonOf(season.from - 86400);
     for (let k = 0; k < PAST_SEASONS; k++, s = seasonOf(s.from - 86400)) {
-      const w = first(s.from, s.to, SEASON_MIN_GAMES);
+      const w = first(s.from, s.to);
       if (w) out.push({ label: t("Meister {month}", { month: new Date(s.from * 1000).toLocaleDateString(locale(), { month: "long" }) }), name: w.name, id: w.id, points: w.points });
     }
     return out;
@@ -430,7 +428,7 @@ export function SaisonPage({ players, games, me }: { players: TrackedPlayer[]; g
       </div>
     );
   }
-  const stand = standing(table, SEASON_MIN_GAMES);
+  const stand = standing(table);
   const mine = table.find((r) => r.is_me);
   const month = new Date(season.from * 1000).toLocaleDateString(locale(), { month: "long", year: "numeric" });
   return (
@@ -439,7 +437,7 @@ export function SaisonPage({ players, games, me }: { players: TrackedPlayer[]; g
         kicker={`${t("Saison {month}", { month })} · ${t("noch {n} Tage", { n: Math.ceil((season.to - now) / 86400) })}`}
         title={stand.title}
         sub={stand.sub}
-        aside={<HeroStat big={mine && !mine.no_level && mine.games ? pts(mine.points) : "–"} label={t("Liga-Punkte")} sub={plural(mine?.games ?? 0, t("Partie"), t("Partien"))} />}
+        aside={<HeroStat big={mine?.games ? pts(mine.points) : "–"} label={t("Liga-Punkte")} sub={plural(mine?.games ?? 0, t("Partie"), t("Partien"))} />}
       />
       <section class="card tile span-7">
         <div class="tile-head">

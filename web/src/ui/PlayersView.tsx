@@ -389,7 +389,7 @@ function LigaStart({ players, games, me, onAdd }: { players: TrackedPlayer[]; ga
           <IconPlayers />
         </span>
         <h3>{t("Starte deine eigene Liga")}</h3>
-        <p>{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Jede Woche spielt ihr um Liga-Punkte, am Sonntag steht fest, wer vorn liegt.")}</p>
+        <p>{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Jeder Sieg bringt Liga-Punkte, Niederlagen kosten nichts. Am Sonntag steht fest, wer die Woche gewinnt.")}</p>
         <button class="btn primary" onClick={() => onAdd(null)}>
           <IconPlus /> {t("Freunde hinzufügen")}
         </button>
@@ -699,15 +699,11 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
   // The week duel of the two (friends only): this week's points and the record of the past weeks.
   const week = useMemo(() => {
     if (!player?.friend || !me.length) return null;
-    const [a, b] = ligaPlayers(
-      [
-        { id: "ich", name: t("Du"), is_me: true, usernames: me },
-        { id, name: player.name, is_me: false, usernames: names },
-      ],
-      games,
-    );
-    return weekDuels(a, b, Date.now() / 1000);
-  }, [games, me, namesKey, player?.friend, player?.name, id]);
+    // The whole league, as on the league page: games against any member count double.
+    const league = ligaPlayers([{ id: "ich", name: t("Du"), is_me: true, usernames: me }, ...rankedFriends([...players.filter((p) => p.id !== id), player]).map((p) => ({ id: p.id, name: p.name, is_me: false, usernames: playerUsernames(p) }))], games);
+    const them = league.find((p) => p.id === id);
+    return them ? weekDuels(league[0], them, Date.now() / 1000) : null;
+  }, [games, me, namesKey, player?.friend, player?.name, id, players]);
 
   if (!player) {
     return (

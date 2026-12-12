@@ -1,14 +1,16 @@
-// Liga-Punkte: one value per rated game, summed per week and per season.
+// Liga-Punkte: whole points per league game, summed per week and per season.
 //
-// points = LIGA_K × (score − expected), as in Elo. The expectation comes from
-// the player's own level: the results performance (see strength.ts) of their
-// league games in the LEVEL_DAYS before the week of the game began. The level
-// is fixed at the week's start, so a finished week never changes afterwards,
-// and it rests on the player's own games only, so nobody's points depend on
-// who else is in the league or on which games happen to be analysed.
+// A win brings WIN_MIN to LIGA_K points: LIGA_K × (1 − expected), so 10 against
+// an equal opponent, more against a stronger one. A draw brings half, a loss
+// nothing: playing never costs points. Only the WEEK_BEST best games of a week
+// count, so more games only improve a week, and a game against another league
+// member counts double. The expectation comes from the player's own level: the
+// results performance (see strength.ts) of their league games in the LEVEL_DAYS
+// before the week of the game began, or their rating in the game while they
+// have no level yet. A finished week never changes afterwards.
 //
 // The rules are the same for everyone and ignore personal settings (two people
-// with the same games loaded see the same table): games with a clock against
+// with the same games and league see the same table): games with a clock against
 // humans, standard chess, no Bullet. Weeks run Monday to Sunday and seasons are
 // calendar months, both in the device's local time.
 
@@ -21,13 +23,16 @@ import { hasRatingPool } from "../metrics/speed";
 import { toLichessBlitz } from "../profile/fide";
 import { expected, MIN_RATED_GAMES, performanceMle, speedOf } from "./strength";
 
-/** Points at stake per game: a win against an equal opponent brings half of it. */
+/** Most points a win brings; a win against an equal opponent brings half of it. */
 export const LIGA_K = 20;
+/** Fewest points a win brings, however weak the opponent. */
+export const WIN_MIN = 4;
+/** Games of a week that count: the best ones by points. */
+export const WEEK_BEST = 10;
+/** A game against another league member counts this many times. */
+export const DUEL_FACTOR = 2;
 /** Days before a week's start that set the player's level for that week. */
 export const LEVEL_DAYS = 90;
-/** Games in a week / a season before a player is placed in its table. */
-export const WEEK_MIN_GAMES = 5;
-export const SEASON_MIN_GAMES = 15;
 /** Wins in a row before the ticker tells of a streak. */
 export const STREAK_MIN = 3;
 
@@ -42,10 +47,14 @@ export interface LigaGame {
   opponent: string;
   /** Opponent's rating as the platform shows it. */
   opp_rating: number;
-  /** Chance the player's level gave them, null while they have no level yet. */
-  expected: number | null;
-  /** Liga-Punkte of this game, null while the player has no level yet. */
-  points: number | null;
+  /** Chance the player's level (or, without one, their rating in the game) gave them. */
+  expected: number;
+  /** Liga-Punkte of this game. */
+  points: number;
+  /** Against another league member: the points are doubled. */
+  duel: boolean;
+  /** Among the WEEK_BEST best games of its week: only these enter the tables. */
+  counts: boolean;
 }
 
 export interface LigaMember {
@@ -68,11 +77,9 @@ export interface LigaRow {
   wins: number;
   draws: number;
   losses: number;
-  /** Sum of the games' points (0 without a level). */
+  /** Sum of the counting games' points. */
   points: number;
-  /** Fewer than MIN_RATED_GAMES in the days before: games are listed but bring no points yet. */
-  no_level: boolean;
-  /** Place among the players with enough games, null below the threshold. */
+  /** Place among the players who played, null without a game. */
   rank: number | null;
 }
 
@@ -102,14 +109,17 @@ export function seasonOf(at: number): { from: number; to: number } {
   return { from: new Date(d.getFullYear(), d.getMonth(), 1).getTime() / 1000, to: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime() / 1000 };
 }
 
-/** Every league game of one player, oldest first, each with its points. */
-export function ligaGames(games: RawGame[], usernames: string[]): LigaGame[] {
-  const rows: (LigaGame & { opp: number })[] = [];
+/** Every league game of one player, oldest first, each with its points. `friends`: the other members' usernames in lower case. */
+export function ligaGames(games: RawGame[], usernames: string[], friends: ReadonlySet<string> = new Set()): LigaGame[] {
+  const rows: (LigaGame & { opp: number; own: number | null })[] = [];
   for (const [g, color] of filterGames(games, usernames)) {
     const outcome = outcomeFor(g.result, color);
     const at = parseFinishedAt(g);
     const rating = Number(color === "white" ? g.black_elo : g.white_elo);
+    const mine = Number(color === "white" ? g.white_elo : g.black_elo);
     const speed = speedOf(g);
+    const source = String(g.source || "file").toLowerCase();
+    const opponent = String((color === "white" ? g.black : g.white) ?? "");
     // shortcut: only Lichess names casual games (in the event); Chess.com's PGN does not say, so its
     // unrated games count. Upgrade when the import keeps the API's `rated` flag.
     if (!outcome || at === null || !(rating > 0) || isBotGame(g, color) || /casual/i.test(String(g.event ?? ""))) continue;
@@ -118,11 +128,14 @@ export function ligaGames(games: RawGame[], usernames: string[]): LigaGame[] {
       id: String(g.id ?? ""),
       at,
       score: outcome === "win" ? 1 : outcome === "draw" ? 0.5 : 0,
-      opponent: String((color === "white" ? g.black : g.white) ?? ""),
+      opponent,
       opp_rating: rating,
-      opp: toLichessBlitz(rating, String(g.source || "file").toLowerCase(), speed),
-      expected: null,
-      points: null,
+      opp: toLichessBlitz(rating, source, speed),
+      own: mine > 0 ? toLichessBlitz(mine, source, speed) : null,
+      expected: 0.5,
+      points: 0,
+      duel: friends.has(opponent.toLowerCase()),
+      counts: false,
     });
   }
   rows.sort((a, b) => a.at - b.at);
@@ -139,20 +152,22 @@ export function ligaGames(games: RawGame[], usernames: string[]): LigaGame[] {
       const sample = rows.slice(lo, i).map(({ opp, score }) => ({ opp, score }));
       level = sample.length >= MIN_RATED_GAMES ? performanceMle(sample, sample.reduce((s, x) => s + x.opp, 0) / sample.length).value : null;
     }
-    if (level === null) return;
-    r.expected = expected(level, r.opp);
-    r.points = LIGA_K * (r.score - r.expected);
+    r.expected = level !== null ? expected(level, r.opp) : r.own !== null ? expected(r.own, r.opp) : 0.5;
+    const win = Math.min(LIGA_K, Math.max(WIN_MIN, Math.round(LIGA_K * (1 - r.expected))));
+    r.points = (r.score === 1 ? win : r.score === 0.5 ? Math.round(win / 2) : 0) * (r.duel ? DUEL_FACTOR : 1);
   });
-  return rows.map(({ opp: _opp, ...r }) => r);
+  // The best games of each week count; among equal points the earlier game (the sort is stable).
+  const weeks = new Map<number, typeof rows>();
+  for (const r of rows) weeks.set(weekStartOf(r.at), [...(weeks.get(weekStartOf(r.at)) ?? []), r]);
+  for (const list of weeks.values()) for (const r of [...list].sort((a, b) => b.points - a.points).slice(0, WEEK_BEST)) r.counts = r.points > 0;
+  return rows.map(({ opp: _opp, own: _own, ...r }) => r);
 }
 
-export const ligaPlayers = (members: LigaMember[], games: RawGame[]): LigaPlayer[] => members.map((m) => ({ ...m, games: ligaGames(games, m.usernames) }));
+export const ligaPlayers = (members: LigaMember[], games: RawGame[]): LigaPlayer[] =>
+  members.map((m) => ({ ...m, games: ligaGames(games, m.usernames, new Set(members.filter((x) => x !== m).flatMap((x) => x.usernames.map((u) => u.toLowerCase())))) }));
 
-/**
- * The table of the span [from, to) in seconds: players with at least
- * `minGames` are placed by points, the others follow by games played.
- */
-export function ligaTable(players: LigaPlayer[], from: number, to: number, minGames: number): LigaRow[] {
+/** The table of the span [from, to) in seconds: everyone who played is placed by points. */
+export function ligaTable(players: LigaPlayer[], from: number, to: number): LigaRow[] {
   const rows = players.map((m): LigaRow => {
     const span = m.games.filter((g) => g.at >= from && g.at < to);
     return {
@@ -163,12 +178,11 @@ export function ligaTable(players: LigaPlayer[], from: number, to: number, minGa
       wins: span.filter((g) => g.score === 1).length,
       draws: span.filter((g) => g.score === 0.5).length,
       losses: span.filter((g) => g.score === 0).length,
-      points: span.reduce((s, g) => s + (g.points ?? 0), 0),
-      no_level: span.length > 0 && span.every((g) => g.points === null),
+      points: span.reduce((s, g) => s + (g.counts ? g.points : 0), 0),
       rank: null,
     };
   });
-  const placed = (r: LigaRow) => r.games >= minGames && !r.no_level;
+  const placed = (r: LigaRow) => r.games > 0;
   rows.sort((a, b) => Number(placed(b)) - Number(placed(a)) || (placed(a) ? b.points - a.points : 0) || b.games - a.games || a.name.localeCompare(b.name));
   // Equal points share a place (1, 1, 3).
   rows.forEach((r, i) => {
@@ -202,11 +216,11 @@ export interface TickerEvent {
  * player beats a game among members, which beats reaching the table, which
  * beats an upset). A running win streak is added once per player.
  */
-export function ligaTicker(players: LigaPlayer[], from: number, to: number, minGames: number): TickerEvent[] {
+export function ligaTicker(players: LigaPlayer[], from: number, to: number): TickerEvent[] {
   const owner = new Map<string, string>();
   for (const p of players) for (const u of p.usernames) owner.set(u.toLowerCase(), p.id);
   const state = new Map(players.map((p) => [p.id, { points: 0, games: 0 }]));
-  const placed = (id: string) => state.get(id)!.games >= minGames;
+  const placed = (id: string) => state.get(id)!.games > 0;
   const events: TickerEvent[] = [];
   const plays = players.flatMap((p) => p.games.filter((g) => g.at >= from && g.at < to).map((g) => ({ p, g }))).sort((a, b) => a.g.at - b.g.at);
   for (const { p, g } of plays) {
@@ -214,7 +228,7 @@ export function ligaTicker(players: LigaPlayer[], from: number, to: number, minG
     const before = s.points;
     const was = placed(p.id);
     s.games++;
-    s.points += g.points ?? 0;
+    s.points += g.counts ? g.points : 0;
     const event = (kind: TickerKind, other: string | null = null) => events.push({ kind, who: p.id, other, n: 0, game: g });
     const rival = owner.get(g.opponent.toLowerCase()) ?? null;
     // The best placed player this game carried `p` past.
@@ -227,8 +241,8 @@ export function ligaTicker(players: LigaPlayer[], from: number, to: number, minG
     // A game among members is in both players' lists: told once, by the winner (a draw by the first id).
     else if (rival && rival !== p.id) {
       if (g.score === 1 || (g.score === 0.5 && p.id < rival)) event("duel", rival);
-    } else if (!was && placed(p.id) && g.points !== null) event("placed");
-    else if (g.score === 1 && g.expected !== null && g.expected <= UPSET_EXPECTED) event("upset");
+    } else if (!was) event("placed");
+    else if (g.score === 1 && g.expected <= UPSET_EXPECTED) event("upset");
   }
   for (const p of players) {
     const last = p.games.at(-1);
@@ -254,7 +268,7 @@ export const DUEL_WEEKS = 12;
  */
 export function weekRival(players: LigaPlayer[], now: number): LigaPlayer | null {
   const start = weekStartOf(now);
-  const rows = ligaTable(players, start - RIVAL_DAYS * DAY_S, start, SEASON_MIN_GAMES);
+  const rows = ligaTable(players, start - RIVAL_DAYS * DAY_S, start);
   const i = rows.findIndex((r) => r.is_me);
   const row = i < 0 ? undefined : (rows[i - 1] ?? rows[i + 1]);
   return (row && players.find((p) => p.id === row.id)) ?? null;
@@ -264,36 +278,44 @@ export interface WeekDuels {
   /** The running week: both players' rows of a table of two. */
   mine: LigaRow;
   theirs: LigaRow;
-  /** Finished weeks (of the last DUEL_WEEKS) in which both had enough games: who took more points. */
+  /** Finished weeks (of the last DUEL_WEEKS) in which both played: who took more points. */
   wins: number;
   draws: number;
   losses: number;
+  /** Such weeks won in a row up to the last one (negative: lost in a row). */
+  streak: number;
 }
 
 /** The week duels between `a` (counted as "mine") and `b`. */
 export function weekDuels(a: LigaPlayer, b: LigaPlayer, now: number): WeekDuels {
   const week = (from: number) => {
-    const rows = ligaTable([a, b], from, weekEndOf(from), WEEK_MIN_GAMES);
+    const rows = ligaTable([a, b], from, weekEndOf(from));
     return { mine: rows.find((r) => r.id === a.id)!, theirs: rows.find((r) => r.id === b.id)! };
   };
   let from = weekStartOf(now);
-  const out: WeekDuels = { ...week(from), wins: 0, draws: 0, losses: 0 };
+  const out: WeekDuels = { ...week(from), wins: 0, draws: 0, losses: 0, streak: 0 };
+  let run = true;
   for (let k = 0; k < DUEL_WEEKS; k++) {
     // The day before a Monday lies in the week before, whatever the clocks did.
     from = weekStartOf(from - DAY_S);
     const w = week(from);
     if (w.mine.rank === null || w.theirs.rank === null) continue;
-    if (w.mine.points > w.theirs.points) out.wins++;
-    else if (w.mine.points < w.theirs.points) out.losses++;
+    const sign = Math.sign(w.mine.points - w.theirs.points);
+    if (sign > 0) out.wins++;
+    else if (sign < 0) out.losses++;
     else out.draws++;
+    // The streak runs back from the last duel while the same player keeps winning.
+    run &&= sign !== 0 && (out.streak === 0 || Math.sign(out.streak) === sign);
+    if (run) out.streak += sign;
   }
   return out;
 }
 
 // ---------- week goals ----------
 
-/** Liga-Punkte the "points" goal asks for in one week. */
-export const GOAL_POINTS = 20;
+/** Liga-Punkte the "points" goal and games the "games" goal ask for in one week. */
+export const GOAL_POINTS = 60;
+export const GOAL_GAMES = 5;
 
 export type SkillGoal = "upset" | "streak" | "points";
 const SKILLS: SkillGoal[] = ["upset", "streak", "points"];
@@ -322,12 +344,12 @@ export function weekGoals(players: LigaPlayer[], at: number): WeekGoal[] {
   const goals: WeekGoal[] = [];
   const rival = weekRival(players, at);
   if (rival) {
-    const rows = ligaTable([me, rival], from, to, WEEK_MIN_GAMES);
+    const rows = ligaTable([me, rival], from, to);
     const mine = rows.find((r) => r.id === me.id)!;
     const lead = mine.points - rows.find((r) => r.id === rival.id)!.points;
     goals.push({ kind: "rival", other: rival.id, have: lead, need: 0, done: mine.rank !== null && lead > 0 });
   }
-  goals.push({ kind: "games", other: null, have: games.length, need: WEEK_MIN_GAMES, done: games.length >= WEEK_MIN_GAMES });
+  goals.push({ kind: "games", other: null, have: games.length, need: GOAL_GAMES, done: games.length >= GOAL_GAMES });
   const skill = SKILLS[weekNumber(at) % SKILLS.length];
   let run = 0;
   let best = 0;
@@ -335,7 +357,7 @@ export function weekGoals(players: LigaPlayer[], at: number): WeekGoal[] {
     run = g.score === 1 ? run + 1 : 0;
     best = Math.max(best, run);
   }
-  const have = skill === "upset" ? games.filter((g) => g.score === 1 && g.expected !== null && g.expected < 0.5).length : skill === "streak" ? best : games.reduce((s, g) => s + (g.points ?? 0), 0);
+  const have = skill === "upset" ? games.filter((g) => g.score === 1 && g.expected < 0.5).length : skill === "streak" ? best : games.reduce((s, g) => s + (g.counts ? g.points : 0), 0);
   const need = skill === "upset" ? 1 : skill === "streak" ? STREAK_MIN : GOAL_POINTS;
   goals.push({ kind: skill, other: null, have, need, done: have >= need });
   return goals;
@@ -352,4 +374,93 @@ export function perfectWeeks(players: LigaPlayer[], at: number): number {
     if (goals.length < 3 || !goals.every((g) => g.done)) break;
   }
   return n;
+}
+
+// ---------- rewards and news ----------
+
+/** Finished weeks the medal cabinet looks back. */
+export const MEDAL_WEEKS = 26;
+
+export interface Medals {
+  gold: number;
+  silver: number;
+  bronze: number;
+}
+
+/**
+ * Gold, silver and bronze for places 1 to 3 of each finished week in which
+ * at least two members scored, and who won the last week (they wear the crown).
+ */
+export function ligaMedals(players: LigaPlayer[], now: number): { medals: Map<string, Medals>; crown: string[] } {
+  const medals = new Map(players.map((p) => [p.id, { gold: 0, silver: 0, bronze: 0 }]));
+  let crown: string[] = [];
+  let from = weekStartOf(now);
+  // shortcut: half a year of weeks, enough for a cabinet among friends; lift MEDAL_WEEKS if older medals matter.
+  for (let k = 0; k < MEDAL_WEEKS; k++) {
+    from = weekStartOf(from - DAY_S);
+    const scored = ligaTable(players, from, weekEndOf(from)).filter((r) => r.points > 0);
+    if (scored.length < 2) continue;
+    for (const r of scored) {
+      const m = medals.get(r.id)!;
+      if (r.rank === 1) m.gold++;
+      else if (r.rank === 2) m.silver++;
+      else if (r.rank === 3) m.bronze++;
+    }
+    if (k === 0) crown = scored.filter((r) => r.rank === 1).map((r) => r.id);
+  }
+  return { medals, crown };
+}
+
+/** Weeks in a row with a league game, up to the week of `now` (which counts once it has one). */
+export function playStreak(p: LigaPlayer, now: number): number {
+  const weeks = new Set(p.games.map((g) => weekStartOf(g.at)));
+  let from = weekStartOf(now);
+  let n = weeks.has(from) ? 1 : 0;
+  while (weeks.has((from = weekStartOf(from - DAY_S)))) n++;
+  return n;
+}
+
+export interface VisitNews {
+  id: string;
+  /** Games and points of this week that came after the last visit. */
+  games: number;
+  points: number;
+  /** Place at the last visit (null: not in the table then) and now. */
+  before: number | null;
+  rank: number | null;
+}
+
+/** What happened in the week of `now` since the visit at `since`: the members who played, most points first. */
+export function sinceVisit(players: LigaPlayer[], since: number, now: number): VisitNews[] {
+  const from = weekStartOf(now);
+  const then = new Map(ligaTable(players, from, Math.max(since, from)).map((r) => [r.id, r]));
+  return ligaTable(players, from, weekEndOf(now))
+    .map((r) => ({ id: r.id, games: r.games - then.get(r.id)!.games, points: r.points - then.get(r.id)!.points, before: then.get(r.id)!.rank, rank: r.rank }))
+    .filter((x) => x.games > 0)
+    .sort((a, b) => b.points - a.points);
+}
+
+/** Points a win against an equal opponent would add to the player's week of `now`. */
+export function winGain(p: LigaPlayer, now: number): number {
+  const from = weekStartOf(now);
+  const counted = p.games.filter((g) => g.at >= from && g.counts).map((g) => g.points);
+  return counted.length < WEEK_BEST ? LIGA_K / 2 : Math.max(0, LIGA_K / 2 - Math.min(...counted));
+}
+
+/** Each member's points of the week from `from`, summed up day by day (Monday first). */
+export function weekCurve(players: LigaPlayer[], from: number): { id: string; days: number[] }[] {
+  const to = weekEndOf(from);
+  return players.map((p) => {
+    const days = Array<number>(7).fill(0);
+    for (const g of p.games) if (g.at >= from && g.at < to && g.counts) days[Math.min(6, Math.floor((g.at - from) / DAY_S))] += g.points;
+    for (let i = 1; i < 7; i++) days[i] += days[i - 1];
+    return { id: p.id, days };
+  });
+}
+
+/** The league games `a` played against `b`: wins, draws and losses of `a`. */
+export function directRecord(a: LigaPlayer, b: LigaPlayer): { wins: number; draws: number; losses: number } {
+  const names = new Set(b.usernames.map((u) => u.toLowerCase()));
+  const games = a.games.filter((g) => names.has(g.opponent.toLowerCase()));
+  return { wins: games.filter((g) => g.score === 1).length, draws: games.filter((g) => g.score === 0.5).length, losses: games.filter((g) => g.score === 0).length };
 }

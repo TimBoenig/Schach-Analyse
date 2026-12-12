@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { loadPlayers } from "../../app/players";
-import { type TrackedPlayer, WEEK_MIN_GAMES, weekNumber } from "../../domain/players";
+import { type TrackedPlayer, weekNumber } from "../../domain/players";
 import type { StoredGame } from "../../domain/types";
 import { IconPlayers, IconTrophy } from "../icons";
 import { LigaRows, standing, useLiga, weekRows } from "../players/Liga";
@@ -18,7 +18,7 @@ export function LeagueTeaser({ games, me }: { games: StoredGame[]; me: string[] 
   useEffect(() => {
     void loadPlayers().then(setPlayers);
   }, [games]);
-  const { friends, now, week, mePic } = useLiga(players ?? [], games, me);
+  const { friends, now, week, honors, mePic } = useLiga(players ?? [], games, me);
 
   if (!players) return null;
   if (!friends.length) {
@@ -29,7 +29,7 @@ export function LeagueTeaser({ games, me }: { games: StoredGame[]; me: string[] 
         </span>
         <div class="league-teaser-text">
           <h3>{t("Starte deine eigene Liga")}</h3>
-          <p class="small muted">{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Jede Woche spielt ihr um Liga-Punkte, am Sonntag steht fest, wer vorn liegt.")}</p>
+          <p class="small muted">{t("Füge Freunde mit ihrem Namen von Lichess oder Chess.com hinzu. Jeder Sieg bringt Liga-Punkte, Niederlagen kosten nichts. Am Sonntag steht fest, wer die Woche gewinnt.")}</p>
         </div>
         <button class="btn" onClick={() => navigate({ view: "players", tab: "alle" })}>
           <IconPlayers />  {t("Freunde hinzufügen")}
@@ -37,7 +37,7 @@ export function LeagueTeaser({ games, me }: { games: StoredGame[]; me: string[] 
       </section>
     );
   }
-  const stand = standing(week, WEEK_MIN_GAMES);
+  const stand = standing(week);
   const rows = weekRows(week);
   const mine = rows.findIndex((r) => r.is_me);
   return (
@@ -51,7 +51,7 @@ export function LeagueTeaser({ games, me }: { games: StoredGame[]; me: string[] 
         </button>
       </div>
       {/* The user's own row always shows, also from further down the table. */}
-      <LigaRows rows={mine < TEASER_ROWS ? rows.slice(0, TEASER_ROWS) : [...rows.slice(0, TEASER_ROWS - 1), rows[mine]]} players={players} mePic={mePic} />
+      <LigaRows rows={mine < TEASER_ROWS ? rows.slice(0, TEASER_ROWS) : [...rows.slice(0, TEASER_ROWS - 1), rows[mine]]} players={players} mePic={mePic} honors={honors} />
     </section>
   );
 }

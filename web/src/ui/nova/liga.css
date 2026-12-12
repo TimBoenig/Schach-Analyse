@@ -118,25 +118,6 @@ button.liga-row:hover,
 .liga-duel-score .lead {
   color: var(--accent);
 }
-.liga-rival {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  margin-top: 16px;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.liga-rival:hover {
-  background: var(--surface-3);
-}
-
 /* The duel history fills the row now that its neighbour sits in the fold. */
 .rv-story:not(:has(+ .rv-tip)) {
   grid-column: span 12;
@@ -238,5 +219,400 @@ button.liga-row:hover,
   .saison .lg-cross,
   .saison .lg-race {
     grid-column: span 12;
+  }
+}
+
+/* ---------- Liga 2.0: the race, honours, duels and the rules ---------- */
+
+/* A table row is a lane: the fill is as long as the player's share of the leader's points. */
+.liga-row {
+  position: relative;
+  grid-template-columns: 22px auto minmax(0, 1fr) auto auto;
+  overflow: hidden;
+}
+.liga-row > :not(.liga-lane) {
+  position: relative;
+}
+.liga-lane {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 4px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 8%, transparent), color-mix(in srgb, var(--tone) 30%, transparent));
+  box-shadow: inset -3px 0 0 var(--tone);
+  transform-origin: left;
+  animation: liga-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.liga-row.me {
+  box-shadow: none;
+}
+@keyframes liga-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.liga-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.liga-flame {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  color: #ff9a3d;
+  font-size: 13px;
+  font-weight: 700;
+}
+.liga-flame svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.liga-medal {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #1a1400;
+  font-size: 11px;
+  font-weight: 800;
+}
+.liga-medal.gold {
+  background: #f2c94c;
+}
+.liga-medal.silver {
+  background: #c9ced6;
+}
+.liga-medal.bronze {
+  background: #cd8a52;
+}
+
+/* Last week's winner wears the crown on the avatar. */
+.liga-crowned {
+  position: relative;
+  display: inline-flex;
+}
+.liga-crown {
+  position: absolute;
+  z-index: 1;
+  top: -11px;
+  left: 50%;
+  color: #f2c94c;
+  line-height: 0;
+  transform: translateX(-50%) rotate(-8deg);
+  animation: liga-bob 2.4s ease-in-out infinite;
+}
+.liga-crown svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+@keyframes liga-bob {
+  50% {
+    transform: translateX(-50%) translateY(-2px) rotate(6deg);
+  }
+}
+
+.liga-clock.hot {
+  color: var(--loss, #ff6b5e);
+  animation: liga-pulse 1.2s ease-in-out infinite;
+}
+@keyframes liga-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* The podium: second, first, third, each on a step. */
+.liga-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.liga-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 132px;
+}
+.liga-step.step-1 {
+  order: 2;
+}
+.liga-step.step-2 {
+  order: 1;
+}
+.liga-step.step-3 {
+  order: 3;
+}
+.liga-step-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liga-step-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 58px;
+  border-radius: 14px 14px 0 0;
+  background: var(--surface-2);
+  font-size: 15px;
+  transform-origin: bottom;
+  animation: liga-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.liga-step.step-1 .liga-step-block {
+  height: 96px;
+  background: var(--accent);
+  color: var(--accent-text);
+  animation-delay: 0.25s;
+}
+.liga-step.step-2 .liga-step-block {
+  height: 74px;
+  animation-delay: 0.12s;
+}
+.liga-step-rank {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+}
+.liga-step.me .liga-step-name {
+  color: var(--accent);
+}
+@keyframes liga-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* The four rules as number cards. */
+.liga-rules ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.liga-rules li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.liga-rule-big {
+  color: var(--accent);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* What friends did since the last visit. */
+.liga-news ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.liga-news button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.liga-news button:hover {
+  background: var(--surface-3);
+}
+.liga-plus {
+  color: var(--accent);
+  font-size: 16px;
+}
+
+/* A duel with every friend. */
+.liga-duels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.liga-duel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.liga-duel-card:hover {
+  background: var(--surface-3);
+}
+.liga-duel-card.rival {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.liga-duel-card .lg-kicker svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+.liga-duel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.liga-tug {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.liga-tug span {
+  background: var(--tone);
+  transition: width 0.6s ease;
+}
+.liga-tug span:last-child {
+  flex: 1;
+}
+
+.liga-stars {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--surface-3);
+}
+.liga-stars svg {
+  width: 18px;
+  height: 18px;
+}
+.liga-stars .on {
+  color: #f2c94c;
+}
+.liga-stars .on svg {
+  fill: currentColor;
+}
+
+/* My games of the week: the ones that do not count step back. */
+.liga-game {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.liga-game.off {
+  opacity: 0.5;
+}
+.liga-mine {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+/* The week day by day. */
+.liga-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.liga-chart text {
+  fill: var(--text-3);
+  font-size: 13px;
+  text-anchor: middle;
+}
+.liga-chart text.today {
+  fill: var(--text);
+  font-weight: 700;
+}
+.liga-chart polyline {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: liga-draw 1.1s ease-out both;
+}
+.liga-chart .me polyline {
+  stroke-width: 5;
+}
+.liga-chart circle {
+  fill: var(--tone);
+}
+@keyframes liga-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.liga-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.liga-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.liga-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.liga-more {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .liga-rules ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .liga-duels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .liga-badges .liga-medal.silver,
+  .liga-badges .liga-medal.bronze {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liga-lane,
+  .liga-crown,
+  .liga-clock.hot,
+  .liga-step-block,
+  .liga-chart polyline {
+    animation: none;
   }
 }
