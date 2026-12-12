@@ -132,7 +132,7 @@ const TOP_CLASSES = new Set(["Best", "Great", "Brilliant"]);
  * dragging it never moves the game (a touch on a tablet used to skip dozens of
  * moves at once). A marker and a label only say which move the board shows.
  */
-function EvalGraph({ moves, idx, userColor, readonly = false }: { moves: MoveData[]; idx: number; userColor: Side | null; readonly?: boolean }) {
+export function EvalGraph({ moves, idx, userColor, readonly = false }: { moves: MoveData[]; idx: number; userColor: Side | null; readonly?: boolean }) {
   const n = moves.length;
   if (!n) return null;
   const pts: [number, number][] = [];

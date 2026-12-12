@@ -5,7 +5,7 @@ import { lineScoreWhite } from "../domain/analyzer";
 import { getWinProbability } from "../domain/math";
 import { PageHeader } from "./Layout";
 import { Board, type Arrow, type Promotion } from "./Board";
-import { EngineLines, EvalBar } from "./AnalysisView";
+import { EngineLines, EvalBar, EvalGraph } from "./AnalysisView";
 import { IconArrow, IconFirst, IconFlip, IconLast, IconNext, IconPause, IconPlay, IconPrev, IconReset } from "./icons";
 import { isTyping } from "./keys";
 import { formatEval } from "./labels";
@@ -19,7 +19,11 @@ import { useBook } from "./useBook";
 import { useDeepLines, useVerdicts } from "./useLive";
 import { ENGINE_NAME } from "../engine/info";
 import { EngineWait } from "./EngineWait";
-import { t } from "../i18n";
+import { dec, t } from "../i18n";
+import { lineReport } from "../domain/lineReport";
+import { nextStop, stopsOf } from "../domain/moveJump";
+import type { Classification, MoveData, Side } from "../domain/types";
+import { badgeFor, CLASS_COLOR, classLabel } from "./labels";
 
 const START = new Chess().fen();
 // Per-viewer convenience: the last line on the free board survives a reload.
@@ -50,6 +54,8 @@ const copy = (text: string) => void navigator.clipboard?.writeText(text).catch((
 interface Line {
   start: string;
   ucis: string[];
+  /** PGN headers of a pasted game (players, result, event); never saved to the own games. */
+  tags?: Record<string, string>;
 }
 
 function loadLine(fen?: string): Line {
@@ -132,7 +138,7 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
       setCursor(n + 1);
       return;
     }
-    setLine({ start: line.start, ucis: [...ucis.slice(0, n), uci] });
+    setLine({ ...line, ucis: [...ucis.slice(0, n), uci] });
     setCursor(n + 1);
   };
   const tryMove = (from: string, to: string, chosen?: Promotion) => {
@@ -147,8 +153,8 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
   };
   const playLine = (pv: string[]) => pv[0] && play(pv[0]);
   const go = (k: number) => setCursor(Math.max(0, Math.min(ucis.length, k)));
-  const reset = (start = START, moves: string[] = []) => {
-    setLine({ start, ucis: moves });
+  const reset = (start = START, moves: string[] = [], tags?: Record<string, string>) => {
+    setLine({ start, ucis: moves, tags });
     setCursor(moves.length);
     setFlipped(start.split(" ")[1] === "b");
   };
@@ -270,6 +276,7 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
 
         <div class="side-panel">
           <OpeningLine fens={fens.slice(0, n + 1)} book={book} />
+          {(line.tags || sans.length >= 10) && <GameReport tags={line.tags} verdicts={verdicts} on={eng.on} cursor={n} onJump={go} />}
           <div class="card">
             <h3>{t("Bewertung")}</h3>
             {!eng.on ? (
@@ -356,7 +363,7 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
                 }
                 setFenError(false);
                 setFenInput("");
-                if (pgn) reset(pgn.start, pgn.ucis);
+                if (pgn) reset(pgn.start, pgn.ucis, pgn.tags);
                 else reset(new Chess(f).fen());
               }}
             >
@@ -408,6 +415,66 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+const JUMP_CLASSES: Classification[] = ["Brilliant", "Great", "Inaccuracy", "Mistake", "Miss", "Blunder"];
+
+/** Whole-game review of the line on the board (a pasted PGN): players, accuracy, verdict counts, win-chance graph. */
+function GameReport({ tags, verdicts, on, cursor, onJump }: { tags?: Record<string, string>; verdicts: (MoveData | null | undefined)[]; on: boolean; cursor: number; onJump: (k: number) => void }) {
+  const moves = verdicts.filter((v): v is MoveData => !!v);
+  const pending = verdicts.filter((v) => v === undefined).length;
+  const complete = on && moves.length === verdicts.length;
+  const report = complete ? lineReport(moves) : null;
+  const names: Record<Side, string> = { white: tags?.White ?? t("Weiß"), black: tags?.Black ?? t("Schwarz") };
+  const meta = [tags?.Result, tags?.Event, tags?.Date].filter(Boolean).join(" · ");
+  return (
+    <div class="card">
+      <div class="tile-head">
+        <h3>{t("Partie-Auswertung")}</h3>
+        {meta && <span class="tile-sub">{meta}</span>}
+      </div>
+      {tags && <p class="muted small" style={{ marginTop: 0 }}>{t("Nur zum Analysieren: diese Partie landet nicht in deinen Partien.")}</p>}
+      {!on ? (
+        <p class="muted small" style={{ margin: 0 }}>{t("Starte die Engine, um die Partie auszuwerten.")}</p>
+      ) : !report ? (
+        <p class="muted small" style={{ margin: 0 }}>
+          {pending ? (
+            <>
+              <span class="dot-wait" /> {t("{0} von {1} Zügen bewertet …", { 0: verdicts.length - pending, 1: verdicts.length })}
+            </>
+          ) : (
+            t("Einige Züge konnten nicht bewertet werden.")
+          )}
+        </p>
+      ) : (
+        <>
+          <EvalGraph moves={moves} idx={cursor} userColor={null} readonly />
+          {(["white", "black"] as const).map((side) => (
+            <div key={side} class="row" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center", marginTop: "8px" }}>
+              <span class={`side-dot ${side}`} />
+              <strong>{names[side]}</strong>
+              <span class="muted small">
+                {t("Genauigkeit")} {report[side].accuracy.toFixed(1).replace(".", dec())} %
+              </span>
+              {JUMP_CLASSES.filter((c) => report[side].counts[c]).map((c) => (
+                <button
+                  key={c}
+                  class="btn small"
+                  style={{ color: CLASS_COLOR[c] }}
+                  title={classLabel(c)}
+                  aria-label={`${classLabel(c)}: ${report[side].counts[c]}`}
+                  onClick={() => onJump(nextStop(stopsOf(moves, [c], side), cursor) ?? cursor)}
+                >
+                  {badgeFor(c) && <img src={badgeFor(c)!} alt="" width={16} height={16} />} {report[side].counts[c]}
+                </button>
+              ))}
+            </div>
+          ))}
+          <p class="faint small" style={{ marginBottom: 0 }}>{t("Tippe auf ein Symbol, um zu diesen Zügen zu springen.")}</p>
+        </>
+      )}
     </div>
   );
 }
