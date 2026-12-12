@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { EN } from "../src/i18n/en";
 import { setLangNow } from "../src/i18n";
 import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
-import { checkLimits, classicSource, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
+import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
 import { startEngine } from "./engine";
 import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
 import { APPROVED, autoTarget, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, type Issue } from "./queue";
@@ -38,15 +38,28 @@ function github(): GitHub | null {
 
 // ------------------------------------------------------------------ draft ----
 
-async function dailyPuzzle(): Promise<LichessPuzzle | null> {
-  try {
-    const res = await fetch("https://lichess.org/api/puzzle/daily", { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return (await res.json()) as LichessPuzzle;
-  } catch (e) {
-    console.warn(`Lichess daily puzzle not available (${(e as Error).message}); using the library instead.`);
-    return null;
+/** A puzzle a casual player can solve: tries Lichess' puzzle feed with easy themes, then the daily puzzle. */
+async function easyPuzzle(seen: Set<string>): Promise<LichessPuzzle | null> {
+  const maxRating = num(env.SOCIAL_PUZZLE_MAX_RATING, 1400);
+  const get = async (path: string): Promise<LichessPuzzle | null> => {
+    try {
+      const res = await fetch(`https://lichess.org/api/puzzle/${path}`, { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as LichessPuzzle;
+    } catch (e) {
+      console.warn(`Lichess puzzle ${path} not available (${(e as Error).message}).`);
+      return null;
+    }
+  };
+  const fine = (p: LichessPuzzle | null): p is LichessPuzzle => !!p && isEasyPuzzle(p, maxRating) && !seen.has(`puzzle:lichess:${p.puzzle.id}`);
+  for (const angle of ["mateIn2", "mateIn1", "mateIn3", "mateIn2", "mateIn3", "mateIn2"]) {
+    const p = await get(`next?angle=${angle}&difficulty=easier`);
+    if (fine(p)) return p;
   }
+  const daily = await get("daily");
+  if (fine(daily)) return daily;
+  console.warn(`No easy Lichess puzzle found (max rating ${maxRating}); using the library instead.`);
+  return null;
 }
 
 async function buildDrafts(history: History, count: number): Promise<Draft[]> {
@@ -57,8 +70,8 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
   const promo = () => isPromo(history.keys.size + drafts.length);
   try {
     // Slot 1: a puzzle (Lichess daily, else a famous finish not posted yet).
-    const lichess = await dailyPuzzle();
-    const source = lichess && !taken().has(`puzzle:lichess:${lichess.puzzle.id}`) ? lichessSource(lichess) : TRAP_LIBRARY.filter((l) => l.kind === "classic" && l.key).map(classicSource).find((s) => !taken().has(s.key));
+    const lichess = await easyPuzzle(taken());
+    const source = lichess ? lichessSource(lichess) : TRAP_LIBRARY.filter((l) => l.kind === "classic" && l.key).map(classicSource).find((s) => !taken().has(s.key) && s.solution.length <= 5);
     if (source) drafts.push(await puzzleDraft(source, engine.evaluate, recent(), promo()));
     // Further slots: traps and legends, alternating, never one twice.
     while (drafts.length < count) {
