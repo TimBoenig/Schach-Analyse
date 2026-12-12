@@ -83,6 +83,30 @@
 .rs-table tr.faint {
   opacity: 0.6;
 }
+/* Phone: all columns fit without sideways scrolling. The bar and the games count go, "14 / 7 / 14" says both. */
+@media (max-width: 640px) {
+  .rs-table th,
+  .rs-table td {
+    padding-right: 8px;
+  }
+  .rs-table > * > tr > :last-child {
+    padding-right: 0;
+  }
+  .rs-table > * > tr > :nth-child(2),
+  .rs-table .rs-bar .ar-wdl {
+    display: none;
+  }
+  .rs-table .rs-bar {
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .rs-table thead th {
+    font-size: 11px;
+  }
+  .rs-table tbody th {
+    font-size: 13px;
+  }
+}
 
 /* ---------- jump bar of the merged statistics page ---------- */
 
