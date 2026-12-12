@@ -485,6 +485,104 @@
     transform: translateY(-6px) rotate(-2deg);
   }
 }
+/* ---------- online leaderboard ---------- */
+
+.arc-board {
+  margin-bottom: 16px;
+}
+.arc-board-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.arc-board-head h3 {
+  margin: 4px 0;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.arc-board-head p,
+.arc-board-note {
+  margin: 0;
+  color: var(--text-3);
+}
+.arc-board-note {
+  margin-top: 8px;
+}
+.arc-board-note.err {
+  color: var(--loss);
+}
+.arc-board-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 14px 0 10px;
+  overflow-x: auto;
+}
+.arc-board-tabs .chip {
+  flex: none;
+}
+.arc-board-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arc-board-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+.arc-board-row + .arc-board-row {
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+.arc-board-row.me {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.arc-board-rank {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.arc-board-rank.gold {
+  background: linear-gradient(135deg, #ffe27a, #e0a100);
+  color: #1a1400;
+}
+.arc-board-rank.silver {
+  background: linear-gradient(135deg, #eef1f5, #9aa3b0);
+  color: #15181c;
+}
+.arc-board-rank.bronze {
+  background: linear-gradient(135deg, #e0a36b, #a5672f);
+  color: #1c1006;
+}
+.arc-board-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.arc-board-name em {
+  margin-left: 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+.arc-board-row strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .arc-hero-daily .arc-art,
   .arc-num strong.pop,
@@ -517,6 +615,9 @@
     flex-direction: row;
     gap: 36px;
     padding: 18px 20px;
+  }
+  .arc-board-head {
+    flex-direction: column;
   }
   .arc-lobby {
     grid-template-columns: 1fr 1fr;
