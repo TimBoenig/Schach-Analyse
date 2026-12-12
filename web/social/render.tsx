@@ -10,7 +10,7 @@ import { formatEval } from "../src/ui/labels";
 import { getWinProbability } from "../src/domain/math";
 import { BRAND } from "../src/brand";
 import type { Classification } from "../src/domain/types";
-import type { BoardSlide, CtaSlide, LegendSlide, Slide } from "./content";
+import type { BoardSlide, CtaSlide, LegendSlide, NewsSlide, Slide } from "./content";
 import "../src/ui/styles.css";
 import "../src/ui/design.css";
 import "../src/ui/arena.css";
@@ -125,8 +125,32 @@ function CtaCard({ s }: { s: CtaSlide }) {
   );
 }
 
+/** News slideshow page: photo full-bleed (or the own king graphic), big headline at the bottom, page dots. */
+function NewsCard({ s }: { s: NewsSlide }) {
+  return (
+    <>
+      {s.photo ? <img class="sn-photo" src={s.photo.url} alt="" onError={(e) => (e.currentTarget.style.display = "none")} /> : <img class="sn-mark" src={icon("icons/logo.svg")} alt="" />}
+      <div class="sn-shade" />
+      <Top chip={s.kicker} />
+      <div class="sn-body">
+        {s.source && <span class="sn-source">{s.source}</span>}
+        <h1 class={s.title.length > 80 ? "sn-long" : ""}>{s.title}</h1>
+        <div class="sn-pager">
+          <span class="sn-dots">
+            {Array.from({ length: s.pages }, (_, i) => (
+              <i key={i} class={i + 1 === s.page ? "on" : ""} />
+            ))}
+          </span>
+          {s.page === 1 && s.pages > 1 ? <b>Swipe</b> : <span>{`${s.page}/${s.pages}`}</span>}
+        </div>
+        {s.photo && <span class="sn-credit">{s.photo.credit}</span>}
+      </div>
+    </>
+  );
+}
+
 function Card({ s }: { s: Slide }) {
-  return <div class={`sc sc--${s.kind}`}>{s.kind === "board" ? <BoardCard s={s} /> : s.kind === "legend" ? <LegendCard s={s} /> : <CtaCard s={s} />}</div>;
+  return <div class={`sc sc--${s.kind}`}>{s.kind === "board" ? <BoardCard s={s} /> : s.kind === "legend" ? <LegendCard s={s} /> : s.kind === "news" ? <NewsCard s={s} /> : <CtaCard s={s} />}</div>;
 }
 
 declare global {

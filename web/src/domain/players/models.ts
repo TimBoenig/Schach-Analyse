@@ -78,12 +78,13 @@ export function parsePlayers(raw: unknown): TrackedPlayer[] {
 export const rankedFriends = (players: TrackedPlayer[]): TrackedPlayer[] => players.filter((p) => p.friend && !p.hidden);
 
 /**
- * Order of the player list: friends first, then opponents; within each, the
- * players with the most games. Hidden players come back separately.
+ * Order of the player list: friends first, then opponents; within each, by
+ * `order`, then the players with the most games. Hidden players come back separately.
  */
-export function orderPlayers<T extends { player: TrackedPlayer; games: number }>(cards: T[]): { shown: T[]; hidden: T[] } {
+export function orderPlayers<T extends { player: TrackedPlayer; games: number; order?: number }>(cards: T[]): { shown: T[]; hidden: T[] } {
+  // `order` (higher first) lets the list put friends by league points and opponents by the last game against them.
   const sorted = [...cards].sort(
-    (a, b) => Number(b.player.friend) - Number(a.player.friend) || b.games - a.games || a.player.name.localeCompare(b.player.name, "de"),
+    (a, b) => Number(b.player.friend) - Number(a.player.friend) || (b.order ?? 0) - (a.order ?? 0) || b.games - a.games || a.player.name.localeCompare(b.player.name, "de"),
   );
   return { shown: sorted.filter((c) => !c.player.hidden), hidden: sorted.filter((c) => c.player.hidden) };
 }

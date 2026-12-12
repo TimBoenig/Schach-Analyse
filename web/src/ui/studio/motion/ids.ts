@@ -7,7 +7,7 @@ export interface MotionMeta {
   name: string;
   desc: string;
   /** Gallery group. */
-  group: "screen" | "models" | "graphics" | "text" | "story" | "worlds";
+  group: "screen" | "models" | "graphics" | "text" | "story" | "worlds" | "intros";
   /** Sample words: main line and second line (what each means is in the painter's comment). */
   text: string;
   sub: string;
@@ -99,6 +99,11 @@ export const MOTION = {
   giantworld: m("story", "Giant board world", "A dark world of giant pieces, numbers raining, a word arriving", "king; Nobody", "", 0, 1, 0.5, 1.6, "cinematic edit 3d world"),
   collage: m("story", "Paper collage", "Black-and-white scraps, the piece cut out and hung on strings", "king; Checkmate", "he pulls every string", 0, 1, 0.5, 1.2, "edit lyric cutout strings"),
   tint: m("story", "Colour wash", "The picture slowly changes colour", "", "", 0, 1, 0.5, 1, "rainbow meme funk"),
+  // ---- animated intros over the whole picture ("piece; title" + the line under it); each has a board style in the same look
+  introroyal: m("intros", "Intro: royal gold", "Light beams, gold dust, a golden piece rising, the title dropping in", "king; The Opera Game", "17 moves of pure genius", 0, 1, 0.5, 2, "intro opener start gold classic"),
+  introneon: m("intros", "Intro: neon night", "A neon grid floor, a glowing piece, the title flickering on like a sign", "queen; Mate in 4", "Do not blink", 0, 1, 0.5, 2, "intro opener start synthwave"),
+  introhaunt: m("intros", "Intro: haunted", "Fog under a red moon, eyes that open, lightning, a shivering title", "knight; The trap", "Nobody gets out", 0, 1, 0.5, 2, "intro opener start horror scary dark spooky"),
+  introchalk: m("intros", "Intro: chalkboard", "A board sketched in chalk, the title written and underlined", "bishop; The Italian Game", "Three moves to learn first", 0, 1, 0.5, 2, "intro opener start lesson school"),
   // ---- 3D worlds with a moving camera and no board (motion/worldFx.ts; parts of the main text are separated by ";")
   graveyard: m("worlds", "Graveyard flight", "The camera flies low between graves to a ghost piece", "king; Here lies; your rating", "", 0, 1, 0.5, 1.9, "spooky halloween horror ghost camera"),
   haunted: m("worlds", "Haunted orbit", "The camera circles a dark king with red eyes, candles and ghost pawns", "king; He never resigned", "", 0, 1, 0.5, 1.6, "spooky halloween horror candles camera"),

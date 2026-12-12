@@ -3,7 +3,8 @@
 // the source, never the article text. Fetched on the runner; a feed that fails is skipped.
 import { Chess } from "chess.js";
 
-import type { BoardSlide, Draft, Slide } from "./content";
+import type { BoardSlide, Draft, NewsSlide, Slide } from "./content";
+import { findPhoto, type Photo } from "./photos";
 import { BANNED, HASHTAGS, pickText } from "./texts";
 
 export interface NewsItem {
@@ -15,6 +16,8 @@ export interface NewsItem {
   /** Lichess broadcast round, for the live boards. */
   round?: string;
   games?: LiveGame[];
+  /** Free-licence photo found by withPhotos. */
+  photo?: Photo;
 }
 
 /** A running game of a broadcast: players and moves are facts from Lichess' open API, no photos. */
@@ -128,6 +131,16 @@ export async function fetchNews(now = Date.now(), get: (url: string) => Promise<
   return [...live, ...fresh].filter((i) => postable(i.title));
 }
 
+/** Gives each item a photo (event, else stock), never the same picture twice in one post. */
+export async function withPhotos(items: NewsItem[], get: (url: string) => Promise<string> = defaultGet): Promise<NewsItem[]> {
+  const used: string[] = [];
+  for (const i of items) {
+    i.photo = await findPhoto(i.title, get, used);
+    if (i.photo) used.push(i.photo.url);
+  }
+  return items;
+}
+
 async function defaultGet(url: string): Promise<string> {
   const r = await fetch(url, { headers: { "User-Agent": "EndGameKing-news/1.0 (+https://endgameking.com)", Accept: "application/json, application/xml, text/xml, */*" } });
   if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
@@ -136,7 +149,9 @@ async function defaultGet(url: string): Promise<string> {
 
 export const newsKey = (i: NewsItem) => `news:${i.url}`;
 
-/** One card (headline + source) and the texts per platform; links go to the source. */
+const newsSlide = (i: NewsItem, kicker: string): NewsSlide => ({ kind: "news", kicker, title: i.title, source: i.source, ...(i.photo ? { photo: { url: i.photo.url, credit: i.photo.credit } } : {}), page: 0, pages: 0 });
+
+/** Slideshow: photo cover with the headline, live boards or more headlines (each with its photo), closing card. Links go to the source. */
 export function newsDraft(item: NewsItem, recent: string[], also: NewsItem[] = []): Draft {
   const used: string[] = [];
   const pick = (slot: string): string => {
@@ -146,19 +161,22 @@ export function newsDraft(item: NewsItem, recent: string[], also: NewsItem[] = [
   };
   const hashtags = HASHTAGS.news.slice(0, 3).map((t) => `#${t}`).join(" ");
   const boards = (item.games ?? []).map(gameSlide);
-  const slides: Slide[] = [{ kind: "cta", title: item.title, lines: [`Source: ${item.source}`, boards.length ? `Top ${boards.length === 1 ? "board" : `${boards.length} boards`} inside` : "Chess news, every day"], url: "endgameking.com" }, ...boards];
-  // A headline alone is thin: a second card lists other fresh headlines (titles and sources only).
-  const more = also.filter((o) => o.url !== item.url && !o.games?.length).slice(0, 3);
-  if (!boards.length && more.length) slides.push({ kind: "cta", title: "Also in chess news today", lines: more.map((o) => `${o.title} (${o.source})`), url: "endgameking.com" });
+  // A headline alone is thin: more fresh headlines follow, one slide each (titles and sources only).
+  const more = boards.length ? [] : also.filter((o) => o.url !== item.url && !o.games?.length).slice(0, 3);
+  const slides: Slide[] = [newsSlide(item, item.games ? "Live now" : "Chess news"), ...boards, ...more.map((o) => newsSlide(o, "Also today"))];
+  slides.push({ kind: "cta", title: "Chess news, every day", lines: [...new Set([item, ...more].map((i) => `Source: ${i.source}`))], url: "endgameking.com" });
+  slides.forEach((s, i) => s.kind === "news" && Object.assign(s, { page: i + 1, pages: slides.length }));
+  const credits = [...new Set([item, ...more].flatMap((i) => (i.photo ? [i.photo.credit] : [])))];
   const card = slides.map((_, i) => i).slice(0, 4);
   // Instagram captions carry no links, so the source is named instead.
-  const ig = `${item.title}\n\nSource: ${item.source}, link in their feed.\n\n${hashtags}`;
+  const ig = [item.title, `Source: ${item.source}, link in their feed.`, ...credits, hashtags].join("\n\n");
+  const photoAlt = (i: NewsItem) => (i.photo ? (i.photo.event ? " Photo from the event." : " Symbolic chess photo.") : "");
   return {
     key: newsKey(item),
     format: "news",
     title: item.title,
     slides,
-    alt: [`News card: ${item.title}. Source: ${item.source}.`, ...(item.games ?? []).map((g) => `Live position after move ${g.moves}: ${g.white} against ${g.black}.`), ...(slides.length > 1 && !boards.length ? [`More headlines: ${more.map((o) => o.title).join("; ")}.`] : [])],
+    alt: [`News headline: ${item.title}. Source: ${item.source}.${photoAlt(item)}`, ...(item.games ?? []).map((g) => `Live position after move ${g.moves}: ${g.white} against ${g.black}.`), ...more.map((o) => `More news: ${o.title}. Source: ${o.source}.${photoAlt(o)}`), "Closing card: chess news every day on endgameking.com."],
     posts: {
       x: { main: { text: pick("x"), images: card } },
       threads: { main: { text: pick("threads"), images: card } },
@@ -167,6 +185,7 @@ export function newsDraft(item: NewsItem, recent: string[], also: NewsItem[] = [
       facebook: { main: { text: pick("threads"), images: card } },
     },
     templates: used,
+    ...(credits.length ? { credit: credits.join("; ") } : {}),
   };
 }
 

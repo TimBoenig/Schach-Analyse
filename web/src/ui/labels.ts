@@ -223,11 +223,24 @@ export function moveVerdict(move: Pick<MoveData, "move_number" | "fen_before" | 
 /** "heute", "gestern", "vor 5 Tagen": how fresh a player's games are. */
 export function loadedAgo(ms: number | null, now = Date.now()): string {
   if (!ms) return t("noch nie geladen");
-  const day = (tk: number) => Math.floor((tk - new Date(tk).getTimezoneOffset() * 60_000) / 86_400_000);
-  const d = day(now) - day(ms);
+  const d = daysAgo(ms, now);
   if (d <= 0) return t("heute geladen");
   if (d === 1) return t("gestern geladen");
   return t("vor {d} Tagen geladen", { d });
+}
+
+/** Calendar days (local time) between `ms` and `now`. */
+const daysAgo = (ms: number, now: number) => {
+  const day = (tk: number) => Math.floor((tk - new Date(tk).getTimezoneOffset() * 60_000) / 86_400_000);
+  return day(now) - day(ms);
+};
+
+/** "zuletzt heute gespielt", "zuletzt vor 5 Tagen gespielt": the last game against someone. */
+export function playedAgo(ms: number, now = Date.now()): string {
+  const d = daysAgo(ms, now);
+  if (d <= 0) return t("zuletzt heute gespielt");
+  if (d === 1) return t("zuletzt gestern gespielt");
+  return t("zuletzt vor {d} Tagen gespielt", { d });
 }
 
 /**

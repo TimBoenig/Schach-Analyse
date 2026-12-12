@@ -119,6 +119,9 @@ function insertPlaces(cx: number, bottom: number, top: number, h: number): Recor
   };
 }
 
+/** The text layers that come in with a scene: their words are edited with the scene's own texts (a template's cards are such layers). */
+export const sceneTextLayers = (project: Pick<StudioProject, "overlays">, sceneId: string): Overlay[] => (project.overlays ?? []).filter((o) => o.kind === "text" && o.from === sceneId);
+
 /** A new text layer at its usual place: name bars low left, titles in the middle, the logo low right. */
 export function newTextOverlay(style: TextStyle, sceneId: string, W: number, H: number, text: string, sub = "", target: SafeTarget = "all"): Overlay {
   const portrait = H > W * 1.2;
