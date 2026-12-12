@@ -1,0 +1,12 @@
+{
+  "name": "endgameking-tiktok-bridge",
+  "private": true,
+  "type": "module",
+  "description": "Reads a TikTok LIVE chat and passes it to the EndGameKing Chat vs Bot board.",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node tiktok-bridge.mjs" },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.118.0",
+    "tiktok-live-connector": "^2.6.0"
+  }
+}

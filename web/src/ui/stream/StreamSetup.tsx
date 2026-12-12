@@ -21,6 +21,7 @@ import { BRAND, FILE_PREFIX } from "../../brand";
 import { t } from "../../i18n";
 import { navigate } from "../router";
 import { StreamApp, type PromoTest } from "./StreamApp";
+import { ChatPlaySetup } from "./ChatPlaySetup";
 import { sampleAlert } from "./chat";
 import type { AlertKind, StreamAlert } from "../../domain/streamChat";
 import "../styles.css";
@@ -117,6 +118,8 @@ export function StreamSetup() {
           {t("Fertige Ebenen für Streamlabs und OBS: Live-Brett, Webcam-Rahmen, Szenen für Start, Pause und Ende und regelmäßige animierte Einblendungen für {brand}. Du fügst sie als Browser-Quelle ein.", { brand: BRAND })}
         </p>
       </header>
+
+      <ChatPlaySetup />
 
       <section class="card">
         <h3>{t("1. Einstellungen")}</h3>

@@ -4,12 +4,15 @@ import { render } from "preact";
 
 import { parseHash } from "../router";
 import { StreamApp } from "./StreamApp";
+import { ChatInput, ChatPlay } from "./chatplay";
 import "../styles.css";
 import "../nova/tokens.css";
 import "./stream.css";
 
 const route = parseHash(location.hash);
+const scene = route.view === "stream" ? (route.scene ?? "live") : "live";
+const query = route.view === "stream" ? (route.query ?? "") : "";
 const host = document.getElementById("app")!;
 host.replaceChildren();
 document.documentElement.classList.add("stream-page");
-render(<StreamApp scene={route.view === "stream" ? (route.scene ?? "live") : "live"} query={route.view === "stream" ? (route.query ?? "") : ""} />, host);
+render(scene === "chatplay" ? <ChatPlay query={query} /> : scene === "chatplay-input" ? <ChatInput query={query} /> : <StreamApp scene={scene} query={query} />, host);
