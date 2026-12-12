@@ -125,6 +125,9 @@ describe("quiet filler and round start", () => {
     const start = (left: number, extra: Partial<ChatView> = {}) => view([], { phase: "vote", windowMs: 20000, left, chatWp: null, ...extra });
     expect(voiceLine(start(10500), start(9900))?.clip).toMatch(/^welcome_/);
     expect(voiceLine(start(10500, { top: ["e2e4"] }), start(9900, { top: ["e2e4"] }))).toBeNull();
+    // Turn 4 (eight plies played) points to the site.
+    const t4 = (left: number) => view(["a3", "a6", "b3", "b6", "c3", "c6", "d3", "d6"], { phase: "vote", windowMs: 20000, left, chatWp: 0.5 });
+    expect(voiceLine(t4(10500), t4(9900))?.clip).toMatch(/^site_/);
   });
   it("starts the next round with the countdown line, or level up after a win", () => {
     const res = (chatWon: boolean | null) => view(["e4"], { result: { text: "", chatWon, mvp: [], next: "Mia" } });

@@ -77,7 +77,14 @@ export const CLIPS = {
   ],
   leader: ["New leader on the board!", "Somebody just took first place!", "The leaderboard is heating up!"],
   bot_think: ["The bot is thinking.", "Let's see how the bot answers that.", "Did we just scare the bot?", "Hmm. The bot takes its time."],
-  site: ["Want to find your own mistakes? Try endgameking dot com, it's free.", "Analyse your own games for free on endgameking dot com."],
+  site: [
+    "Want to find your own mistakes? Try endgameking dot com, it's free.",
+    "Analyse your own games for free on endgameking dot com.",
+    "Want to beat this bot yourself? Play it on endgameking dot com.",
+    "Find out your real chess strength on endgameking dot com.",
+    "Your games from chess dot com and Lichess, analysed for free. Endgameking dot com.",
+    "Train your weak spots with puzzles from your own games. Endgameking dot com.",
+  ],
   ahead: ["The chat is winning. Don't let it slip!", "Big advantage. Stay focused, chat."],
   behind: ["The chat is in trouble. Find a defence!", "Tough position. Can the chat hold on?"],
 } as const;
@@ -152,7 +159,10 @@ export function voiceLine(prev: ChatView | null, next: ChatView): Cue | null {
     if (next.chatWp !== null && next.chatWp > 0.65) return cue("ahead", n);
     if (next.chatWp !== null && next.chatWp < 0.35) return cue("behind", n);
     const turn = Math.floor(next.sans.length / 2);
-    return turn % 6 === 0 ? cue("welcome", Math.floor(turn / 6)) : cue("filler", turn);
+    // Every sixth turn greets newcomers, every ninth points to the site, the rest are nudges.
+    if (turn % 6 === 0) return cue("welcome", Math.floor(turn / 6));
+    if (turn % 9 === 4) return cue("site", Math.floor(turn / 9));
+    return cue("filler", turn);
   }
   // Fields of the look thread's leaderboard and pop-ups (read loosely so this works before and after they land).
   const extra = (v: ChatView) => v as ChatView & { leaders?: { name: string }[]; tip?: string | null };
