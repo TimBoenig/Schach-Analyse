@@ -392,6 +392,16 @@
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
+.wr-giant {
+  /* One flash of light when the count lands. */
+  animation: wr-glow 1.4s ease-out 1.3s both;
+}
+@keyframes wr-glow {
+  30% {
+    text-shadow: 0 0 34px color-mix(in srgb, var(--hi) 80%, transparent);
+    transform: scale(1.04);
+  }
+}
 .wr-giant.mono {
   letter-spacing: -0.03em;
 }
@@ -882,6 +892,95 @@
   text-align: right;
 }
 
+/* ---------- months (volume) ---------- */
+
+.wr-months {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 84px;
+}
+.wr-month {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.wr-month-bar {
+  width: 100%;
+  height: calc(var(--h) * 62px + 3px);
+  border-radius: 5px 5px 2px 2px;
+  background: rgba(255, 255, 255, 0.28);
+  transform-origin: bottom;
+  animation: wr-rise-bar 0.8s var(--wr-ease) both;
+  animation-delay: calc(1.1s + var(--i) * 70ms);
+}
+.wr-month.on .wr-month-bar {
+  background: linear-gradient(0deg, var(--a), var(--hi));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--hi) 55%, transparent);
+}
+.wr-month-label {
+  font-size: 11px;
+  color: var(--wr-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+}
+.wr-month.on .wr-month-label {
+  color: var(--wr-ink);
+  font-weight: 650;
+}
+@keyframes wr-rise-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* ---------- sparks behind "wow" slides ---------- */
+
+.wr-burst {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wr-burst span {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hi);
+  box-shadow: 0 0 12px var(--hi);
+  opacity: 0;
+  animation: wr-spark 1.6s cubic-bezier(0.15, 0.7, 0.3, 1) both;
+  animation-delay: calc(0.35s + var(--dl));
+}
+.wr-burst span:nth-child(3n) {
+  background: var(--a);
+  width: 5px;
+  height: 5px;
+}
+@keyframes wr-spark {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--ang)) translateX(0) scale(0.4);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--ang)) translateX(var(--r)) scale(1);
+  }
+}
+
 /* ---------- shine ---------- */
 
 .wr-shine {
@@ -1168,6 +1267,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .wr-burst {
+    display: none;
+  }
   .wr,
   .wr-in,
   .wr-blob,
@@ -1175,6 +1277,8 @@
   .wr-wdl span,
   .wr-meter-fill,
   .wr-bar-fill,
+  .wr-giant,
+  .wr-month-bar,
   .wr-badge {
     animation: none !important;
   }

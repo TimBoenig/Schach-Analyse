@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildPlayerProfile } from "../../src/domain/profile";
 import { findLookalike, LEGENDS, openingMatches } from "../../src/domain/profile/lookalike";
 import type { StyleProfile } from "../../src/domain/profile/models";
-import { buildWrapped, firstMoveOf, reportGames, thin, WRAPPED_DEFAULT, wrappedCounts, wrappedPeriod, wrappedPeriods, widerPeriod, type WrappedSlide } from "../../src/domain/profile/wrapped";
+import { buildWrapped, firstMoveOf, monthSpan, reportGames, thin, WRAPPED_DEFAULT, wrappedCounts, wrappedPeriod, wrappedPeriods, widerPeriod, type WrappedSlide } from "../../src/domain/profile/wrapped";
 import { buildMoves, gameRow, profileGames, PUNISHED } from "./fixtures";
 
 const period = wrappedPeriods(new Date(2026, 11, 1)).find((p) => p.key === "all")!;
@@ -85,6 +85,19 @@ describe("player report", () => {
     expect(volume.moves).toBe(26 * 13);
     expect(volume.activeDays).toBe(26);
     expect(volume.busiest?.games).toBe(1);
+    expect(volume.months.map((m) => [m.key, m.games])).toEqual([
+      ["2026-05", 12],
+      ["2026-06", 14],
+    ]);
+    // One time control only: nothing to compare.
+    expect(results.speeds).toEqual([]);
+
+    const records = report.slides.find((s) => s.kind === "records")!;
+    if (records.kind !== "records") throw new Error();
+    expect(records.avgMoves).toBe(13);
+    expect(records.quickestWin?.moves).toBe(13);
+    expect(records.longest?.moves).toBe(13);
+    expect(records.winsUp).toBe(0);
 
     const outro = report.slides[report.slides.length - 1];
     if (outro.kind !== "outro") throw new Error();
@@ -102,11 +115,28 @@ describe("player report", () => {
     const upsets = report.slides.find((s) => s.kind === "upsets");
     if (upsets?.kind !== "upsets") throw new Error();
     expect(upsets.upset).toMatchObject({ opponent: "Großmeister", rating: 1720, gap: 220 });
+    const records = report.slides.find((s) => s.kind === "records");
+    if (records?.kind !== "records") throw new Error();
+    expect(records.winsUp).toBe(1);
     // The same rating in every game: the line is told as steady, not as progress.
     const rating = report.slides.find((s) => s.kind === "rating");
     if (rating?.kind !== "rating") throw new Error();
     expect([rating.start, rating.current, rating.peak]).toEqual([1500, 1500, 1500]);
     expect(rating.mood).toBe("happy");
+  });
+
+  it("scores each time control with enough games, most played first", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => gameRow(`s${i}`, buildMoves(PUNISHED), { result: i === 0 ? "0-1" : "1-0", utc: `2026.03.${String(i + 1).padStart(2, "0")} 12:00:00` }));
+    // Four blitz games beside five rapid ones; one bullet game is too few for its own row.
+    for (const i of [0, 1, 2, 4]) rows[i] = { ...rows[i], speed_category: "Blitz" };
+    rows[5] = { ...rows[5], speed_category: "Bullet" };
+    const report = buildWrapped(buildPlayerProfile(rows, ["Tim"]), reportGames(rows, ["Tim"]), period);
+    const results = report.slides.find((s) => s.kind === "results");
+    if (results?.kind !== "results") throw new Error();
+    expect(results.speeds.map((r) => [r.speed, r.games, r.scorePct])).toEqual([
+      ["Rapid", 5, 100],
+      ["Blitz", 4, 75],
+    ]);
   });
 
   it("reads the first move from a PGN and thins long lines evenly", () => {
@@ -118,6 +148,9 @@ describe("player report", () => {
       5,
     );
     expect(line).toEqual([0, 25, 50, 74, 99]);
+    // Quiet months stay in the chart, across the turn of the year.
+    expect(monthSpan(["2025-11", "2026-02"])).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+    expect(monthSpan([])).toEqual([]);
   });
 });
 
