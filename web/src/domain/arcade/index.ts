@@ -1,11 +1,11 @@
-// Arcade (Spielen > Arcade): short games against the clock. Sturm, "Wer steht
-// besser?", "Was hängt?" and the check counter are dealt from the puzzles made
-// of the player's own games; the others need no games at all.
+// Arcade (Spielen > Arcade): short games against the clock. "Wer steht besser?",
+// "Was hängt?" and the check counter are dealt from the puzzles made of the
+// player's own games; Sturm uses the Lichess puzzles, the others need no games.
 import { Chess } from "chess.js";
 
 import { Board } from "../tactics/board";
 import { getHangingPieces } from "../tactics/hanging";
-import type { Exercise, PuzzleExercise } from "../training";
+import { type Exercise, type LichessPuzzle, pickPuzzle, type PuzzleExercise } from "../training";
 
 export const ARCADE_GAMES = ["storm", "eval", "hanging", "checks", "squares", "knight", "colors"] as const;
 export type ArcadeGame = (typeof ARCADE_GAMES)[number];
@@ -67,14 +67,24 @@ export function shuffle<T>(xs: readonly T[], rand: () => number = Math.random): 
 
 const puzzles = (pool: readonly Exercise[]): PuzzleExercise[] => pool.filter((e): e is PuzzleExercise => e.kind === "puzzle");
 
+/** Puzzle rating Sturm asks for at its n-th puzzle: very easy at the start, a little harder with every one. */
+export const stormTarget = (n: number): number => 400 + n * 40;
+export const STORM_CARDS = 60;
+
 /**
- * Sturm: the player's own errors, the costliest first (their answer is the most
- * obvious), so a round starts fast and gets harder. Shuffled inside each third.
+ * Sturm: rated Lichess puzzles from very easy to hard, so the first ones fall
+ * in seconds. Each picked near stormTarget, then sorted so the rating never drops.
  */
-export function stormDeck(pool: readonly Exercise[], rand: () => number = Math.random): PuzzleExercise[] {
-  const sorted = puzzles(pool).sort((a, b) => b.wp_loss - a.wp_loss);
-  const third = Math.ceil(sorted.length / 3) || 1;
-  return [0, 1, 2].flatMap((i) => shuffle(sorted.slice(i * third, (i + 1) * third), rand));
+export function stormDeck(all: LichessPuzzle[], rand: () => number = Math.random): LichessPuzzle[] {
+  const seen: string[] = [];
+  const deck: LichessPuzzle[] = [];
+  for (let n = 0; n < STORM_CARDS && all.length; n++) {
+    const pz = pickPuzzle(all, seen, stormTarget(n), null, rand);
+    if (!pz || seen.includes(pz.id)) break;
+    seen.push(pz.id);
+    deck.push(pz);
+  }
+  return deck.sort((a, b) => a.rating - b.rating);
 }
 
 /** Whether a move (UCI) is one of the stored answers; a stored move without a piece accepts any promotion. */

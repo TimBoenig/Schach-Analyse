@@ -1,6 +1,6 @@
-// Spielen > Arcade: short games against the clock (see domain/arcade). Four of
-// them are dealt from the player's own games, so they need analysed games; the
-// other three always work.
+// Spielen > Arcade: short games against the clock (see domain/arcade). Three of
+// them are dealt from the player's own games, so they need analysed games; Sturm
+// needs the Lichess puzzle file, the other three always work.
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import {
@@ -21,11 +21,10 @@ import {
   MIN_DECK,
   ROUND_SECONDS,
   standings,
-  stormDeck,
   withRound,
   withScore,
 } from "../../domain/arcade";
-import { type Exercise, localDay } from "../../domain/training";
+import { type Exercise, type LichessPuzzle, localDay } from "../../domain/training";
 import { t } from "../../i18n";
 import { getSetting, setSetting } from "../../storage/db";
 import { accountInfo, leaveArcadeBoard, loadArcadeBoard, submitArcadeScores, syncAvailable } from "../../storage/sync";
@@ -33,19 +32,21 @@ import { CountUp } from "../kit";
 import { PageHeader } from "../Layout";
 import { navigate } from "../router";
 import { playSound } from "../play/sounds";
+import { loadPuzzles } from "../training/Puzzles";
 import { loadFullProfile } from "../training/useTraining";
 import { GameArt } from "./art";
 import { GAME_VIEWS } from "./games";
 import { clock, type RoundResult, useRound } from "./round";
 
-const INFO: Record<ArcadeGame, { name: string; text: string }> = {
-  storm: { name: t("Sturm"), text: t("Deine eigenen Fehler im Schnelldurchlauf: Finde so oft wie möglich den besten Zug.") },
-  eval: { name: t("Wer steht besser?"), text: t("Stellungen aus deinen Partien: Schätze, wer besser steht.") },
-  hanging: { name: t("Was hängt?"), text: t("Stellungen aus deinen Partien: Tippe die Figur, die sich gewinnen lässt.") },
-  checks: { name: t("Schach-Zähler"), text: t("Der erste Schritt jedes Blunder-Checks: Zähle alle Schachgebote.") },
-  squares: { name: t("Brettblick"), text: t("Tippe so viele genannte Felder wie möglich. Ohne Koordinaten am Rand.") },
-  knight: { name: t("Springerjagd"), text: t("Jage den Springer Sprung für Sprung von Zielfeld zu Zielfeld.") },
-  colors: { name: t("Farbenblitz"), text: t("Hell oder dunkel? Sag die Farbe eines Feldes, ohne das Brett zu sehen.") },
+// text: what the game is, on the cards. how: the rules in short, also shown above the board while playing.
+const INFO: Record<ArcadeGame, { name: string; text: string; how: string }> = {
+  storm: { name: t("Sturm"), text: t("Taktik im Eiltempo: Finde in jeder Stellung den besten Zug."), how: t("Zieh den besten Zug auf dem Brett, ein Zug reicht. Die ersten Aufgaben sind ganz leicht, jede weitere etwas schwerer. 3 Fehler beenden die Runde.") },
+  eval: { name: t("Wer steht besser?"), text: t("Stellungen aus deinen Partien: Schätze, wer besser steht."), how: t("Schau kurz aufs Material und die Drohungen, dann tippe Weiß, Ausgeglichen oder Schwarz. 3 Fehler beenden die Runde.") },
+  hanging: { name: t("Was hängt?"), text: t("Stellungen aus deinen Partien: Tippe die Figur, die sich gewinnen lässt."), how: t("Eine Figur der Seite, die nicht am Zug ist, ist ungedeckt oder zu schwach gedeckt. Tippe sie an. 3 Fehler beenden die Runde.") },
+  checks: { name: t("Schach-Zähler"), text: t("Der erste Schritt jedes Blunder-Checks: Zähle alle Schachgebote."), how: t("Zähle alle Züge der Seite am Zug, die Schach geben, auch Schlagzüge und Matt. Dann tippe die Zahl. 3 Fehler beenden die Runde.") },
+  squares: { name: t("Brettblick"), text: t("Tippe so viele genannte Felder wie möglich. Ohne Koordinaten am Rand."), how: t("Rechts steht ein Feld wie e4. Tippe es auf dem Brett an, die Ränder haben keine Buchstaben. Ein falscher Tipp kostet nur Zeit.") },
+  knight: { name: t("Springerjagd"), text: t("Jage den Springer Sprung für Sprung von Zielfeld zu Zielfeld."), how: t("Tippe ein Feld, auf das der Springer springen kann. So hüpft er Sprung für Sprung zum markierten Feld. Jedes erreichte Ziel gibt einen Punkt, ein falscher Tipp kostet nur Zeit.") },
+  colors: { name: t("Farbenblitz"), text: t("Hell oder dunkel? Sag die Farbe eines Feldes, ohne das Brett zu sehen."), how: t("Du siehst nur den Namen eines Feldes, zum Beispiel f5. Tippe Hell oder Dunkel. Tipp: a1 ist dunkel. 3 Fehler beenden die Runde.") },
 };
 
 const MEDAL_CLS = ["", "bronze", "silver", "gold"] as const;
@@ -139,7 +140,7 @@ function Result({ game, result, best, place, onAgain, onExit }: { game: ArcadeGa
   );
 }
 
-function Play({ game, pool, best, place, onResult, onAgain, onExit }: { game: ArcadeGame; pool: Exercise[]; best: number; place: Place | null; onResult: (r: RoundResult) => void; onAgain: () => void; onExit: () => void }) {
+function Play({ game, pool, puzzles, best, place, onResult, onAgain, onExit }: { game: ArcadeGame; pool: Exercise[]; puzzles: LichessPuzzle[]; best: number; place: Place | null; onResult: (r: RoundResult) => void; onAgain: () => void; onExit: () => void }) {
   const [result, setResult] = useState<RoundResult | null>(null);
   const round = useRound(game, (r) => {
     setResult(r);
@@ -155,9 +156,10 @@ function Play({ game, pool, best, place, onResult, onAgain, onExit }: { game: Ar
         <h2>{INFO[game].name}</h2>
         <Medals game={game} score={Math.max(best, round.score)} />
       </div>
+      {!result && <p class="arc-how">{INFO[game].how}</p>}
       {result && <Result game={game} result={result} best={best} place={place} onAgain={onAgain} onExit={onExit} />}
       <div class={`arc-stage${round.count ? " wait" : ""}${round.over ? " done" : ""}`}>
-        <Game pool={pool} round={round} />
+        <Game pool={pool} puzzles={puzzles} round={round} />
         {round.count > 0 && (
           <div key={round.count} class="arc-count" aria-live="assertive">
             {round.count}
@@ -250,6 +252,7 @@ function Board({ rows, signedIn, joined, name, busy, error, onJoin, onLeave }: {
 export function ArcadeView() {
   // null while the games load.
   const [pool, setPool] = useState<Exercise[] | null>(null);
+  const [puzzles, setPuzzles] = useState<LichessPuzzle[] | null>(null);
   const [best, setBest] = useState<Best>({});
   const [history, setHistory] = useState<History>({});
   // The running round; `n` remounts it for "Nochmal", `best` is the record it has to beat.
@@ -280,13 +283,16 @@ export function ArcadeView() {
     loadFullProfile()
       .then((p) => setPool(p?.exercises ?? []))
       .catch(() => setPool([]));
+    loadPuzzles()
+      .then(setPuzzles)
+      .catch(() => setPuzzles([]));
   }, []);
 
   const ready = useMemo((): Record<ArcadeGame, boolean> => {
     const p = pool ?? [];
     const enough = (deck: unknown[]) => deck.length >= MIN_DECK;
-    return { storm: enough(stormDeck(p)), eval: enough(evalDeck(p)), hanging: enough(hangingDeck(p)), checks: enough(checksDeck(p)), squares: true, knight: true, colors: true };
-  }, [pool]);
+    return { storm: enough(puzzles ?? []), eval: enough(evalDeck(p)), hanging: enough(hangingDeck(p)), checks: enough(checksDeck(p)), squares: true, knight: true, colors: true };
+  }, [pool, puzzles]);
   const start = (game: ArcadeGame) => setRun({ game, n: (run?.n ?? 0) + 1, best: best[game] ?? 0 });
   const onResult = (game: ArcadeGame, r: RoundResult) => {
     if (joined && me && r.score > 0) {
@@ -325,7 +331,7 @@ export function ArcadeView() {
     return (
       <div>
         <PageHeader />
-        <Play key={run.n} game={run.game} pool={pool ?? []} best={run.best} place={pos ? { rank: pos.rank, of: mine.length } : null} onResult={(r) => onResult(run.game, r)} onAgain={() => start(run.game)} onExit={() => setRun(null)} />
+        <Play key={run.n} game={run.game} pool={pool ?? []} puzzles={puzzles ?? []} best={run.best} place={pos ? { rank: pos.rank, of: mine.length } : null} onResult={(r) => onResult(run.game, r)} onAgain={() => start(run.game)} onExit={() => setRun(null)} />
       </div>
     );
   }
@@ -346,6 +352,7 @@ export function ArcadeView() {
             <span class="arc-kicker">{t("Spiel des Tages")}</span>
             <h2>{INFO[daily].name}</h2>
             <p>{INFO[daily].text}</p>
+            <p class="arc-how">{INFO[daily].how}</p>
             {ready[daily] && (
               <button class="btn primary big" onClick={() => start(daily)}>
                 {t("Jetzt spielen")}
@@ -377,6 +384,7 @@ export function ArcadeView() {
             </div>
             <h3>{INFO[g].name}</h3>
             <p>{INFO[g].text}</p>
+            <p class="arc-how">{INFO[g].how}</p>
             <div class="arc-card-score">
               <div class="arc-num">
                 <strong class="own">{best[g] ?? "–"}</strong>
@@ -389,8 +397,10 @@ export function ArcadeView() {
               <button class="btn primary" onClick={() => start(g)}>
                 {t("Los")}
               </button>
-            ) : pool === null ? (
+            ) : (g === "storm" ? puzzles : pool) === null ? (
               <div class="skeleton" style={{ height: "40px" }} />
+            ) : g === "storm" ? (
+              <span class="muted small">{t("Die Aufgaben laden gerade nicht. Bist du offline?")}</span>
             ) : (
               <button class="btn" onClick={() => navigate({ view: "games" })}>
                 {t("Braucht analysierte Partien")}
