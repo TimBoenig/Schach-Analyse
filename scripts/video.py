@@ -35,8 +35,8 @@ Needs Node with Playwright and ffmpeg. Starts the web dev server itself when non
 
 import argparse
 import base64
-import math
 import json
+import math
 import os
 import random
 import re
@@ -226,7 +226,7 @@ def report(frames: list[tuple[float, list[int]]], w: int = 18, h: int = 32) -> l
     for t, g in frames:
         mean = sum(g) / len(g) / 2.55
         lit = sum(v > 40 for v in g) / len(g) * 100
-        move = sum(abs(a - b) for a, b in zip(g, prev)) / len(g) / 2.55 if prev else 0
+        move = sum(abs(a - b) for a, b in zip(g, prev, strict=True)) / len(g) / 2.55 if prev else 0
         lines.append(f"{t:5.2f} s  bright {mean:3.0f}%  drawn {lit:3.0f}%  motion {move:3.0f}%")
         # Two pixel rows per text row: characters are about twice as tall as wide.
         for r in range(0, h, 2):
@@ -312,7 +312,7 @@ def on_beats(plan: dict, beat_map: dict, song_at: float = 0) -> tuple[dict, floa
         t += s["seconds"]
         prev = max(prev + 1, round(t / beat))
         beats.append(prev)
-    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3)} for s, a, b in zip(plan["shots"], beats, beats[1:])]}
+    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3)} for s, a, b in zip(plan["shots"], beats, beats[1:], strict=False)]}
     return out, round(start, 3)
 
 
