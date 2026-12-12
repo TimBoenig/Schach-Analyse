@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { ChatView } from "./chatGame";
-import { audioRunning, duckMusic, playSfx, resumeAudio, sfxFor, startMusic } from "./chatSound";
+import { audioRunning, duckMusic, setSfxVolume, playSfx, resumeAudio, sfxFor, startMusic } from "./chatSound";
 
 const PIECES: Record<string, string> = { N: "knight", B: "bishop", R: "rook", Q: "queen", K: "king" };
 
@@ -207,16 +207,21 @@ async function loadClips(): Promise<Set<string>> {
 
 /**
  * Voice, effects and music for the board. Address options: `voice=0` (no voice), `voicename=aria` (browser voice by name),
- * `sfx=0` (no effects), `music=0..100` (pad volume, default 30, 0 = off).
+ * `sfx=0..100` (effect volume, default 50, 0 = off), `music=0..100` (pad volume, default 15, 0 = off).
  * With recorded clips present, moves are only heard as effects and a missing clip stays silent (no robot voice in between).
  * Returns true while the browser blocks sound until someone taps or clicks the page once.
  */
 export function useChatVoice(view: ChatView | null, query: string): boolean {
   const q = new URLSearchParams(query.replace(/^\?/, ""));
   const on = q.get("voice") !== "0" && typeof window !== "undefined";
-  const sfxOn = q.get("sfx") !== "0";
-  const musicRaw = Number(q.get("music") ?? 30);
-  const musicLevel = Number.isFinite(musicRaw) ? Math.min(100, Math.max(0, musicRaw)) / 100 : 0.3;
+  // Volumes 0..100 from the address; defaults are quiet on purpose (Tim: not annoying, not too loud).
+  const level = (key: string, def: number) => {
+    const raw = Number(q.get(key) ?? def);
+    return Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) / 100 : def / 100;
+  };
+  const sfxLevel = level("sfx", 50);
+  const sfxOn = sfxLevel > 0;
+  const musicLevel = level("music", 15);
   const wanted = q.get("voicename") ?? "";
   const prev = useRef<ChatView | null>(null);
   const queued = useRef(0);
@@ -227,6 +232,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
 
   useEffect(() => {
     void loadClips().then((c) => (clips.current = c));
+    setSfxVolume(sfxLevel);
     let stopMusic = startMusic(musicLevel);
     const check = window.setTimeout(() => {
       if (!audioRunning()) setBlocked(true);
@@ -248,7 +254,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
       playing.current?.pause();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
-  }, [musicLevel]);
+  }, [musicLevel, sfxLevel]);
 
   useEffect(() => {
     if (!view) return;

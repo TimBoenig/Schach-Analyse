@@ -105,12 +105,14 @@ describe("sfxFor", () => {
     expect(sfxFor(s(["e4", "d5"]), s(["e4", "d5", "exd5"]))).toEqual(["capture"]);
     expect(sfxFor(s(["f3", "e5", "g4"]), s(["f3", "e5", "g4", "Qh4#"]))).toEqual(["mate"]);
     expect(sfxFor(s(["e4"]), s(["e4"], { verdict: { ply: 0, cls: "Brilliant", san: "e4" } }))).toEqual(["good"]);
-    expect(sfxFor(s([], { phase: "vote", left: 4100 }), s([], { phase: "vote", left: 3900 }))).toEqual(["tick"]);
-    expect(sfxFor(s([], { phase: "vote", left: 3900 }), s([], { phase: "vote", left: 3700 }))).toEqual([]);
+    expect(sfxFor(s([], { phase: "vote", left: 3100 }), s([], { phase: "vote", left: 2900 }))).toEqual(["tick"]);
+    expect(sfxFor(s([], { phase: "vote", left: 2900 }), s([], { phase: "vote", left: 2700 }))).toEqual([]);
     expect(sfxFor(s(["e4"]), s(["e4"], { result: { text: "", chatWon: false, mvp: [], next: "" } }))).toEqual(["loss"]);
     // A new pop-up tip gets a soft pop; the same tip staying on screen does not.
     expect(sfxFor({ ...s([]), tip: null }, { ...s([]), tip: "Analyse your games free" })).toEqual(["pop"]);
     expect(sfxFor({ ...s([]), tip: "x" }, { ...s([]), tip: "x" })).toEqual([]);
+    expect(sfxFor(s(["e4"], { result: { text: "", chatWon: true, mvp: [], next: "" } }), s([]))).toEqual(["round"]);
+    expect(sfxFor({ ...s(["e4"]), leaders: [{ name: "a" }] }, { ...s(["e4"]), leaders: [{ name: "b" }] })).toEqual(["leader"]);
   });
 });
 
