@@ -17,6 +17,8 @@ import { useChatVoice } from "./chatVoice";
 import { logoSrc } from "./parts";
 
 const PIECE_FILE = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" } as const;
+/** How long the round intro covers the stage. */
+const INTRO_MS = 3600;
 const W = 1080;
 const H = 1920;
 /** Like goals in order; reaching one shows the evaluation bar for the rest of the stream. */
@@ -64,6 +66,7 @@ export function ChatPlay({ query }: { query: string }) {
   const [likes, setLikes] = useState(0);
   const [follow, setFollow] = useState<{ name: string; id: number } | null>(null);
   const [evalOn, setEvalOn] = useState(false);
+  const [intro, setIntro] = useState<number | null>(null);
   const game = useRef<ReturnType<typeof startChatGame> | null>(null);
   const voiceBlocked = useChatVoice(view, query);
 
@@ -115,6 +118,15 @@ export function ChatPlay({ query }: { query: string }) {
   // The verdict badge sits on the chat's move until the bot answers; the stamp plays once per chat move.
   const verdict = view?.verdict && view.verdict.ply >= view.sans.length - 2 ? view.verdict : null;
   const bridgeDown = bridge !== null && (!bridge.on || Date.now() - bridge.at > 35_000);
+
+  // A round intro (versus card and countdown) plays whenever a new game starts, and once on load.
+  const round = view ? view.record.w + view.record.l + view.record.d + 1 : 0;
+  useEffect(() => {
+    if (!round) return;
+    setIntro(round);
+    const id = window.setTimeout(() => setIntro(null), INTRO_MS);
+    return () => window.clearTimeout(id);
+  }, [round]);
 
   const spec = view ? botById(LADDER[view.level]) : undefined;
   const secs = view ? Math.ceil(view.left / 1000) : 0;
@@ -290,6 +302,33 @@ export function ChatPlay({ query }: { query: string }) {
                 ) : (
                   <span>Good moves score points: Brilliant 5 · Great 3 · Best 2</span>
                 )}
+              </div>
+            )}
+
+            {intro !== null && !view.result && (
+              <div class="cp-intro" key={intro} style={{ "--h": String(spec?.hue ?? 330) }} aria-hidden="true">
+                <div class="cp-intro-side chat">
+                  <span class="cp-face chat">
+                    <i style={{ backgroundImage: `url(/pieces/${view.chatColor}-king.svg)` }} />
+                  </span>
+                  <b>CHAT</b>
+                </div>
+                <div class="cp-intro-vs">VS</div>
+                <div class="cp-intro-side bot">
+                  <span class="cp-face bot">
+                    <i style={{ backgroundImage: `url(/pieces/black-${PIECE_FILE[spec?.glyph ?? "k"]}.svg)` }} />
+                  </span>
+                  <b>{view.botName}</b>
+                </div>
+                <p class="cp-intro-round">
+                  ROUND {intro} · BOT {view.level + 1} OF {LADDER.length}
+                </p>
+                <div class="cp-intro-count">
+                  <i>3</i>
+                  <i>2</i>
+                  <i>1</i>
+                  <i>GO!</i>
+                </div>
               </div>
             )}
 

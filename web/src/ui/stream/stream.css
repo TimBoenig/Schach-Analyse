@@ -1991,6 +1991,157 @@ html.stream-page #app {
   z-index: 2;
 }
 
+/* Round intro: the two sides fly in, VS slams down, then 3-2-1-GO; the whole card fades out by itself. */
+.cp-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(20, 22, 36, 0.92), rgba(7, 8, 13, 0.97) 70%);
+  animation: cp-intro-out 3.6s linear forwards;
+}
+@keyframes cp-intro-out {
+  0%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.cp-intro-side {
+  position: absolute;
+  top: 470px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 360px;
+}
+.cp-intro-side .cp-face {
+  width: 190px;
+  height: 190px;
+  border-width: 8px;
+}
+.cp-intro-side b {
+  font-size: 64px;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.5);
+}
+.cp-intro-side.chat {
+  left: 110px;
+  animation: cp-intro-l 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.cp-intro-side.chat b {
+  color: var(--cp-chat);
+}
+.cp-intro-side.bot {
+  right: 110px;
+  animation: cp-intro-r 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.1s both;
+}
+.cp-intro-side.bot b {
+  color: var(--cp-bot);
+}
+@keyframes cp-intro-l {
+  from {
+    transform: translateX(-700px);
+  }
+}
+@keyframes cp-intro-r {
+  from {
+    transform: translateX(700px);
+  }
+}
+.cp-intro-vs {
+  position: absolute;
+  top: 530px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 170px;
+  height: 170px;
+  margin-left: -85px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0, #ffe36b 30%, #ff8a1f 100%);
+  color: #1a0f00;
+  font-size: 80px;
+  font-weight: 900;
+  font-style: italic;
+  box-shadow: 0 0 80px rgba(255, 170, 40, 0.8);
+  animation: cp-intro-vs 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) 0.45s both;
+}
+@keyframes cp-intro-vs {
+  from {
+    transform: scale(3) rotate(-20deg);
+    opacity: 0;
+  }
+}
+.cp-intro-round {
+  position: absolute;
+  top: 790px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 40px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  opacity: 0.9;
+  animation: cp-pop 0.4s ease-out 0.7s both;
+}
+.cp-intro-count {
+  position: absolute;
+  top: 860px;
+  left: 0;
+  right: 0;
+  height: 260px;
+}
+.cp-intro-count i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 220px;
+  font-weight: 900;
+  color: #fff;
+  opacity: 0;
+  text-shadow: 0 10px 0 rgba(0, 0, 0, 0.5);
+  animation: cp-count 0.6s ease-out both;
+}
+.cp-intro-count i:nth-child(1) {
+  animation-delay: 1s;
+}
+.cp-intro-count i:nth-child(2) {
+  animation-delay: 1.6s;
+}
+.cp-intro-count i:nth-child(3) {
+  animation-delay: 2.2s;
+}
+.cp-intro-count i:nth-child(4) {
+  animation-delay: 2.8s;
+  color: var(--cp-chat);
+  font-size: 180px;
+}
+@keyframes cp-count {
+  0% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}
+
 /* Below y 1200 TikTok's comments sit on top: only things that may be covered. */
 .cp-foot {
   position: absolute;
