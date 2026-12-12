@@ -2221,7 +2221,6 @@ export const EN: Record<string, string> = {
   "In Niederlagen": "In losses",
   "In Partien ohne Rochade holst du {fmtDe} % der Punkte, ": "In games without castling you score {fmtDe} % of the points, ",
   "In Partien vom Typ „{label}“ holst du {de} %, bei „{label2}“ nur {de2} %. {tip}": "In games of the type “{label}” you score {de} %, in “{label2}” only {de2} %. {tip}",
-  "in Liga und Vergleich": "in league and comparison",
   "In Liga und Vergleich ausblenden": "Hide from league and comparison",
   "In Remis": "In draws",
   "In schlechteren Stellungen bricht {n} schnell ein ({detail}). Sobald du besser stehst: weiter angreifen und Druck halten, statt nur abzusichern.": "{n} collapses quickly in worse positions ({detail}). As soon as you are better: keep attacking and keep up the pressure instead of just playing safe.",
@@ -9547,4 +9546,10 @@ export const EN: Record<string, string> = {
   "{0} von {1} Zügen bewertet …": "{0} of {1} moves rated …",
   "Einige Züge konnten nicht bewertet werden.": "Some moves could not be rated.",
   "Tippe auf ein Symbol, um zu diesen Zügen zu springen.": "Tap a badge to jump to those moves.",
+  "Platz {n}": "Place {n}",
+  "Liga-Punkte diese Woche": "league points this week",
+  "Platz und Liga-Punkte dieser Woche": "place and league points this week",
+  "zuletzt heute gespielt": "last played today",
+  "zuletzt gestern gespielt": "last played yesterday",
+  "zuletzt vor {d} Tagen gespielt": "last played {d} days ago",
 };

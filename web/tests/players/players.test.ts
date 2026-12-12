@@ -69,6 +69,11 @@ describe("tracked players", () => {
     // Friends first even with fewer games; the opponent with most games trails them.
     expect(shown.map((c) => c.player.id)).toEqual(["ole", "lena", "ida"]);
     expect(hidden.map((c) => c.player.id)).toEqual(["max"]);
+
+    // With an order (league points, last game) it decides within friends and opponents, before games.
+    const order: Record<string, number> = { ida: 1, lena: 30, ole: 10 };
+    const ranked = orderPlayers(players.map((player) => ({ player, games: games[player.id], order: order[player.id] })));
+    expect(ranked.shown.map((c) => c.player.id)).toEqual(["lena", "ole", "ida"]);
   });
 
   it("counts the head-to-head from the first player's side and suggests frequent opponents", () => {

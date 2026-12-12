@@ -32,6 +32,8 @@ import {
   SOURCE_LABELS,
   type TrackedPlayer,
   weekDuels,
+  type LigaRow,
+  type WeekDuels,
 } from "../domain/players";
 import type { PlayerProfile } from "../domain/profile";
 import type { StoredGame } from "../domain/types";
@@ -44,7 +46,7 @@ import { AreaChart, ratingSeriesPoints, StackBar } from "./charts";
 import { RecentGames } from "./home/Recent";
 import { StyleAxes } from "./profile/Findings";
 import { IconEye, IconPlay, IconPlayers, IconPlus, IconSync, IconTrash } from "./icons";
-import { loadedAgo, SPEED_DE } from "./labels";
+import { loadedAgo, playedAgo, SPEED_DE } from "./labels";
 import { navigate, type PlayersTab, toHash } from "./router";
 import { CoachAvatar } from "./Coach";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
@@ -52,7 +54,8 @@ import { useBulletPrefs } from "./useAnalysisPrefs";
 import { AnalyzeFriends, Avatar, FriendsFresh, gamesOf, pct0, plural, profileFor, RefreshAll, toneOf, useQueue } from "./players/common";
 import { SaisonPage } from "./players/Saison";
 import { InviteDialog } from "./players/Invite";
-import { LigaPage, myAccount, WeekDuelCard } from "./players/Liga";
+import { duelRecord, LigaPage, myAccount, pts, useLiga, WeekDuelCard } from "./players/Liga";
+import { ResultRibbon } from "./kit";
 import { DuelStory, FaceOff, NextGameCard, TaleOfTape, TippingCard } from "./players/Rivalry";
 import { t, tj } from "../i18n";
 
@@ -235,6 +238,10 @@ interface PlayerCardData {
   analyzed: number;
   rating: string;
   h2h: HeadToHead;
+  /** Friends: this week's league row and the week duel with the user. */
+  row?: LigaRow;
+  duel?: WeekDuels | null;
+  order?: number;
 }
 
 function cardData(p: TrackedPlayer, all: StoredGame[], me: string[]): PlayerCardData {
@@ -260,8 +267,8 @@ function cardData(p: TrackedPlayer, all: StoredGame[], me: string[]): PlayerCard
 }
 
 const SECTIONS: [string, boolean, string][] = [
-  [t("Freunde"), true, t("in Liga und Vergleich")],
-  [t("Gegner"), false, t("zum Ausspähen vor der Partie")],
+  [t("Freunde"), true, t("Platz und Liga-Punkte dieser Woche")],
+  [t("Gegner im Blick"), false, t("zum Ausspähen vor der Partie")],
 ];
 
 /** Summary strip on top of the player list: who you track and how you fare against them. */
@@ -316,6 +323,94 @@ function PlayersHero({ cards, onAdd, players, games }: { cards: PlayerCardData[]
         <AnalyzeFriends players={players} games={games} />
       </div>
     </section>
+  );
+}
+
+/** One tracked player in the list. Friends show their league week, opponents when and how you last met. */
+function PlayerCard({ c, players }: { c: PlayerCardData; players: TrackedPlayer[] }) {
+  const { player, row, duel, h2h } = c;
+  const open = () => navigate({ view: "players", playerId: player.id });
+  const last = h2h.recent[0]?.played_at;
+  const tone = toneOf(players, player.id);
+  // The card opens the player page; its own buttons and the name link keep their click.
+  const keep = (e: Event) => e.stopPropagation();
+  return (
+    <div class="card player-card" onClick={open}>
+      <div class="player-card-head">
+        <Avatar name={player.name} tone={tone} size="lg" pic={pictureAccount(player.accounts)} />
+        <span class="player-card-name">
+          <a href={toHash({ view: "players", playerId: player.id })} onClick={keep}>
+            <strong>{player.name}</strong>
+          </a>
+          <span class="faint small">{player.accounts.map((a) => `${SOURCE_LABELS[a.source]}: ${a.username}`).join(" · ")}</span>
+        </span>
+        {row ? (
+          <span class={`pill tnum${row.rank === 1 ? " accent" : ""}`}>{row.rank ? t("Platz {n}", { n: row.rank }) : t("noch keine Partie")}</span>
+        ) : (
+          last && <span class="faint small">{playedAgo(last * 1000)}</span>
+        )}
+      </div>
+      <div class="player-card-stats">
+        {row ? (
+          <span>
+            <strong class="tnum">{pts(row.points)}</strong>
+            <span class="faint small"> {t("Liga-Punkte diese Woche")}</span>
+          </span>
+        ) : (
+          <span>
+            <strong class="tnum">{c.games}</strong>
+            <span class="faint small"> {t("Partien")}</span>
+          </span>
+        )}
+        {!row && (
+          <span>
+            <strong class="tnum">{c.analyzed}</strong>
+            <span class="faint small"> {t("analysiert")}</span>
+          </span>
+        )}
+        {c.rating && <strong class="tnum">{c.rating}</strong>}
+      </div>
+      {duel && (
+        <div class="player-card-duel">
+          <span class="faint small">{t("Wochenduell")}</span>
+          <strong class="tnum">
+            {t("Du")} {duel.mine.games ? pts(duel.mine.points) : "–"} : {duel.theirs.games ? pts(duel.theirs.points) : "–"} {player.name}
+          </strong>
+          <span class="faint small">{duelRecord(duel)}</span>
+          <span class="liga-tug" aria-hidden="true">
+            <span class="tone-me" style={{ width: `${duel.mine.points + duel.theirs.points ? (duel.mine.points / (duel.mine.points + duel.theirs.points)) * 100 : 50}%` }} />
+            <span class={tone} />
+          </span>
+        </div>
+      )}
+      {/* Friends already show the week's tug of war; a second bar would read as the same thing. */}
+      {duel ? <H2HLine h={h2h} name={player.name} /> : <H2HBar h={h2h} name={player.name} />}
+      {!player.friend && h2h.games > 0 && (
+        <span onClick={keep}>
+          <ResultRibbon
+            games={h2h.recent
+              .slice(0, 5)
+              .reverse()
+              .map((g) => ({ id: g.id, score: g.score, title: `${g.date} · ${g.opening || g.speed}` }))}
+            onPick={(id) => navigate({ view: "analysis", gameId: id })}
+          />
+        </span>
+      )}
+      {!player.friend && (
+        <div class="player-card-foot">
+          {player.accounts.some((a) => a.source !== "other") && <span class="faint small">{loadedAgo(player.imported_at)}</span>}
+          <button
+            class="btn small"
+            onClick={(e) => {
+              keep(e);
+              void updatePlayer(player.id, { friend: true });
+            }}
+          >
+            <IconPlus /> {t("In die Liga aufnehmen")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -401,7 +496,21 @@ function LigaStart({ players, games, me, onAdd }: { players: TrackedPlayer[]; ga
 
 function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
   const [adding, setAdding] = useState<Adding | null | undefined>(undefined);
-  const cards = useMemo(() => orderPlayers(players.map((p) => cardData(p, games, me))), [players, games, me]);
+  const { league, now, week } = useLiga(players, games, me);
+  const cards = useMemo(
+    () =>
+      orderPlayers(
+        players.map((p): PlayerCardData => {
+          const c = cardData(p, games, me);
+          const row = p.friend ? week.find((r) => r.id === p.id) : undefined;
+          const them = league.find((l) => l.id === p.id);
+          const duel = them && me.length ? weekDuels(league[0], them, now) : null;
+          // Friends by this week's Liga-Punkte, opponents by the last game against them.
+          return { ...c, row, duel, order: p.friend ? (row?.points ?? -1) : (c.h2h.recent[0]?.played_at ?? 0) };
+        }),
+      ),
+    [players, games, me, league, now, week],
+  );
 
   return (
     <>
@@ -432,37 +541,7 @@ function PlayerList({ players, games, me }: { players: TrackedPlayer[]; games: S
                 </div>
                 <div class="player-grid">
                   {list.map((c) => (
-            <button key={c.player.id} class="card player-card" onClick={() => navigate({ view: "players", playerId: c.player.id })}>
-              <div class="player-card-head">
-                <Avatar name={c.player.name} tone={toneOf(players, c.player.id)} size="lg" pic={pictureAccount(c.player.accounts)} />
-                <span class="player-card-name">
-                  <strong>{c.player.name}</strong>
-                  <span class="faint small">
-                    {c.player.accounts.map((a) => `${SOURCE_LABELS[a.source]}: ${a.username}`).join(" · ")}
-                  </span>
-                </span>
-                {c.player.friend && <span class="pill accent">{t("Freund")}</span>}
-              </div>
-              <div class="player-card-stats">
-                <span>
-                  <strong class="tnum">{c.games}</strong>
-                  <span class="faint small">  {t("Partien")}</span>
-                </span>
-                <span>
-                  <strong class="tnum">{c.analyzed}</strong>
-                  <span class="faint small"> {" "}{t("analysiert")}</span>
-                </span>
-                {c.rating && (
-                  <span>
-                    <strong class="tnum">{c.rating}</strong>
-                  </span>
-                )}
-              </div>
-              <H2HBar h={c.h2h} name={c.player.name} />
-              {c.player.accounts.some((a) => a.source !== "other") && (
-                <span class="faint small">{loadedAgo(c.player.imported_at)}</span>
-              )}
-            </button>
+            <PlayerCard key={c.player.id} c={c} players={players} />
                   ))}
                 </div>
               </section>
