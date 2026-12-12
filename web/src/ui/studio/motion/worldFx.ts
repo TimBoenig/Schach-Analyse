@@ -324,6 +324,12 @@ function words(ctx: CanvasRenderingContext2D, line: string, small: string, w: nu
         const jy = look === "shiver" ? (rnd(i, Math.floor(age * 14) + 7) - 0.5) * sz * 0.05 : (1 - easeOut(k)) * sz * 0.5;
         ctx.globalAlpha = k;
         ctx.fillStyle = look === "gold" ? "#ffe9a8" : "#ffffff";
+        if (look === "gold") {
+          ctx.lineWidth = sz * 0.07;
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(4,8,24,0.7)";
+          ctx.strokeText(ch, x + jx, y + jy);
+        }
         ctx.fillText(ch, x + jx, y + jy);
       }
       x += cw;
@@ -338,6 +344,11 @@ function words(ctx: CanvasRenderingContext2D, line: string, small: string, w: nu
     ctx.textBaseline = "middle";
     ctx.shadowColor = "rgba(0,0,0,0.8)";
     ctx.shadowBlur = base * 0.02;
+    // A dark edge keeps the small line readable over the moon and the snow.
+    ctx.lineWidth = base * 0.012;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(4,8,24,0.85)";
+    ctx.strokeText(small, 0, y + base * 0.11);
     ctx.fillStyle = colour;
     ctx.fillText(small, 0, y + base * 0.11);
     ctx.restore();
