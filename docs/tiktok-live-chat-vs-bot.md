@@ -43,9 +43,21 @@ ohnehin in der Webseite, trotzdem: nicht in den Chat oder in Screenshots posten.
 
 ## 3. Einmalig: Chat-Leser installieren
 
-PowerShell öffnen (Start → „PowerShell“) und die Zeile **„Installieren“** von der Karte
-einfügen, Enter. Das legt den Ordner `egk-bridge` an, lädt zwei Dateien und führt
-`npm install` aus. Dauert etwa eine Minute.
+PowerShell öffnen (Start → „PowerShell“). Es startet in `C:\WINDOWS\System32`, dort darf
+man nichts anlegen, deshalb zuerst in deinen Benutzerordner wechseln:
+
+```
+cd $env:USERPROFILE
+mkdir egk-bridge; cd egk-bridge
+iwr https://endgameking.com/stream-bridge/package.json -OutFile package.json
+iwr https://endgameking.com/stream-bridge/tiktok-bridge.mjs -OutFile tiktok-bridge.mjs
+npm.cmd install
+```
+
+Die Zeile **„Installieren“** von der Karte funktioniert nur mit diesen Änderungen; sonst
+zuerst `cd $env:USERPROFILE` einfügen und `npm` durch `npm.cmd` ersetzen. `npm.cmd`
+umgeht die PowerShell-Sperre für Skripte, ohne Systemeinstellungen zu ändern. Node 22 oder
+neuer genügt (v26 passt). Dauert etwa eine Minute.
 
 ## 4. OBS einrichten
 
