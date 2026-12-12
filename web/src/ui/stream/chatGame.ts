@@ -6,7 +6,7 @@ import { Chess } from "chess.js";
 import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
-import { castVote, hintTurn, LADDER, nextLevel, readChatMove, screenName, tally, type Tally, type Vote } from "../../domain/chatPlay";
+import { award, castVote, hintTurn, LADDER, nextLevel, ranking, readChatMove, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
@@ -18,6 +18,9 @@ const KEY = "schach.chatplay";
 const EXTEND_MS = 10_000;
 /** How long the result card stays before the next game. */
 const OVER_MS = 15_000;
+/** How often a pop-up line shows, and for how long. */
+const TIP_EVERY_MS = 75_000;
+const TIP_MS = 7_000;
 /** A game that runs this long is called a draw (no one should watch 150 moves of shuffling). */
 const MAX_PLIES = 300;
 
@@ -55,7 +58,11 @@ export interface ChatView {
   /** How the analysis rates the chat's last move; `ply` is its index in `sans`. */
   verdict: { ply: number; cls: Exclude<Classification, "">; san: string } | null;
   /** Set while the result card shows. */
-  result: { text: string; chatWon: boolean | null; mvp: string[]; next: string } | null;
+  result: { text: string; chatWon: boolean | null; mvp: Leader[]; next: string } | null;
+  /** Viewers with the most points this stream (points per backed move, by its verdict). */
+  leaders: Leader[];
+  /** A short pop-up line while it shows, else null. */
+  tip: string | null;
 }
 
 interface Saved {
@@ -98,8 +105,12 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   let extended = false;
   const votes = new Map<string, Vote>();
   const names = new Map<string, string>();
-  // Per game: how often each viewer's vote was the move played.
-  let hits = new Map<string, number>();
+  // Points per viewer for this game and for the whole stream.
+  // shortcut: stream points live in memory, a reload of the page starts them at zero; persist them if reloads happen mid-stream.
+  let gamePts = new Map<string, number>();
+  const streamPts = new Map<string, number>();
+  let tip: string | null = null;
+  let tips = 0;
   let say: string | null = null;
   let hero: Hero | null = null;
   let chatWp: number | null = null;
@@ -144,6 +155,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       top,
       verdict,
       result,
+      leaders: ranking(streamPts, names, 3),
+      tip,
     });
   };
 
@@ -164,11 +177,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     else if (chatWon === false) saved.record.l++;
     else saved.record.d++;
     say = bot?.finish({ winner, myColor: chatColor() }).say ?? null;
-    const mvp = [...hits.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([u]) => screenName(names.get(u) ?? u))
-      .filter((n): n is string => Boolean(n))
-      .slice(0, 3);
+    const mvp = ranking(gamePts, names, 3);
     const before = saved.level;
     saved = { ...saved, level: nextLevel(saved.level, chatWon === true), game: saved.game + 1, moves: [] };
     persist();
@@ -221,9 +230,10 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     let assisted = false;
     let count = 0;
     let by = "";
+    let backers: string[] = [];
     if (t.length) {
       ({ uci, count, by } = t[0]);
-      for (const [u, v] of votes) if (v.uci === uci) hits.set(u, (hits.get(u) ?? 0) + 1);
+      backers = [...votes].filter(([, v]) => v.uci === uci).map(([u]) => u);
     } else {
       // Nobody voted twice in a row: the engine plays a good move for the chat, so the show goes on.
       assisted = true;
@@ -240,6 +250,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     void judgeTried(played.fenBefore, played.uci, played.fenAfter, 3).then((m) => {
       if (tok !== token || !m?.classification) return;
       verdict = { ply, cls: m.classification, san };
+      award(gamePts, backers, m.classification);
+      award(streamPts, backers, m.classification);
       emit();
     });
     hero = { name: assisted ? "Lucena" : (screenName(names.get(by) ?? by) ?? "Chat"), san, count, assisted };
@@ -280,7 +292,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     abort = new AbortController();
     chess = new Chess();
     history = [];
-    hits = new Map();
+    gamePts = new Map();
     hero = null;
     chatWp = null;
     top = null;
@@ -312,6 +324,18 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     emit();
   }, 250);
 
+  // Every 75 s a pop-up line shows for 7 s (not on the result card).
+  const tipTimer = window.setInterval(() => {
+    if (phase === "over") return;
+    const spec = botById(LADDER[saved.level]);
+    tip = tipText(tips++, { botName: spec?.name ?? "the bot", level: saved.level });
+    emit();
+    window.setTimeout(() => {
+      tip = null;
+      emit();
+    }, TIP_MS);
+  }, TIP_EVERY_MS);
+
   void newGame();
 
   return {
@@ -334,6 +358,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       token++;
       abort.abort();
       window.clearInterval(tick);
+      window.clearInterval(tipTimer);
     },
   };
 }

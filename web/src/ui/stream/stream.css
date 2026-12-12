@@ -1753,9 +1753,9 @@ html.stream-page #app {
 .cp-board {
   position: absolute;
   top: 604px;
-  left: 240px;
-  width: 600px;
-  height: 600px;
+  left: 260px;
+  width: 560px;
+  height: 560px;
 }
 .cp-board .board {
   border-radius: 14px;
@@ -1933,6 +1933,62 @@ html.stream-page #app {
   animation: cp-pop-x 0.4s ease-out;
   transform: translateX(-50%);
   z-index: 5;
+}
+
+/* Points table of the stream, one line under the board. */
+.cp-lb {
+  position: absolute;
+  top: 1176px;
+  left: 110px;
+  right: 110px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  font-size: 26px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cp-lb span {
+  opacity: 0.8;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 22px;
+}
+.cp-lb b {
+  padding: 2px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.cp-lb b:first-of-type {
+  background: var(--cp-chat);
+  color: #0b0d02;
+}
+.cp-lb em,
+.cp-mvp em {
+  font-style: normal;
+  opacity: 0.75;
+  margin-left: 4px;
+}
+/* Pop-up line: takes the ladder's place for a few seconds. */
+.cp-pop {
+  position: absolute;
+  top: 402px;
+  left: 50%;
+  max-width: 860px;
+  padding: 8px 26px;
+  border-radius: 30px;
+  background: #ffe36b;
+  color: #1a0f00;
+  font-size: 28px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.4);
+  animation: cp-pop-x 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+  z-index: 2;
 }
 
 /* Below y 1200 TikTok's comments sit on top: only things that may be covered. */
