@@ -12,6 +12,8 @@ type Pool = Record<string, string[]>;
 const POOLS: Record<Format, Pool> = {
   puzzle: {
     x: [
+      "Hot take: puzzles like this teach more than any opening book. {side} to move and {goal}. {source}.",
+      "Stop looking for quiet moves. {side} to move, {goal}. {source}.",
       "{source}. {side} to move and {goal}.\n\nWhat do you play?",
       "{side} to move. The goal: {goal}.\n\n{source}. Answer in the replies.",
       "{side} to move and {goal}. One move starts it. Which one?\n\n{source}.",
@@ -19,6 +21,8 @@ const POOLS: Record<Format, Pool> = {
       "Daily puzzle. {side} to move and {goal}.\n\n{source}. How long did it take you?",
     ],
     threads: [
+      "Hot take: ten minutes of tactics a day beat any opening book. {side} to move and {goal}. {source}.",
+      "Many players stop calculating one move too early. {side} to move, {goal}. {source}.\n\nWhere do you stop?",
       "{side} to move and {goal}. {source}.\n\nWhat is your first move? No engines.",
       "Be honest: how long did this one take you? {side} to move, {goal}. {source}.",
       "{source}. {side} to move and {goal}.\n\nPost your answer before you open the replies.",
@@ -26,6 +30,8 @@ const POOLS: Record<Format, Pool> = {
       "Would you find this in a blitz game? {side} to move and {goal}. {source}.",
     ],
     instagram: [
+      "Hot take: puzzles teach more than opening books. {side} to move and {goal}. {source}.\n\nSolution on slide 2.",
+      "Most missed wins are forcing moves nobody looked at. {side} to move, {goal}. {source}.\n\nSwipe for the solution.",
       "{side} to move and {goal}. {source}.\n\nWhat is your first move? The answer is on slide 2, so decide before you swipe.",
       "{source}. {side} to move, {goal}.\n\nThink first, then swipe for the solution.",
       "Can you solve it? {side} to move and {goal}. {source}.\n\nSolution on slide 2. How many seconds did you need?",
@@ -33,6 +39,8 @@ const POOLS: Record<Format, Pool> = {
       "Daily puzzle: {side} to move and {goal}. {source}.\n\nWould you have seen it in a real game?",
     ],
     bluesky: [
+      "Hot take: puzzles beat opening books. {side} to move and {goal}. {source}.",
+      "Many players stop calculating one move too early. {side} to move, {goal}. {source}.",
       "{source}. {side} to move and {goal}. Answer in the reply.",
       "{side} to move, {goal}. {source}.\n\nWhat is your first move?",
       "Daily puzzle: {side} to move and {goal}. {source}. Solution below.",
@@ -53,6 +61,8 @@ const POOLS: Record<Format, Pool> = {
   },
   trap: {
     x: [
+      "Hot take: every club player should know the {name}. It is over in {moves} moves.",
+      "Stop playing {error}. The {name} punishes it at once.",
       "The {name}. Over in {moves} moves.\n\nThe losing move looks completely normal.",
       "{loser} plays the most natural move here, and the game ends {moves} moves in. The {name}:",
       "Know the {name}? {error} looks fine. It is not.",
@@ -60,6 +70,8 @@ const POOLS: Record<Format, Pool> = {
       "Club players lose to this every day. The {name}, step by step:",
     ],
     threads: [
+      "Hot take: learning the {name} saves more points than learning a new opening. Over in {moves} moves.",
+      "Stop playing {error} without checking this. The {name}:",
       "Would you have seen it? The {name}, over in {moves} moves. The losing move: {error}",
       "The {name} in a few pictures. Have you ever lost like this?",
       "{error} looks fine. It is not. The {name}:",
@@ -67,6 +79,8 @@ const POOLS: Record<Format, Pool> = {
       "Every club player meets the {name} sooner or later. Do you know the move that loses?",
     ],
     instagram: [
+      "Hot take: every club player should know the {name}. Over in {moves} moves. Swipe to see why {error} loses.",
+      "Stop playing {error} on autopilot. The {name}, step by step.",
       "The {name}: over in {moves} moves. Swipe to see the move that loses.\n\nHave you ever fallen for it?",
       "{error} looks like a normal move. Swipe to see why it loses.\n\nWho in your club still falls for this?",
       "The {name}, {moves} moves from start to finish.\n\nWhich side would you rather play here, {side} or {loser}?",
@@ -74,6 +88,8 @@ const POOLS: Record<Format, Pool> = {
       "{moves} moves, one quiet mistake. The {name} in pictures.\n\nHave you seen it in your own games?",
     ],
     bluesky: [
+      "Hot take: every club player should know the {name}. Over in {moves} moves.",
+      "Stop playing {error} on autopilot. The {name} punishes it.",
       "The {name}: over in {moves} moves. The losing move is {error}.",
       "{error} looks normal and loses on the spot. The {name}.",
       "{moves} moves. That is all the {name} needs. Have you ever fallen for it?",
@@ -128,8 +144,8 @@ const POOLS: Record<Format, Pool> = {
 
 /** Hashtags rotate (a fixed block on every post reads as spam); 3 per post, #chess always first. */
 export const HASHTAGS: Record<Format, string[]> = {
-  puzzle: ["chesspuzzle", "chesstactics", "chesspuzzles", "chessimprovement", "dailypuzzle", "chesstraining"],
-  trap: ["chesstrap", "chessopenings", "chesstraps", "chesstips", "openingtrap"],
+  puzzle: ["chesspuzzle", "chesstactics", "tactics", "chessmate", "chesspuzzles", "chessimprovement", "dailypuzzle", "chesstraining"],
+  trap: ["chesstrap", "chessblunder", "chessopenings", "chesstraps", "chesstips", "openingtrap"],
   legend: ["chesslegends", "chesshistory", "chessplayer", "chessgreats"],
 };
 
