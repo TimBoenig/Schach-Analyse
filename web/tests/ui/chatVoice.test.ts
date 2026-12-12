@@ -61,7 +61,7 @@ describe("voiceLine", () => {
     const result = { text: "Emil wins by checkmate", chatWon: false, mvp: [], next: "Emil" };
     expect(line(view(["e4"]), view(["e4"], { result }))).toMatch(/^Emil wins by checkmate\./);
     expect(line(view(["e4"], { result }), view(["e4"], { result }))).toBeNull();
-    expect(line(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("New game! Chat versus Mia. Type your moves in the chat!");
+    expect(line(view(["e4"], { result }), view([], { botName: "Mia" }))).toBe("Rematch! Chat versus Mia. Type your moves in the chat!");
   });
 });
 
@@ -88,7 +88,7 @@ describe("clips", () => {
     expect(voiceLine(view(["e4"]), view(["e4"], { verdict: { ply: 0, cls: "Blunder", san: "e4" } }))?.clip).toBe("blunder_1");
     expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))?.clip).toMatch(/^chat_capture_[1-3]$/);
     expect(voiceLine(view([]), view(["e4"]))?.clip).toBeNull();
-    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: true, mvp: [], next: "Mia" } }), view([]))?.clip).toMatch(/^new_game_[12]$/);
+    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: null, mvp: [], next: "Mia" } }), view([]))?.clip).toMatch(/^new_game_[12]$/);
   });
   it("every clip id the board can ask for is in the list for Tim", () => {
     const ids = Object.entries(CLIPS).flatMap(([k, v]) => v.map((_, i) => `${k}_${i + 1}`));
@@ -110,5 +110,24 @@ describe("sfxFor", () => {
     // A new pop-up tip gets a soft pop; the same tip staying on screen does not.
     expect(sfxFor({ ...s([]), tip: null }, { ...s([]), tip: "Analyse your games free" })).toEqual(["pop"]);
     expect(sfxFor({ ...s([]), tip: "x" }, { ...s([]), tip: "x" })).toEqual([]);
+  });
+});
+
+describe("quiet filler and round start", () => {
+  const vote = (left: number, extra: Partial<ChatView> = {}) => view(["e4", "e5", "Nf3", "Nc6"], { phase: "vote", windowMs: 20000, left, voters: 1, chatWp: 0.5, ...extra });
+  it("fills the middle of a vote once, with the score when one side is clearly ahead", () => {
+    expect(voiceLine(vote(10500), vote(9900))?.clip).toMatch(/^filler_\d$/);
+    expect(voiceLine(vote(9900), vote(9600))).toBeNull();
+    expect(voiceLine(vote(10500, { chatWp: 0.8 }), vote(9900, { chatWp: 0.8 }))?.clip).toMatch(/^ahead_/);
+    expect(voiceLine(vote(10500, { chatWp: 0.2 }), vote(9900, { chatWp: 0.2 }))?.clip).toMatch(/^behind_/);
+    // Every third turn explains the game for viewers who just swiped in.
+    const start = (left: number) => view([], { phase: "vote", windowMs: 20000, left, chatWp: null });
+    expect(voiceLine(start(10500), start(9900))?.clip).toMatch(/^explain_/);
+  });
+  it("starts the next round as level up, rematch or plain new game", () => {
+    const res = (chatWon: boolean | null) => view(["e4"], { result: { text: "", chatWon, mvp: [], next: "Mia" } });
+    expect(voiceLine(res(true), view([]))?.clip).toMatch(/^level_up_/);
+    expect(voiceLine(res(false), view([]))?.clip).toMatch(/^rematch_/);
+    expect(voiceLine(res(null), view([]))?.clip).toMatch(/^new_game_/);
   });
 });

@@ -53,6 +53,21 @@ export const CLIPS = {
   loss: ["The bot wins. Rematch in a few seconds. You can do this, chat!", "The bot wins this one. Revenge game coming up."],
   draw: ["It's a draw. Nobody wins this one."],
   new_game: ["New game! Type your moves in the chat!", "Let's go, new game! Vote for your move in the chat."],
+  level_up: ["Level up! A tougher bot is coming.", "New opponent, and this one is stronger. Let's go!"],
+  rematch: ["Rematch time! Revenge, chat!", "Same bot, second chance. Let's go!"],
+  filler: [
+    "Who's got the best move?",
+    "Look for checks, captures and threats.",
+    "Come on chat, find something good!",
+    "Is there a tactic here? Look closely.",
+    "Think carefully. The bot is watching.",
+    "Every vote counts. Type your move!",
+    "What's the plan, chat?",
+    "The clock is ticking, chat.",
+  ],
+  explain: ["New here? Type a move like e4 in the chat. The most votes gets played.", "Welcome to Chat versus Bot! You all play together against the computer."],
+  ahead: ["The chat is winning. Don't let it slip!", "Big advantage. Stay focused, chat."],
+  behind: ["The chat is in trouble. Find a defence!", "Tough position. Can the chat hold on?"],
 } as const;
 
 export type ClipKind = keyof typeof CLIPS;
@@ -106,11 +121,24 @@ export function voiceLine(prev: ChatView | null, next: ChatView): Cue | null {
     return cue("draw", n, `${r.text}. Nobody wins this one. Next up: ${r.next}.`);
   }
   if (!prev) return null;
-  if (prev.result && !next.result && next.sans.length === 0) return cue("new_game", n, `New game! Chat versus ${next.botName}. Type your moves in the chat!`);
+  if (prev.result && !next.result && next.sans.length === 0) {
+    // The ladder already moved when the result showed: a win means a new, stronger bot, a loss a rematch.
+    if (prev.result.chatWon === true) return cue("level_up", n, `Level up! Chat versus ${next.botName}. Type your moves in the chat!`);
+    if (prev.result.chatWon === false) return cue("rematch", n, `Rematch! Chat versus ${next.botName}. Type your moves in the chat!`);
+    return cue("new_game", n, `New game! Chat versus ${next.botName}. Type your moves in the chat!`);
+  }
   // The badge only counts while the chat's move is still the last one; later it would talk over the bot.
   const v = next.verdict;
   if (v && v.ply !== prev.verdict?.ply && v.ply === next.sans.length - 1) return VERDICT[v.cls] ? cue(VERDICT[v.cls], v.ply) : null;
   if (next.top?.length && !prev.top?.length) return cue("hint", n);
+  // Halfway through a vote the voice fills the quiet: the score if one side is clearly better, else a nudge or how to play.
+  const half = next.windowMs / 2;
+  if (next.phase === "vote" && next.windowMs >= 12000 && prev.phase === "vote" && prev.left > half && next.left <= half) {
+    if (next.chatWp !== null && next.chatWp > 0.65) return cue("ahead", n);
+    if (next.chatWp !== null && next.chatWp < 0.35) return cue("behind", n);
+    const turn = Math.floor(next.sans.length / 2);
+    return turn % 3 === 0 ? cue("explain", Math.floor(turn / 3)) : cue("filler", turn);
+  }
   if (next.phase === "vote" && prev.left > 5000 && next.left <= 5000 && next.left > 0) return cue(next.voters > 0 ? "five" : "five_novote", n);
   if (next.sans.length !== prev.sans.length + 1) return null;
   const ply = next.sans.length - 1;
