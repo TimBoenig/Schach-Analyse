@@ -31,6 +31,11 @@ function normalise(word: string): string {
 export function readChatMove(line: string, fen: string): string | null {
   if (!line || line.length > MAX_LINE) return null;
   const words = line.trim().split(/\s+/).slice(0, 3);
+  // Plain words first: in "knight f3" the notation reader would take f3 as a pawn move.
+  return readPlain(line, fen) ?? readNotation(words, fen);
+}
+
+function readNotation(words: string[], fen: string): string | null {
   for (const word of words) {
     if (word.length < 2 || word.length > 8) continue;
     const san = normalise(word);
@@ -42,6 +47,46 @@ export function readChatMove(line: string, fen: string): string | null {
     }
   }
   return null;
+}
+
+// Plain words for viewers who do not know notation: "knight f3", "springer nach f3", "g1 to f3", "castle long".
+const PIECE_WORD: Record<string, string> = {
+  knight: "n", horse: "n", springer: "n", pferd: "n", bishop: "b", "läufer": "b", laeufer: "b", rook: "r", turm: "r",
+  queen: "q", dame: "q", king: "k", "könig": "k", koenig: "k", pawn: "p", bauer: "p",
+};
+const FILLER = new Set(["to", "from", "on", "at", "takes", "take", "x", "move", "play", "go", "nach", "von", "auf", "zieht", "schlägt", "schlaegt", "nimmt", "the", "my", "der", "die", "das", "mit", "short", "kurz", "kingside"]);
+const CASTLE = new Set(["castle", "castles", "castling", "rochade", "rochiere"]);
+const LONG = new Set(["long", "lang", "lange", "queenside"]);
+
+/**
+ * A move written in plain words. Every word must be a square, a piece name or a filler word,
+ * and the words must point at exactly one legal move, so chatter never turns into a vote.
+ */
+function readPlain(line: string, fen: string): string | null {
+  const words = line.toLowerCase().replace(/[!?.,;:]+/g, " ").trim().split(/\s+/);
+  if (words.length > 6) return null;
+  let piece = "";
+  let castle = false;
+  let long = false;
+  const squares: string[] = [];
+  for (const w of words) {
+    if (/^[a-h][1-8]$/.test(w)) squares.push(w);
+    else if (PIECE_WORD[w]) piece = PIECE_WORD[w];
+    else if (CASTLE.has(w)) castle = true;
+    else if (LONG.has(w)) long = true;
+    else if (!FILLER.has(w)) return null;
+  }
+  const legal = new Chess(fen).moves({ verbose: true });
+  let hits = legal;
+  if (castle) hits = legal.filter((m) => m.san.startsWith(long ? "O-O-O" : "O-O") && (long || !m.san.startsWith("O-O-O")));
+  else if (squares.length === 2) hits = legal.filter((m) => m.from === squares[0] && m.to === squares[1]);
+  else if (squares.length === 1) hits = legal.filter((m) => m.to === squares[0] && (!piece || m.piece === piece));
+  else return null;
+  // Promotions: without a word for the piece the queen is meant.
+  const unique = new Set(hits.map((m) => m.from + m.to));
+  if (unique.size !== 1) return null;
+  const m = hits.find((h) => !h.promotion || h.promotion === "q") ?? hits[0];
+  return m.from + m.to + (m.promotion ?? "");
 }
 
 export interface Vote {
@@ -155,4 +200,37 @@ export function screenName(name: string): string | null {
   const clean = name.replace(/[\p{C}]/gu, "").trim().slice(0, 20);
   if (!clean || BAD.test(clean)) return null;
   return clean;
+}
+
+/** One chat move for the end-of-game numbers. */
+export interface ChatMoveStat {
+  san: string;
+  cls: string | null;
+  votes: number;
+}
+export interface GameStat {
+  label: string;
+  value: string;
+}
+
+const RANK = ["Brilliant", "Great", "Best", "Excellent", "Good", "Book"];
+
+/** Four big numbers for the result card: votes, players, top-move rate and the move of the game. */
+export function gameStats(moves: ChatMoveStat[], voters: number): GameStat[] {
+  const votes = moves.reduce((n, m) => n + m.votes, 0);
+  const judged = moves.filter((m) => m.cls);
+  const top = judged.filter((m) => RANK.slice(0, 4).includes(m.cls!)).length;
+  const best = [...judged].sort((a, b) => rankOf(a.cls) - rankOf(b.cls))[0];
+  const loud = [...moves].sort((a, b) => b.votes - a.votes)[0];
+  const star = best && rankOf(best.cls) < 3 ? { label: `${best.cls} move`, value: best.san } : loud ? { label: `Most votes (${loud.votes})`, value: loud.san } : { label: "Moves", value: "0" };
+  return [
+    { label: "Votes cast", value: String(votes) },
+    { label: "Players", value: String(voters) },
+    { label: "Top engine moves", value: judged.length ? `${Math.round((top / judged.length) * 100)}%` : "-" },
+    star,
+  ];
+}
+function rankOf(cls: string | null): number {
+  const i = RANK.indexOf(cls ?? "");
+  return i < 0 ? 99 : i;
 }

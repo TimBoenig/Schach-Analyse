@@ -1848,10 +1848,11 @@ html.stream-page #app {
   gap: 16px;
   text-align: center;
   border-radius: 26px;
-  background: rgba(7, 8, 13, 0.9);
+  background: rgba(7, 8, 13, 0.96);
   border: 6px solid rgba(255, 255, 255, 0.2);
   animation: cp-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
-  padding: 30px;
+  padding: 24px;
+  gap: 12px;
   z-index: 4;
 }
 .cp-result.won {
@@ -1862,7 +1863,7 @@ html.stream-page #app {
 }
 .cp-result h2 {
   margin: 0;
-  font-size: 96px;
+  font-size: 72px;
   font-weight: 900;
   font-style: italic;
   line-height: 1;
@@ -1875,20 +1876,63 @@ html.stream-page #app {
   font-size: 32px;
 }
 .cp-mvp {
+  font-size: 30px;
+}
+.cp-mvp b {
+  color: #ffe36b;
+}
+/* End-of-game numbers: four tiles that pop in one after another. */
+.cp-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  width: 100%;
+}
+.cp-stat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 34px;
+  align-items: center;
+  padding: 10px 8px;
+  border-radius: 20px;
+  background: #1a1d29;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  animation: cp-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  animation-delay: calc(0.6s + var(--i) * 0.35s);
 }
-.cp-mvp span {
+.cp-stat b {
+  font-size: 50px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--cp-chat);
+  white-space: nowrap;
+}
+.cp-stat span {
+  margin-top: 4px;
+  font-size: 22px;
+  opacity: 0.75;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.cp-result .cp-site {
+  display: block;
+  width: 100%;
+  padding: 10px 24px;
+  border-radius: 40px;
+  background: var(--cp-chat);
+  color: #0b0d02;
+  font-size: 24px;
+  line-height: 1.1;
+  animation: cp-pop 0.5s 2.2s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.cp-result .cp-site b {
+  display: block;
+  color: #0b0d02;
+  font-size: 42px;
+  font-weight: 900;
+}
+.cp-result .cp-next {
   font-size: 24px;
   opacity: 0.7;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-.cp-result .cp-cta {
-  font-size: 28px;
-  opacity: 0.85;
 }
 .cp-follow {
   position: absolute;

@@ -177,7 +177,7 @@ export function ChatPlay({ query }: { query: string }) {
               <b>
                 TYPE A MOVE IN THE <em>CHAT</em> TO PLAY
               </b>
-              <span>like e4, Nf3 or O-O · the move with the most votes is played</span>
+              <span>like e4, Nf3 or knight f3 · the move with the most votes is played</span>
             </div>
 
             {!view.result && (
@@ -270,20 +270,25 @@ export function ChatPlay({ query }: { query: string }) {
                 <div class={`cp-result${view.result.chatWon ? " won" : view.result.chatWon === false ? " lost" : ""}`}>
                   <h2>{view.result.chatWon ? "CHAT WINS" : view.result.chatWon === false ? "BOT WINS" : "DRAW"}</h2>
                   <p>{view.result.text}</p>
+                  <div class="cp-stats">
+                    {view.result.stats.map((st, i) => (
+                      <div class="cp-stat" key={st.label} style={{ "--i": i }}>
+                        <b>{st.value}</b>
+                        <span>{st.label}</span>
+                      </div>
+                    ))}
+                  </div>
                   {view.result.mvp.length > 0 && (
-                    <div class="cp-mvp">
-                      <span>Best voters</span>
-                      {view.result.mvp.map((l, i) => (
-                        <b key={l.name}>
-                          {i + 1}. {l.name} <em>{l.pts}</em>
-                        </b>
-                      ))}
-                    </div>
+                    <p class="cp-mvp">
+                      MVP <b>{view.result.mvp[0].name}</b> <em>{view.result.mvp[0].pts} pts</em>
+                    </p>
                   )}
+                  <p class="cp-site">
+                    Check your own games: <b>endgameking.com</b>
+                  </p>
                   <p class="cp-next">
                     Next opponent: <b>{view.result.next}</b>
                   </p>
-                  <p class="cp-cta">{view.result.chatWon ? "Follow to see if the chat beats the next bot" : "Rematch in a few seconds. Follow so you never miss a game"}</p>
                 </div>
               )}
             </div>

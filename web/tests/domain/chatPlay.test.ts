@@ -1,7 +1,7 @@
 // Chat vs Bot rules: reading moves from chat lines, votes, ladder, names.
 import { describe, expect, it } from "vitest";
 
-import { award, castVote, hintTurn, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
+import { award, gameStats, castVote, hintTurn, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 // After 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6: White can castle short, the c4 bishop can take on f7.
@@ -108,5 +108,42 @@ describe("points and pop-ups", () => {
     expect(lines.filter((l) => l.includes("endgameking.com"))).toHaveLength(3);
     expect(lines[2]).toContain("endgameking.com");
     expect(new Set(lines).size).toBeGreaterThan(5);
+  });
+});
+
+describe("readChatMove plain words", () => {
+  it("reads piece names, squares and castling words", () => {
+    expect(readChatMove("knight f3", START)).toBe("g1f3");
+    expect(readChatMove("Springer nach f3", START)).toBe("g1f3");
+    expect(readChatMove("horse to c3", START)).toBe("b1c3");
+    expect(readChatMove("g1 to f3", START)).toBe("g1f3");
+    expect(readChatMove("E4", START)).toBe("e2e4");
+    expect(readChatMove("bishop takes f7", ITALIAN)).toBe("c4f7");
+    expect(readChatMove("castle", ITALIAN)).toBe("e1g1");
+    expect(readChatMove("rochade", ITALIAN)).toBe("e1g1");
+  });
+
+  it("stays quiet on ambiguous or chatty lines", () => {
+    expect(readChatMove("f3", START)).toBe("f2f3");
+    expect(readChatMove("go knight go", START)).toBeNull();
+    expect(readChatMove("I like the knight on f3", START)).toBeNull();
+    expect(readChatMove("castle long", ITALIAN)).toBeNull();
+  });
+});
+
+describe("gameStats", () => {
+  it("sums votes and picks the move of the game", () => {
+    const s = gameStats(
+      [
+        { san: "e4", cls: "Book", votes: 5 },
+        { san: "Bxf7+", cls: "Brilliant", votes: 3 },
+        { san: "Qh5", cls: "Blunder", votes: 9 },
+        { san: "a3", cls: null, votes: 1 },
+      ],
+      11,
+    );
+    expect(s.map((x) => x.value)).toEqual(["18", "11", "33%", "Bxf7+"]);
+    expect(s[3].label).toBe("Brilliant move");
+    expect(gameStats([{ san: "e4", cls: null, votes: 4 }], 2)[3]).toEqual({ label: "Most votes (4)", value: "e4" });
   });
 });

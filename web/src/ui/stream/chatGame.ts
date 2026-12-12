@@ -6,7 +6,7 @@ import { Chess } from "chess.js";
 import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
-import { award, castVote, hintTurn, LADDER, nextLevel, ranking, readChatMove, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { award, castVote, gameStats, type ChatMoveStat, type GameStat, hintTurn, LADDER, nextLevel, ranking, readChatMove, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
@@ -58,7 +58,7 @@ export interface ChatView {
   /** How the analysis rates the chat's last move; `ply` is its index in `sans`. */
   verdict: { ply: number; cls: Exclude<Classification, "">; san: string } | null;
   /** Set while the result card shows. */
-  result: { text: string; chatWon: boolean | null; mvp: Leader[]; next: string } | null;
+  result: { text: string; chatWon: boolean | null; mvp: Leader[]; next: string; stats: GameStat[] } | null;
   /** Viewers with the most points this stream (points per backed move, by its verdict). */
   leaders: Leader[];
   /** A short pop-up line while it shows, else null. */
@@ -108,6 +108,9 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   // Points per viewer for this game and for the whole stream.
   // shortcut: stream points live in memory, a reload of the page starts them at zero; persist them if reloads happen mid-stream.
   let gamePts = new Map<string, number>();
+  // shortcut: numbers for the result card start at zero after a reload mid-game; fine for a show.
+  let chatMoves: ChatMoveStat[] = [];
+  let gameVoters = new Set<string>();
   const streamPts = new Map<string, number>();
   let tip: string | null = null;
   let tips = 0;
@@ -183,7 +186,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     persist();
     const next = botById(LADDER[saved.level])?.name ?? "Bot";
     const text = chatWon === true ? `Chat wins by ${why}` : chatWon === false ? `${botById(LADDER[before])?.name ?? "Bot"} wins by ${why}` : `Draw by ${why}`;
-    result = { text, chatWon, mvp, next };
+    result = { text, chatWon, mvp, next, stats: gameStats(chatMoves, gameVoters.size) };
     emit();
     const my = token;
     window.setTimeout(() => {
@@ -244,12 +247,16 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       uci = lines[0]?.pv[0] && legal.some((m) => uciOf(m) === lines[0].pv[0]) ? lines[0].pv[0] : uciOf(legal[Math.floor(Math.random() * legal.length)]);
     }
     const san = play(uci, "me");
+    const stat: ChatMoveStat = { san, cls: null, votes: t.reduce((n, x) => n + x.count, 0) };
+    chatMoves.push(stat);
+    for (const u of votes.keys()) gameVoters.add(u);
     const played = history[history.length - 1];
     const ply = history.length - 1;
     const tok = token;
     void judgeTried(played.fenBefore, played.uci, played.fenAfter, 3).then((m) => {
       if (tok !== token || !m?.classification) return;
       verdict = { ply, cls: m.classification, san };
+      stat.cls = m.classification;
       award(gamePts, backers, m.classification);
       award(streamPts, backers, m.classification);
       emit();
@@ -293,6 +300,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     chess = new Chess();
     history = [];
     gamePts = new Map();
+    chatMoves = [];
+    gameVoters = new Set();
     hero = null;
     chatWp = null;
     top = null;
