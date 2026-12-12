@@ -620,7 +620,7 @@
 }
 @media (max-width: 420px) {
   .sp-tab span {
-    font-size: 12.5px;
+    font-size: 13px;
   }
   .sp-tab svg {
     display: none;
@@ -1809,6 +1809,58 @@
 @media (max-width: 560px) {
   .landing {
     --ld-gap: 56px;
+  }
+  /* The hero form sits right below and the sticky button follows after it: a third start button only wrapped the header onto another row. */
+  .ld-open-start {
+    display: none;
+  }
+  .ld-lang.lang-toggle button {
+    min-width: 42px;
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+  /* Phones draw the page at 86 %: notes below 13 px end up under 11 real pixels, taps below 42 px under 36. */
+  .ld-note,
+  .sp-note,
+  .ld-lab-axis,
+  .ld-cmp tbody .ld-cmp-group th {
+    font-size: 13px;
+  }
+  .ld-nav button {
+    padding: 10px 14px;
+    font-size: 14px;
+  }
+  .ld-start-other {
+    padding: 10px 0;
+  }
+  .sp-tab,
+  .ld-priv-switch button,
+  .ld-reel-ctl .btn.small {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .ld-reel-clips button {
+    padding-block: 12px;
+  }
+  .ld-foot a,
+  .ld-foot button {
+    padding-block: 10px;
+  }
+  /* Four names do not fit side by side: only the running clip shows its name, the others stay as bars. */
+  .ld-reel-clips {
+    display: flex;
+    align-items: end;
+  }
+  .ld-reel-clips button {
+    flex: 1;
+    font-size: 13px;
+  }
+  .ld-reel-clips button.on {
+    flex: 0 1 auto;
+    max-width: 62%;
+  }
+  .ld-reel-clips button:not(.on) .ld-reel-name {
+    display: none;
   }
   /* Compare table: first rows only until opened. */
   .ld-cmp-wrap:not(.all) tbody:nth-of-type(2) tr:nth-child(n + 4),

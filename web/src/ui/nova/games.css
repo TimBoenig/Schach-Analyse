@@ -169,8 +169,8 @@
   align-items: center;
   gap: 7px;
   overflow: hidden;
-  color: var(--text-3);
-  font-size: 12.5px;
+  color: var(--text-2);
+  font-size: 13px;
   white-space: nowrap;
 }
 .gl-sub-text {
@@ -217,8 +217,8 @@
   letter-spacing: -0.02em;
 }
 .gl-acc span {
-  color: var(--text-3);
-  font-size: 11px;
+  color: var(--text-2);
+  font-size: 12.5px;
 }
 .gl-state {
   display: flex;
