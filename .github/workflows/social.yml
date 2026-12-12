@@ -5,8 +5,9 @@ name: Social posts
 on:
   schedule:
     - cron: "0 6 * * *" # drafts (07:00 German winter time)
-    - cron: "0 11 * * *" # posting slot 1 (12:00)
-    - cron: "30 17 * * *" # posting slot 2 (18:30)
+    # Slots hit Europe's lunch/evening and the US morning/lunch (chess audiences are mostly there).
+    - cron: "30 12 * * *" # posting slot 1 (13:30 German winter time, 07:30 New York)
+    - cron: "30 18 * * *" # posting slot 2 (19:30 German winter time, 13:30 New York)
     - cron: "0 3 * * 1" # Mondays: renew the Threads token, check Instagram
   workflow_dispatch:
     inputs:
