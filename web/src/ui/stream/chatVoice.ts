@@ -23,15 +23,62 @@ export function spokenSan(san: string): string {
   return words + (mate ? ", checkmate" : check ? ", check" : "");
 }
 
+/** Rotates through a few wordings so the voice does not sound like a loop. */
+const pick = (lines: string[], n: number) => lines[n % lines.length];
+
+/** Shouts for the analysis badge on the chat's move; quiet moves ("Good", "Book") get none. */
+const VERDICT: Partial<Record<string, string[]>> = {
+  Brilliant: ["Brilliant! What a move, chat!", "Oh, that is brilliant!", "Brilliant move! Big brain chat!"],
+  Great: ["Great move!", "Great find, chat!"],
+  Best: ["Best move!", "That's the engine move!", "Perfect. Best move."],
+  Inaccuracy: ["Hmm, a little inaccurate.", "Not the best, but okay."],
+  Mistake: ["Uh oh, that's a mistake.", "Mistake! The bot can punish that."],
+  Miss: ["Missed it! There was something better.", "Oh, the chat missed a chance."],
+  Blunder: ["Blunder! Oh no, chat!", "Ouch. That's a blunder.", "Blunder! Who voted for that?"],
+};
+
+/** The chat's own move, with more drama for captures, checks and mate. */
+function chatMoveLine(san: string, assisted: boolean, n: number): string {
+  const move = spokenSan(san);
+  if (assisted) return pick([`Nobody voted, so Lucena plays ${move}.`, `Chat, wake up! Lucena plays ${move} for you.`], n);
+  if (san.includes("#")) return `Chat plays ${move}! What a finish!`;
+  if (san.includes("+")) return pick([`Check! Chat plays ${move}.`, `${move}. The chat goes for the king!`], n);
+  if (san.includes("x")) return pick([`Chat grabs material: ${move}.`, `${move}! The chat takes.`, `Capture! ${move}.`], n);
+  if (san.startsWith("O-O")) return pick([`The chat ${move}. King safe.`, `Chat ${move}.`], n);
+  return pick([`Chat plays ${move}.`, `The chat goes ${move}.`, `${move}, says the chat.`, `Chat picks ${move}.`], n);
+}
+
+function botMoveLine(bot: string, san: string, n: number): string {
+  const move = spokenSan(san);
+  if (san.includes("#")) return `${bot} plays ${move}! Got you, chat!`;
+  if (san.includes("+")) return pick([`Check! ${bot} plays ${move}.`, `${bot} attacks the king: ${move}.`], n);
+  if (san.includes("x")) return pick([`${bot} strikes back: ${move}.`, `${bot} takes. ${move}.`], n);
+  return pick([`${bot} answers ${move}.`, `${bot}: ${move}.`, `${bot} replies ${move}.`], n);
+}
+
 /** What to say when the board goes from prev to next, or null. Only one new ply is read, so a reload's replay stays silent. */
 export function voiceLine(prev: ChatView | null, next: ChatView): string | null {
-  if (next.result && !prev?.result) return `${next.result.text}. Next up: ${next.result.next}.`;
-  if (!prev || next.sans.length !== prev.sans.length + 1) return null;
+  const n = next.sans.length + next.level;
+  if (next.result && !prev?.result) {
+    const r = next.result;
+    if (r.chatWon === true) return pick([`The chat wins! Next up: ${r.next}. Follow to see the next fight.`, `Victory for the chat! ${r.next} is next.`], n);
+    if (r.chatWon === false) return pick([`${r.text}. Rematch in a few seconds. You can do this, chat!`, `${r.text}. Revenge game coming up.`], n);
+    return `${r.text}. Nobody wins this one. Next up: ${r.next}.`;
+  }
+  if (!prev) return null;
+  if (prev.result && !next.result && next.sans.length === 0) return `New game! Chat versus ${next.botName}. Type your moves in the chat!`;
+  // The badge only counts while the chat's move is still the last one; later it would talk over the bot.
+  const v = next.verdict;
+  if (v && v.ply !== prev.verdict?.ply && v.ply === next.sans.length - 1) {
+    const shouts = VERDICT[v.cls];
+    return shouts ? pick(shouts, v.ply) : null;
+  }
+  if (next.phase === "vote" && prev.left > 5000 && next.left <= 5000 && next.left > 0 && next.voters > 0) return pick(["Five seconds!", "Last chance to vote!", "Five seconds left, chat!"], n);
+  if (next.sans.length !== prev.sans.length + 1) return null;
   const ply = next.sans.length - 1;
   const chatMoved = (ply % 2 === 0) === (next.chatColor === "white");
-  const move = spokenSan(next.sans[ply]);
-  if (!chatMoved) return `${next.botName}: ${move}.`;
-  return next.hero?.assisted ? `Lucena plays ${move} for the chat.` : `Chat plays ${move}.`;
+  if (!chatMoved) return botMoveLine(next.botName, next.sans[ply], n);
+  return chatMoveLine(next.sans[ply], Boolean(next.hero?.assisted), n);
 }
 
 function englishVoice(): SpeechSynthesisVoice | null {
@@ -40,12 +87,13 @@ function englishVoice(): SpeechSynthesisVoice | null {
 }
 
 /**
- * Speaks each new move and the result. `?voice=0` in the page address turns it off.
+ * Speaks each new move, the analysis badge on the chat's move, the last five seconds and the result. `?voice=0` in the page address turns it off.
  * Returns true while the browser blocks speech until someone taps or clicks the page once.
  */
 export function useChatVoice(view: ChatView | null, query: string): boolean {
   const on = new URLSearchParams(query.replace(/^\?/, "")).get("voice") !== "0" && typeof window !== "undefined" && "speechSynthesis" in window;
   const prev = useRef<ChatView | null>(null);
+  const queued = useRef(0);
   const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
@@ -67,16 +115,22 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
     prev.current = view;
     if (!on || !line) return;
     const synth = window.speechSynthesis;
-    // Never fall behind the board: an old line still waiting is dropped for the new one.
-    if (synth.pending) synth.cancel();
+    // One line may wait behind the one speaking (a badge shout before the bot's answer); more means the voice lags the board.
+    if (queued.current >= 2) {
+      synth.cancel();
+      queued.current = 0;
+    }
     const u = new SpeechSynthesisUtterance(line);
     const voice = englishVoice();
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? "en-US";
     u.rate = 1.1;
+    u.onend = () => (queued.current = Math.max(0, queued.current - 1));
     u.onerror = (e) => {
+      queued.current = Math.max(0, queued.current - 1);
       if (e.error === "not-allowed") setBlocked(true);
     };
+    queued.current++;
     synth.speak(u);
   }, [view, on]);
 
