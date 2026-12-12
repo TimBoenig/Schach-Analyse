@@ -1,6 +1,6 @@
 // Sound for "Chat vs Bot": move/capture/check/mate effects, verdict stamps, a ticking last
 // five seconds and a quiet ambient pad, all made with WebAudio (no files, no licences).
-export type Sfx = "move" | "capture" | "check" | "mate" | "good" | "bad" | "tick" | "win" | "loss";
+export type Sfx = "move" | "capture" | "check" | "mate" | "good" | "bad" | "tick" | "win" | "loss" | "pop";
 
 let ctx: AudioContext | null = null;
 let fx: GainNode | null = null;
@@ -87,11 +87,14 @@ export function playSfx(s: Sfx): void {
   else if (s === "bad") tone(330, t, 0.6, "sawtooth", 0.12, 110);
   else if (s === "tick") tone(1000, t, 0.05, "square", 0.05);
   else if (s === "win") [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.1, 0.5, "triangle", 0.2));
-  else if (s === "loss") [392, 349, 311, 262].forEach((f, i) => tone(f, t + i * 0.18, 0.5, "triangle", 0.16));
+  else if (s === "pop") {
+    tone(660, t, 0.12, "sine", 0.12, 990);
+    tone(1320, t + 0.08, 0.2, "sine", 0.08);
+  } else if (s === "loss") [392, 349, 311, 262].forEach((f, i) => tone(f, t + i * 0.18, 0.5, "triangle", 0.16));
 }
 
-/** Which effects a board change gets: the move sound, the verdict stamp, the clock tick, the result. */
-export function sfxFor(prev: { sans: string[]; verdict: { ply: number; cls: string } | null; result: { chatWon: boolean | null } | null; phase: string; left: number } | null, next: typeof prev & object): Sfx[] {
+/** Which effects a board change gets: the move sound, the verdict stamp, the clock tick, the result, a pop-up tip. */
+export function sfxFor(prev: { sans: string[]; verdict: { ply: number; cls: string } | null; result: { chatWon: boolean | null } | null; phase: string; left: number; tip?: string | null } | null, next: typeof prev & object): Sfx[] {
   if (!prev) return [];
   const out: Sfx[] = [];
   if (next.result && !prev.result) out.push(next.result.chatWon === false ? "loss" : "win");
@@ -104,6 +107,7 @@ export function sfxFor(prev: { sans: string[]; verdict: { ply: number; cls: stri
     if (/Brilliant|Great|Best/.test(v.cls)) out.push("good");
     else if (/Mistake|Miss|Blunder/.test(v.cls)) out.push("bad");
   }
+  if (next.tip && next.tip !== prev.tip) out.push("pop");
   if (next.phase === "vote" && next.left > 0 && next.left <= 5000 && Math.ceil(next.left / 1000) < Math.ceil(prev.left / 1000)) out.push("tick");
   return out;
 }
