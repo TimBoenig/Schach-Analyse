@@ -126,8 +126,8 @@
 @media (max-width: 560px) {
   .area-tabs-row button,
   .area-tabs-row button:first-child {
-    padding: 8px 13px;
-    font-size: 13px;
+    padding: 8px 14px;
+    font-size: 14px;
     white-space: nowrap;
   }
 
