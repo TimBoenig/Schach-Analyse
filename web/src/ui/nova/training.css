@@ -1784,6 +1784,85 @@ html.focus-mode .main {
   }
 }
 
+/* ---------- endgame school ---------- */
+.eg-ranks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.eg-ranks li {
+  display: flex;
+  flex: 1 1 84px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.eg-ranks img {
+  width: 34px;
+  height: 34px;
+  opacity: 0.3;
+}
+.eg-ranks li.on {
+  color: var(--text);
+  font-weight: 600;
+}
+.eg-ranks li.on img {
+  opacity: 1;
+}
+.eg-ranks li[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.eg-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.eg-chapter > .btn {
+  align-self: flex-start;
+}
+.eg-lessons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.eg-lesson {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.eg-lesson:hover {
+  background: var(--surface-2);
+}
+.eg-lesson.done {
+  border-color: var(--win);
+}
+.eg-lesson .mini-board {
+  width: 100%;
+  border-radius: 4px;
+}
+.eg-lesson small {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
 /* ---------- puzzles (Lichess) ---------- */
 
 .pz-themes {

@@ -7,7 +7,7 @@ export interface MotionMeta {
   name: string;
   desc: string;
   /** Gallery group. */
-  group: "screen" | "models" | "graphics" | "text";
+  group: "screen" | "models" | "graphics" | "text" | "story";
   /** Sample words: main line and second line (what each means is in the painter's comment). */
   text: string;
   sub: string;
@@ -91,6 +91,15 @@ export const MOTION = {
   split: m("text", "Split reveal", "A word splits open and shows the line behind", "THE TRAP", "Nxe5", 3.4, 0.56, 0.3, 1.1, "reveal open kinetic"),
   neon: m("text", "Neon sign", "A sign flickers on", "Game over", "", 3.4, 0.52, 0.3, 1.4, "glow light sign"),
   pov: m("text", "POV caption", "A white box like the apps' own text", "POV: you forgot about the bishop", "", 4.4, 0.48, 0.18, 0.8, "tiktok caption native"),
+  // ---- whole-picture cards of the video templates (parts of the main text are separated by ";")
+  storyhero: m("story", "Story: character", "A character card with a halo and two labels, the narration below", "pawn; The nicest piece on the board; Just wants to become a queen", "The pawn was the *nicest* piece on the board.", 0, 1, 0.5, 1.8, "explainer intro character"),
+  storyroster: m("story", "Story: roster", "All six pieces, one gets picked", "Nobody picked him; queen; Queen - picked x1,000,000", "Everyone picked the *queen.*", 0, 1, 0.5, 1.8, "explainer grid choose"),
+  storytitle: m("story", "Story: the turn", "A red title and the character turned evil", "pawn; Evil pawn; was born", "Evil pawn was *born.*", 0, 1, 0.5, 1.2, "explainer twist villain"),
+  storyduel: m("story", "Story: duel question", "Two characters, VS, and a yes or no for the comments", "pawn | queen; Revenge?; YES | NO", "Comment *yes or no.*", 0, 1, 0.5, 1.8, "explainer versus comment bait"),
+  giantworld: m("story", "Giant board world", "A dark world of giant pieces, numbers raining, a word arriving", "king; Nobody", "", 0, 1, 0.5, 1.6, "cinematic edit 3d world"),
+  collage: m("story", "Paper collage", "Black-and-white scraps, the piece cut out and hung on strings", "king; Checkmate", "he pulls every string", 0, 1, 0.5, 1.2, "edit lyric cutout strings"),
+  tint: m("story", "Colour wash", "The picture slowly changes colour", "", "", 0, 1, 0.5, 1, "rainbow meme funk"),
+  followask: m("graphics", "Follow card", "A paper card with a request and two buttons that both mean yes", "Follow EndGameKing", "Accept | YES", 1.5, 0.36, 0.4, 1, "follow outro meme"),
 } as const satisfies Record<string, MotionMeta>;
 
 export type MotionStyle = keyof typeof MOTION;

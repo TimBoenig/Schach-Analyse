@@ -4,8 +4,9 @@ import { isMotion } from "./ids";
 import type { FxArgs } from "./kit";
 import { MODEL_FX } from "./modelFx";
 import { SCREEN_FX } from "./screenFx";
+import { followAsk, STORY_FX } from "./storyFx";
 
-const PAINTERS = { ...SCREEN_FX, ...HUD_FX, ...MODEL_FX };
+const PAINTERS = { ...SCREEN_FX, ...HUD_FX, ...MODEL_FX, ...STORY_FX, followask: followAsk };
 
 /** Paints a motion layer in its box (centre at 0,0). False when the style is not a motion style. */
 export function paintMotion(style: string | undefined, a: FxArgs): boolean {

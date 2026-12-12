@@ -10,7 +10,7 @@ export const ALL_PLAYERS_SLUG = "alle";
 /** Path segment of the real-board page under Spielen; never handed out as a bot id. */
 export const EBOARD_SLUG = "brett";
 
-export type TrainingTab = "heute" | "puzzles" | "uebungen" | "fortschritt";
+export type TrainingTab = "heute" | "puzzles" | "uebungen" | "endspiele" | "fortschritt";
 export type SettingsTab = "analyse" | "daten";
 export type PlayersTab = "saison" | "alle";
 /** Pages of the admin area: usage numbers and the social media dashboard (the video studio is its own full-window view). */
@@ -84,7 +84,7 @@ export function parseHash(hash: string): Route {
     case "import":
       return { view: "games", import: true };
     case "training": {
-      const tab = (["heute", "puzzles", "uebungen", "fortschritt"] as const).find((tk) => tk === parts[1]);
+      const tab = (["heute", "puzzles", "uebungen", "endspiele", "fortschritt"] as const).find((tk) => tk === parts[1]);
       return { view: "training", tab, category: tab === "uebungen" ? parts[2] : undefined };
     }
     case "einstellungen": {

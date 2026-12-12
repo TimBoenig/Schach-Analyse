@@ -86,7 +86,7 @@ export function StatsPage() {
       {!profile.is_empty && <ChapterBar jumps={jumps} open={open} onPick={setChapter} />}
       <div class="dash pf mv st-chapters">
         <ProfileBody profile={profile} />
-        {withResults && <InsightsBody profile={profile} />}
+        {withResults && <InsightsBody profile={profile} games={games} usernames={usernames ?? []} />}
         {withMoves && <MovesBody profile={profile} games={games} usernames={usernames ?? []} filters={filters} excludeBullet={excludeBullet} />}
       </div>
     </div>

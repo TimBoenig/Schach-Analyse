@@ -10,6 +10,7 @@ import { PageHeader } from "./Layout";
 import { navigate, type TrainingTab } from "./router";
 import type { GuideId } from "./stage/guides";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
+import { EndgameSchool } from "./training/EndgameSchool";
 import { LibraryPage } from "./training/Library";
 import { ProgressPage } from "./training/Progress";
 import { PuzzlesPage } from "./training/Puzzles";
@@ -19,7 +20,8 @@ import { TodayPage } from "./training/Today";
 import { useTraining } from "./training/useTraining";
 import { t } from "../i18n";
 
-const GUIDE: Record<Exclude<TrainingTab, "puzzles">, GuideId> = { heute: "training", uebungen: "exercises", fortschritt: "progress" };
+// The endgame school explains itself; it has no guide of its own.
+const GUIDE: Partial<Record<TrainingTab, GuideId>> = { heute: "training", uebungen: "exercises", fortschritt: "progress" };
 // Route part of a link that practises one game: #/training/uebungen/partie-<game id>.
 const GAME_PREFIX = "partie-";
 // "Üben" next to an error pattern in the statistics: #/training/uebungen/muster-<pattern>.
@@ -35,7 +37,8 @@ function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; 
   const [session, setSession] = useState<SessionSpec | null>(null);
   const [autoStarted, setAutoStarted] = useState(false);
   const ready = !tk.loading && !tk.error && Boolean(tk.usernames?.length) && !session;
-  usePageGuide(GUIDE[tab], ready);
+  const guide = GUIDE[tab];
+  usePageGuide(guide ?? "training", ready && Boolean(guide));
 
   // "Fehler üben" in a game report: the exercises made from that game, in move order.
   const fromGame = category?.startsWith(GAME_PREFIX) ? category.slice(GAME_PREFIX.length) : null;
@@ -77,7 +80,7 @@ function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; 
     return <Session spec={session} t={tk} onExit={() => setSession(null)} />;
   }
 
-  const header = <PageHeader actions={ready ? <GuideButton id={GUIDE[tab]} /> : undefined} />;
+  const header = <PageHeader actions={ready && guide ? <GuideButton id={guide} /> : undefined} />;
 
   if (tk.loading) {
     return (
@@ -131,6 +134,7 @@ function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; 
       )}
       {tab === "heute" && <TodayPage t={tk} start={setSession} />}
       {tab === "uebungen" && <LibraryPage t={tk} start={setSession} initial={category} />}
+      {tab === "endspiele" && <EndgameSchool t={tk} start={setSession} />}
       {tab === "fortschritt" && <ProgressPage t={tk} />}
     </div>
   );

@@ -832,7 +832,7 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
 
 // ---------- play-out against the engine ----------
 
-const GOAL_TEXT: Record<PlayoutExercise["goal"], string> = {
+export const GOAL_TEXT: Record<PlayoutExercise["goal"], string> = {
   mate: t("Ziel: Matt setzen"),
   promote: t("Ziel: Bauer umwandeln"),
   win: t("Ziel: Vorteil halten"),
