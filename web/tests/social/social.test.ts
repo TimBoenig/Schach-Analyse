@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
-import { checkLimits, classicSource, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
+import { checkLimits, classicSource, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
 import { linkFacets } from "../../social/platforms";
 import { historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
 import { allTemplates, BANNED, pickText } from "../../social/texts";
@@ -53,6 +53,26 @@ describe("social drafts", () => {
       expect(d.alt).toHaveLength(d.slides.length);
       for (const p of Object.values(d.posts)) expect(p.main.text + (p.reply?.text ?? "")).not.toMatch(/\{\w+\}/);
     }
+  });
+
+  it("non-promo drafts carry no link or sales line, promo drafts do, both fit", async () => {
+    for (const promo of [false, true]) {
+      const drafts = [
+        await puzzleDraft(lichessSource(scholar), evaluate, [], promo),
+        ...(await Promise.all(TRAP_LIBRARY.filter((l) => l.kind === "trap").map((l) => trapDraft(l, evaluate, [], promo)))),
+        ...POST_LEGENDS.map((id) => legendDraft(id, [], promo)),
+      ];
+      for (const d of drafts) {
+        expect(checkLimits(d.posts), `${d.key} promo=${promo}`).toEqual([]);
+        const all = Object.values(d.posts).map((p) => p.main.text + (p.reply?.text ?? "")).join("\n");
+        expect(/endgameking\.com/.test(all), `${d.key} promo=${promo}`).toBe(promo);
+        expect(d.posts.instagram.main.text.match(/#\w+/g)).toHaveLength(3);
+      }
+    }
+    // Puzzles still get their answer as the reply without promo.
+    const quiet = await puzzleDraft(lichessSource(scholar), evaluate, [], false);
+    expect(quiet.posts.x.reply?.text).toContain("Qxf7");
+    expect([0, 1, 2, 3, 4, 5].map(isPromo)).toEqual([true, false, false, true, false, false]);
   });
 
   it("only uses legends who are long dead", () => {
