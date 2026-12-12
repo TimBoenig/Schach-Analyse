@@ -738,4 +738,15 @@ export function beats(b64: string, rate: number) {
   return analyzeBeats(pcm, rate);
 }
 
-Object.assign(window, { frame, prepare, beats, shotNames, videoReady: true });
+const tiny = document.createElement("canvas");
+tiny.width = 18;
+tiny.height = 32;
+/** The last frame shrunk to 18 x 32 grey values (0..255, row by row): lets scripts/video.py judge a shot without pictures. */
+export function stats(): number[] {
+  const t = tiny.getContext("2d", { willReadFrequently: true })!;
+  t.drawImage(c, 0, 0, 18, 32);
+  const p = t.getImageData(0, 0, 18, 32).data;
+  return Array.from({ length: 18 * 32 }, (_, i) => Math.round(0.3 * p[i * 4] + 0.59 * p[i * 4 + 1] + 0.11 * p[i * 4 + 2]));
+}
+
+Object.assign(window, { frame, prepare, beats, stats, shotNames, videoReady: true });
