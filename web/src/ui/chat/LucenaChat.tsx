@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { understand, type Understood } from "../../domain/coach/chat";
 import { STARTERS, type TopicId, TOPICS } from "../../domain/coach/lines/chat";
 import { trFilter } from "../../domain/i18n";
-import { type TrackedPlayer, WEEK_MIN_GAMES } from "../../domain/players";
+import type { TrackedPlayer } from "../../domain/players";
 import { loadPlayers } from "../../app/players";
 import { lang, t } from "../../i18n";
 import { COACH_NAME, CoachAvatar } from "../Coach";
@@ -56,7 +56,7 @@ function useChatData(): { data: ChatData; loading: boolean } {
       coach,
       streak,
       today,
-      liga: liga.friends.length ? standing(liga.week, WEEK_MIN_GAMES) : null,
+      liga: liga.friends.length ? standing(liga.week) : null,
     }),
     [coach, profile, comparison, filters.date, streak, today, liga.friends, liga.week],
   );
