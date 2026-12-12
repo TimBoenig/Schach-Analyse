@@ -73,11 +73,14 @@ export function voiceLine(prev: ChatView | null, next: ChatView): string | null 
     const shouts = VERDICT[v.cls];
     return shouts ? pick(shouts, v.ply) : null;
   }
-  if (next.phase === "vote" && prev.left > 5000 && next.left <= 5000 && next.left > 0 && next.voters > 0) return pick(["Five seconds!", "Last chance to vote!", "Five seconds left, chat!"], n);
+  if (next.top?.length && !prev.top?.length) return pick(["Need help? The engine's top three are on the screen.", "Hint time! Look at the top three moves."], n);
+  if (next.phase === "vote" && prev.left > 5000 && next.left <= 5000 && next.left > 0)
+    return next.voters > 0 ? pick(["Five seconds!", "Last chance to vote!", "Five seconds left, chat!"], n) : pick(["Five seconds and nobody voted! Type a move!", "Chat, hurry! Five seconds, no votes yet."], n);
   if (next.sans.length !== prev.sans.length + 1) return null;
   const ply = next.sans.length - 1;
   const chatMoved = (ply % 2 === 0) === (next.chatColor === "white");
-  if (!chatMoved) return botMoveLine(next.botName, next.sans[ply], n);
+  // Every fourth chat turn the bot's move comes with a call to vote, for viewers who just swiped in.
+  if (!chatMoved) return botMoveLine(next.botName, next.sans[ply], n) + (Math.floor(next.sans.length / 2) % 4 === 0 ? ` ${pick(["Your move, chat! Type it in the comments.", "Chat, what do we play? Vote now!", "Type your move in the chat. Most votes wins!"], n)}` : "");
   return chatMoveLine(next.sans[ply], Boolean(next.hero?.assisted), n);
 }
 

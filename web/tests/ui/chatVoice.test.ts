@@ -39,10 +39,15 @@ describe("voiceLine", () => {
     // Arrives after the bot already answered: stays quiet, the bot's move is read instead.
     expect(voiceLine(before, view(["e4", "e5"], { verdict: { ply: 0, cls: "Best", san: "e4" } }))).toMatch(/^Emil/);
   });
-  it("calls the last five seconds once, only when someone voted", () => {
+  it("calls the last five seconds once, louder when nobody voted", () => {
     expect(voiceLine(view([], { phase: "vote", left: 5200, voters: 2 }), view([], { phase: "vote", left: 4900, voters: 2 }))).toMatch(/[Ff]ive seconds|Last chance/);
     expect(voiceLine(view([], { phase: "vote", left: 4900, voters: 2 }), view([], { phase: "vote", left: 4600, voters: 2 }))).toBeNull();
-    expect(voiceLine(view([], { phase: "vote", left: 5200 }), view([], { phase: "vote", left: 4900 }))).toBeNull();
+    expect(voiceLine(view([], { phase: "vote", left: 5200 }), view([], { phase: "vote", left: 4900 }))).toMatch(/nobody voted|no votes/i);
+  });
+  it("announces the hint and calls for votes every fourth chat turn", () => {
+    expect(voiceLine(view(["e4", "e5"]), view(["e4", "e5"], { top: ["g1f3"] }))).toMatch(/top three/i);
+    const sans = ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "d3"];
+    expect(voiceLine(view(sans), view([...sans, "Be7"]))).toMatch(/[Vv]ote|[Tt]ype/);
   });
   it("stays quiet without a new move and on a reload's replay", () => {
     expect(voiceLine(null, view(["e4", "e5"]))).toBeNull();
