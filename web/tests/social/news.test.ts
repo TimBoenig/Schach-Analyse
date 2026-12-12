@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { checkLimits } from "../../social/content";
-import { cleanTitle, fetchNews, newsDraft, parseBroadcasts, parseFeed, postable } from "../../social/news";
+import { cleanTitle, fetchNews, newsDraft, parseBroadcasts, parseFeed, parseRoundPgn, postable } from "../../social/news";
 
 const rss = `<rss><channel><item><title><![CDATA[Gukesh &amp; Nepo draw in a 5-hour thriller — round 7]]></title><link>https://www.chess.com/news/view/a</link><pubDate>Sat, 12 Dec 2026 10:00:00 GMT</pubDate></item>
 <item><title>Grandmaster dies at 80</title><link>https://www.chess.com/news/view/b</link><pubDate>Sat, 12 Dec 2026 11:00:00 GMT</pubDate></item></channel></rss>`;
@@ -39,5 +39,24 @@ describe("chess news", () => {
     expect(d.posts.x.main.text).toContain("https://www.chess.com/news/view/a");
     expect(d.posts.instagram.main.text).not.toContain("http");
     expect(d.key).toBe("news:https://www.chess.com/news/view/a");
+  });
+});
+
+describe("chess news slides", () => {
+  const pgn = `[Event "Candidates"]\n[White "Carlsen, Magnus"]\n[Black "Caruana, Fabiano"]\n[WhiteElo "2830"]\n[BlackElo "2800"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 *\n\n[Event "Candidates"]\n[White "A"]\n[Black "B"]\n[Result "1-0"]\n\n1. d4 d5 2. c4 1-0\n\n[Event "Candidates"]\n[White "C"]\n[Black "D"]\n[Result "*"]\n\n*`;
+  it("reads the top boards of a round and skips games without moves", () => {
+    const g = parseRoundPgn(pgn);
+    expect(g.map((x) => [x.white, x.moves, x.result])).toEqual([["Carlsen, Magnus", 2, "*"], ["A", 2, "1-0"]]);
+  });
+  it("a broadcast draft shows the live boards, a headline draft more headlines", () => {
+    const live = newsDraft({ title: "Live on Lichess: Candidates, Round 3", url: "https://lichess.org/broadcast/c/1", source: "Lichess", games: parseRoundPgn(pgn) }, []);
+    expect(live.slides.map((s) => s.kind)).toEqual(["cta", "board", "board"]);
+    expect(live.alt).toHaveLength(3);
+    expect(checkLimits(live.posts)).toEqual([]);
+    const items = parseFeed(rss, "Chess.com");
+    const head = newsDraft(items[0], [], [...items, ...parseFeed(atom, "Lichess")]);
+    expect(head.slides).toHaveLength(2);
+    expect(head.alt).toHaveLength(2);
+    expect(checkLimits(head.posts)).toEqual([]);
   });
 });

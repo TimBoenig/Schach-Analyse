@@ -76,8 +76,8 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
     if (source) drafts.push(await puzzleDraft(source, engine.evaluate, recent(), promo()));
     // Slot 2: current chess news when there is something fresh, at most every third draft.
     if (count >= 2 && !history.formats.slice(0, 3).includes("news")) {
-      const item = (await fetchNews()).find((i) => !taken().has(newsKey(i)));
-      if (item) drafts.push(newsDraft(item, recent()));
+      const news = (await fetchNews()).filter((i) => !taken().has(newsKey(i)));
+      if (news[0]) drafts.push(newsDraft(news[0], recent(), news.slice(1)));
     }
     // Further slots: traps and legends, alternating, never one twice.
     while (drafts.length < count) {
