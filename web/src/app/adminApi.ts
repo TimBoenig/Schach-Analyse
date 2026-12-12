@@ -129,9 +129,9 @@ export interface AdminFunnel {
   from: string;
   to: string;
   /** Every counted visitor-day and how many reached each step (returning devices included). */
-  all: { visitors: number; landing: number; import: number; analysed: number; signup: number };
-  /** Visitors who saw the front door, followed through the rest of that day. */
-  landing: { visitors: number; import: number; analysed: number; signup: number; converted: number };
+  all: { visitors: number; landing: number; import: number; imported?: number; analysed: number; signup: number };
+  /** Visitors who saw the front door, followed through the rest of that day. imported: from migration 20261211_site_areas.sql. */
+  landing: { visitors: number; import: number; imported?: number; analysed: number; signup: number; converted: number };
   /** New accounts in the period, from the account table (also those made on a later day). */
   accounts: number;
   byDay: { day: string; visitors: number; landing: number; converted: number }[];
@@ -176,6 +176,26 @@ export async function load<T>(body: object, endpoint = ENDPOINT): Promise<StatsR
 export const adminStats = (): Promise<StatsResult> => load<AdminStats>({ action: "stats" });
 
 /** Visitors and conversion over the last `days` days (7, 30, 90 or 365). */
+/** How regularly accounts are active (SQL admin_activity, migration 20261212_account_activity.sql). */
+export interface AdminActivity {
+  /** First day with activity rows (null: none yet). */
+  since: string | null;
+  accounts: number;
+  dau: number;
+  wau: number;
+  mau: number;
+  avgDaily28: number;
+  /** Accounts active in the last 28 days by number of active days. */
+  activeDays: { d1: number; d2_3: number; d4_7: number; d8_14: number; d15: number };
+  /** Accounts by days since they were last active. */
+  lastSeen: { today: number; week: number; month: number; gone: number; never: number };
+  byDay: { day: string; n: number }[];
+  /** Per sign-up week: accounts, and how many came back in week 1..4 after sign-up (null = week not over). */
+  cohorts: { week: string; size: number; back: (number | null)[] }[];
+}
+
+export const adminActivity = (): Promise<StatsResult<AdminActivity>> => load<AdminActivity>({ action: "activity" });
+
 export const adminFunnel = (days: number): Promise<StatsResult<AdminFunnel>> => load<AdminFunnel>({ action: "funnel", days });
 
 /** Whether the server has a key for the studio's AI editor (ANTHROPIC_API_KEY). */

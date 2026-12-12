@@ -12,6 +12,7 @@ export const SITE_EVENTS = [
   "visit",
   "landing",
   "import",
+  "imported",
   "analysed",
   "signup",
   // App areas opened (migration 20261211_site_areas.sql).

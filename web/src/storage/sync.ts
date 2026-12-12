@@ -423,6 +423,7 @@ interface PushItem {
  * round runs (for example an analysis that just finished) is uploaded by the next one.
  */
 export async function syncWith(sb: SupabaseClient, userId: string, opts: SyncOptions = {}): Promise<SyncReport> {
+  markActiveDay(sb);
   // Local changes after this moment belong to the next round, however long this one takes.
   const startedAt = Date.now();
   const net = new Requests();
@@ -621,6 +622,15 @@ export async function syncWith(sb: SupabaseClient, userId: string, opts: SyncOpt
   }
   await putSettingRecords(state, true);
   return { pulled, pushed, failed: missed.size + failed.size };
+}
+
+let activeDay = "";
+/** Notes today as an active day of the account (admin dashboard, "Regelmäßigkeit"); once a day, never blocks the sync. */
+function markActiveDay(sb: SupabaseClient): void {
+  const day = new Date().toDateString();
+  if (activeDay === day || typeof sb.rpc !== "function") return;
+  activeDay = day;
+  Promise.resolve(sb.rpc("touch_activity")).catch(() => undefined);
 }
 
 async function requireClient(): Promise<SupabaseClient> {
