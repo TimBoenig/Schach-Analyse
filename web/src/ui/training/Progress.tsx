@@ -30,6 +30,7 @@ import { navigate } from "../router";
 import { Level, SplitBar, Stat } from "../viz/Bars";
 import { TrendChart, type TrendPoint } from "../viz/TrendChart";
 import { dayDate, dayShort, Ladder, pct, plural } from "./shared";
+import { PuzzleProgressCards } from "./Puzzles";
 import type { TrainingState } from "./useTraining";
 import { t, tj, dec } from "../../i18n";
 
@@ -432,6 +433,7 @@ export function ProgressPage({ t: tk }: { t: TrainingState }) {
             </button>
           </div>
         </section>
+        <PuzzleProgressCards />
         <AreasCard t={tk} />
       </div>
     );
@@ -439,6 +441,7 @@ export function ProgressPage({ t: tk }: { t: TrainingState }) {
   return (
     <div class="dash tn">
       <Summary t={tk} />
+      <PuzzleProgressCards />
       <CalendarCard t={tk} />
       <RateCard t={tk} />
       <RetentionCard t={tk} />

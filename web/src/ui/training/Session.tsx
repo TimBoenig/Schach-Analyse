@@ -23,7 +23,7 @@ function needsLearning(ex: RepertoireExercise, p: TrainingState["progress"][stri
 }
 
 /** While a session runs the shell hides its navigation, so nothing competes with the board. */
-function useFocusMode(): void {
+export function useFocusMode(): void {
   useEffect(() => {
     document.documentElement.classList.add("focus-mode");
     window.scrollTo(0, 0);
