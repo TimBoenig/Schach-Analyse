@@ -37,31 +37,26 @@
   font-size: 13px;
   outline: none;
 }
-.gx-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.gx-tabs button {
-  flex-shrink: 0;
+/* The group is a select in the search row: sixteen chips took five rows of the panel. */
+.gx-search select,
+.gx-search select:focus {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 42%;
+  min-height: 0;
+  height: 100%;
+  box-shadow: none;
+  outline: none;
+  padding: 0 4px 0 8px;
   border: 0;
-  border-radius: 999px;
-  padding: 4px 9px;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
   color: var(--text-2);
-  background: var(--surface-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
-}
-.gx-tabs button:hover {
-  color: var(--text);
-  background: var(--surface-3);
-}
-.gx-tabs button.on {
-  color: var(--bg);
-  background: var(--accent);
 }
 .gx-hint {
   margin: 0;

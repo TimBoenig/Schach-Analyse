@@ -1212,12 +1212,16 @@ export function EditTimeline(p: EditTimelineProps) {
           <button onClick={() => commit((x) => toggleMarker(x, time))} title={t("Marker setzen (M)")}>
             <ToolIcon name="marker" />
           </button>
-          <button onClick={() => api.stepMarker(-1)} title={t("Vorheriger Marker")} aria-label={t("Vorheriger Marker")}>
-            ‹
-          </button>
-          <button onClick={() => api.stepMarker(1)} title={t("Nächster Marker")} aria-label={t("Nächster Marker")}>
-            ›
-          </button>
+          {!!project.markers?.length && (
+            <>
+            <button onClick={() => api.stepMarker(-1)} title={t("Vorheriger Marker")} aria-label={t("Vorheriger Marker")}>
+              ‹
+            </button>
+            <button onClick={() => api.stepMarker(1)} title={t("Nächster Marker")} aria-label={t("Nächster Marker")}>
+              ›
+            </button>
+            </>
+          )}
           <span class="etl-sep" />
           <button onClick={() => doAddTrack("video")} title={t("Videospur hinzufügen")}>
             <ToolIcon name="addv" />

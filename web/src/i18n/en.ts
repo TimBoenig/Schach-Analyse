@@ -8302,7 +8302,6 @@ export const EN: Record<string, string> = {
   "Fünf Bilder vor": "Five frames forward",
   "Vorheriger Schnitt": "Previous edit",
   "Nächster Schnitt": "Next edit",
-  "Video: {n} Szenen, {len}": "Video: {n} scenes, {len}",
   "Die Stream-Overlays": "The stream overlays",
   "Live": "Live",
   "Brett, Webcam-Rahmen, Zugliste, Chat, Alerts, Ticker und die Einblendungen. Das ist die Hauptszene.": "Board, webcam frame, move list, chat, alerts, ticker and the inserts. This is the main scene.",

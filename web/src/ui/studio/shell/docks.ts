@@ -48,7 +48,6 @@ export interface DockLayout {
   front: Partial<Record<DockArea, string>>;
   /** Widths of the side areas and height of the bottom area, in pixels. */
   size: { left: number; right: number; bottom: number };
-  toolbar: boolean;
   statusbar: boolean;
   /** Preview-only view: all docks out of the way until the user leaves it. */
   focus?: boolean;
@@ -75,7 +74,6 @@ export function simpleLayout(defs: DockDef[] = DOCKS): DockLayout {
     moved: {},
     front: { left: "gallery", right: "properties", bottom: "timeline" },
     size: { left: 300, right: 360, bottom: 236 },
-    toolbar: true,
     statusbar: false,
   };
 }
@@ -163,7 +161,6 @@ export function cleanLayout(raw: unknown, defs: DockDef[] = DOCKS): DockLayout {
     moved,
     front: { ...(typeof r.front === "object" && r.front ? r.front : base.front), ...fresh },
     size,
-    toolbar: r.toolbar !== false,
     statusbar: r.statusbar === true,
     focus: false,
     fold: r.fold === true,

@@ -1728,8 +1728,6 @@ export function StudioView() {
     deleteProject: removeProject,
     openProject: setProjectId,
     setFormat: (format) => setVideo({ format }),
-    setSpeed: (speed) => setVideo({ speed }),
-    fitLength: (n) => update((p) => fitLength(p, n)),
     saveFrame,
     speechSheet: () => download(new Blob([speechSheet(project)], { type: "text/plain" }), `${FILE_PREFIX}-sprechtext-${slug(project.name)}.txt`),
     exportVideo: () => setExportOpen(true),
@@ -1888,7 +1886,7 @@ export function StudioView() {
     mediaActions({ importFiles: () => pickMediaFiles((f) => void importMedia(f, "")), openExport: () => setExportOpen(true), saveFrame, canExport: !!type && ready }),
     effectActions({ target: () => clipTarget(clipArgs) }) as StudioAction[],
     audioActions({ clip: () => audioClip(), detach: () => detachClipAudio(), extract: () => void extractClipAudio(), toggleSound: () => toggleClipSound(), normalize: () => normalizeClip() }) as StudioAction[],
-    [{ id: "openGallery", label: t("Vorlagen einfügen"), menu: "view", group: "gallery", icon: "gallery", run: () => setLayout((l) => showDock(l, "gallery", dockDefs)), desc: t("Fertige Szenen, Karten, Texte, Grafiken, Effekte und Outros, ein Klick am Abspielkopf") }],
+    [{ id: "openGallery", label: t("Vorlagen einfügen"), icon: "gallery", run: () => setLayout((l) => showDock(l, "gallery", dockDefs)), desc: t("Fertige Szenen, Karten, Texte, Grafiken, Effekte und Outros, ein Klick am Abspielkopf") }],
   );
   const actionMap = new Map(actions.map((a) => [a.id, a]));
   useShortcuts(actions, keymap, !session && !keysOpen);
@@ -2248,7 +2246,7 @@ export function StudioView() {
   return (
     <div
       ref={rootRef}
-      class={`studio nle pane-${pane} ${areaOpen("left") ? "" : "no-left"} ${layout.fold ? "fold" : ""} ${areaOpen("right") ? "" : "no-right"} ${areaOpen("bottom") ? "" : "no-bottom"} ${layout.toolbar && !layout.focus ? "" : "no-toolbar"} ${layout.statusbar ? "" : "no-status"}`}
+      class={`studio nle pane-${pane} ${areaOpen("left") ? "" : "no-left"} ${layout.fold ? "fold" : ""} ${areaOpen("right") ? "" : "no-right"} ${areaOpen("bottom") ? "" : "no-bottom"} ${layout.statusbar ? "" : "no-status"}`}
       style={{ "--nle-left": `${layout.size.left}px`, "--nle-right": `${layout.size.right}px`, "--nle-bottom": `${layout.size.bottom}px` }}
       onDragOver={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
@@ -2289,12 +2287,10 @@ export function StudioView() {
           {saved.state === "pending" ? t("Speichert …") : saved.state === "error" ? t("⚠ Nicht gespeichert") : t("✓ Gespeichert {time}", { time: new Date(saved.at).toLocaleTimeString(lang() === "en" ? "en-GB" : "de-DE", { hour: "2-digit", minute: "2-digit" }) })}
         </span>
         <span class="studio-top-gap" />
-        {layout.toolbar && !layout.focus && (
-          <div class="nle-quick" role="toolbar" aria-label={t("Werkzeugleiste")}>
-            <ToolBtn id="undo" />
-            <ToolBtn id="redo" />
-          </div>
-        )}
+        <div class="nle-quick" role="toolbar" aria-label={t("Werkzeugleiste")}>
+          <ToolBtn id="undo" />
+          <ToolBtn id="redo" />
+        </div>
         <PopMenu
           class="btn ghost studio-create-btn"
           label={

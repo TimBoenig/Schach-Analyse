@@ -42,7 +42,6 @@ export const DEFAULT_KEYS: Keymap = {
   simpleView: ["Alt+Shift+0"],
   advancedView: ["Alt+Shift+1"],
   previewView: ["Alt+Shift+2"],
-  toggleToolbar: ["Ctrl+Shift+B"],
   fullscreen: ["F11"],
   properties: ["U"],
   focusProjectFiles: ["Shift+1"],
