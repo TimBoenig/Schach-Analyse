@@ -8,7 +8,7 @@ import { LEGENDS, STYLE_KEYS, type StyleKey } from "../src/domain/profile/lookal
 import type { Classification } from "../src/domain/types";
 import { tr } from "../src/i18n";
 import { TRAP_LIBRARY, type LibraryLine } from "../src/ui/studio/trapLibrary";
-import { pickText, type TextPick } from "./texts";
+import { HASHTAGS, pickText, type TextPick } from "./texts";
 
 export type Format = "puzzle" | "trap" | "legend";
 export type Platform = "x" | "threads" | "instagram" | "bluesky";
@@ -161,24 +161,35 @@ export function classicSource(line: LibraryLine): PuzzleSource {
 
 const playAny = (chess: Chess, m: string) => (/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m) ? chess.move(uciMove(m)) : chess.move(m));
 
-export async function puzzleDraft(p: PuzzleSource, evaluate: Evaluate, recent: string[]): Promise<Draft> {
+export async function puzzleDraft(p: PuzzleSource, evaluate: Evaluate, recent: string[], promo = true): Promise<Draft> {
   const { chess } = play(p.moves);
   const startFen = chess.fen();
   const white = chess.turn() === "w";
   const sans: string[] = [];
-  const arrows: BoardSlide["arrows"] = [];
-  let last: { from: string; to: string } | undefined;
-  p.solution.forEach((m, i) => {
+  const fullmove = Number(startFen.split(" ")[5]);
+  // One slide per solver move: the position after it, the line so far and one plain fact about the move.
+  const steps: BoardSlide[] = [];
+  for (const [i, m] of p.solution.entries()) {
     const mv = playAny(chess, m); // throws on a solution that does not fit the position
     sans.push(mv.san);
-    last = { from: mv.from, to: mv.to };
-    if (i % 2 === 0) arrows.push({ from: mv.from, to: mv.to, kind: "best" });
-  });
-  const line = lineText(sans, white, Number(startFen.split(" ")[5]));
-  const mate = chess.isCheckmate();
+    if (i % 2 !== 0) continue;
+    steps.push({
+      kind: "board",
+      fen: chess.fen(),
+      flipped: !white,
+      lastMove: { from: mv.from, to: mv.to },
+      badge: chess.isCheckmate() ? "Checkmate" : "Best",
+      arrows: [{ from: mv.from, to: mv.to, kind: "best" }],
+      score: await evaluate(chess.fen()),
+      chip: p.chip,
+      title: lineText(sans, white, fullmove),
+      sub: stepNote(mv.captured, chess),
+    });
+  }
+  const line = lineText(sans, white, fullmove);
   const slides: Slide[] = [
     { kind: "board", fen: startFen, flipped: !white, chip: p.chip, title: `${sideName(white)} to move`, sub: `Find the move: ${p.goal}.` },
-    { kind: "board", fen: chess.fen(), flipped: !white, lastMove: last, badge: mate ? "Checkmate" : "Best", arrows, score: await evaluate(chess.fen()), chip: p.chip, title: line, sub: mate ? "Checkmate." : "The engine agrees." },
+    ...steps,
     ctaSlide("puzzle"),
   ];
   return assemble({
@@ -188,9 +199,25 @@ export async function puzzleDraft(p: PuzzleSource, evaluate: Evaluate, recent: s
     slides,
     vars: { source: p.source, side: sideName(white), goal: p.goal, line },
     recent,
+    promo,
     credit: p.credit,
-    alt: [`Chess position, ${sideName(white)} to move. Goal: ${p.goal}. ${p.source}.`, `Solution: ${line}.`, ctaAlt],
+    alt: [`Chess position, ${sideName(white)} to move. Goal: ${p.goal}. ${p.source}.`, ...steps.map((st, i) => `Solution, move ${i + 1}: ${st.title}. ${st.sub ?? ""}`.trim()), ctaAlt],
   });
+}
+
+const PIECE_NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen" };
+
+/** One plain fact about a solution move, so a reader can follow it without an engine. */
+function stepNote(captured: string | undefined, chess: Chess): string | undefined {
+  if (chess.isCheckmate()) return "Checkmate. The king has no escape.";
+  if (chess.inCheck()) return "Check. The opponent has to respond.";
+  if (captured) return `Takes the ${PIECE_NAME[captured]}.`;
+  return undefined;
+}
+
+/** Easy enough for a casual audience: rated at most `maxRating` and at most three solver moves (mate in 3 at most). */
+export function isEasyPuzzle(p: LichessPuzzle, maxRating = 1400): boolean {
+  return p.puzzle.rating <= maxRating && p.puzzle.solution.length <= 5;
 }
 
 /** "24. Qh5+ Kg8 25. Qf7#": the solution with the game's move numbers. */
@@ -207,7 +234,7 @@ export function lineText(sans: string[], whiteStarts: boolean, fullmove: number)
 
 // ------------------------------------------------------------------ trap ----
 
-export async function trapDraft(line: LibraryLine, evaluate: Evaluate, recent: string[]): Promise<Draft> {
+export async function trapDraft(line: LibraryLine, evaluate: Evaluate, recent: string[], promo = true): Promise<Draft> {
   const moves = sanList(line.pgn);
   const flipped = line.side === "black";
   const at = async (ply: number, extra: Omit<BoardSlide, "kind" | "fen" | "flipped">): Promise<BoardSlide> => {
@@ -248,6 +275,8 @@ export async function trapDraft(line: LibraryLine, evaluate: Evaluate, recent: s
     slides,
     vars,
     recent,
+    promo,
+    tags: [line.tag],
     alt: slides.map((s) => (s.kind === "board" ? `Chess position: ${s.title}. ${s.sub ?? ""}`.trim() : ctaAlt)),
   });
 }
@@ -259,7 +288,7 @@ export const POST_LEGENDS = ["morphy", "capablanca", "rubinstein", "tal", "petro
 
 const AXIS_EN: Record<StyleKey, string> = { aggression: "Aggression", tactical: "Tactics", trading: "Trades pieces", risk: "Risk", endgame: "Endgames" };
 
-export function legendDraft(id: string, recent: string[]): Draft {
+export function legendDraft(id: string, recent: string[], promo = true): Draft {
   const l = LEGENDS.find((x) => x.id === id);
   if (!l) throw new Error(`unknown legend ${id}`);
   const raw = tr("en", l.known);
@@ -279,6 +308,7 @@ export function legendDraft(id: string, recent: string[]): Draft {
     slides,
     vars,
     recent,
+    promo,
     alt: [`Style card of ${l.name}: ${axes.map((a) => `${a.label} ${a.value}`).join(", ")}. Our reading of a famous style.`, ctaAlt],
   });
 }
@@ -308,6 +338,10 @@ interface AssembleInput {
   slides: Slide[];
   vars: Record<string, string | number>;
   recent: string[];
+  /** Promotional draft: link and sales line. Otherwise the post is pure content. */
+  promo: boolean;
+  /** Extra hashtags that fit the item (e.g. the opening). */
+  tags?: string[];
   alt: string[];
   credit?: string;
 }
@@ -323,19 +357,34 @@ function assemble(a: AssembleInput): Draft {
   const cta = n - 1;
   const boards = a.slides.map((_, i) => i).filter((i) => i !== cta);
   const credit = a.credit ? `\n\n${a.credit}` : "";
+  const puzzle = a.format === "puzzle";
   // Puzzles keep the answer out of the first post; the reply (or slide 2) gives it.
-  const spoilerFree = a.format === "puzzle" ? [0] : boards.slice(0, 4);
-  const answer = a.format === "puzzle" ? [1] : [];
+  const spoilerFree = puzzle ? [0] : boards.slice(0, 4);
+  const answer = puzzle ? boards.slice(1, 5) : [];
+  // Without promo, X and Threads only reply with a puzzle's answer, and nothing else.
+  const reply = (pf: Platform): PostPart | undefined => (a.promo ? { text: pick("reply", pf) + credit, images: answer } : puzzle ? { text: pick("answer", pf) + credit, images: answer } : undefined);
+  const tags = [...new Set([...(a.tags ?? []), ...HASHTAGS[a.format]])];
+  const start = hashOf(a.key) % tags.length;
+  const hashtags = ["chess", ...[...tags.slice(start), ...tags.slice(0, start)].slice(0, 2)].map((t) => `#${t}`).join(" ");
   const posts: Record<Platform, PlatformPost> = {
-    x: { main: { text: pick("x", "x"), images: spoilerFree }, reply: { text: pick("reply", "x"), images: answer } },
-    threads: { main: { text: pick("threads", "threads"), images: a.format === "puzzle" ? [0] : boards }, reply: { text: pick("reply", "threads") + credit, images: answer } },
+    x: { main: { text: pick("x", "x"), images: spoilerFree }, reply: reply("x") },
+    threads: { main: { text: pick("threads", "threads"), images: puzzle ? [0] : boards }, reply: reply("threads") },
     // Instagram: no clickable links in captions, so the last slide carries the address.
-    instagram: { main: { text: pick("instagram", "instagram") + credit, images: a.slides.map((_, i) => i) } },
-    // Bluesky does not punish links: link in the post, answer in the reply.
-    bluesky: { main: { text: pick("bluesky", "bluesky"), images: spoilerFree }, reply: a.format === "puzzle" ? { text: pick("answer", "bluesky") + credit, images: answer } : undefined },
+    instagram: { main: { text: [pick("instagram", "instagram"), a.promo ? pick("igpitch", "instagram") : "", hashtags].filter(Boolean).join("\n\n") + credit, images: a.slides.map((_, i) => i) } },
+    // Bluesky does not punish links: on promo drafts the link sits in the post itself.
+    bluesky: { main: { text: pick("bluesky", "bluesky") + (a.promo ? `\n\n${pick("bspitch", "bluesky")}` : ""), images: spoilerFree }, reply: puzzle ? { text: pick("answer", "bluesky") + credit, images: answer } : undefined },
   };
   return { key: a.key, format: a.format, title: a.title, slides: a.slides, alt: a.alt, posts, templates: used, credit: a.credit };
 }
+
+function hashOf(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Every third draft is promotional; the rest give value only (link-heavy feeds get less reach). */
+export const isPromo = (draftsSoFar: number) => draftsSoFar % 3 === 0;
 
 // --------------------------------------------------------------- choosing ----
 

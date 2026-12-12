@@ -1,11 +1,33 @@
-// Arcade (Spielen > Arcade): three short games against the clock. "Sturm" and
-// "Wer steht besser?" are dealt from the puzzles made of the player's own
-// games; "Brettblick" needs no games at all.
+// Arcade (Spielen > Arcade): short games against the clock. Sturm, "Wer steht
+// besser?", "Was hängt?" and the check counter are dealt from the puzzles made
+// of the player's own games; the others need no games at all.
+import { Chess } from "chess.js";
+
+import { Board } from "../tactics/board";
+import { getHangingPieces } from "../tactics/hanging";
 import type { Exercise, PuzzleExercise } from "../training";
 
-export type ArcadeGame = "storm" | "eval" | "squares";
+export const ARCADE_GAMES = ["storm", "eval", "hanging", "checks", "squares", "knight", "colors"] as const;
+export type ArcadeGame = (typeof ARCADE_GAMES)[number];
 
-export const ROUND_SECONDS: Record<ArcadeGame, number> = { storm: 180, eval: 60, squares: 30 };
+export const ROUND_SECONDS: Record<ArcadeGame, number> = { storm: 180, eval: 60, hanging: 60, checks: 60, squares: 30, knight: 45, colors: 30 };
+/** Games that end after LIVES mistakes; in the others a wrong tap only costs time. */
+export const HAS_LIVES: Record<ArcadeGame, boolean> = { storm: true, eval: true, hanging: true, checks: true, squares: false, knight: false, colors: true };
+/** Scores for bronze, silver and gold. */
+export const MEDALS: Record<ArcadeGame, [number, number, number]> = {
+  storm: [8, 15, 25],
+  eval: [8, 14, 20],
+  hanging: [6, 12, 18],
+  checks: [8, 14, 20],
+  squares: [10, 18, 26],
+  knight: [5, 9, 13],
+  colors: [12, 20, 28],
+};
+
+/** 0 = none, 1 = bronze, 2 = silver, 3 = gold. */
+export function medalOf(game: ArcadeGame, score: number): 0 | 1 | 2 | 3 {
+  return MEDALS[game].filter((m) => score >= m).length as 0 | 1 | 2 | 3;
+}
 /** Mistakes that end a round of Sturm or "Wer steht besser?". */
 export const LIVES = 3;
 /** Fewer positions than this make no round. */
@@ -13,6 +35,21 @@ export const MIN_DECK = 5;
 
 export type Best = Partial<Record<ArcadeGame, number>>;
 export const BEST_KEY = "arcade.best";
+
+/** The last scores per game (newest last) with the day they were played, for the bars on the cards. */
+export type History = Partial<Record<ArcadeGame, { day: string; score: number }[]>>;
+export const HISTORY_KEY = "arcade.history";
+export const HISTORY_SIZE = 12;
+
+export function withRound(history: History, game: ArcadeGame, score: number, day: string): History {
+  return { ...history, [game]: [...(history[game] ?? []), { day, score }].slice(-HISTORY_SIZE) };
+}
+
+/** The game featured today: the same for everyone on one day, another one the next day. */
+export function gameOfDay(day: string): ArcadeGame {
+  const n = Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
+  return ARCADE_GAMES[((n % ARCADE_GAMES.length) + ARCADE_GAMES.length) % ARCADE_GAMES.length];
+}
 
 /** The best scores after a round; the same object back when it set no record. */
 export function withScore(best: Best, game: ArcadeGame, score: number): Best {
@@ -80,4 +117,76 @@ export function nextSquare(prev: string | null, rand: () => number = Math.random
     const sq = "abcdefgh"[Math.floor(rand() * 8)] + (Math.floor(rand() * 8) + 1);
     if (sq !== prev) return sq;
   }
+}
+
+const FILES = "abcdefgh";
+const at = (sq: string): [number, number] => [FILES.indexOf(sq[0]), Number(sq[1]) - 1];
+
+/** Farbenblitz: whether a square is a light one (a1 is dark). */
+export function isLight(sq: string): boolean {
+  const [f, r] = at(sq);
+  return (f + r) % 2 === 1;
+}
+
+const JUMPS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+
+export function knightMoves(sq: string): string[] {
+  const [f, r] = at(sq);
+  return JUMPS.map(([df, dr]) => [f + df, r + dr]).filter(([x, y]) => x >= 0 && x < 8 && y >= 0 && y < 8).map(([x, y]) => FILES[x] + (y + 1));
+}
+
+/** Springerjagd: the next square to reach, never the knight's own and never one jump away. */
+export function knightTarget(from: string, rand: () => number = Math.random): string {
+  const near = new Set([from, ...knightMoves(from)]);
+  for (;;) {
+    const sq = nextSquare(null, rand);
+    if (!near.has(sq)) return sq;
+  }
+}
+
+export interface HangingCard {
+  id: string;
+  fen: string;
+  /** Squares of the pieces the side to move can win. */
+  squares: string[];
+}
+
+/** "Was hängt?": positions where the side to move can win one to three pieces that are not defended well enough. */
+export function hangingDeck(pool: readonly Exercise[], rand: () => number = Math.random): HangingCard[] {
+  const cards = puzzles(pool).flatMap((ex) => {
+    try {
+      const board = new Board(ex.fen);
+      const squares = getHangingPieces(board, !board.turn).map((h) => h.square);
+      return squares.length >= 1 && squares.length <= 3 ? [{ id: ex.id, fen: ex.fen, squares }] : [];
+    } catch {
+      return [];
+    }
+  });
+  return shuffle(cards, rand);
+}
+
+/** How many moves of the side to move give check (mate included). */
+export function countChecks(fen: string): number {
+  return new Chess(fen).moves().filter((san) => /[+#]$/.test(san)).length;
+}
+
+export interface ChecksCard {
+  id: string;
+  fen: string;
+  /** 0, 1, 2 or 3 (= three or more). */
+  answer: number;
+}
+
+/** Schach-Zähler: at most a third of the cards have no check at all, or "0" would nearly always be right. */
+export function checksDeck(pool: readonly Exercise[], rand: () => number = Math.random): ChecksCard[] {
+  const cards = shuffle(puzzles(pool), rand).flatMap((ex) => {
+    try {
+      return [{ id: ex.id, fen: ex.fen, answer: Math.min(3, countChecks(ex.fen)) }];
+    } catch {
+      return [];
+    }
+  });
+  const some = cards.filter((c) => c.answer > 0);
+  const none = cards.filter((c) => c.answer === 0).slice(0, Math.ceil(some.length / 2));
+  return shuffle([...some, ...none], rand);
 }

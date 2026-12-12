@@ -191,3 +191,9 @@ export function historyFrom(issues: Issue[]): History {
   }
   return { keys, templates, formats };
 }
+
+/** Auto mode: the oldest open draft (newest-first list) that waited `delayHours` and is neither posted nor failed. */
+export function autoTarget(open: Issue[], now: number, delayHours: number, only?: string): Issue | undefined {
+  const ripe = now - delayHours * 3600_000;
+  return open.filter((i) => i.state === "open" && !i.labels.some((l) => l.name === POSTED || l.name === FAILED) && Date.parse(i.created_at) <= ripe && (!only || String(i.number) === only)).pop();
+}

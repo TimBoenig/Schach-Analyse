@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
-import { checkLimits, classicSource, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
+import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
 import { linkFacets } from "../../social/platforms";
-import { historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
+import { autoTarget, historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
 import { allTemplates, BANNED, pickText } from "../../social/texts";
 
 const evaluate: Evaluate = async () => ({ cp: 120, mate: null });
@@ -42,6 +42,30 @@ describe("social drafts", () => {
     expect(d.posts.threads.reply?.text).toContain("lichess.org/training/test1");
   });
 
+  it("walks through a longer solution one slide per solver move", async () => {
+    const opera = TRAP_LIBRARY.find((l) => l.id === "opera")!;
+    const d = await puzzleDraft(classicSource(opera), evaluate, []);
+    // problem + 2 solver moves (mate in 2) + closing card
+    expect(d.slides.map((x) => x.kind)).toEqual(["board", "board", "board", "cta"]);
+    const [, first, second] = d.slides;
+    expect(first.kind === "board" && first.title).toBe("16. Qb8+");
+    expect(first.kind === "board" && first.sub).toBe("Check. The opponent has to respond.");
+    expect(second.kind === "board" && second.title).toBe("16. Qb8+ Nxb8 17. Rd8#");
+    expect(second.kind === "board" && second.badge).toBe("Checkmate");
+    expect(d.posts.x.reply?.images).toEqual([1, 2]);
+    expect(d.alt).toHaveLength(d.slides.length);
+  });
+
+  it("only treats easy puzzles as postable: rated low, mate in 3 at most", () => {
+    const p = (rating: number, plies: number): LichessPuzzle => ({ game: { pgn: "" }, puzzle: { id: "x", rating, solution: Array(plies).fill("e2e4"), themes: [] } });
+    expect(isEasyPuzzle(p(1300, 3))).toBe(true);
+    expect(isEasyPuzzle(p(1300, 5))).toBe(true);
+    expect(isEasyPuzzle(p(1300, 7))).toBe(false);
+    expect(isEasyPuzzle(p(1903, 9))).toBe(false);
+    expect(isEasyPuzzle(p(1500, 3))).toBe(false);
+    expect(isEasyPuzzle(p(1500, 3), 1600)).toBe(true);
+  });
+
   it("every library post fits every platform", async () => {
     const drafts = [
       ...(await Promise.all(TRAP_LIBRARY.filter((l) => l.kind === "trap").map((l) => trapDraft(l, evaluate, [])))),
@@ -53,6 +77,26 @@ describe("social drafts", () => {
       expect(d.alt).toHaveLength(d.slides.length);
       for (const p of Object.values(d.posts)) expect(p.main.text + (p.reply?.text ?? "")).not.toMatch(/\{\w+\}/);
     }
+  });
+
+  it("non-promo drafts carry no link or sales line, promo drafts do, both fit", async () => {
+    for (const promo of [false, true]) {
+      const drafts = [
+        await puzzleDraft(lichessSource(scholar), evaluate, [], promo),
+        ...(await Promise.all(TRAP_LIBRARY.filter((l) => l.kind === "trap").map((l) => trapDraft(l, evaluate, [], promo)))),
+        ...POST_LEGENDS.map((id) => legendDraft(id, [], promo)),
+      ];
+      for (const d of drafts) {
+        expect(checkLimits(d.posts), `${d.key} promo=${promo}`).toEqual([]);
+        const all = Object.values(d.posts).map((p) => p.main.text + (p.reply?.text ?? "")).join("\n");
+        expect(/endgameking\.com/.test(all), `${d.key} promo=${promo}`).toBe(promo);
+        expect(d.posts.instagram.main.text.match(/#\w+/g)).toHaveLength(3);
+      }
+    }
+    // Puzzles still get their answer as the reply without promo.
+    const quiet = await puzzleDraft(lichessSource(scholar), evaluate, [], false);
+    expect(quiet.posts.x.reply?.text).toContain("Qxf7");
+    expect([0, 1, 2, 3, 4, 5].map(isPromo)).toEqual([true, false, false, true, false, false]);
   });
 
   it("only uses legends who are long dead", () => {
@@ -101,5 +145,18 @@ describe("bluesky links", () => {
     const text = "Légal Trap: https://endgameking.com/?a=1";
     const [f] = linkFacets(text);
     expect(Buffer.from(text).subarray(f.index.byteStart, f.index.byteEnd).toString()).toBe("https://endgameking.com/?a=1");
+  });
+});
+
+describe("auto posting", () => {
+  const issue = (number: number, hoursAgo: number, labels: string[] = []) =>
+    ({ number, state: "open", created_at: new Date(Date.UTC(2026, 11, 12, 12) - hoursAgo * 3600_000).toISOString(), labels: labels.map((name) => ({ name })) }) as unknown as Issue;
+  const now = Date.UTC(2026, 11, 12, 12);
+
+  it("posts the oldest draft that waited long enough, never a fresh, posted or failed one", () => {
+    const newestFirst = [issue(5, 1), issue(4, 6), issue(3, 10, ["social-fehler"]), issue(2, 30, ["gepostet"])];
+    expect(autoTarget(newestFirst, now, 4)?.number).toBe(4);
+    expect(autoTarget([issue(5, 1)], now, 4)).toBeUndefined();
+    expect(autoTarget(newestFirst, now, 4, "5")).toBeUndefined();
   });
 });

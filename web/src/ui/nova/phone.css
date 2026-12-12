@@ -645,8 +645,8 @@
 }
 .fold-text small {
   overflow: hidden;
-  color: var(--text-3);
-  font-size: 12px;
+  color: var(--text-2);
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -708,7 +708,7 @@
   letter-spacing: -0.015em;
 }
 .ph-today-say .eyebrow {
-  font-size: 10px;
+  font-size: 13px;
 }
 .ph-today-row {
   display: flex;
@@ -728,8 +728,8 @@
   font-size: 14px;
 }
 .ph-today-text small {
-  color: var(--text-3);
-  font-size: 12px;
+  color: var(--text-2);
+  font-size: 13px;
 }
 .ph-today-row .btn {
   flex: none;
@@ -784,21 +784,18 @@
   gap: 1px;
   min-width: 0;
 }
+/* Labels may take two lines ("Patzer pro Partie"); the figures still line up at the bottom. */
 .ph-kpi span {
-  overflow: hidden;
-  color: var(--text-3);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
+  flex: 1;
+  color: var(--text-2);
+  line-height: 1.2;
 }
 .ph-kpi b {
-  font-size: 16px;
+  font-size: 17px;
 }
 .ph-kpi small {
-  font-size: 11px;
+  align-self: flex-start;
+  font-size: 12.5px;
 }
 .ph-recent {
   padding-bottom: 6px !important;
@@ -811,6 +808,9 @@
 }
 .ph-recent-head h3 {
   margin: 0;
+}
+.ph-recent-head .btn.small {
+  min-height: 40px;
 }
 .ph-recent .recent-item {
   padding-block: 7px;
@@ -1283,4 +1283,30 @@
 .controls .controls-more .more-pop {
   top: auto;
   bottom: calc(100% + 6px);
+}
+
+/* ---------- Tippflächen auf Handy und Tablet ----------
+   Text-kleine Schalter (18 bis 22 px hoch) bekommen eine unsichtbare, größere Trefferfläche; das Layout bleibt gleich. */
+@media (max-width: 900px) {
+  .foot > summary,
+  .link-btn,
+  .tr-link,
+  .ep-dots button {
+    position: relative;
+  }
+  .foot > summary::before,
+  .link-btn::before,
+  .tr-link::before,
+  .ep-dots button::before {
+    content: "";
+    position: absolute;
+    inset: -11px -4px;
+  }
+}
+
+/* Duell-Kopf: die Zeile unter dem Stand bricht um, sonst drückt sie die Wertungen der beiden Spieler über den Kartenrand. */
+@media (max-width: 560px) {
+  .rv-score > .small {
+    max-width: 11em;
+  }
 }
