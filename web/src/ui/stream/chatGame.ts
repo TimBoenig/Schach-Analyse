@@ -3,13 +3,15 @@
 // Rules live in domain/chatPlay.ts; this file adds the clock and the engine.
 import { Chess } from "chess.js";
 
+import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
-import { castVote, LADDER, nextLevel, readChatMove, screenName, tally, type Tally, type Vote } from "../../domain/chatPlay";
+import { castVote, hintTurn, LADDER, nextLevel, readChatMove, screenName, tally, type Tally, type Vote } from "../../domain/chatPlay";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
 import type { PlayColor, PlayedMove } from "../../domain/play/types";
+import type { Classification } from "../../domain/types";
 
 const KEY = "schach.chatplay";
 /** Extra time once when nobody voted, before the engine plays for the chat. */
@@ -48,6 +50,10 @@ export interface ChatView {
   hero: Hero | null;
   /** The chat's winning chance after the bot's last move, if the bot knows it. */
   chatWp: number | null;
+  /** The engine's top 3 moves (UCI) for this vote, on hint turns only. */
+  top: string[] | null;
+  /** How the analysis rates the chat's last move; `ply` is its index in `sans`. */
+  verdict: { ply: number; cls: Exclude<Classification, "">; san: string } | null;
   /** Set while the result card shows. */
   result: { text: string; chatWon: boolean | null; mvp: string[]; next: string } | null;
 }
@@ -97,6 +103,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   let say: string | null = null;
   let hero: Hero | null = null;
   let chatWp: number | null = null;
+  let top: string[] | null = null;
+  let verdict: ChatView["verdict"] = null;
   let result: ChatView["result"] = null;
   let dead = false;
   let abort = new AbortController();
@@ -133,6 +141,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       say,
       hero,
       chatWp,
+      top,
+      verdict,
       result,
     });
   };
@@ -186,6 +196,16 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     votes.clear();
     extended = false;
     deadline = Date.now() + opts.windowMs;
+    top = null;
+    const fen = chess.fen();
+    const my = token;
+    // Searched on every turn: the same lines judge the chat's move afterwards, the hint only shows some turns.
+    const show = hintTurn(history.filter((h) => h.by === "me").length);
+    void positionLines(fen, 3).then((lines) => {
+      if (my !== token || !show || chess.fen() !== fen) return;
+      top = lines.slice(0, 3).map((l) => l.pv[0]).filter(Boolean);
+      emit();
+    });
     emit();
   };
 
@@ -214,6 +234,14 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       uci = lines[0]?.pv[0] && legal.some((m) => uciOf(m) === lines[0].pv[0]) ? lines[0].pv[0] : uciOf(legal[Math.floor(Math.random() * legal.length)]);
     }
     const san = play(uci, "me");
+    const played = history[history.length - 1];
+    const ply = history.length - 1;
+    const tok = token;
+    void judgeTried(played.fenBefore, played.uci, played.fenAfter, 3).then((m) => {
+      if (tok !== token || !m?.classification) return;
+      verdict = { ply, cls: m.classification, san };
+      emit();
+    });
     hero = { name: assisted ? "Lucena" : (screenName(names.get(by) ?? by) ?? "Chat"), san, count, assisted };
     say = null;
     emit();
@@ -255,6 +283,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     hits = new Map();
     hero = null;
     chatWp = null;
+    top = null;
+    verdict = null;
     result = null;
     // Replays a game that was running before a reload.
     for (const uci of saved.moves) {

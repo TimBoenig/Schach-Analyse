@@ -8,8 +8,9 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { listenRoom, relayAvailable, roomSender, validRoom, type RelayEvent } from "../../app/chatRelay";
 import { BRAND_DOMAIN } from "../../brand";
-import { LADDER, screenName } from "../../domain/chatPlay";
+import { LADDER, screenName, VERDICT_TEXT } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
+import { badgeFor, CLASS_COLOR } from "../labels";
 import { startChatGame, type ChatView } from "./chatGame";
 import { useChatVoice } from "./chatVoice";
 import { logoSrc } from "./parts";
@@ -110,6 +111,8 @@ export function ChatPlay({ query }: { query: string }) {
   const arrows: Arrow[] = view && view.phase === "vote" ? view.votes.slice(0, 3).map((v, i) => ({ from: v.uci.slice(0, 2), to: v.uci.slice(2, 4), kind: (["best", "hint", "engine2"] as const)[i] })) : [];
   const maxVotes = Math.max(1, ...(view?.votes.map((v) => v.count) ?? [1]));
   // The bridge on the PC reports every 10 s; silence or "not connected to TikTok" shows a hint for the streamer.
+  // The verdict badge sits on the chat's move until the bot answers; the stamp plays once per chat move.
+  const verdict = view?.verdict && view.verdict.ply >= view.sans.length - 2 ? view.verdict : null;
   const bridgeDown = bridge !== null && (!bridge.on || Date.now() - bridge.at > 35_000);
 
   return (
@@ -141,6 +144,7 @@ export function ChatPlay({ query }: { query: string }) {
                   {view.record.w}W {view.record.l}L {view.record.d}D
                 </span>
               </div>
+              <p class="cp-tag">The chat plays chess against bots. Type a move to vote!</p>
             </header>
 
             {view.say && (
@@ -150,7 +154,14 @@ export function ChatPlay({ query }: { query: string }) {
             )}
 
             <div class="cp-board">
-              <Board fen={view.fen} flipped={flip} lastMove={view.lastMove} arrows={arrows} />
+              <Board fen={view.fen} flipped={flip} lastMove={view.lastMove} arrows={arrows} badge={verdict && verdict.ply === view.sans.length - 1 ? verdict.cls : undefined} />
+              {verdict && !view.result && (
+                <div class="cp-stamp" key={verdict.ply} style={{ "--vc": CLASS_COLOR[verdict.cls] ?? "var(--accent)" }}>
+                  {badgeFor(verdict.cls) && <img src={badgeFor(verdict.cls)!} alt="" />}
+                  <b>{verdict.san}</b>
+                  <span>{VERDICT_TEXT[verdict.cls]}</span>
+                </div>
+              )}
               {view.result && (
                 <div class={`cp-result${view.result.chatWon ? " won" : ""}`}>
                   <h2>{view.result.chatWon ? "CHAT WINS" : view.result.chatWon === false ? "BOT WINS" : "DRAW"}</h2>
@@ -194,7 +205,19 @@ export function ChatPlay({ query }: { query: string }) {
                       <b class={view.left < 5000 ? "hot" : ""}>{Math.ceil(view.left / 1000)}</b>
                     </div>
                     <h3>Your move! Type it in the chat</h3>
-                    <p class="cp-how">e4 · Nf3 · Bc4 · O-O · e2e4</p>
+                    {/* On hint turns the engine's top 3 take the place of the typing examples. */}
+                    {!view.top?.length ? (
+                      <p class="cp-how">e4 · Nf3 · Bc4 · O-O · e2e4</p>
+                    ) : (
+                      <div class="cp-top">
+                        <span>Engine top 3</span>
+                        {view.top.map((u, i) => (
+                          <b key={u}>
+                            {i + 1}. {san(view.fen, u)}
+                          </b>
+                        ))}
+                      </div>
+                    )}
                     <div class="cp-votes">
                       {view.votes.length === 0 && <div class="cp-novote">No votes yet. Be the first!</div>}
                       {view.votes.slice(0, 3).map((v, i) => (

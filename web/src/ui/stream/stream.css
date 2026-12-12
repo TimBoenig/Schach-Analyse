@@ -1437,12 +1437,12 @@ html.stream-page #app {
 }
 .cp-head {
   position: absolute;
-  top: 130px;
+  top: 120px;
   left: 60px;
   right: 60px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
 }
 .cp-vs {
   display: flex;
@@ -1774,4 +1774,77 @@ html.stream-page .cp-input {
 .cp-input ul {
   padding-left: 18px;
   opacity: 0.8;
+}
+
+/* Header line for viewers who swipe in: what this LIVE is in one sentence. */
+.cp-tag {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+/* The analysis verdict of the chat's move: pops in over the top of the board, then fades. */
+.cp-stamp {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 32px 14px 18px;
+  border-radius: 60px;
+  background: rgba(7, 8, 13, 0.9);
+  border: 4px solid var(--vc);
+  font-size: 48px;
+  white-space: nowrap;
+  z-index: 2;
+  pointer-events: none;
+  animation: cp-stamp 2.8s ease-out forwards;
+}
+.cp-stamp img {
+  width: 72px;
+  height: 72px;
+}
+.cp-stamp span {
+  font-weight: 900;
+  color: var(--vc);
+  letter-spacing: 0.04em;
+}
+@keyframes cp-stamp {
+  0% {
+    transform: translateX(-50%) scale(1.6);
+    opacity: 0;
+  }
+  12% {
+    transform: translateX(-50%) scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translateX(-50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-50%) scale(0.95);
+    opacity: 0;
+  }
+}
+/* Engine hint chips on every third chat move. */
+.cp-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 4px 0 10px;
+  font-size: 32px;
+  animation: cp-pop 0.3s ease-out;
+}
+.cp-top span {
+  font-size: 26px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.7;
+}
+.cp-top b {
+  padding: 2px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
 }
