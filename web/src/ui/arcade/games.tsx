@@ -15,21 +15,24 @@ import {
   stormDeck,
   stormSolved,
 } from "../../domain/arcade";
-import type { Exercise } from "../../domain/training";
+import { type Exercise, type LichessPuzzle, puzzleExercise } from "../../domain/training";
 import { t } from "../../i18n";
 import { type Arrow, Board, type Promotion } from "../Board";
 import { Answers, Hud, type Option, type Round, Turn, useCards } from "./round";
 
 interface GameProps {
   pool: Exercise[];
+  /** The Lichess puzzle set, for Sturm. */
+  puzzles: LichessPuzzle[];
   round: Round;
 }
 
 const blackToMove = (fen: string) => fen.split(" ")[1] === "b";
 const noMove = () => undefined;
 
-function Storm({ pool, round }: GameProps) {
-  const deck = useMemo(() => stormDeck(pool), []);
+function Storm({ puzzles, round }: GameProps) {
+  // Only the first move counts, so a puzzle takes seconds.
+  const deck = useMemo(() => stormDeck(puzzles).map(puzzleExercise), []);
   const { card: ex, picked, answer } = useCards(deck, round);
   // The last try on the board; it only counts while its verdict shows.
   const [tried, setTried] = useState<{ ok: boolean; from: string; to: string; fen: string } | null>(null);

@@ -37,7 +37,7 @@ const KEY = "training.puzzles";
 
 let loaded: Promise<LichessPuzzle[]> | null = null;
 /** The puzzle set, fetched once per page load (a static file the service worker keeps offline). */
-function loadPuzzles(): Promise<LichessPuzzle[]> {
+export function loadPuzzles(): Promise<LichessPuzzle[]> {
   loaded ??= fetch("/puzzles/lichess.json")
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);

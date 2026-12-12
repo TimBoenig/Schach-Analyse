@@ -183,6 +183,17 @@
   font-size: 13.5px;
   line-height: 1.45;
 }
+/* The rules in short: under the card text, and above the board while playing. */
+p.arc-how {
+  margin: 0 0 14px;
+  max-width: 70ch;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.arc-card p:not(.arc-how) {
+  flex: 0 0 auto;
+}
 .arc-card-score {
   display: flex;
   align-items: flex-end;
