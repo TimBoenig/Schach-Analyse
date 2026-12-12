@@ -57,6 +57,7 @@ function Impressum() {
         
         {t("E-Mail:")} <Mail />
       </p>
+      <ContactForm />
       <h3>{t("Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV")}</h3>
       <p>
         {t("{name}, Anschrift wie oben.", { name: OPERATOR.name })}
@@ -76,6 +77,53 @@ function Impressum() {
         {t("Programm und Gestaltung von {BRAND} sind urheberrechtlich geschützt. Enthaltene Fremdbestandteile und ihre Lizenzen stehen unter Lizenzen. Schachpartien und Ergebnisse stammen von den jeweiligen Spielern und Plattformen.", { BRAND })}
       </p>
     </section>
+  );
+}
+
+type SendState = "idle" | "busy" | "sent" | "error" | "limit";
+
+/** Second quick contact channel next to the e-mail address (§ 5 Abs. 1 Nr. 2 DDG, EuGH C-298/07). */
+function ContactForm() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [website, setWebsite] = useState("");
+  const [state, setState] = useState<SendState>("idle");
+  if (state === "sent") return <p class="notice">{t("Danke, deine Nachricht ist angekommen. Die Antwort kommt an deine E-Mail-Adresse.")}</p>;
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setState("busy");
+    const r = await fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, message, website }),
+    }).catch(() => null);
+    setState(r?.ok ? "sent" : r?.status === 429 ? "limit" : "error");
+  };
+  return (
+    <form onSubmit={submit}>
+      <p>{t("Oder schreib uns direkt hier:")}</p>
+      <label class="field">
+        <span>{t("Name (freiwillig)")}</span>
+        <input type="text" autocomplete="name" maxLength={100} value={name} onInput={(e) => setName(e.currentTarget.value)} />
+      </label>
+      <label class="field">
+        <span>{t("E-Mail für die Antwort")}</span>
+        <input type="email" required autocomplete="email" inputMode="email" maxLength={254} value={email} onInput={(e) => setEmail(e.currentTarget.value)} />
+      </label>
+      <label class="field">
+        <span>{t("Nachricht")}</span>
+        <textarea required minLength={10} maxLength={5000} rows={5} value={message} onInput={(e) => setMessage(e.currentTarget.value)} />
+      </label>
+      {/* Trap for bots: hidden from people and screen readers, filled only by scripts. */}
+      <input type="text" name="website" tabIndex={-1} autocomplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px" }} value={website} onInput={(e) => setWebsite(e.currentTarget.value)} />
+      <p class="small faint">{t("Deine Angaben gehen nur per E-Mail an uns und werden nicht auf der Website gespeichert. Mehr dazu im Datenschutz, Abschnitt 9.")}</p>
+      {state === "error" && <p class="small error" role="alert">{t("Senden hat nicht geklappt. Bitte schreib uns direkt per E-Mail.")}</p>}
+      {state === "limit" && <p class="small error" role="alert">{t("Zu viele Nachrichten in kurzer Zeit. Bitte versuch es später noch einmal.")}</p>}
+      <button class="btn primary" type="submit" disabled={state === "busy"}>
+        {state === "busy" ? t("Wird gesendet …") : t("Nachricht senden")}
+      </button>
+    </form>
   );
 }
 
@@ -159,10 +207,11 @@ function Datenschutz() {
         {t("Für Bestätigungs-, Anmelde- und Passwort-Links schicken wir dir E-Mails an die angegebene Adresse (Art. 6 Abs. 1 lit. b DSGVO). Der Versand läuft über Resend (Plus Five Five, Inc., USA) auf Grundlage eines Auftragsverarbeitungsvertrags mit EU-Standardvertragsklauseln. Newsletter oder Werbung verschicken wir nicht.")}
       </p>
 
-      <h3>{t("9. Kontakt per E-Mail")}</h3>
+      <h3>{t("9. Kontakt per E-Mail und Kontaktformular")}</h3>
       <p>
         
-        {t("Schreibst du an")} <Mail />{t(", verarbeiten wir deine Adresse und Nachricht, um dir zu antworten (Art. 6 Abs. 1 lit. f DSGVO). Wir löschen sie, sobald die Anfrage erledigt ist und keine Aufbewahrungspflicht besteht.")}
+        {t("Schreibst du an")} <Mail />{t(", verarbeiten wir deine Adresse und Nachricht, um dir zu antworten (Art. 6 Abs. 1 lit. f DSGVO). Wir löschen sie, sobald die Anfrage erledigt ist und keine Aufbewahrungspflicht besteht.")}{" "}
+        {t("Das Kontaktformular im Impressum schickt deine E-Mail-Adresse, deinen Namen (falls angegeben) und deine Nachricht über unseren Server als E-Mail an uns; der Versand läuft über Resend (siehe Abschnitt 8). Auf der Website oder in einer Datenbank speichern wir davon nichts. Deine IP-Adresse nutzt der Server nur kurz im Arbeitsspeicher, um massenhafte Nachrichten zu bremsen (höchstens 15 Minuten, Art. 6 Abs. 1 lit. f DSGVO). Für Antwort und Löschung gilt dasselbe wie bei E-Mails.")}
       </p>
 
       <h3>{t("10. Deine Rechte")}</h3>
@@ -176,7 +225,7 @@ function Datenschutz() {
         
         {t("Die Engine-Bewertungen dienen nur deinem Training. Es gibt keine automatisierten Entscheidungen mit rechtlicher Wirkung und kein Profiling zu Werbezwecken.")}
       </p>
-      <p class="faint small">{t("Stand: November 2026")}</p>
+      <p class="faint small">{t("Stand: Dezember 2026")}</p>
     </section>
   );
 }
