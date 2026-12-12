@@ -17,6 +17,7 @@ Needs Node with Playwright and ffmpeg. Starts the web dev server itself when non
 """
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -33,11 +34,11 @@ PLANS = WEB / "video" / "plans"
 NPX = "npx.cmd" if os.name == "nt" else "npx"
 SIZE = (1080, 1920)
 
-# Runs in Node; settings come in the VIDEO environment variable. Each worker page paints every n-th frame.
+# Runs in Node; VIDEO names the settings file (a plan with pictures is too big for a variable). Each worker page paints every n-th frame.
 JS = r"""
 const { chromium } = require('playwright');
 const fs = require('fs');
-const cfg = JSON.parse(process.env.VIDEO);
+const cfg = JSON.parse(fs.readFileSync(process.env.VIDEO, 'utf8'));
 (async () => {
   const browser = await chromium.launch();
   if (cfg.names) {
@@ -53,8 +54,10 @@ const cfg = JSON.parse(process.env.VIDEO);
     page.on('pageerror', (e) => console.error('page error: ' + e.message));
     await page.goto(cfg.base + 'video/index.html');
     await page.waitForFunction('window.videoReady', null, { timeout: 120000 });
+    await page.evaluate((plan) => window.prepare(plan), cfg.plan);
+    const plan = { ...cfg.plan, pictures: undefined };
     for (let i = w; i < cfg.times.length; i += cfg.workers) {
-      const url = await page.evaluate(([plan, t]) => window.frame(plan, t), [cfg.plan, cfg.times[i]]);
+      const url = await page.evaluate(([plan, t]) => window.frame(plan, t), [plan, cfg.times[i]]);
       fs.writeFileSync(`${cfg.dir}/f${String(i).padStart(5, '0')}.jpg`, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
       if (++done % 60 === 0) process.stderr.write(`  ${done}/${cfg.times.length} frames\n`);
     }
@@ -91,7 +94,22 @@ def plan_errors(plan: dict, names: set[str] | None = None) -> list[str]:
             errs.append(f"shot {i}: \"seconds\" must be a number from 0.3 to 20")
         if not isinstance(s.get("text", ""), str):
             errs.append(f"shot {i}: \"text\" must be text")
+    pics = plan.get("pictures", {})
+    for who, p in pics.items() if isinstance(pics, dict) else [("", None)]:
+        eyes = p.get("eyes") if isinstance(p, dict) else None
+        if not (isinstance(p, dict) and isinstance(p.get("file"), str) and isinstance(eyes, list) and len(eyes) == 2 and all(isinstance(e, list) and len(e) == 2 for e in eyes)):
+            errs.append(f"picture \"{who}\": needs \"file\" and \"eyes\" [[x, y], [x, y]]")
     return errs
+
+
+def inline_pictures(plan: dict, folder: Path) -> None:
+    """Puts each picture file (next to the plan) into the plan as a data URL, so the page needs no file access."""
+    for who, p in plan.get("pictures", {}).items():
+        path = folder / p["file"]
+        if not path.is_file():
+            sys.exit(f"picture \"{who}\": no file {path}")
+        kind = "jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else path.suffix.lower().lstrip(".")
+        p["src"] = f"data:image/{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
 
 def cuts(plan: dict) -> list[float]:
@@ -157,6 +175,13 @@ def selftest() -> None:
     assert plan_errors(plan, {"graveyard"}) == ['shot 2: unknown shot "kingsign"']
     assert plan_errors({"shots": [{"shot": "a", "seconds": 0}]}) == ['shot 1: "seconds" must be a number from 0.3 to 20']
     assert plan_errors({}) == ["the plan has no shots"]
+    assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2], [3, 4]]}}}) == []
+    assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2]]}}}) == ['picture "a": needs "file" and "eyes" [[x, y], [x, y]]']
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "a.png").write_bytes(b"x")
+        pic = {"file": "a.png", "eyes": [[1, 2], [3, 4]]}
+        inline_pictures({"pictures": {"a": pic}}, Path(d))
+        assert pic["src"] == "data:image/png;base64,eA=="
     assert cuts(plan) == [2, 3.5]
     assert len(frame_times(3.5, 30)) == 105 and frame_times(3.5, 30)[1] == round(1 / 30, 4)
     assert frame_times(3.5, 30, 1, 2) == [round(1 + i / 30, 4) for i in range(30)]
@@ -198,7 +223,9 @@ def start_server(base: str) -> subprocess.Popen | None:
 
 
 def node(cfg: dict) -> str:
-    out = subprocess.run(["node", "-e", JS], env={**os.environ, "VIDEO": json.dumps(cfg)}, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="egk-video-") as d:
+        (Path(d) / "cfg.json").write_text(json.dumps(cfg), encoding="utf-8")
+        out = subprocess.run(["node", "-e", JS], env={**os.environ, "VIDEO": str(Path(d) / "cfg.json")}, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     if out.returncode:
         sys.exit("Rendering failed (see above). Is Playwright installed for Node?")
     return out.stdout
@@ -262,6 +289,7 @@ def main() -> int:
     errs = plan_errors(plan)
     if errs:
         sys.exit("\n".join(errs))
+    inline_pictures(plan, Path(args.plan).parent if args.plan.endswith(".json") else PLANS)
     length = cuts(plan)[-1]
     server = start_server(args.base)
     try:
