@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
-import { checkLimits, classicSource, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
+import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
 import { linkFacets } from "../../social/platforms";
 import { autoTarget, historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
 import { allTemplates, BANNED, pickText } from "../../social/texts";
@@ -40,6 +40,30 @@ describe("social drafts", () => {
     expect(d.posts.x.reply?.text).toContain("Qxf7");
     expect(d.posts.x.main.text).toContain("Rated 1000 on Lichess");
     expect(d.posts.threads.reply?.text).toContain("lichess.org/training/test1");
+  });
+
+  it("walks through a longer solution one slide per solver move", async () => {
+    const opera = TRAP_LIBRARY.find((l) => l.id === "opera")!;
+    const d = await puzzleDraft(classicSource(opera), evaluate, []);
+    // problem + 2 solver moves (mate in 2) + closing card
+    expect(d.slides.map((x) => x.kind)).toEqual(["board", "board", "board", "cta"]);
+    const [, first, second] = d.slides;
+    expect(first.kind === "board" && first.title).toBe("16. Qb8+");
+    expect(first.kind === "board" && first.sub).toBe("Check. The opponent has to respond.");
+    expect(second.kind === "board" && second.title).toBe("16. Qb8+ Nxb8 17. Rd8#");
+    expect(second.kind === "board" && second.badge).toBe("Checkmate");
+    expect(d.posts.x.reply?.images).toEqual([1, 2]);
+    expect(d.alt).toHaveLength(d.slides.length);
+  });
+
+  it("only treats easy puzzles as postable: rated low, mate in 3 at most", () => {
+    const p = (rating: number, plies: number): LichessPuzzle => ({ game: { pgn: "" }, puzzle: { id: "x", rating, solution: Array(plies).fill("e2e4"), themes: [] } });
+    expect(isEasyPuzzle(p(1300, 3))).toBe(true);
+    expect(isEasyPuzzle(p(1300, 5))).toBe(true);
+    expect(isEasyPuzzle(p(1300, 7))).toBe(false);
+    expect(isEasyPuzzle(p(1903, 9))).toBe(false);
+    expect(isEasyPuzzle(p(1500, 3))).toBe(false);
+    expect(isEasyPuzzle(p(1500, 3), 1600)).toBe(true);
   });
 
   it("every library post fits every platform", async () => {

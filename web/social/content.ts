@@ -166,19 +166,30 @@ export async function puzzleDraft(p: PuzzleSource, evaluate: Evaluate, recent: s
   const startFen = chess.fen();
   const white = chess.turn() === "w";
   const sans: string[] = [];
-  const arrows: BoardSlide["arrows"] = [];
-  let last: { from: string; to: string } | undefined;
-  p.solution.forEach((m, i) => {
+  const fullmove = Number(startFen.split(" ")[5]);
+  // One slide per solver move: the position after it, the line so far and one plain fact about the move.
+  const steps: BoardSlide[] = [];
+  for (const [i, m] of p.solution.entries()) {
     const mv = playAny(chess, m); // throws on a solution that does not fit the position
     sans.push(mv.san);
-    last = { from: mv.from, to: mv.to };
-    if (i % 2 === 0) arrows.push({ from: mv.from, to: mv.to, kind: "best" });
-  });
-  const line = lineText(sans, white, Number(startFen.split(" ")[5]));
-  const mate = chess.isCheckmate();
+    if (i % 2 !== 0) continue;
+    steps.push({
+      kind: "board",
+      fen: chess.fen(),
+      flipped: !white,
+      lastMove: { from: mv.from, to: mv.to },
+      badge: chess.isCheckmate() ? "Checkmate" : "Best",
+      arrows: [{ from: mv.from, to: mv.to, kind: "best" }],
+      score: await evaluate(chess.fen()),
+      chip: p.chip,
+      title: lineText(sans, white, fullmove),
+      sub: stepNote(mv.captured, chess),
+    });
+  }
+  const line = lineText(sans, white, fullmove);
   const slides: Slide[] = [
     { kind: "board", fen: startFen, flipped: !white, chip: p.chip, title: `${sideName(white)} to move`, sub: `Find the move: ${p.goal}.` },
-    { kind: "board", fen: chess.fen(), flipped: !white, lastMove: last, badge: mate ? "Checkmate" : "Best", arrows, score: await evaluate(chess.fen()), chip: p.chip, title: line, sub: mate ? "Checkmate." : "The engine agrees." },
+    ...steps,
     ctaSlide("puzzle"),
   ];
   return assemble({
@@ -190,8 +201,23 @@ export async function puzzleDraft(p: PuzzleSource, evaluate: Evaluate, recent: s
     recent,
     promo,
     credit: p.credit,
-    alt: [`Chess position, ${sideName(white)} to move. Goal: ${p.goal}. ${p.source}.`, `Solution: ${line}.`, ctaAlt],
+    alt: [`Chess position, ${sideName(white)} to move. Goal: ${p.goal}. ${p.source}.`, ...steps.map((st, i) => `Solution, move ${i + 1}: ${st.title}. ${st.sub ?? ""}`.trim()), ctaAlt],
   });
+}
+
+const PIECE_NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen" };
+
+/** One plain fact about a solution move, so a reader can follow it without an engine. */
+function stepNote(captured: string | undefined, chess: Chess): string | undefined {
+  if (chess.isCheckmate()) return "Checkmate. The king has no escape.";
+  if (chess.inCheck()) return "Check. The opponent has to respond.";
+  if (captured) return `Takes the ${PIECE_NAME[captured]}.`;
+  return undefined;
+}
+
+/** Easy enough for a casual audience: rated at most `maxRating` and at most three solver moves (mate in 3 at most). */
+export function isEasyPuzzle(p: LichessPuzzle, maxRating = 1400): boolean {
+  return p.puzzle.rating <= maxRating && p.puzzle.solution.length <= 5;
 }
 
 /** "24. Qh5+ Kg8 25. Qf7#": the solution with the game's move numbers. */
@@ -334,7 +360,7 @@ function assemble(a: AssembleInput): Draft {
   const puzzle = a.format === "puzzle";
   // Puzzles keep the answer out of the first post; the reply (or slide 2) gives it.
   const spoilerFree = puzzle ? [0] : boards.slice(0, 4);
-  const answer = puzzle ? [1] : [];
+  const answer = puzzle ? boards.slice(1, 5) : [];
   // Without promo, X and Threads only reply with a puzzle's answer, and nothing else.
   const reply = (pf: Platform): PostPart | undefined => (a.promo ? { text: pick("reply", pf) + credit, images: answer } : puzzle ? { text: pick("answer", pf) + credit, images: answer } : undefined);
   const tags = [...new Set([...(a.tags ?? []), ...HASHTAGS[a.format]])];
