@@ -1,7 +1,7 @@
 // Chat vs Bot rules: reading moves from chat lines, votes, ladder, names.
 import { describe, expect, it } from "vitest";
 
-import { castVote, LADDER, nextLevel, readChatMove, screenName, tally, type Vote } from "../../src/domain/chatPlay";
+import { castVote, hintTurn, LADDER, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 // After 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6: White can castle short, the c4 bishop can take on f7.
@@ -74,5 +74,14 @@ describe("ladder and names", () => {
     expect(screenName("a".repeat(30))).toBe("a".repeat(20));
     expect(screenName("visit www.spam.com")).toBeNull();
     expect(screenName("")).toBeNull();
+  });
+});
+
+describe("hints and verdicts", () => {
+  it("shows the engine's top 3 on every third chat move only", () => {
+    expect([0, 1, 2, 3, 4, 5].map(hintTurn)).toEqual([false, false, true, false, false, true]);
+  });
+  it("has a viewer text for every move class", () => {
+    for (const c of ["Brilliant", "Great", "Best", "Excellent", "Good", "Book", "Inaccuracy", "Mistake", "Miss", "Blunder"]) expect(VERDICT_TEXT[c]).toBeTruthy();
   });
 });

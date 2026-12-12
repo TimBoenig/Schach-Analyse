@@ -41,12 +41,12 @@ export function positionLines(fen: string, multiPv = LIVE_LIMITS.multiPv): Promi
 /** A judged move plus the engine's best answer to it, for showing a refutation on the board. */
 export type TriedMove = MoveData & { reply_pv: string[] };
 
-export function judgeTried(fenBefore: string, uci: string, fenAfter: string): Promise<TriedMove | null> {
-  const key = `${fenBefore}|${uci}`;
+export function judgeTried(fenBefore: string, uci: string, fenAfter: string, multiPv = LIVE_LIMITS.multiPv): Promise<TriedMove | null> {
+  const key = `${fenBefore}|${uci}|${multiPv}`;
   const hit = verdicts.get(key);
   if (hit) return hit;
   const p = (async () => {
-    const parent = await positionLines(fenBefore);
+    const parent = await positionLines(fenBefore, multiPv);
     if (!parent.length) return null;
     const child = terminalScore(fenAfter) ? [] : await positionLines(fenAfter);
     const after = terminalScore(fenAfter) ?? whiteScore(fenAfter, child[0]);
