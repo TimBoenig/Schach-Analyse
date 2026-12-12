@@ -66,6 +66,7 @@ import { keyMatches, TIMELINE_KEYS, timelineActions, type TimelineApi } from "./
 import { comboLabel } from "./shell/keymap";
 import type { MenuItem, useContextMenu } from "./ContextMenu";
 import { dec, t } from "../../i18n";
+import { Icon, type IconName } from "./studioIcons";
 import { anchoredScroll, isFinger, isTap, pinchZoom, useCoarse } from "./touch";
 
 const MIN_PPS = 2;
@@ -179,6 +180,9 @@ const LANE_NAME: Record<LaneId, () => string> = {
   voice: () => t("Stimme"),
   music: () => t("Musik"),
 };
+/** Icon in front of each track name, so picture, text and sound rows read apart at a glance. */
+const LANE_ICON: Record<LaneId, IconName> = { scenes: "scene", caps: "text", layers: "layers", engage: "spark", sfx: "sound", voice: "sound", music: "sound" };
+
 /** Which switches a built-in lane has: the scene track can be locked and muted (move sounds), not hidden. */
 const LANE_FLAGS: Record<LaneId, TrackFlag[]> = {
   scenes: ["locked", "muted"],
@@ -896,6 +900,9 @@ export function EditTimeline(p: EditTimelineProps) {
     const name = row.kind === "lane" ? LANE_NAME[row.key]() : row.track.name;
     return (
       <div class={`etl-h ${row.kind === "track" ? `is-track is-${row.track.kind}` : `is-lane lane-${row.key}`}`} style={{ height: `${row.h}px` }} {...bind(() => trackMenu(row))}>
+        <span class="etl-h-icon">
+          <Icon name={row.kind === "lane" ? LANE_ICON[row.key] : row.track.kind === "audio" ? "sound" : "media"} size={13} />
+        </span>
         {row.kind === "track" && renaming === row.track.id ? (
           <input
             class="etl-rename"
@@ -1219,8 +1226,8 @@ export function EditTimeline(p: EditTimelineProps) {
             <ToolIcon name="adda" />
           </button>
         </div>
-        <span class="etl-gap" />
         {p.children}
+        <span class="etl-gap" />
         <div class="etl-zoom" role="group" aria-label={t("Zoom der Zeitleiste")}>
           <button onClick={() => zoomTo(pps / 1.5)} title={t("Herauszoomen (−)")} aria-label={t("Herauszoomen (−)")}>
             −

@@ -117,7 +117,7 @@ export function DockRail(p: {
         return (
           <button
             key={d.id}
-            class={`nle-rail-btn ${on ? "on" : ""}`}
+            class={`nle-rail-btn ${on ? "on" : ""} ${d.sep ? "sep" : ""}`}
             aria-pressed={on}
             title={d.desc ? `${d.title()}: ${d.desc()}` : d.title()}
             onClick={() => p.onPick(d.id)}

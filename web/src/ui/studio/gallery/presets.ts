@@ -9,6 +9,7 @@
 // Video texts are English (Tim's default language for videos) and never carry emojis. The editor UI is English only, so the names
 // here are plain English. Pure: tested headless; the thumbnails are painted by thumbs.ts from `previewOf`.
 import { BRAND_DOMAIN } from "../../../brand";
+import { t } from "../../../i18n";
 import { END_CLIP_IDS, END_CLIP_LABEL, endClipScenes, withEndClip, type EndClipId } from "../endClip";
 import { newEngage } from "../engage";
 import { cardSeconds } from "../offboard";
@@ -22,22 +23,22 @@ export const PRESET_DRAG_TYPE = "application/x-endgameking-preset";
 
 export type GalleryGroup = "templates" | "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "story" | "combos" | "calls" | "effects" | "transitions" | "outros";
 
-export const GALLERY_GROUPS: { id: GalleryGroup; label: string; hint: string }[] = [
-  { id: "templates", label: "Video templates", hint: "Half-finished videos in formats that do well: put one in, change the words, pieces and moves, export, repeat" },
-  { id: "hooks", label: "Hooks", hint: "Opening scenes that make people stay: title, question, poll, duel" },
-  { id: "moments", label: "Board moments", hint: "One scene with a famous position, the move, its badge and arrows" },
-  { id: "sequences", label: "Sequences", hint: "Several ready-cut scenes in a row: a whole trap or a puzzle with its answer" },
-  { id: "cards", label: "Stat cards", hint: "Animated numbers, bars, tables, chats and lists without the board" },
-  { id: "text", label: "Text", hint: "Lower thirds, titles, notes and labels over the picture" },
-  { id: "graphics", label: "Graphics", hint: "Animated rings, bars, ratings, checks and stamps over the picture" },
-  { id: "screen", label: "Screen FX", hint: "Whole-picture animations over the scene under the playhead: hits, fire, rain, film looks" },
-  { id: "models", label: "3D", hint: "Real 3D models over the picture: pieces that spin, drop, clash and fall" },
-  { id: "story", label: "Story cards", hint: "Whole-picture cards the templates are built from: character, roster, turn, duel, giant world, collage" },
-  { id: "combos", label: "Combos", hint: "Several effects at once on the scene under the playhead, tuned to hit together" },
-  { id: "calls", label: "Calls", hint: "Like, comment, save and follow moments at the playhead" },
-  { id: "effects", label: "Effects", hint: "Applied to the scene under the playhead" },
-  { id: "transitions", label: "Transitions", hint: "How the scene under the playhead comes in" },
-  { id: "outros", label: "Outros", hint: "Closing clip at the end of the video, an earlier one is replaced" },
+export const GALLERY_GROUPS: { id: GalleryGroup; label: () => string; hint: () => string }[] = [
+  { id: "templates", label: () => t("Videovorlagen"), hint: () => t("Halbfertige Videos in Formaten, die gut laufen: einfügen, Wörter, Figuren und Züge ändern, exportieren, wiederholen") },
+  { id: "hooks", label: () => t("Hooks"), hint: () => t("Startszenen, die Leute halten: Titel, Frage, Umfrage, Duell") },
+  { id: "moments", label: () => t("Brettmomente"), hint: () => t("Eine Szene mit einer berühmten Stellung, dem Zug, seinem Abzeichen und Pfeilen") },
+  { id: "sequences", label: () => t("Abfolgen"), hint: () => t("Mehrere fertig geschnittene Szenen hintereinander: eine ganze Falle oder ein Rätsel mit Lösung") },
+  { id: "cards", label: () => t("Statistikkarten"), hint: () => t("Animierte Zahlen, Balken, Tabellen, Chats und Listen ohne Brett") },
+  { id: "text", label: () => t("Text"), hint: () => t("Bauchbinden, Titel, Notizen und Beschriftungen über dem Bild") },
+  { id: "graphics", label: () => t("Grafiken"), hint: () => t("Animierte Ringe, Balken, Bewertungen, Haken und Stempel über dem Bild") },
+  { id: "screen", label: () => t("Bild-Effekte"), hint: () => t("Animationen über das ganze Bild der Szene am Abspielkopf: Treffer, Feuer, Regen, Filmlooks") },
+  { id: "models", label: () => t("3D"), hint: () => t("Echte 3D-Modelle über dem Bild: Figuren, die sich drehen, fallen, zusammenstoßen und umkippen") },
+  { id: "story", label: () => t("Story-Karten"), hint: () => t("Vollbild-Karten, aus denen die Vorlagen gebaut sind: Figur, Aufstellung, Wende, Duell, Riesenwelt, Collage") },
+  { id: "combos", label: () => t("Kombis"), hint: () => t("Mehrere Effekte gleichzeitig auf der Szene am Abspielkopf, aufeinander abgestimmt") },
+  { id: "calls", label: () => t("Aufrufe"), hint: () => t("Like-, Kommentar-, Speichern- und Folgen-Momente am Abspielkopf") },
+  { id: "effects", label: () => t("Effekte"), hint: () => t("Wirkt auf die Szene am Abspielkopf") },
+  { id: "transitions", label: () => t("Übergänge"), hint: () => t("Wie die Szene am Abspielkopf hereinkommt") },
+  { id: "outros", label: () => t("Outros"), hint: () => t("Schlussclip am Ende des Videos, ein früherer wird ersetzt") },
 ];
 
 interface Base {
@@ -518,7 +519,7 @@ export function findPresets(group: GalleryGroup | "all", query: string, list: Pr
   return list.filter((p) => {
     if (group !== "all" && p.group !== group) return false;
     if (!words.length) return true;
-    const hay = `${p.name} ${p.desc} ${p.tags ?? ""} ${GALLERY_GROUPS.find((g) => g.id === p.group)?.label ?? ""}`.toLowerCase();
+    const hay = `${p.name} ${p.desc} ${p.tags ?? ""} ${GALLERY_GROUPS.find((g) => g.id === p.group)?.label() ?? ""}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }
