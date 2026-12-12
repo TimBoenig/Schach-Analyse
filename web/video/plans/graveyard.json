@@ -1,0 +1,15 @@
+{
+  "about": "Horror, 30 s: graveyard, ghost, abyss, the haunted king burns the pieces, the golden king throws it back, EndGameKing sign",
+  "grain": true,
+  "drone": true,
+  "shots": [
+    { "shot": "graveyard", "text": "king; Here lies; your rating", "seconds": 3.4 },
+    { "shot": "ghostrise", "text": "pawn; One blunder; came back", "seconds": 3.4 },
+    { "shot": "abyss", "text": "queen; It pulls you; deeper", "seconds": 2.8 },
+    { "shot": "haunted", "text": "king; He never resigned", "seconds": 3.4 },
+    { "shot": "lasers", "text": "Every mistake; gets punished", "seconds": 4.4 },
+    { "shot": "abyss", "text": "rook; No way back", "seconds": 2.2, "offset": 1.5 },
+    { "shot": "shield", "text": "Unless you find it first", "seconds": 3.6 },
+    { "shot": "kingsign", "text": "EndGameKing; Find the blunders that haunt you; endgameking.com; night", "seconds": 6 }
+  ]
+}
