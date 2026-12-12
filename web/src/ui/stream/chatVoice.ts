@@ -203,6 +203,14 @@ export function pickVoice<V extends { name: string; lang: string }>(all: V[], wa
   return [...en].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
+/** The clip itself if it was recorded, else another recorded take of the same kind ("five_3" -> "five_1"), else null. */
+export function recordedClip(id: string, have: Set<string>): string | null {
+  if (have.has(id)) return id;
+  const kind = id.replace(/_\d+$/, "");
+  for (const h of have) if (h.replace(/_\d+$/, "") === kind) return h;
+  return null;
+}
+
 /** Recorded clips that exist (public/stream-voice/clips.json); empty = use the browser voice. */
 async function loadClips(): Promise<Set<string>> {
   try {
@@ -274,7 +282,7 @@ export function useChatVoice(view: ChatView | null, query: string): boolean {
     if (!on || !line) return;
 
     if (clips.current.size) {
-      const ids = [line.clip, line.then?.clip].filter((id): id is string => !!id && clips.current.has(id));
+      const ids = [line.clip, line.then?.clip].map((id) => id && recordedClip(id, clips.current)).filter((id): id is string => !!id);
       if (!ids.length) return;
       const play = (id: string) => {
         const el = new Audio(`/stream-voice/${id}.mp3`);

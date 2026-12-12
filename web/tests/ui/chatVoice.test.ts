@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatView } from "../../src/ui/stream/chatGame";
 import { sfxFor } from "../../src/ui/stream/chatSound";
-import { CLIPS, pickVoice, spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
+import { CLIPS, pickVoice, recordedClip, spokenSan, voiceLine } from "../../src/ui/stream/chatVoice";
 
 const line = (a: ChatView | null, b: ChatView) => voiceLine(a, b)?.text ?? null;
 
@@ -145,5 +145,21 @@ describe("quiet filler and round start", () => {
     const tip = (t: string | null) => ({ ...view(["e4"]), tip: t }) as ChatView;
     expect(voiceLine(tip(null), tip("Analyse your games free at endgameking.com"))?.clip).toMatch(/^site_/);
     expect(voiceLine(tip(null), tip("Vote the best move"))).toBeNull();
+  });
+});
+
+describe("recordedClip", () => {
+  it("falls back to another take of the same kind, never to another kind", () => {
+    const have = new Set(["five_1", "filler_2", "five_novote_1"]);
+    expect(recordedClip("five_1", have)).toBe("five_1");
+    expect(recordedClip("five_3", have)).toBe("five_1");
+    expect(recordedClip("filler_12", have)).toBe("filler_2");
+    expect(recordedClip("site_7", have)).toBeNull();
+  });
+  it("every recorded file is a known clip id", async () => {
+    const { readFileSync } = await import("node:fs");
+    const list: string[] = JSON.parse(readFileSync("public/stream-voice/clips.json", "utf8"));
+    const ids = new Set(Object.entries(CLIPS).flatMap(([k, v]) => v.map((_, i) => `${k}_${i + 1}`)));
+    expect(list.filter((id) => !ids.has(id))).toEqual([]);
   });
 });
