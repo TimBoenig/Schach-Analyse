@@ -29,6 +29,7 @@ const WHERE: Record<ReturnType<typeof presetTarget>, () => string> = {
   scene: () => t("Auf die Szene am Abspielkopf"),
   time: () => t("Am Abspielkopf"),
   end: () => t("Ans Ende des Videos"),
+  video: () => t("Für das ganze Video"),
 };
 
 export function GalleryPanel({ project, time, onInsert, onUndo }: { project: StudioProject; time: number; onInsert: (p: Preset) => void; onUndo: () => void }) {

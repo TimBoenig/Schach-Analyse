@@ -5,7 +5,8 @@
 //   - "layer"      is a text or graphic layer on the scene under the playhead, coming in at the playhead's second,
 //   - "call"       is an engagement call (like, comment, follow ...) at the playhead's second of the video,
 //   - "look"       changes the scene under the playhead (an effect, a stamp, a transition into it),
-//   - "outro"      replaces the closing clip at the end of the video (endClip.ts), wherever the playhead is.
+//   - "outro"      replaces the closing clip at the end of the video (endClip.ts), wherever the playhead is,
+//   - "style"      changes the board look of the whole video (the boards that match the intros).
 // Video texts are English (Tim's default language for videos) and never carry emojis. The editor UI is English only, so the names
 // here are plain English. Pure: tested headless; the thumbnails are painted by thumbs.ts from `previewOf`.
 import { BRAND, BRAND_DOMAIN } from "../../../brand";
@@ -14,17 +15,18 @@ import { END_CLIP_IDS, END_CLIP_LABEL, endClipScenes, withEndClip, type EndClipI
 import { newEngage } from "../engage";
 import { cardSeconds } from "../offboard";
 import { newTextOverlay } from "../overlays";
-import { FORMAT_SIZE, scene, START_FEN, type EngageKind, type Effect, type Scene, type StudioProject, type TextStyle, type Transition } from "../model";
+import { FORMAT_SIZE, scene, START_FEN, styleFromTheme, type EngageKind, type Effect, type Scene, type StudioProject, type StudioStyle, type TextStyle, type Transition } from "../model";
 import type { WipeKind } from "../fx/clipTransitions";
 import { MOTION, MOTION_STYLES, type MotionMeta } from "../motion/ids";
 
 /** Drag type of a gallery card: the preset id (dropped on the timeline at a second, or on the preview at the playhead). */
 export const PRESET_DRAG_TYPE = "application/x-endgameking-preset";
 
-export type GalleryGroup = "templates" | "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "story" | "worlds" | "combos" | "calls" | "effects" | "transitions" | "outros";
+export type GalleryGroup = "templates" | "intros" | "hooks" | "moments" | "sequences" | "cards" | "text" | "graphics" | "screen" | "models" | "story" | "worlds" | "combos" | "calls" | "effects" | "transitions" | "outros";
 
 export const GALLERY_GROUPS: { id: GalleryGroup; label: () => string; hint: () => string }[] = [
   { id: "templates", label: () => t("Videovorlagen"), hint: () => t("Halbfertige Videos in Formaten, die gut laufen: einfügen, Wörter, Figuren und Züge ändern, exportieren, wiederholen") },
+  { id: "intros", label: () => t("Intros"), hint: () => t("Animierte Intros für den Anfang und das Brett im selben Stil: erst das Intro einfügen, dann das passende Brett wählen") },
   { id: "hooks", label: () => t("Hooks"), hint: () => t("Startszenen, die Leute halten: Titel, Frage, Umfrage, Duell") },
   { id: "moments", label: () => t("Brettmomente"), hint: () => t("Eine Szene mit einer berühmten Stellung, dem Zug, seinem Abzeichen und Pfeilen") },
   { id: "sequences", label: () => t("Abfolgen"), hint: () => t("Mehrere fertig geschnittene Szenen hintereinander: eine ganze Falle oder ein Rätsel mit Lösung") },
@@ -58,6 +60,8 @@ export interface ScenesPreset extends Base {
   key?: number;
   /** Layers that come with the scenes: [index of the scene, style, text, second line]. */
   layers?: [number, TextStyle, string, string][];
+  /** A whole video in one look: the board style it sets for the video when it goes in. */
+  style?: (s: StudioStyle) => StudioStyle;
   /** How many scenes at the end advertise EndGameKing (left out when the gallery's advert switch is off). */
   promo?: number;
 }
@@ -85,7 +89,11 @@ export interface OutroPreset extends Base {
   kind: "outro";
   outro: EndClipId;
 }
-export type Preset = ScenesPreset | LayerPreset | CallPreset | LookPreset | OutroPreset;
+export interface StylePreset extends Base {
+  kind: "style";
+  style: (s: StudioStyle) => StudioStyle;
+}
+export type Preset = ScenesPreset | LayerPreset | CallPreset | LookPreset | OutroPreset | StylePreset;
 
 // ---------------------------------------------------------------- building blocks
 
@@ -341,7 +349,7 @@ const COMBOS: Preset[] = [
 // ---- video templates: half-finished videos. A step is a board scene or a whole-picture card ([style, parts, narration, seconds]).
 type Step = Scene | [TextStyle, string, string, number];
 /** Builds a template from its steps; `extra` layers go on top of a step's scene ([step, style, text, second line]). */
-function template(id: string, name: string, desc: string, steps: () => Step[], key: number, tags: string, extra: [number, TextStyle, string, string][] = [], promo = 0): ScenesPreset {
+function template(id: string, name: string, desc: string, steps: () => Step[], key: number, tags: string, extra: [number, TextStyle, string, string][] = [], promo = 0, style?: ScenesPreset["style"]): ScenesPreset {
   const cards = steps().flatMap((st, i): [number, TextStyle, string, string][] => (Array.isArray(st) ? [[i, st[0], st[1], st[2]]] : []));
   return {
     id: `tpl_${id}`,
@@ -355,10 +363,26 @@ function template(id: string, name: string, desc: string, steps: () => Step[], k
     make: () => steps().map((st) => (Array.isArray(st) ? scene({ duration: st[3], camera: "white" }) : st)),
     layers: [...cards, ...extra],
     ...(promo ? { promo } : {}),
+    ...(style ? { style } : {}),
   };
 }
 /** The closing scene that advertises the site: the EndGameKing sign, dressed for a dark night or for Christmas. */
 const sign = (line: string, mood: "night" | "snow"): Step => ["kingsign", `${BRAND}; ${line}; ${BRAND_DOMAIN}; ${mood}`, "", 2.8];
+// ---- intros and the boards in their look. The board styles keep the video's own settings (captions, text size) and swap colours, view and surroundings.
+const BOARD_LOOKS = {
+  royal: (s: StudioStyle) => styleFromTheme("walnuss", { ...s, view: "3d", environment: "podium", titleFont: "serif", reflection: true }),
+  neon: (s: StudioStyle) => styleFromTheme("neon", { ...s, view: "3d", environment: "neon", titleFont: "sans", reflection: true }),
+  haunt: (s: StudioStyle) => styleFromTheme("mono", { ...s, view: "reel", reelLook: "aura", environment: "void", titleFont: "serif", coords: false }),
+  chalk: (s: StudioStyle) => styleFromTheme("marmor", { ...s, view: "2d", titleFont: "serif", coords: true }),
+};
+const boardLook = (id: keyof typeof BOARD_LOOKS, name: string, desc: string): StylePreset => ({ id: `board_${id}`, group: "intros", kind: "style", name, desc, tags: "board style look theme", style: BOARD_LOOKS[id] });
+const BOARDS: Preset[] = [
+  boardLook("royal", "Board: royal gold", "Walnut board on a stage, as in the royal intro"),
+  boardLook("neon", "Board: neon night", "Chrome pieces in the neon arena, as in the neon intro"),
+  boardLook("haunt", "Board: haunted", "Black board in fog and embers, as in the haunted intro"),
+  boardLook("chalk", "Board: chalkboard", "Flat board like in a book, as in the chalkboard intro"),
+];
+
 const ENGLUND_DAY = "Day 3 of playing only the Englund Gambit until I reach 1500";
 const TEMPLATES: Preset[] = [
   template(
@@ -530,6 +554,73 @@ const TEMPLATES: Preset[] = [
     "series daily meme trap englund",
     [[0, "pov", ENGLUND_DAY, ""], [1, "pov", ENGLUND_DAY, ""], [2, "pov", ENGLUND_DAY, ""], [2, "tint", "", ""], [3, "tint", "", ""], [3, "followask", "Follow for day 4", "Accept | YES"]],
   ),
+  // Whole videos in one look: an animated intro, the game in a few scenes that cut between camera angles, the board in the intro's style.
+  template(
+    "video_royal",
+    "Video: royal trap",
+    "5 scenes, about 13 s: gold intro, Legal's trap with camera cuts, sets the royal board",
+    () => [
+      ["introroyal", "queen; Legal's trap", "He took the queen. Big mistake.", 2.8],
+      board({ fen: START_FEN, moves: "1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6", camera: "white", cameras: ["corner", "white"], duration: 3 }),
+      board({ moves: "5. Nxe5 Bxd1", camera: "close", cameras: ["close", "side"], badge: "blunder", effects: ["hitstop"], duration: 2.4 }),
+      board({ moves: "6. Bxf7+ Ke7", camera: "low", effects: ["shake"], power: { shake: 0.4 }, duration: 2 }),
+      board({ moves: "7. Nd5#", camera: "corner", cameras: ["low", "top", "corner"], stamp: "#", effects: ["mate", "hitstop"], duration: 3 }),
+    ],
+    0,
+    "whole video intro camera trap gold",
+    [],
+    0,
+    BOARD_LOOKS.royal,
+  ),
+  template(
+    "video_neon",
+    "Video: neon mate in 4",
+    "4 scenes, about 10 s: neon intro, Scholar's mate with camera cuts, sets the neon board",
+    () => [
+      ["introneon", "queen; Mate in 4", "Do not blink", 2.6],
+      board({ fen: START_FEN, moves: "1. e4 e5 2. Qh5 Nc6", camera: "white", cameras: ["side", "white"], duration: 2.4 }),
+      board({ moves: "3. Bc4 Nf6", camera: "corner", arrows: [{ from: "c4", to: "f7", tone: "idea" }, { from: "h5", to: "f7", tone: "idea" }], duration: 2.2 }),
+      board({ moves: "4. Qxf7#", camera: "close", cameras: ["close", "low", "top"], badge: "best", stamp: "#", effects: ["mate", "hitstop", "flash"], duration: 3 }),
+    ],
+    0,
+    "whole video intro camera beginner",
+    [],
+    0,
+    BOARD_LOOKS.neon,
+  ),
+  template(
+    "video_haunt",
+    "Video: haunted knight",
+    "5 scenes, about 13 s: haunted intro, the Blackburne trap ending in a smothered mate, sets the haunted board",
+    () => [
+      ["introhaunt", "knight; The trap", "Nobody gets out", 3],
+      board({ fen: START_FEN, moves: "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4", camera: "white", duration: 2.6 }),
+      board({ moves: "4. Nxe5 Qg5 5. Nxf7 Qxg2", camera: "black", badge: "blunder", effects: ["glitch"], duration: 2.6 }),
+      board({ moves: "6. Rf1 Qxe4+ 7. Be2", camera: "low", effects: ["riser", "threat"], duration: 2.2 }),
+      board({ moves: "7... Nf3#", camera: "close", stamp: "#", effects: ["mate", "hitstop", "invert"], marks: [{ square: "e1", tone: "bad" }], duration: 3 }),
+    ],
+    0,
+    "whole video intro camera horror scary spooky",
+    [],
+    0,
+    BOARD_LOOKS.haunt,
+  ),
+  template(
+    "video_chalk",
+    "Video: chalkboard lesson",
+    "4 scenes, about 12 s: chalk intro, the Italian Game move by move with arrows, sets the flat board",
+    () => [
+      ["introchalk", "bishop; The Italian Game", "Three moves to learn first", 3],
+      board({ fen: START_FEN, moves: "1. e4 e5", title: "Take the centre", arrows: [{ from: "e4", to: "d5", tone: "idea" }, { from: "e4", to: "f5", tone: "idea" }], camera: "top", duration: 2.8 }),
+      board({ moves: "2. Nf3 Nc6", title: "Attack, defend", arrows: [{ from: "f3", to: "e5", tone: "bad" }, { from: "c6", to: "e5", tone: "good" }], camera: "top", duration: 2.8 }),
+      board({ moves: "3. Bc4", title: "Aim at f7", badge: "book", arrows: [{ from: "c4", to: "f7", tone: "idea" }], marks: [{ square: "f7", tone: "bad" }], camera: "top", duration: 3 }),
+    ],
+    0,
+    "whole video intro lesson opening beginner",
+    [],
+    0,
+    BOARD_LOOKS.chalk,
+  ),
 ];
 
 const CALLS: Preset[] = [
@@ -594,7 +685,7 @@ function outroDesc(id: EndClipId): string {
   return `${s.length === 1 ? "One scene" : `${s.length} scenes`}, ${secs.toFixed(1)} s`;
 }
 
-export const PRESETS: Preset[] = [...TEMPLATES, ...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...PRE_MOTION, ...VARIANTS, ...COMBOS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
+export const PRESETS: Preset[] = [...TEMPLATES, ...motion("intros"), ...BOARDS, ...HOOKS, ...MOMENTS, ...SEQUENCES, ...CARDS, ...PRE_MOTION, ...VARIANTS, ...COMBOS, ...CALLS, ...EFFECTS, ...TRANSITIONS, ...OUTROS];
 
 /** The preset without its advertising scenes at the end (and their layers), for when the gallery's advert switch is off. */
 export function withoutPromo(p: Preset): Preset {
@@ -634,7 +725,7 @@ export function findPresets(group: GalleryGroup | "all", query: string, list: Pr
 }
 
 /** Where a preset goes: "playhead" ones depend on the playhead, outros always go to the end. */
-export const presetTarget = (p: Preset): "boundary" | "scene" | "time" | "end" => (p.kind === "scenes" ? "boundary" : p.kind === "outro" ? "end" : p.kind === "call" ? "time" : "scene");
+export const presetTarget = (p: Preset): "boundary" | "scene" | "time" | "end" | "video" => (p.kind === "scenes" ? "boundary" : p.kind === "outro" ? "end" : p.kind === "call" ? "time" : p.kind === "style" ? "video" : "scene");
 
 // ---------------------------------------------------------------- inserting
 
@@ -695,7 +786,7 @@ export function applyPreset(project: StudioProject, preset: Preset, ctx: InsertC
       const fresh = preset.make();
       const start = i < spans.length ? spans[i].start : spans.reduce((a, s) => Math.max(a, s.start + s.dur), 0);
       const layers = presetLayers(preset, fresh, W, H, project.video.safeZone);
-      return { project: { ...project, scenes: [...project.scenes.slice(0, i), ...fresh, ...project.scenes.slice(i)], ...(layers.length ? { overlays: [...(project.overlays ?? []), ...layers] } : {}) }, scene: i, seek: start };
+      return { project: { ...project, scenes: [...project.scenes.slice(0, i), ...fresh, ...project.scenes.slice(i)], ...(layers.length ? { overlays: [...(project.overlays ?? []), ...layers] } : {}), ...(preset.style ? { style: preset.style(project.style) } : {}) }, scene: i, seek: start };
     }
     case "layer": {
       const sc = project.scenes[at];
@@ -722,6 +813,8 @@ export function applyPreset(project: StudioProject, preset: Preset, ctx: InsertC
       const start = spans.slice(0, Math.max(0, first)).reduce((a, s) => a + s.dur, 0);
       return { project: next, scene: first, seek: start };
     }
+    case "style":
+      return { project: { ...project, style: preset.style(project.style) }, scene: at, seek: time };
   }
 }
 
@@ -744,7 +837,8 @@ export function previewOf(preset: Preset, base: Pick<StudioProject, "style" | "v
     name: preset.name,
     startFen: START_FEN,
     scenes: sc,
-    style: base.style,
+    // A board style, or a whole video that brings one, is shown in that style.
+    style: preset.kind === "style" || (preset.kind === "scenes" && preset.style) ? preset.style!(base.style) : base.style,
     // Quiet and clean: no headline, intro flight or progress bar in a thumbnail; the board and the piece are what counts.
     video: { ...base.video, headline: "", introFly: false, progress: false, sound: false, subtitles: "scenes" },
     updatedAt: 0,
@@ -759,6 +853,8 @@ export function previewOf(preset: Preset, base: Pick<StudioProject, "style" | "v
     }
     case "outro":
       return { project: shell(endClipScenes(preset.outro, "en")), scene: 0, at: 0.85 };
+    case "style":
+      return { project: shell([stage()]), scene: 0, at: 0.75 };
     case "layer": {
       const sc = stage();
       const p = shell([sc]);
