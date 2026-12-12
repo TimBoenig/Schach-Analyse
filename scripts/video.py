@@ -29,6 +29,7 @@ Needs Node with Playwright and ffmpeg. Starts the web dev server itself when non
 
 import argparse
 import base64
+import math
 import json
 import os
 import random
@@ -55,6 +56,13 @@ const fs = require('fs');
 const cfg = JSON.parse(fs.readFileSync(process.env.VIDEO, 'utf8'));
 (async () => {
   const browser = await chromium.launch();
+  if (cfg.beats) {
+    const page = await browser.newPage();
+    await page.goto(cfg.base + 'video/index.html');
+    await page.waitForFunction('window.videoReady', null, { timeout: 120000 });
+    console.log(JSON.stringify(await page.evaluate(([b, r]) => window.beats(b, r), [cfg.song, cfg.rate])));
+    return browser.close();
+  }
   if (cfg.names) {
     const page = await browser.newPage();
     await page.goto(cfg.base + 'video/index.html');
@@ -210,14 +218,14 @@ def drone_expr(cut_times: list[float]) -> str:
     return ex
 
 
-def audio_args(length: float, music: str | None, drone: bool, cut_times: list[float], first_input: int = 1) -> list[str]:
-    """ffmpeg inputs and filter for the sound track (empty = silent video)."""
+def audio_args(length: float, music: str | None, drone: bool, cut_times: list[float], first_input: int = 1, music_start: float = 0) -> list[str]:
+    """ffmpeg inputs and filter for the sound track (empty = silent video). The song starts at `music_start` seconds."""
     if not music and not drone:
         return []
     args, parts, labels = [], [], []
     k = first_input
     if music:
-        args += ["-i", music]
+        args += ["-ss", str(music_start), "-i", music] if music_start else ["-i", music]
         fade = max(0.0, length - 1.5)
         parts.append(f"[{k}:a]atrim=0:{length},asetpts=PTS-STARTPTS,afade=t=in:d=0.3,afade=t=out:st={fade}:d=1.5[m]")
         labels.append("[m]")
@@ -229,6 +237,24 @@ def audio_args(length: float, music: str | None, drone: bool, cut_times: list[fl
     mix = f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0" if len(labels) > 1 else f"{labels[0]}anull"
     parts.append(f"{mix},loudnorm=I=-14:TP=-1.5,aresample=44100[a]")
     return args + ["-filter_complex", ";".join(parts), "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+
+
+RATE = 22050
+
+
+def on_beats(plan: dict, beat_map: dict, song_at: float = 0) -> tuple[dict, float]:
+    """Puts every cut of the plan on a beat of the song. Shots keep their order and get whole beats (at least one each).
+    The video starts on the first beat at or after `song_at` seconds of the song; returns the plan and that song second."""
+    beat = 60 / beat_map["bpm"]
+    k0 = max(0, math.ceil((song_at - beat_map["first"]) / beat - 1e-9))
+    start = beat_map["first"] + k0 * beat
+    beats, prev, t = [0], 0, 0.0
+    for s in plan["shots"]:
+        t += s["seconds"]
+        prev = max(prev + 1, round(t / beat))
+        beats.append(prev)
+    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3)} for s, a, b in zip(plan["shots"], beats, beats[1:])]}
+    return out, round(start, 3)
 
 
 def selftest() -> None:
@@ -250,6 +276,13 @@ def selftest() -> None:
     assert sheet_times(plan) == [0.35, 1.0, 1.95, 2.35, 2.75, 3.45]
     assert drone_expr([2]).count("gt(t") == 4  # two parts per hit, hits at 0 and 2
     assert audio_args(3.5, None, False, [2]) == []
+    # 120 BPM from 0.2 s: cuts at 0.7, 1.7 and 2.5 s become beats 1, 3 and 5 (0.5 s each)
+    beat_map = {"bpm": 120, "first": 0.2}
+    synced, start = on_beats({"shots": [{"shot": "a", "seconds": 0.7}, {"shot": "b", "seconds": 1.0}, {"shot": "c", "seconds": 0.8}]}, beat_map)
+    assert [s["seconds"] for s in synced["shots"]] == [0.5, 1.0, 1.0] and start == 0.2
+    assert [s["seconds"] for s in on_beats({"shots": [{"shot": "a", "seconds": 0.3}, {"shot": "b", "seconds": 0.3}]}, beat_map)[0]["shots"]] == [0.5, 0.5]
+    assert on_beats({"shots": [{"shot": "a", "seconds": 1}]}, beat_map, 0.3)[1] == 0.7
+    assert "-ss" in audio_args(3.5, "song.mp3", False, [], music_start=1.25) and "-ss" not in audio_args(3.5, "song.mp3", False, [])
     a = audio_args(3.5, "song.mp3", True, [2])
     assert a[:2] == ["-i", "song.mp3"] and "amix=inputs=2" in a[a.index("-filter_complex") + 1]
     d = audio_args(3.5, None, True, [2])
@@ -299,6 +332,16 @@ def start_server(base: str) -> subprocess.Popen | None:
     sys.exit(f"The dev server did not come up at {base}")
 
 
+def song_beats(song: str, base: str) -> dict:
+    """The studio's beat map of a song (its tempo, where every beat falls, its drops)."""
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg is missing (https://ffmpeg.org/download.html, or `winget install ffmpeg` on Windows)")
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", song, "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"], stdout=subprocess.PIPE)
+    if raw.returncode or not raw.stdout:
+        sys.exit(f"ffmpeg could not read {song}")
+    return json.loads(node({"base": base, "beats": True, "rate": RATE, "song": base64.b64encode(raw.stdout).decode()}))
+
+
 def node(cfg: dict) -> str:
     with tempfile.TemporaryDirectory(prefix="egk-video-") as d:
         (Path(d) / "cfg.json").write_text(json.dumps(cfg), encoding="utf-8")
@@ -332,6 +375,8 @@ def main() -> int:
     ap.add_argument("--out")
     ap.add_argument("--music", help="song under the video (mp3, wav, m4a ...)")
     ap.add_argument("--drone", action="store_true", help="dark drone with hits on the cuts")
+    ap.add_argument("--on-beats", action="store_true", help="with --music: every cut lands on a beat of the song")
+    ap.add_argument("--song-at", type=float, default=0, metavar="S", help="with --on-beats: the video starts at this song second or later")
     ap.add_argument("--workers", type=int, default=max(1, min(4, (os.cpu_count() or 2) - 1)))
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--from", dest="start", type=float, default=0, help="render only from this second (preview)")
@@ -401,9 +446,16 @@ def main() -> int:
     if errs:
         sys.exit("\n".join(errs))
     inline_pictures(plan, folder)
-    length = cuts(plan)[-1]
     server = start_server(args.base)
     try:
+        music_start = 0.0
+        if args.on_beats:
+            if not args.music:
+                sys.exit("--on-beats needs --music SONG")
+            beat_map = song_beats(args.music, args.base)
+            plan, music_start = on_beats(plan, beat_map, args.song_at)
+            print(f"On the beat: {beat_map['bpm']:.1f} BPM, the video starts at song second {music_start:.2f}, every cut is on a beat ({len(plan['shots'])} shots, {cuts(plan)[-1]:.2f} s).")
+        length = cuts(plan)[-1]
         bad = plan_errors(plan, set(json.loads(node({"base": args.base, "names": True}))))
         if bad:
             sys.exit("\n".join(bad))
@@ -424,7 +476,7 @@ def main() -> int:
         tmp = paint(args.base, plan, times, args.workers)
         out = args.out or f"{name}.mp4"
         seconds = len(times) / args.fps
-        snd = audio_args(seconds, args.music, args.drone or bool(plan.get("drone")), [c - args.start for c in cuts(plan)[:-1] if args.start < c < args.start + seconds])
+        snd = audio_args(seconds, args.music, args.drone or bool(plan.get("drone")), [c - args.start for c in cuts(plan)[:-1] if args.start < c < args.start + seconds], music_start=music_start + args.start)
         video = ["-framerate", str(args.fps), "-i", f"{tmp.name}/f%05d.jpg"]
         enc = ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
         ffmpeg(video + snd + enc + (["-shortest"] if snd else []) + [out])

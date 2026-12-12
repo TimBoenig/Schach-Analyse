@@ -3,6 +3,7 @@
 // shots below. The duel shots play two giants "a" and "b": 3D pieces, or the plan's own pictures. The page paints one frame per call, so the same plan always gives the same frames.
 import type { PieceSymbol } from "chess.js";
 
+import { analyzeBeats } from "../src/ui/studio/beatDetect";
 import { rgba } from "../src/ui/studio/draw2d";
 import { paintMotion } from "../src/ui/studio/motion";
 import { MOTION_STYLES } from "../src/ui/studio/motion/ids";
@@ -729,4 +730,12 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   return c.toDataURL("image/jpeg", quality);
 }
 
-Object.assign(window, { frame, prepare, shotNames, videoReady: true });
+/** The studio's own tempo analysis of a song: 16-bit mono samples at `rate`, base64. */
+export function beats(b64: string, rate: number) {
+  const bin = atob(b64);
+  const pcm = new Float32Array(bin.length >> 1);
+  for (let i = 0; i < pcm.length; i++) pcm[i] = (((bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16) >> 16) / 32768;
+  return analyzeBeats(pcm, rate);
+}
+
+Object.assign(window, { frame, prepare, beats, shotNames, videoReady: true });
