@@ -1,12 +1,13 @@
 // Video director for scripts/video.py (not part of the app). A video is a JSON plan (video/plans/*.json): shots of fixed
 // length with hard cuts between them. A shot is any studio motion style (the main text in "a; b; c" parts) or one of the
-// shots below. The page paints one frame per call, so the same plan always gives the same frames.
+// shots below. The duel shots play two giants "a" and "b": 3D pieces, or the plan's own pictures. The page paints one frame per call, so the same plan always gives the same frames.
 import type { PieceSymbol } from "chess.js";
 
+import { rgba } from "../src/ui/studio/draw2d";
 import { paintMotion } from "../src/ui/studio/motion";
 import { MOTION_STYLES } from "../src/ui/studio/motion/ids";
 import { fit, rnd, TAU } from "../src/ui/studio/motion/kit";
-import { ALL, GOLD, IVORY, piece } from "../src/ui/studio/motion/modelFx";
+import { ALL, GOLD, IVORY, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
 import { drawSoft } from "../src/ui/studio/motion/soft3d";
 import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
 
@@ -16,10 +17,24 @@ export interface PlanShot {
   seconds: number;
   /** Seconds into the animation the shot starts at (to show a later part of it). */
   offset?: number;
+  /** Duel shots: whose shot it is, "a" or "b". */
+  who?: string;
+  /** Duel shots: the piece in it ("rook", "queen" ...). */
+  piece?: string;
+}
+export interface Picture {
+  /** The image (scripts/video.py fills it from "file"); its flat background is cut away. */
+  src: string;
+  /** Both eyes in image pixels. */
+  eyes: [number, number][];
+  /** Eye and laser colour. */
+  glow?: string;
 }
 export interface Plan {
   /** Film grain and a white flash on every cut (dark videos). */
   grain?: boolean;
+  /** Pictures that play the giants "a" and "b" instead of the 3D pieces. */
+  pictures?: Record<string, Picture>;
   shots: PlanShot[];
 }
 
@@ -173,7 +188,174 @@ function caption(text: string, age: number, from: number, col: string, y: number
   }
 }
 
-type Shot = (age: number, life: number, text: string) => void;
+
+// ---------------------------------------------------------------- the duel: two giants over a board
+
+type RGB = [number, number, number];
+interface Face {
+  img: HTMLCanvasElement;
+  eyes: [number, number][];
+  w: number;
+  h: number;
+}
+const FACES: Record<string, Face> = {};
+const GLOW: Record<string, string> = { a: "#ff281e", b: "#5cff4a" };
+const glowOf = (who: string) => GLOW[who] ?? GLOW.a;
+const RED: RGB = [0.5, 0.1, 0.12];
+const army = (who: string): RGB => (who === "b" ? IVORY : RED);
+const tmp = document.createElement("canvas");
+
+/** Loads the plan's pictures and cuts their background away (everything like the corner colour, reached from the edges). */
+export async function prepare(plan: Plan): Promise<void> {
+  for (const [who, pic] of Object.entries(plan.pictures ?? {})) {
+    const im = new Image();
+    im.src = pic.src;
+    await im.decode();
+    const k = Math.min(1, 900 / im.width);
+    const w = Math.round(im.width * k);
+    const h = Math.round(im.height * k);
+    const img = document.createElement("canvas");
+    img.width = w;
+    img.height = h;
+    const x = img.getContext("2d")!;
+    x.drawImage(im, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h);
+    const p = d.data;
+    const near = (i: number) => Math.abs(p[i] - p[0]) + Math.abs(p[i + 1] - p[1]) + Math.abs(p[i + 2] - p[2]) < 60;
+    const seen = new Uint8Array(w * h);
+    const stack: number[] = [];
+    for (let i = 0; i < w; i++) stack.push(i, (h - 1) * w + i);
+    for (let j = 0; j < h; j++) stack.push(j * w, j * w + w - 1);
+    const gone: number[] = [];
+    while (stack.length) {
+      const q = stack.pop()!;
+      if (seen[q]) continue;
+      seen[q] = 1;
+      if (!near(q * 4)) continue;
+      gone.push(q);
+      const qx = q % w;
+      if (qx > 0) stack.push(q - 1);
+      if (qx < w - 1) stack.push(q + 1);
+      if (q >= w) stack.push(q - w);
+      if (q < w * (h - 1)) stack.push(q + w);
+    }
+    for (const q of gone) p[q * 4 + 3] = 0;
+    x.putImageData(d, 0, 0);
+    FACES[who] = { img, eyes: pic.eyes.map(([ex, ey]) => [ex * k, ey * k]), w, h };
+    if (pic.glow) GLOW[who] = pic.glow;
+  }
+}
+
+/** A giant with the middle of its eyes at (ex, ey): the picture, graded into the dark, or a dark king / queen. Returns the eyes. */
+function giant(who: string, ex: number, ey: number, size: number, lit: number, power: number, age: number): [number, number][] {
+  const col = glowOf(who);
+  const f = FACES[who];
+  let eyes: [number, number][];
+  if (f) {
+    tmp.width = f.w;
+    tmp.height = f.h;
+    const t = tmp.getContext("2d")!;
+    t.drawImage(f.img, 0, 0);
+    t.globalCompositeOperation = "source-atop";
+    t.fillStyle = `rgba(4,4,10,${0.9 - 0.5 * lit})`;
+    t.fillRect(0, 0, f.w, f.h);
+    // Lit from below, like a torch under the chin.
+    const up = t.createLinearGradient(0, f.h, 0, f.h * 0.2);
+    up.addColorStop(0, rgba(col, 0.9));
+    up.addColorStop(1, "rgba(0,0,0,0)");
+    t.globalAlpha = 0.5 * lit;
+    t.fillStyle = up;
+    t.fillRect(0, 0, f.w, f.h);
+    t.globalAlpha = power;
+    for (const [x, y] of f.eyes) {
+      const g = t.createRadialGradient(x, y, 0, x, y, f.w * 0.17);
+      g.addColorStop(0, "rgba(0,0,0,0.95)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      t.fillStyle = g;
+      t.fillRect(x - f.w * 0.2, y - f.w * 0.2, f.w * 0.4, f.w * 0.4);
+    }
+    const k = size / f.w;
+    const x0 = ex - ((f.eyes[0][0] + f.eyes[1][0]) / 2) * k;
+    const y0 = ey - ((f.eyes[0][1] + f.eyes[1][1]) / 2) * k;
+    ctx.drawImage(tmp, x0, y0, size, f.h * k);
+    eyes = f.eyes.map(([x, y]) => [x0 + x * k, y0 + y * k]);
+  } else {
+    const m = piece(who === "b" ? "q" : "k");
+    const px = (size * 1.3) / m.tall;
+    const d = 0.1 + 0.3 * lit;
+    drawSoft(ctx, m, { x: ex, y: ey + m.tall * px * 0.28, size: px, yaw: Math.sin(age * 0.6) * 0.3, pitch: -0.15, color: [d, d * 0.8, d * 1.3], metal: 1 });
+    eyes = [-1, 1].map((sd): [number, number] => [ex + sd * px * 0.12, ey]);
+  }
+  const fl = 0.8 + 0.2 * rnd(Math.floor(age * 30), 9);
+  for (const [x, y] of eyes) {
+    glow(x, y, size * 0.17 * power * fl, col, power);
+    ctx.fillStyle = "#fff";
+    ctx.globalAlpha = clamp(power);
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.014 * (0.6 + power), 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  return eyes;
+}
+function bg() {
+  ctx.fillStyle = "#010103";
+  ctx.fillRect(-W / 2, -H / 2, W, H);
+}
+function shake(age: number, amp: number) {
+  const n = Math.floor(age * 30);
+  ctx.translate((rnd(n, 1) - 0.5) * amp, (rnd(n, 2) - 0.5) * amp);
+}
+function white(a: number, col = "#ffffff") {
+  if (a <= 0) return;
+  ctx.fillStyle = rgba(col, Math.min(1, a));
+  ctx.fillRect(-W / 2, -H / 2, W, H);
+}
+/** Speed lines racing in from the edges. */
+function speed(age: number, col: string, a: number) {
+  const n = Math.floor(age * 24);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = col;
+  for (let i = 0; i < 44; i++) {
+    const ang = rnd(i, n) * TAU;
+    const r0 = W * (0.42 + 0.4 * rnd(i, n + 1));
+    const r1 = r0 + W * (0.3 + 0.6 * rnd(i, n + 2));
+    ctx.globalAlpha = a * rnd(i, n + 3);
+    ctx.lineWidth = 2 + 12 * rnd(i, n + 4);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0 * 1.7);
+    ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1 * 1.7);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+/** The board from a square's height, looking up: both giants tower behind it, their pieces in front. Returns their eyes. */
+function arena(age: number, lit: number, power: number, lift = 0, push = 0): [number, number][][] {
+  bg();
+  const cam = lookAt(0, 0.45, -2.8 + push, 0, 1.7, 5, lens);
+  const hy = -Math.tan(cam.pitch) * cam.f;
+  const eyes = ["a", "b"].map((who, i) => giant(who, (i ? 1 : -1) * W * 0.25, hy - H * 0.36, W * 0.62, lit, power, age + i));
+  floor(cam, "#1d1626", "#0b080f");
+  fog(age, "#8a7bd0", hy / H - 0.12);
+  pieces(
+    cam,
+    [-1, 1].flatMap((sd) =>
+      [...ALL, "p" as const, "p" as const].map((type, i): P3 => ({
+        type,
+        x: sd * (1.1 + (i % 2) * 1.2),
+        z: 1.2 + Math.floor(i / 2) * 1.4,
+        y: lift * (0.3 + 1.8 * rnd(i, sd + 5)),
+        roll: lift * Math.sin(age * 3 + i) * 0.9,
+        pitch: lift * Math.cos(age * 2 + i) * 0.7,
+        color: sd < 0 ? RED : IVORY,
+      })),
+    ),
+  );
+  return eyes;
+}
+
+type Shot = (age: number, life: number, text: string, shot: PlanShot) => void;
 
 const SHOTS: Record<string, Shot> = {
   // A dark king with red eyes burns the white pieces one by one; whatever is hit is thrown.
@@ -250,6 +432,256 @@ const SHOTS: Record<string, Shot> = {
     vignette(0.7);
     caption(text, age, back ? turn : Infinity, "#ffd166", -H * 0.32);
   },
+  // Close on one giant in the dark; the eyes ignite after a third of the shot.
+  face: (age, life, _t, shot) => {
+    bg();
+    const who = shot.who ?? "a";
+    const t = age - life * 0.3;
+    const on = clamp(t / 0.15);
+    ctx.save();
+    shake(age, 30 * on * clamp(1 - t / 0.7));
+    giant(who, 0, -H * 0.06, W * (1.15 + (0.12 * age) / life + 0.3 * on), 0.45 + 0.45 * on, on, age);
+    ctx.restore();
+    speed(age, glowOf(who), 0.6 * on);
+    white(0.5 * on * clamp(1 - t / 0.2), glowOf(who));
+    vignette(0.75);
+  },
+  // Both giants over the board, seen from between the pieces.
+  arena: (age) => {
+    arena(age, 0.55, clamp((age - 0.5) / 0.3), 0, age * 0.12);
+    vignette(0.6);
+  },
+  // A move: the player's eyes in a band on top, the piece slams onto the board below.
+  move: (age, _l, _t, shot) => {
+    bg();
+    const who = shot.who ?? "a";
+    const sd = who === "b" ? -1 : 1;
+    const t = age - 0.22;
+    ctx.save();
+    ctx.translate(0, H * 0.14);
+    shake(age, t > 0 ? 46 * clamp(1 - t / 0.3) : 0);
+    const cam = lookAt(1.7 * sd, 0.5, -2.7, 0, 0.7, 0, lens);
+    floor(cam, "#1d1626", "#0b080f");
+    pieces(cam, [
+      { type: "p", x: -1.4 * sd, z: 1.6, color: army(who === "b" ? "a" : "b") },
+      { type: "n", x: 1.6 * sd, z: 2.4, color: army(who === "b" ? "a" : "b") },
+      { type: "p", x: -2.4 * sd, z: -0.2, color: army(who) },
+      { type: pieceOf(shot.piece ?? "pawn"), x: 0, y: t > 0 ? 0 : 5 * (1 - (age / 0.22) ** 2), z: 0, color: army(who), scale: 1.5 },
+    ]);
+    const s = project(cam, 0, 0, 0);
+    if (t > 0 && s) {
+      const k = clamp(t / 0.45);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.scale(1, 0.3);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = glowOf(who);
+      ctx.globalAlpha = 1 - k;
+      ctx.lineWidth = 26 * (1 - k) + 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.s * (0.6 + 3.4 * k), 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+      glow(s.x, s.y, s.s * 2.6 * (1 - k), glowOf(who), 1 - k);
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-W / 2, -H / 2, W, H * 0.29);
+    ctx.clip();
+    bg();
+    giant(who, sd * W * 0.6 * (1 - ease(age / 0.14)), -H * 0.37, W * 1.75, 0.75, 1, age);
+    speed(age, glowOf(who), 0.5);
+    ctx.restore();
+    ctx.fillStyle = glowOf(who);
+    ctx.fillRect(-W / 2, -H * 0.21 - 5, W, 10);
+    white(0.7 * clamp(1 - Math.abs(t) / 0.07));
+    vignette(0.5);
+  },
+  // Split screen: both faces slide in along a slash.
+  versus: (age) => {
+    bg();
+    const slide = (1 - ease(age / 0.2)) * W;
+    const cut = H * 0.1;
+    ctx.save();
+    shake(age, 14);
+    ["a", "b"].forEach((who, i) => {
+      const sd = i ? 1 : -1;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-W, cut);
+      ctx.lineTo(W, -cut * 3);
+      ctx.lineTo(W, sd * H);
+      ctx.lineTo(-W, sd * H);
+      ctx.clip();
+      giant(who, -sd * slide - sd * W * 0.06, sd * H * 0.27 - H * 0.04, W * 1.45, 0.8, 1, age + i);
+      speed(age + i, glowOf(who), 0.35);
+      ctx.restore();
+    });
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 12;
+    ctx.shadowColor = "#fff";
+    ctx.shadowBlur = 50;
+    ctx.beginPath();
+    ctx.moveTo(-W, cut);
+    ctx.lineTo(W, -cut * 3);
+    ctx.stroke();
+    ctx.restore();
+    white(clamp(1 - age / 0.15));
+    vignette(0.55);
+  },
+  // The piece rises in a golden light, the camera circles it from below, its giant watches from behind.
+  hero: (age, life, _t, shot) => {
+    bg();
+    const cam = lookAt(Math.sin(age * 1.1) * 2.7, 0.25, -Math.cos(age * 1.1) * 2.7, 0, 1.5, 0, lens);
+    const hy = -Math.tan(cam.pitch) * cam.f;
+    giant(shot.who ?? "a", 0, hy - H * 0.42, W * 0.95, 0.3, 1, age);
+    floor(cam, "#1d1626", "#0b080f");
+    const y = 1.3 * ease(age / (life * 0.7));
+    const s = project(cam, 0, y + 0.8, 0)!;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.translate(s.x, s.y);
+    ctx.rotate(age * 0.5);
+    ctx.fillStyle = "rgba(255,205,100,0.1)";
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(TAU / 12);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-s.s * 0.35, -H);
+      ctx.lineTo(s.s * 0.35, -H);
+      ctx.fill();
+    }
+    ctx.restore();
+    glow(s.x, s.y, s.s * 3.2, "rgba(255,200,90,0.7)");
+    pieces(cam, [{ type: pieceOf(shot.piece ?? "rook"), x: 0, y, z: 0, color: GOLD, scale: 1.7, yaw: age * 1.6, metal: 1 }]);
+    speed(age, "#ffd58a", 0.25);
+    vignette(0.6);
+  },
+  // The sacrifice: the golden piece flies into the other side's pieces like a comet and takes them with it.
+  strike: (age, life, _t, shot) => {
+    bg();
+    const hitAt = life * 0.4;
+    const k = clamp(age / hitAt);
+    const t = age - hitAt;
+    const at = (q: number): [number, number, number] => [-3.4 + 6 * q, 2.4 - 1.9 * q * q, -0.6 + 5 * q];
+    const [rx, ry, rz] = at(k);
+    ctx.save();
+    shake(age, t > 0 ? 70 * clamp(1 - t / 0.8) : 8);
+    const cam = lookAt(-1.2 + 1.6 * k, 0.5, -3.4 + 1.6 * k, rx * 0.7, 1, rz, lens);
+    const hy = -Math.tan(cam.pitch) * cam.f;
+    const other = (shot.who ?? "a") === "b" ? "a" : "b";
+    giant(other, W * 0.18, hy - H * 0.36, W * 0.8, 0.3 + 0.5 * clamp(t / 0.2), clamp(t / 0.2), age);
+    floor(cam, "#1d1626", "#0b080f");
+    const list: P3[] = ALL.concat("p").map((type, i) => {
+      const x = 2.6 + (rnd(i, 1) - 0.5) * 2.6;
+      const z = 4.4 + (rnd(i, 2) - 0.3) * 2.4;
+      return t < 0 ? { type, x, z, color: army(other) } : { type, x: x + (rnd(i, 3) - 0.3) * 7 * t, y: 5 * t - 4 * t * t, z: z + 3 * t, color: [1, 0.6 - 0.3 * clamp(t), 0.3], roll: t * 8, pitch: t * 6, alpha: clamp(1.8 - t) };
+    });
+    if (t < 0.25) list.push({ type: pieceOf(shot.piece ?? "rook"), x: rx, y: ry, z: rz, color: GOLD, scale: 1.5, roll: -k * 5, metal: 1, alpha: clamp(1 - t / 0.25) });
+    for (let j = 1; j < 10 && t < 0; j++) {
+      const s = project(cam, ...at(Math.max(0, k - j * 0.035)));
+      if (s) glow(s.x, s.y, s.s * (1.3 - j * 0.1), "rgba(255,190,80,0.5)", 1 - j / 10);
+    }
+    pieces(cam, list.filter((p) => (p.alpha ?? 1) > 0));
+    const hit = project(cam, ...at(1));
+    if (t > 0 && hit) {
+      glow(hit.x, hit.y, hit.s * (2 + 14 * t), "rgba(255,170,60,0.9)", 1 - t / 1.2);
+      ctx.fillStyle = "#ffe9b0";
+      for (let i = 0; i < 60; i++) {
+        const a = rnd(i, 11) * TAU;
+        const r = hit.s * t * (2 + 9 * rnd(i, 12));
+        ctx.globalAlpha = clamp(1.4 - t * (0.8 + rnd(i, 13)));
+        ctx.fillRect(hit.x + Math.cos(a) * r, hit.y + Math.sin(a) * r * 0.7 + 300 * t * t, 9, 9);
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    if (t < 0) speed(age, "#ffd58a", 0.5);
+    white(clamp(1 - t / 0.22) * (t > 0 ? 1 : 0));
+    vignette(0.6);
+  },
+  // Both giants fire: the beams lock in the middle, the pieces lift off the board, it ends in white.
+  beams: (age, life) => {
+    ctx.save();
+    shake(age, 10 + (60 * age) / life);
+    const eyes = arena(age, 0.75, 1, clamp((age - 0.6) / (life - 0.6)), age * 0.1);
+    const cx = Math.sin(age * 2.3) * W * 0.13;
+    const cy = eyes[0][0][1] + H * 0.17 + Math.sin(age * 5) * H * 0.02;
+    eyes.forEach((pair, i) => pair.forEach(([x, y]) => beam(x, y, cx, cy, glowOf(i ? "b" : "a"), 9 + (8 * age) / life, age + i)));
+    glow(cx, cy, W * (0.16 + (0.55 * age) / life), "rgba(255,255,255,0.95)");
+    ctx.restore();
+    speed(age, "#ffffff", 0.2 + (0.4 * age) / life);
+    white((age - life + 0.4) / 0.3);
+    vignette(0.5);
+  },
+  // Strobe: tilted faces, flying pieces and stray beams, a new picture five times a second.
+  chaos: (age) => {
+    const n = Math.floor(age / 0.2);
+    bg();
+    ctx.save();
+    ctx.rotate((rnd(n, 1) - 0.5) * 0.8);
+    shake(age, 60);
+    const who = n % 2 ? "b" : "a";
+    giant(who, (rnd(n, 2) - 0.5) * W * 0.4, (rnd(n, 3) - 0.5) * H * 0.3, W * (1.2 + 1.3 * rnd(n, 4)), 0.8, 1, age);
+    const cam = lookAt(0, 1, -4, 0, 1.5, 0, lens);
+    pieces(
+      cam,
+      Array.from({ length: 16 }, (_, i): P3 => ({ type: ALL[i % 6], x: (rnd(i, 2) - 0.5) * 7, y: -1.5 + 6 * ((age * 0.9 + rnd(i, 1)) % 1), z: rnd(i, 3) * 4 - 1, roll: age * 6 + i, pitch: age * 4 + i, color: i % 2 ? IVORY : RED, scale: 0.8 + rnd(i, 5) })),
+    );
+    for (let j = 0; j < 3; j++) {
+      const a = rnd(n, 10 + j) * TAU;
+      beam(Math.cos(a) * W, Math.sin(a) * H, -Math.cos(a + rnd(n, 20 + j)) * W, -Math.sin(a + rnd(n, 20 + j)) * H, glowOf(j % 2 ? who : who === "a" ? "b" : "a"), 12, age + j);
+    }
+    ctx.restore();
+    if (n % 3 === 2) {
+      ctx.globalCompositeOperation = "difference";
+      white(1);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    speed(age, "#ffffff", 0.45);
+    white(clamp(1 - (age % 0.2) / 0.06) * 0.5);
+  },
+  // Silence: the piece alone in a ray of light, embers, two pairs of eyes blink in the dark, then black.
+  aftermath: (age, life, _t, shot) => {
+    bg();
+    const cam = lookAt(0, 0.8, -4.4 + age * 0.15, 0, 0.9, 0, lens);
+    const hy = -Math.tan(cam.pitch) * cam.f;
+    ["a", "b"].forEach((who, i) => {
+      const p = clamp(Math.sin((age - life * 0.4) * 4 - i * 0.8) * 3) * (age > life * 0.4 ? 1 : 0);
+      for (const sd of [-1, 1]) glow((i ? 1 : -1) * W * 0.27 + sd * W * 0.045, hy - H * 0.2, W * 0.07 * p, glowOf(who), p);
+    });
+    floor(cam, "#17121d", "#09070c", 7);
+    const s = project(cam, 0, 0, 0)!;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const ray = ctx.createLinearGradient(0, -H / 2, 0, s.y);
+    ray.addColorStop(0, "rgba(255,225,160,0.32)");
+    ray.addColorStop(1, "rgba(255,225,160,0.04)");
+    ctx.fillStyle = ray;
+    ctx.beginPath();
+    ctx.moveTo(-W * 0.05, -H / 2);
+    ctx.lineTo(W * 0.05, -H / 2);
+    ctx.lineTo(s.x + s.s * 1.3, s.y);
+    ctx.lineTo(s.x - s.s * 1.3, s.y);
+    ctx.fill();
+    ctx.fillStyle = "#ffb060";
+    for (let i = 0; i < 50; i++) {
+      const u = (rnd(i, 1) + age * (0.05 + 0.1 * rnd(i, 2))) % 1;
+      ctx.globalAlpha = (1 - u) * 0.9;
+      ctx.fillRect((rnd(i, 3) - 0.5) * W + Math.sin(age * 2 + i) * 30, H * (0.4 - 0.9 * u), 6, 6);
+    }
+    ctx.restore();
+    pieces(cam, [
+      { type: "p", x: -1.9, y: 0.25, z: 1.2, color: RED, roll: 1.5 },
+      { type: "b", x: 2.1, y: 0.3, z: 1.8, color: IVORY, roll: -1.45 },
+      { type: "n", x: -1.2, y: 0.3, z: 3, color: IVORY, roll: 1.5, yaw: 1 },
+      { type: pieceOf(shot.piece ?? "rook"), x: 0, z: 0, color: GOLD, scale: 1.5, metal: 1 },
+    ]);
+    glow(s.x, s.y - s.s, s.s * 2.4, "rgba(255,200,90,0.35)");
+    vignette(0.8);
+    white((age - life + 0.6) / 0.5, "#000000");
+  },
 };
 
 /** Every shot name a plan may use. */
@@ -279,7 +711,7 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   ctx.scale(punch, punch);
   ctx.save();
   const own = SHOTS[shot.shot];
-  if (own) own(age + off, shot.seconds + off, shot.text ?? "");
+  if (own) own(age + off, shot.seconds + off, shot.text ?? "", shot);
   else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age: age + off, life: shot.seconds + off });
   ctx.restore();
   if (plan.grain) {
@@ -297,4 +729,4 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   return c.toDataURL("image/jpeg", quality);
 }
 
-Object.assign(window, { frame, shotNames, videoReady: true });
+Object.assign(window, { frame, prepare, shotNames, videoReady: true });

@@ -1,0 +1,21 @@
+{
+  "about": "Two giants play a match over the board: moves, the rook sacrifice, laser eyes, chaos. No text.",
+  "grain": true,
+  "drone": true,
+  "shots": [
+    {"shot": "face", "who": "a", "seconds": 2.0},
+    {"shot": "face", "who": "b", "seconds": 1.6},
+    {"shot": "arena", "seconds": 3.0},
+    {"shot": "move", "who": "a", "piece": "pawn", "seconds": 0.9},
+    {"shot": "move", "who": "b", "piece": "knight", "seconds": 0.9},
+    {"shot": "move", "who": "a", "piece": "bishop", "seconds": 0.8},
+    {"shot": "move", "who": "b", "piece": "queen", "seconds": 0.8},
+    {"shot": "versus", "seconds": 1.6},
+    {"shot": "hero", "who": "a", "piece": "rook", "seconds": 2.6},
+    {"shot": "strike", "who": "a", "piece": "rook", "seconds": 2.6},
+    {"shot": "face", "who": "b", "seconds": 1.2},
+    {"shot": "beams", "seconds": 4.6},
+    {"shot": "chaos", "seconds": 3.2},
+    {"shot": "aftermath", "piece": "rook", "seconds": 3.0}
+  ]
+}
