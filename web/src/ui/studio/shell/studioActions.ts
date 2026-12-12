@@ -40,8 +40,6 @@ export interface StudioActionApi {
   deleteProject: () => void;
   openProject: (id: string) => void;
   setFormat: (f: Format) => void;
-  setSpeed: (s: number) => void;
-  fitLength: (seconds: number) => void;
   saveFrame: () => void;
   speechSheet: () => void;
   exportVideo: () => void;
@@ -106,8 +104,6 @@ const TEXT_ITEMS: [TextStyle, () => string][] = [
   ["slab", () => t("Namensbalken (voll)")],
 ];
 
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
 export function studioActions(a: StudioActionApi): StudioAction[] {
   const fps = Math.max(24, a.project.video.fps || 30);
   const n = a.project.scenes.length;
@@ -117,13 +113,13 @@ export function studioActions(a: StudioActionApi): StudioAction[] {
   const add = (x: StudioAction) => list.push(x);
 
   // ---- Datei
-  add({ id: "newVideo", menu: "file", group: "new", label: t("Neues Video …"), icon: "file", run: () => a.openDialog("new") });
-  add({ id: "templates", menu: "file", group: "new", label: t("Aus Vorlage …"), run: () => a.openDialog("templates") });
-  add({ id: "aiImport", menu: "file", group: "new", label: t("Mit KI erstellen …"), icon: "spark", desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), run: () => a.openDialog("ai") });
-  add({ id: "quickVideo", menu: "file", group: "new", label: t("Schnellvideo …"), icon: "bolt", run: () => a.openDialog("quick") });
-  add({ id: "promo", menu: "file", group: "new", label: t("Werbung …"), run: () => a.openDialog("promo") });
-  add({ id: "pgnImport", menu: "file", group: "new", label: t("PGN importieren …"), run: () => a.openDialog("pgn") });
-  add({ id: "scriptImport", menu: "file", group: "new", label: t("Skript einfügen …"), run: () => a.openDialog("script") });
+  add({ id: "newVideo", menu: "file", group: "new", sub: sub(t("Neu")), label: t("Neues Video …"), icon: "file", run: () => a.openDialog("new") });
+  add({ id: "templates", menu: "file", group: "new", sub: sub(t("Neu")), label: t("Aus Vorlage …"), run: () => a.openDialog("templates") });
+  add({ id: "aiImport", menu: "file", group: "new", sub: sub(t("Neu")), label: t("Mit KI erstellen …"), icon: "spark", desc: t("Prompt für ChatGPT, Claude oder Gemini holen und das fertige Skript übernehmen"), run: () => a.openDialog("ai") });
+  add({ id: "quickVideo", menu: "file", group: "new", sub: sub(t("Neu")), label: t("Schnellvideo …"), icon: "bolt", run: () => a.openDialog("quick") });
+  add({ id: "promo", menu: "file", group: "new", sub: sub(t("Neu")), label: t("Werbung …"), run: () => a.openDialog("promo") });
+  add({ id: "pgnImport", menu: "file", group: "new", sub: sub(t("Neu")), label: t("PGN importieren …"), run: () => a.openDialog("pgn") });
+  add({ id: "scriptImport", menu: "file", group: "new", sub: sub(t("Neu")), label: t("Skript einfügen …"), run: () => a.openDialog("script") });
   add({ id: "openFile", menu: "file", group: "open", label: t("Datei öffnen …"), icon: "folder", run: a.openFile });
   for (const p of a.projects.slice(0, 15))
     add({ id: `project:${p.id}`, menu: "file", group: "open", sub: sub(t("Zuletzt geöffnet")), label: p.name || t("Ohne Namen"), checked: p.id === a.project.id, run: () => a.openProject(p.id) });
@@ -158,14 +154,10 @@ export function studioActions(a: StudioActionApi): StudioAction[] {
   add({ id: "saveView", menu: "view", group: "views", sub: sub(t("Meine Ansichten")), label: t("Aktuelle Ansicht speichern …"), run: a.saveView });
   add({ id: "clearViews", menu: "view", group: "views", sub: sub(t("Meine Ansichten")), label: t("Gespeicherte Ansichten löschen"), enabled: a.views.length > 0, run: a.clearViews });
   for (const d of a.docks) add({ id: `dock:${d.id}`, menu: "view", group: "docks", sub: sub(t("Docks")), label: d.title(), desc: d.desc?.(), checked: isOpen(a.layout, d.id), run: () => a.toggleDock(d.id) });
-  add({ id: "properties", menu: "view", group: "docks", label: t("Eigenschaften"), checked: isOpen(a.layout, "properties"), run: () => a.toggleDock("properties") });
-  add({ id: "toggleToolbar", menu: "view", group: "bars", label: t("Werkzeugleiste"), checked: a.layout.toolbar, run: () => a.setLayout((l) => ({ ...l, toolbar: !l.toolbar })) });
+  add({ id: "properties", label: t("Eigenschaften"), checked: isOpen(a.layout, "properties"), run: () => a.toggleDock("properties") });
   add({ id: "toggleStatusbar", menu: "view", group: "bars", label: t("Statusleiste"), checked: a.layout.statusbar, run: () => a.setLayout((l) => ({ ...l, statusbar: !l.statusbar })) });
   add({ id: "safeZone", menu: "view", group: "bars", label: t("Sichere Zone zeigen"), checked: a.safe, run: () => a.setSafe(!a.safe) });
   add({ id: "fullscreen", menu: "view", group: "bars", label: t("Vollbild"), icon: "fullscreen", checked: a.fullscreen, run: a.toggleFullscreen });
-  for (const sp of [0.75, 1, 1.25, 1.5, 2])
-    add({ id: `speed:${sp}`, menu: "view", group: "tempo", sub: sub(t("Tempo")), label: `${String(sp).replace(".", ",")}×`, checked: Math.abs(a.project.video.speed - sp) < 0.01, run: () => a.setSpeed(sp) });
-  for (const s of [15, 30, 45, 60, 90]) add({ id: `fit:${s}`, menu: "view", group: "tempo", sub: sub(t("Auf Länge kürzen")), label: t("auf {n} s anpassen", { n: s }), run: () => a.fitLength(s) });
   const focus = (id: string, dockId: string) => add({ id, label: t("Dock „{name}“ zeigen", { name: a.docks.find((d) => d.id === dockId)?.title() ?? dockId }), enabled: a.docks.some((d) => d.id === dockId), run: () => a.showDock(dockId) });
   focus("focusProjectFiles", a.docks.some((d) => d.id === "media") ? "media" : "scenes");
   focus("focusTimeline", "timeline");
@@ -210,9 +202,8 @@ export function studioActions(a: StudioActionApi): StudioAction[] {
   add({ id: "prevEdit", menu: "timeline", group: "jump", label: t("Vorheriger Schnitt"), repeat: true, run: () => a.seekTo([...starts].reverse().find((s) => s < a.time - 0.02) ?? 0) });
   add({ id: "nextEdit", menu: "timeline", group: "jump", label: t("Nächster Schnitt"), repeat: true, run: () => a.seekTo(starts.find((s) => s > a.time + 0.02) ?? a.timeline.total) });
 
-  // ---- Hilfe
-  add({ id: "showShortcuts", menu: "help", group: "help", label: t("Tastenkürzel"), icon: "keyboard", run: a.showShortcuts });
-  add({ id: "lengthInfo", menu: "help", group: "info", label: t("Video: {n} Szenen, {len}", { n, len: fmt(a.timeline.total) }), enabled: false, run: () => {} });
+  // No Hilfe menu: its only entry is Bearbeiten › Tastenkürzel; F1 stays on the keyboard.
+  add({ id: "showShortcuts", label: t("Tastenkürzel"), icon: "keyboard", run: a.showShortcuts });
   return list;
 }
 

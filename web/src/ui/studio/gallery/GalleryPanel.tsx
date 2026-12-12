@@ -67,13 +67,13 @@ export function GalleryPanel({ project, time, onInsert, onUndo }: { project: Stu
       <div class="gx-search">
         <Icon name="gallery" size={15} />
         <input type="search" placeholder={t("{n} Vorlagen durchsuchen", { n: PRESETS.length })} value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} aria-label={t("Vorlagen durchsuchen")} />
-      </div>
-      <div class="gx-tabs" role="tablist" aria-label={t("Gruppen")}>
-        {(["all", ...(recent.length ? (["recent"] as const) : []), ...GALLERY_GROUPS.map((g) => g.id)] as Tab[]).map((id) => (
-          <button key={id} role="tab" aria-selected={tab === id} class={tab === id ? "on" : ""} onClick={() => setTab(id)}>
-            {id === "all" ? t("Alle") : id === "recent" ? t("Zuletzt") : GALLERY_GROUPS.find((g) => g.id === id)?.label()}
-          </button>
-        ))}
+        <select value={tab} onChange={(e) => setTab(e.currentTarget.value as Tab)} aria-label={t("Gruppen")}>
+          {(["all", ...(recent.length ? (["recent"] as const) : []), ...GALLERY_GROUPS.map((g) => g.id)] as Tab[]).map((id) => (
+            <option key={id} value={id}>
+              {id === "all" ? t("Alle") : id === "recent" ? t("Zuletzt") : GALLERY_GROUPS.find((g) => g.id === id)?.label()}
+            </option>
+          ))}
+        </select>
       </div>
       {group && <p class="gx-hint">{group.hint()}</p>}
       <div class="gx-scroll" style={{ "--gx-ratio": `${tw} / ${th}` }}>

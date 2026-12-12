@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { mergeActions, menuRows, type StudioAction } from "../../src/ui/studio/shell/actions";
 import { actionForEvent, comboIndex, comboLabel, conflicts, DEFAULT_KEYS, eventCombos, normalizeCombo, withOverrides } from "../../src/ui/studio/shell/keymap";
 import { describeChange, entries, jump, newHistory, record, step } from "../../src/ui/studio/shell/history";
-import { advancedLayout, cleanLayout, docksIn, frontOf, moveDock, resizeArea, showDock, simpleLayout, storableLayout, toggleDock } from "../../src/ui/studio/shell/docks";
+import { advancedLayout, DOCKS, cleanLayout, docksIn, frontOf, moveDock, resizeArea, showDock, simpleLayout, storableLayout, toggleDock } from "../../src/ui/studio/shell/docks";
 import { reelTemplate, normalizeProject, type StudioProject } from "../../src/ui/studio/model";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/en";
@@ -221,5 +221,20 @@ describe("left rail (2026-12-10 layout)", () => {
     expect(cleanLayout(storableLayout(folded)).fold).toBe(true);
     expect(cleanLayout({}).statusbar).toBe(false);
     expect(cleanLayout({ statusbar: true }).statusbar).toBe(true);
+  });
+});
+
+describe("tidy menus", () => {
+  it("the menu bar has no entry twice and no menu for a single entry", async () => {
+    const { studioActions } = await import("../../src/ui/studio/shell/studioActions");
+    const api = new Proxy({ project: { id: "p", scenes: [{}], video: { fps: 30, format: "9:16" } }, projects: [], timeline: { scenes: [], total: 0 }, docks: DOCKS, views: [], layout: simpleLayout() } as Record<string, unknown>, { get: (o, k: string) => (k in o ? o[k] : () => {}) });
+    const acts = studioActions(api as never);
+    const view = menuRows(acts, "view").flatMap((r) => (r.kind === "action" ? [r.action.id] : r.kind === "sub" ? [r.label] : []));
+    expect(view).not.toContain("properties");
+    expect(view).not.toContain("toggleToolbar");
+    expect(menuRows(acts, "help")).toEqual([]);
+    // the seven ways to start a video are one row
+    expect(menuRows(acts, "file")[0].kind).toBe("sub");
+    expect(acts.find((a) => a.id === "showShortcuts")).toBeTruthy();
   });
 });
