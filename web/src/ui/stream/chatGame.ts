@@ -16,6 +16,8 @@ import type { Classification } from "../../domain/types";
 const KEY = "schach.chatplay";
 /** Extra time once when nobody voted, before the engine plays for the chat. */
 const EXTEND_MS = 10_000;
+/** Time from the chat's move to the bot's answer. */
+const BOT_ANSWER_MS = 2000;
 /** How long the result card stays before the next game. */
 const OVER_MS = 15_000;
 /** How often a pop-up line shows, and for how long. */
@@ -266,8 +268,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       uci = r.uci;
       if (r.say) say = r.say;
       chatWp = typeof r.winChance === "number" ? 1 - r.winChance : chatWp;
-      // A short think so viewers see the chat's move land before the answer; never longer than 2.5 s.
-      const wait = Math.min(Math.max(r.thinkMs ?? 1200, 1200), 2500) - (Date.now() - started);
+      // Fixed pause so viewers see the chat's move land before the answer (Tim: about 2 s); a slow engine answers at once.
+      const wait = BOT_ANSWER_MS - (Date.now() - started);
       if (wait > 0) await sleep(wait);
     } catch {
       if (my !== token) return;
