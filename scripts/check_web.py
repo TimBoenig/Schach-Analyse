@@ -2,7 +2,8 @@
 """Run the web app checks (typecheck, tests, build) and print only a short summary plus failures.
 
 Usage: python scripts/check_web.py [tsc] [test] [build] [--files PATTERN ...]
-Default: tsc test. --files passes vitest file filters to re-run only failing tests.
+Default: tsc test. --files passes vitest file filters to re-run only failing tests;
+--changed runs only the tests touched by changes since origin/master (vitest's own --changed).
 """
 
 import argparse
@@ -43,11 +44,22 @@ def main() -> int:
     )
     ap.add_argument("steps", nargs="*", choices=["tsc", "test", "build"], default=["tsc", "test"])
     ap.add_argument("--files", nargs="+", default=[], help="vitest file filters (only with test)")
+    ap.add_argument(
+        "--changed", action="store_true", help="only tests affected by changes vs origin/master"
+    )
     args = ap.parse_args()
 
     commands = {
         "tsc": [[NPX, "tsc", "--noEmit"]],
-        "test": [[NPX, "vitest", "run", *args.files]],
+        "test": [
+            [
+                NPX,
+                "vitest",
+                "run",
+                *args.files,
+                *(["--changed=origin/master"] if args.changed else []),
+            ]
+        ],
         # Same as npm run build without its second tsc pass.
         "build": [["node", "scripts/prepare-assets.mjs"], [NPX, "vite", "build"]],
     }
