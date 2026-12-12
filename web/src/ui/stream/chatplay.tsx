@@ -138,6 +138,11 @@ export function ChatPlay({ query }: { query: string }) {
   return (
     <div class="st-root cp-root">
       <div class="cp-stage" style={{ transform: `scale(${scale})`, left: `${(window.innerWidth - W * scale) / 2}px` }}>
+        <div class="st-bg" aria-hidden="true">
+          <div class="glow a" />
+          <div class="glow b" />
+        </div>
+        <div class="cp-rays" aria-hidden="true" />
         {!view ? (
           <div class="cp-loading">Setting up the board</div>
         ) : (
@@ -248,18 +253,20 @@ export function ChatPlay({ query }: { query: string }) {
               )}
             </div>
 
-            {!view.result && view.leaders.length > 0 && (
-              <div class="cp-lb">
-                <span class="cp-lb-title">TOP CHAT</span>
-                {view.leaders.map((l, i) => (
-                  <span class={`cp-lb-row r${i}`} key={l.name}>
+            {/* Five places, always shown, so a new viewer sees there is a ranking to get on. */}
+            <div class="cp-lb">
+              <span class="cp-lb-title">TOP CHAT</span>
+              {[0, 1, 2, 3, 4].map((i) => {
+                const l = view.leaders[i];
+                return (
+                  <span class={`cp-lb-row r${i}${l ? "" : " open"}`} key={i}>
                     <i>{i + 1}</i>
-                    <b>{l.name}</b>
-                    <em>{l.pts}</em>
+                    <b>{l?.name ?? "-"}</b>
+                    <em>{l ? `${l.pts} pts` : ""}</em>
                   </span>
-                ))}
-              </div>
-            )}
+                );
+              })}
+            </div>
 
             {intro !== null && !view.result && (
               <div class="cp-intro" key={intro} style={{ "--h": String(spec?.hue ?? 330) }} aria-hidden="true">
