@@ -4,7 +4,7 @@ import { useMemo, useState } from "preact/hooks";
 
 import { type Account, pictureAccount } from "../../app/avatars";
 import { BRAND, BRAND_DOMAIN, FILE_PREFIX } from "../../brand";
-import { type LigaPlayer, type LigaRow, ligaTable, SEASON_MIN_GAMES, seasonOf, type TrackedPlayer, WEEK_MIN_GAMES, weekEndOf, weekGoals, weekNumber, weekRival, weekStartOf } from "../../domain/players";
+import { type LigaPlayer, type LigaRow, ligaTable, seasonOf, type TrackedPlayer, weekEndOf, weekGoals, weekNumber, weekRival, weekStartOf } from "../../domain/players";
 import { locale, t } from "../../i18n";
 import { IconShare } from "../icons";
 import { fit, font, roundRect, shareCanvas, type ShareOutcome } from "../wrapped/shareCard";
@@ -67,7 +67,7 @@ export function WeekWrap({ league, players, now, mePic }: { league: LigaPlayer[]
   // The day before this week's Monday lies in the week that just ended.
   const from = weekStartOf(weekStartOf(now) - 86400);
   const wrap = useMemo(() => {
-    const rows = ligaTable(league, from, weekEndOf(from), WEEK_MIN_GAMES);
+    const rows = ligaTable(league, from, weekEndOf(from));
     const season = seasonOf(from);
     return {
       rows,
@@ -76,7 +76,7 @@ export function WeekWrap({ league, players, now, mePic }: { league: LigaPlayer[]
       rival: weekRival(league, from),
       goals: weekGoals(league, from),
       // The month ended with or right after that week: its champion is known.
-      champion: season.to <= now ? (ligaTable(league, season.from, season.to, SEASON_MIN_GAMES).find((r) => r.rank === 1) ?? null) : null,
+      champion: season.to <= now ? (ligaTable(league, season.from, season.to).find((r) => r.rank === 1) ?? null) : null,
       month: new Date(season.from * 1000).toLocaleDateString(locale(), { month: "long" }),
     };
   }, [league, from, now]);

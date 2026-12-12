@@ -26,5 +26,5 @@ export { PAIR_SD, pairForecast, pairForecastOf } from "./league";
 export type { PairForecast } from "./league";
 export { AREAS, eloText, MIN_QUALITY_GAMES, MIN_RATED_GAMES, playerStrength, probStronger, strengthGap } from "./strength";
 export type { Area, AreaStrength, RankOdds, StrengthEstimate, StrengthReport } from "./strength";
-export { DUEL_WEEKS, GOAL_POINTS, LEVEL_DAYS, LIGA_K, ligaGames, ligaPlayers, ligaTable, ligaTicker, perfectWeeks, SEASON_MIN_GAMES, seasonOf, STREAK_MIN, UPSET_EXPECTED, WEEK_MIN_GAMES, weekDuels, weekEndOf, weekGoals, weekNumber, weekRival, weekStartOf } from "./liga";
-export type { LigaGame, LigaMember, LigaPlayer, LigaRow, TickerEvent, TickerKind, WeekDuels, WeekGoal } from "./liga";
+export { directRecord, DUEL_FACTOR, DUEL_WEEKS, GOAL_GAMES, GOAL_POINTS, LEVEL_DAYS, LIGA_K, ligaGames, ligaMedals, ligaPlayers, ligaTable, ligaTicker, perfectWeeks, playStreak, seasonOf, sinceVisit, STREAK_MIN, UPSET_EXPECTED, WEEK_BEST, weekCurve, weekDuels, weekEndOf, weekGoals, weekNumber, weekRival, weekStartOf, WIN_MIN, winGain } from "./liga";
+export type { LigaGame, LigaMember, LigaPlayer, LigaRow, Medals, TickerEvent, TickerKind, VisitNews, WeekDuels, WeekGoal } from "./liga";
