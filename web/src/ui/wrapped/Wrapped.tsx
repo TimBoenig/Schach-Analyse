@@ -191,6 +191,17 @@ function Backdrop() {
   );
 }
 
+/** A spray of sparks behind a "wow" slide; replayed on every visit by its key. */
+function Burst() {
+  return (
+    <div class="wr-burst" aria-hidden="true">
+      {Array.from({ length: 14 }, (_, i) => (
+        <span key={i} style={{ "--ang": `${(i * 360) / 14}deg`, "--r": `${34 + ((i * 7) % 5) * 6}vmin`, "--dl": `${(i % 4) * 60}ms` }} />
+      ))}
+    </div>
+  );
+}
+
 function Player({ report, name, onClose }: { report: WrappedReport; name: string; onClose: () => void }) {
   const slides = report.slides;
   const [index, setIndex] = useState(0);
@@ -317,6 +328,7 @@ function Player({ report, name, onClose }: { report: WrappedReport; name: string
       </button>
       <div class="wr-frame" data-tone={SLIDE_TONE[slide.kind]} data-kind={slide.kind}>
         <Backdrop />
+        {slide.mood === "wow" && <Burst key={`burst-${slide.id}`} />}
         <header class="wr-top">
           <ol class="wr-progress" aria-label={t("Folie {n} von {total}", { n: index + 1, total: slides.length })}>
             {slides.map((s, i) => (

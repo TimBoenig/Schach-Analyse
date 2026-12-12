@@ -13,6 +13,7 @@ import type {
   OutroSlide,
   PointsSlide,
   RatingSlide,
+  RecordsSlide,
   ResultsSlide,
   ShineSlide,
   StyleSlide,
@@ -21,6 +22,7 @@ import type {
   WrappedSlide,
 } from "../../domain/profile/wrapped";
 import { dayLabel } from "../../domain/profile/wrapped";
+import { trSpeed } from "../../domain/i18n";
 import { dec, locale, t } from "../../i18n";
 import { CoachAvatar } from "../Coach";
 import { CountUp } from "../kit";
@@ -89,6 +91,24 @@ function Intro({ s }: { s: IntroSlide }) {
   );
 }
 
+/** Games per month as bars that rise one after another; the busiest month glows. */
+function Months({ months, d }: { months: VolumeSlide["months"]; d: number }) {
+  const max = Math.max(1, ...months.map((m) => m.games));
+  const peak = months.findIndex((m) => m.games === max);
+  return (
+    <In d={d}>
+      <div class="wr-months" role="img" aria-label={months.map((m) => `${m.label} ${m.games}`).join(", ")}>
+        {months.map((m, i) => (
+          <span key={m.key} class={`wr-month${i === peak ? " on" : ""}`} style={{ "--h": m.games / max, "--i": i }}>
+            <span class="wr-month-bar" />
+            <span class="wr-month-label">{m.label}</span>
+          </span>
+        ))}
+      </div>
+    </In>
+  );
+}
+
 function Volume({ s }: { s: VolumeSlide }) {
   return (
     <div class="wr-stack">
@@ -113,8 +133,9 @@ function Volume({ s }: { s: VolumeSlide }) {
           <span>{t("{n} Partien an einem Tag", { n: s.busiest.games })}</span>
         </In>
       )}
+      {s.months.length > 0 && <Months months={s.months} d={950} />}
       {(s.daypart || s.weekday) && (
-        <In d={1050} class="wr-note">
+        <In d={1250} class="wr-note">
           {s.daypart && s.weekday
             ? t("Am liebsten spielst du {daypart} und am {weekday}.", { daypart: s.daypart.label, weekday: s.weekday.label })
             : s.daypart
@@ -170,6 +191,56 @@ function Results({ s }: { s: ResultsSlide }) {
           {s.colors.better === "white"
             ? t("Mit Weiß holst du klar mehr: {a} gegen {b} mit Schwarz.", { a: pct(s.colors.white!), b: pct(s.colors.black!) })
             : t("Mit Schwarz holst du klar mehr: {a} gegen {b} mit Weiß.", { a: pct(s.colors.black!), b: pct(s.colors.white!) })}
+        </In>
+      )}
+      {s.speeds.length > 0 && (
+        <div class="wr-bars">
+          {s.speeds.map((r, i) => (
+            <In d={1250 + i * 140} key={r.speed} class={`wr-bar${i === 0 ? " on" : ""}`}>
+              <span class="wr-bar-label">{trSpeed(r.speed)}</span>
+              <span class="wr-bar-track">
+                <span class="wr-bar-fill" style={{ "--w": `${r.scorePct}%` }} />
+              </span>
+              <span class="wr-bar-n tnum">{t("{pct} · {n} P.", { pct: pct(r.scorePct), n: r.games })}</span>
+            </In>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Records({ s }: { s: RecordsSlide }) {
+  return (
+    <div class="wr-stack">
+      <In d={0}>
+        <Kicker>{t("Rekorde")}</Kicker>
+      </In>
+      <In d={150}>
+        <div class="wr-giant">
+          <CountUp value={s.avgMoves} format={(v) => String(Math.round(v))} />
+        </div>
+        <div class="wr-giant-label">{t("Züge dauert deine Partie im Schnitt")}</div>
+      </In>
+      {s.quickestWin && (
+        <In d={500} class="wr-card good">
+          <span class="wr-card-kicker">{t("Schnellster Sieg")}</span>
+          <strong class="tnum">{t("{n} Züge gegen {opponent}", { n: s.quickestWin.moves, opponent: s.quickestWin.opponent })}</strong>
+          {s.quickestWin.day && <span>{dayLabel(s.quickestWin.day)}</span>}
+        </In>
+      )}
+      {s.longest && (
+        <In d={800} class="wr-card">
+          <span class="wr-card-kicker">{t("Längste Partie")}</span>
+          <strong class="tnum">{t("{n} Züge gegen {opponent}", { n: s.longest.moves, opponent: s.longest.opponent })}</strong>
+          <span>
+            {[s.longest.day ? dayLabel(s.longest.day) : "", s.longest.score === 1 ? t("gewonnen") : s.longest.score === 0.5 ? t("Remis") : s.longest.score === 0 ? t("verloren") : ""].filter(Boolean).join(" · ")}
+          </span>
+        </In>
+      )}
+      {s.winsUp > 0 && (
+        <In d={1100} class="wr-note good">
+          {s.winsUp === 1 ? t("Einmal hast du einen stärker gewerteten Gegner geschlagen.") : t("{n} Mal hast du einen stärker gewerteten Gegner geschlagen.", { n: s.winsUp })}
         </In>
       )}
     </div>
@@ -698,6 +769,8 @@ export function SlideView({ s, summary }: { s: WrappedSlide; summary: ComponentC
       return <Volume s={s} />;
     case "results":
       return <Results s={s} />;
+    case "records":
+      return <Records s={s} />;
     case "rating":
       return <Rating s={s} />;
     case "accuracy":
@@ -725,8 +798,9 @@ export function SlideView({ s, summary }: { s: WrappedSlide; summary: ComponentC
 /** Seconds a slide stays before the next one comes: enough to read it once, calmly. */
 export const SLIDE_SECONDS: Record<WrappedSlide["kind"], number> = {
   intro: 8,
-  volume: 11,
-  results: 11,
+  volume: 13,
+  results: 13,
+  records: 11,
   rating: 12,
   accuracy: 13,
   style: 15,
@@ -745,6 +819,7 @@ export const SLIDE_TONE: Record<WrappedSlide["kind"], string> = {
   intro: "iris",
   volume: "cyan",
   results: "teal",
+  records: "cyan",
   rating: "iris",
   accuracy: "cyan",
   style: "violet",

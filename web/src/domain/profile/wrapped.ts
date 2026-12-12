@@ -181,6 +181,8 @@ export interface VolumeSlide extends Base {
   dayStreak: number;
   daypart: { label: string; share: number } | null;
   weekday: { label: string; games: number } | null;
+  /** Games per calendar month, oldest first, at most the last 12; empty with fewer than two months. */
+  months: { key: string; label: string; games: number }[];
 }
 
 export interface ResultsSlide extends Base {
@@ -192,6 +194,18 @@ export interface ResultsSlide extends Base {
   streak: { length: number; from: string; to: string } | null;
   /** Score with each colour; `better` only when the gap passes the test. */
   colors: { white: number | null; black: number | null; better: "white" | "black" | null };
+  /** Score per time control (at least 3 finished games each), most played first; empty with fewer than two. */
+  speeds: { speed: string; games: number; scorePct: number }[];
+}
+
+export interface RecordsSlide extends Base {
+  kind: "records";
+  /** Average own moves per game. */
+  avgMoves: number;
+  quickestWin: { moves: number; opponent: string; day: string } | null;
+  longest: { moves: number; opponent: string; day: string; score: number | null } | null;
+  /** Wins against a higher-rated opponent, from the ratings of the same game. */
+  winsUp: number;
 }
 
 export interface RatingSlide extends Base {
@@ -320,6 +334,7 @@ export type WrappedSlide =
   | IntroSlide
   | VolumeSlide
   | ResultsSlide
+  | RecordsSlide
   | RatingSlide
   | AccuracySlide
   | StyleSlide
@@ -377,6 +392,21 @@ const DAYPARTS: { label: string; test: (h: number) => boolean }[] = [
   { label: t("nachts"), test: (h) => h >= 22 || h < 5 },
 ];
 
+/** Every month from the first to the last key ("2026-01" … "2026-04"), quiet months included. */
+export function monthSpan(keys: string[]): string[] {
+  if (!keys.length) return [];
+  const [y0, m0] = keys[0].split("-").map(Number);
+  const [y1, m1] = keys[keys.length - 1].split("-").map(Number);
+  const out: string[] = [];
+  for (let i = y0 * 12 + m0 - 1; i <= y1 * 12 + m1 - 1; i++) out.push(`${Math.floor(i / 12)}-${pad2((i % 12) + 1)}`);
+  return out;
+}
+
+function monthLabel(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: "short" });
+}
+
 function weekdayName(i: number): string {
   // 2024-01-01 was a Monday; i = 0 is Monday.
   return new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: "long" });
@@ -424,6 +454,9 @@ function volumeSlide(games: ReportGame[]): VolumeSlide {
   const topDay = weekdays.indexOf(Math.max(...weekdays));
   const moves = sum(games.map((g) => g.moves));
   const daypart = topPart && timed >= MIN_GROUP_GAMES ? { label: topPart[0], share: topPart[1] / timed } : null;
+  const monthMap = new Map<string, number>();
+  for (const [day, n] of days) monthMap.set(day.slice(0, 7), (monthMap.get(day.slice(0, 7)) ?? 0) + n);
+  const months = monthMap.size < 2 ? [] : monthSpan([...monthMap.keys()].sort()).slice(-12).map((key) => ({ key, label: monthLabel(key), games: monthMap.get(key) ?? 0 }));
   const say =
     busiest && busiest.games >= 5
       ? t("Dein verrücktester Tag: {n} Partien am {day}.", { n: busiest.games, day: dayLabel(busiest.day) })
@@ -440,6 +473,7 @@ function volumeSlide(games: ReportGame[]): VolumeSlide {
     dayStreak: best,
     daypart,
     weekday: timed >= MIN_GROUP_GAMES ? { label: weekdayName(topDay), games: weekdays[topDay] } : null,
+    months,
   };
 }
 
@@ -466,6 +500,13 @@ function resultsSlide(games: ReportGame[]): ResultsSlide | null {
   const b = colorScore("black");
   const better = w.score_pct !== null && b.score_pct !== null && scoresDiffer(w, b) ? (w.score_pct > b.score_pct ? "white" : "black") : null;
   const scorePct = (sum(finished.map((g) => g.score as number)) / finished.length) * 100;
+  const bySpeed = new Map<string, number[]>();
+  for (const g of finished) bySpeed.set(g.speed, [...(bySpeed.get(g.speed) ?? []), g.score as number]);
+  const speedRows = [...bySpeed.entries()]
+    .filter(([, sc]) => sc.length >= 3)
+    .map(([speed, sc]) => ({ speed, games: sc.length, scorePct: mean(sc) * 100 }))
+    .sort((a, b) => b.games - a.games)
+    .slice(0, 4);
   const say = streak
     ? t("{n} Siege am Stück. Das war deine längste Serie.", { n: streak.length })
     : wins > losses
@@ -482,6 +523,31 @@ function resultsSlide(games: ReportGame[]): ResultsSlide | null {
     scorePct,
     streak,
     colors: { white: w.score_pct, black: b.score_pct, better },
+    speeds: speedRows.length >= 2 ? speedRows : [],
+  };
+}
+
+function recordsSlide(games: ReportGame[]): RecordsSlide | null {
+  const played = games.filter((g) => g.moves > 0);
+  if (played.length < MIN_GROUP_GAMES) return null;
+  // A win in under five own moves is a disconnect or a resignation, not a record.
+  const wins = played.filter((g) => g.score === 1 && g.moves >= 5);
+  const quick = [...wins].sort((a, b) => a.moves - b.moves)[0];
+  const long = [...played].sort((a, b) => b.moves - a.moves)[0];
+  const avgMoves = mean(played.map((g) => g.moves));
+  const winsUp = games.filter((g) => g.score === 1 && g.own && g.opp > g.own).length;
+  const say = quick
+    ? t("Dein schnellster Sieg: {n} Züge gegen {opponent}.", { n: quick.moves, opponent: quick.opponent })
+    : t("Deine längste Partie ging über {n} Züge.", { n: long.moves });
+  return {
+    kind: "records",
+    id: "records",
+    mood: "wow",
+    say,
+    avgMoves,
+    quickestWin: quick ? { moves: quick.moves, opponent: quick.opponent, day: tsDay(quick.ts) } : null,
+    longest: { moves: long.moves, opponent: long.opponent, day: tsDay(long.ts), score: long.score },
+    winsUp,
   };
 }
 
@@ -802,6 +868,8 @@ export function buildWrapped(profile: PlayerProfile, games: ReportGame[], period
   slides.push(volumeSlide(games));
   const results = resultsSlide(games);
   if (results) slides.push(results);
+  const records = recordsSlide(games);
+  if (records) slides.push(records);
   const rating = ratingSlide(profile);
   if (rating) slides.push(rating);
   const accuracy = accuracySlide(profile, games);
