@@ -30,6 +30,8 @@ export interface PlanShot {
   hero?: string;
   /** Library shots: how many pieces the crowd has. */
   count?: number;
+  /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
+  fx?: string;
 }
 export interface Picture {
   /** The image (scripts/video.py fills it from "file"); its flat background is cut away. */
@@ -2128,6 +2130,7 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   const own = SHOTS[shot.shot];
   if (own) own(age + off, shot.seconds + off, shot.text ?? "", plan.look && !shot.look ? { ...shot, look: plan.look } : shot);
   else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age: age + off, life: shot.seconds + off });
+  for (const fx of (shot.fx ?? "").split(" ").filter(Boolean)) paintMotion(fx, { ctx, main: "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age, life: shot.seconds });
   ctx.restore();
   if (plan.grain) {
     const n = Math.floor(t * 30);

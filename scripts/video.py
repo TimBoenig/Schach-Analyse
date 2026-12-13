@@ -174,7 +174,7 @@ def story(plan: dict) -> str:
     """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
     t, lines = 0.0, []
     for s in plan["shots"]:
-        extra = " ".join(str(s[k]) for k in ("who", "piece", "hero", "look", "text") if s.get(k))
+        extra = " ".join(str(s[k]) for k in ("who", "piece", "hero", "look", "fx", "text") if s.get(k))
         lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
         t += s["seconds"]
     return "\n".join(lines + [f"{t:5.1f} s  end"])
