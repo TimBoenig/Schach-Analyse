@@ -8,7 +8,7 @@ import { reelTemplate, scene, scenePositions, START_FEN, type StudioProject } fr
 import { compile, frameAt, xzSquare } from "../../src/ui/studio/timeline";
 import { importAiScript } from "../../src/ui/studio/aiScript";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

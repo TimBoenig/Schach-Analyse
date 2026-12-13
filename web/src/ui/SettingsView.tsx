@@ -5,7 +5,7 @@ import { exportData, type ExportKind, restoreBackup } from "../app/exporter";
 import { BRAND, BRAND_DOMAIN, socialLinks } from "../brand";
 import { getSetting, setSetting } from "../storage/db";
 import { refreshSyncStatus } from "../storage/sync";
-import { useSyncStatus } from "./AccountView";
+import { useSyncStatus } from "./useSyncStatus";
 import { PageHeader } from "./Layout";
 import { navigate, type SettingsTab } from "./router";
 import { PeriodSelect } from "./useProfile";

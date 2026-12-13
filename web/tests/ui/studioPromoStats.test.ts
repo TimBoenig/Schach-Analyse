@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { cardSeconds, ringFigure, statRows, tableSlots } from "../../src/ui/studio/offboard";
 import { feelTransition, promoProject, PROMO_IDS } from "../../src/ui/studio/promo";
 import { cardSounds } from "../../src/ui/studio/sfx";
