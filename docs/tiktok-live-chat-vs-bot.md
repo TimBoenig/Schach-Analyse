@@ -112,6 +112,26 @@ im Hochformat einfügen.
 **Leiter von vorn:** Brett anklicken und **Strg+Umschalt+R**. Partie und Stufe bleiben
 sonst gespeichert, auch nach einem Neuladen.
 
+## Geschenke
+
+Schickt ein Zuschauer ein Geschenk, zeigt das Brett eine Karte „Name sent 5x Rose“ und je
+nach Gesamtwert (Diamanten × Anzahl) mehr:
+
+| Diamanten | Beispiel | Auf dem Brett |
+|---|---|---|
+| 1-9 | Rose | nur die Karte |
+| 10-99 | Doughnut (30) | Brett wackelt |
+| 100-999 | Corgi (299) | Blitz + starkes Wackeln |
+| ab 1.000 | Lion, Universe | Blitze, Wackeln, Figurenregen |
+
+- Eine Rosen-Serie zählt einmal, wenn sie endet (nicht jeder Tipp einzeln).
+- Jedes Geschenk wirkt nur einmal, auch wenn TikTok es doppelt schickt; Geschenke älter als
+  60 s (nach einem Neuverbinden wiederholt) werden ignoriert.
+- Geschenke ändern nichts an der Abstimmung; sie spielen nacheinander, höchstens 6 warten.
+- Im PowerShell-Fenster steht für jedes Geschenk eine Zeile „Gift Name: 5x Rose (5 diamonds)“.
+- Ansehen ohne LIVE: Brett-Adresse mit `&demo=1`, dort kommt alle ~11 s ein Beispielgeschenk.
+- Nach dem Update der Datei `tiktok-bridge.mjs` einmal `node tiktok-bridge.mjs --selftest`.
+
 ## Wenn etwas hakt
 
 | Meldung / Problem | Lösung |

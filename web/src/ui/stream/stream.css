@@ -2240,3 +2240,98 @@ html.stream-page .cp-input {
   padding-left: 18px;
   opacity: 0.8;
 }
+/* Gifts from the TikTok LIVE: a card for every gift, the board shakes from 10 diamonds, a flash from
+   100, pieces rain from 1,000. The card sits where the follow card does, inside TikTok's free band. */
+.cp-gift {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+}
+.cp-gift-card {
+  position: absolute;
+  top: 1110px;
+  left: 50%;
+  max-width: 860px;
+  padding: 16px 32px;
+  border-radius: 14px;
+  background: #fff;
+  color: #0b0d02;
+  font-size: 36px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  animation: cp-pop-x 0.3s ease-out;
+}
+.cp-gift.t3 .cp-gift-card,
+.cp-gift.t4 .cp-gift-card {
+  background: var(--cp-chat);
+  font-size: 46px;
+}
+.cp-gift-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  animation: cp-gift-flash 0.45s ease-out;
+}
+.cp-gift.t4 .cp-gift-flash {
+  animation: cp-gift-flash 0.45s ease-out 3;
+}
+.cp-gift-rain {
+  position: absolute;
+  top: -140px;
+  width: 120px;
+  height: 120px;
+  background: center / contain no-repeat;
+  animation: cp-gift-rain 2.6s linear 2 both;
+}
+@keyframes cp-gift-flash {
+  20% {
+    opacity: 0.8;
+  }
+}
+@keyframes cp-gift-rain {
+  to {
+    transform: translateY(2100px) rotate(540deg);
+  }
+}
+@keyframes cp-shake-0 {
+  20% {
+    transform: translate(-18px, 6px) rotate(-1.5deg);
+  }
+  40% {
+    transform: translate(16px, -8px) rotate(1.2deg);
+  }
+  60% {
+    transform: translate(-10px, 4px);
+  }
+  80% {
+    transform: translate(6px, -2px);
+  }
+}
+@keyframes cp-shake-1 {
+  20% {
+    transform: translate(-18px, 6px) rotate(-1.5deg);
+  }
+  40% {
+    transform: translate(16px, -8px) rotate(1.2deg);
+  }
+  60% {
+    transform: translate(-10px, 4px);
+  }
+  80% {
+    transform: translate(6px, -2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-gift-rain,
+  .cp-gift-flash {
+    display: none;
+  }
+  .cp-board {
+    animation: none !important;
+  }
+}

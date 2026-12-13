@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 
-import { award, gameStats, castVote, isMuted, noteVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
+import { award, giftTier, queueGift, gameStats, castVote, isMuted, noteVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 // After 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6: White can castle short, the c4 bishop can take on f7.
@@ -269,5 +269,30 @@ describe("troll filter", () => {
     castVote(v, "a", "e2e4", 3);
     castVote(v, "b", "d2d4", 4);
     expect(tally(v).map((t) => [t.uci, t.count])).toEqual([["e2e4", 1], ["d2d4", 1]]);
+  });
+});
+
+describe("gifts", () => {
+  const g = (id: string, diamonds: number) => ({ id, name: "Anna", gift: "Rose", count: 1, diamonds });
+  it("sorts gifts into four tiers by diamonds", () => {
+    expect([1, 9, 10, 99, 100, 999, 1000, 44999].map(giftTier)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+  });
+  it("plays each gift id once", () => {
+    const seen = new Set<string>();
+    let q = queueGift([], seen, g("a", 1));
+    q = queueGift(q, seen, g("a", 1));
+    expect(q.map((x) => x.id)).toEqual(["a"]);
+    // Already played and gone from the queue: still not again.
+    expect(queueGift([], seen, g("a", 1))).toEqual([]);
+  });
+  it("keeps big gifts when the queue is full", () => {
+    const seen = new Set<string>();
+    let q = ["s1", "b1", "s2", "b2", "b3", "b4"].map((id) => g(id, id[0] === "s" ? 1 : 500));
+    q.forEach((x) => seen.add(x.id));
+    expect(queueGift(q, seen, g("s3", 1))).toBe(q);
+    q = queueGift(q, seen, g("b5", 5000));
+    expect(q.map((x) => x.id)).toEqual(["b1", "s2", "b2", "b3", "b4", "b5"]);
+    q = queueGift(q.filter((x) => x.id !== "s2").concat(g("b6", 500)), seen, g("b7", 500));
+    expect(q.map((x) => x.id)).toEqual(["b2", "b3", "b4", "b5", "b6", "b7"]);
   });
 });

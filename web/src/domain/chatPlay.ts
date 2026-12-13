@@ -325,3 +325,30 @@ function rankOf(cls: string | null): number {
   const i = RANK.indexOf(cls ?? "");
   return i < 0 ? 99 : i;
 }
+
+/** A finished gift from the TikTok LIVE (a combo counts once, at its end): `diamonds` = all of it. */
+export interface Gift {
+  id: string;
+  name: string;
+  gift: string;
+  count: number;
+  diamonds: number;
+}
+
+/** How big the board's answer is: 1 Rose-size (1-9 diamonds), 2 from 10, 3 from 100, 4 from 1,000. */
+export const giftTier = (diamonds: number): 1 | 2 | 3 | 4 => (diamonds >= 1000 ? 4 : diamonds >= 100 ? 3 : diamonds >= 10 ? 2 : 1);
+
+export const GIFT_QUEUE = 6;
+
+/**
+ * Adds a gift to the effects still to play. A gift id seen before is ignored (TikTok and the
+ * relay can deliver one twice); a full queue drops a new Rose-size gift, else its oldest small one (or its oldest).
+ */
+export function queueGift(queue: Gift[], seen: Set<string>, g: Gift): Gift[] {
+  if (seen.has(g.id)) return queue;
+  seen.add(g.id);
+  if (queue.length < GIFT_QUEUE) return [...queue, g];
+  if (giftTier(g.diamonds) === 1) return queue;
+  const drop = Math.max(0, queue.findIndex((q) => giftTier(q.diamonds) === 1));
+  return [...queue.slice(0, drop), ...queue.slice(drop + 1), g];
+}
