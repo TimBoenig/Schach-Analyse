@@ -1,0 +1,49 @@
+{
+ "about": "Go up, 17 s, cut for the song 'we can stay here, or we can go up': a golden pawn stays among crashing giants, runs, leaps up on five beats, promotes on the drop, mates, the queen at dusk with the address. Needs --music SONG --on-beats; 'beat' is the song's seconds per beat (136 BPM).",
+ "grain": true,
+ "shots": [
+  {
+   "shot": "stomp",
+   "beat": 0.4412,
+   "text": "We can stay here; small. safe. stuck.",
+   "seconds": 2.6
+  },
+  {
+   "shot": "run",
+   "who": "a",
+   "beat": 0.4412,
+   "text": "Or we can go",
+   "seconds": 1.8
+  },
+  {
+   "shot": "run",
+   "who": "b",
+   "beat": 0.4412,
+   "offset": 3.3,
+   "text": "Or we can go",
+   "seconds": 1.3
+  },
+  {
+   "shot": "climb",
+   "beat": 0.4412,
+   "text": "Up",
+   "seconds": 1.8
+  },
+  {
+   "shot": "crown",
+   "offset": 0.06,
+   "text": "Promoted; nobody starts as a queen",
+   "seconds": 2.6
+  },
+  {
+   "shot": "mate",
+   "text": "Checkmate; one more step changed everything",
+   "seconds": 3.5
+  },
+  {
+   "shot": "summit",
+   "text": "Keep going up; You were never just a pawn; endgameking.com",
+   "seconds": 4.0
+  }
+ ]
+}
