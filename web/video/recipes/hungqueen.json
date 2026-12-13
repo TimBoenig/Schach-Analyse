@@ -1,0 +1,13 @@
+{
+  "about": "Blunder story, 15 s: a knight smashes your queen, time freezes and rewinds, the storm, the engine scan, the golden queen with the address. Hook in the first frame.",
+  "seconds": 15,
+  "words": { "site": "endgameking.com", "piece": "queen" },
+  "beats": [
+    { "shot": "smash", "piece": "{piece}", "text": ["You hung your {piece}; again", "Your {piece} is gone; again"], "seconds": 1.6 },
+    { "shot": "freeze", "piece": "{piece}", "text": ["Rewind; it was right there", "Freeze; one move earlier"], "seconds": 2.4 },
+    { "shot": "smash", "piece": "{piece}", "text": ["Too late", "You missed it"], "seconds": 1, "offset": 0.4 },
+    { "shot": "vortex", "piece": "{piece}", "text": ["Same blunder; every single week", "Same mistake; game after game"], "seconds": 2 },
+    { "shot": "scan", "text": ["Every blunder; found in seconds", "Your games; checked move by move"], "seconds": 3.4 },
+    { "shot": "ascend", "piece": "{piece}", "text": ["Stop hanging pieces; {site}", "Find your blunders free; {site}"], "seconds": 4.6 }
+  ]
+}

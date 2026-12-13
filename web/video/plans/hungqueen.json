@@ -1,0 +1,11 @@
+{
+  "about": "Blunder story, 15 s: a knight smashes your queen, time freezes, the storm of pieces, the engine scan, the golden queen with the address",
+  "shots": [
+    {"shot": "smash", "piece": "queen", "text": "You hung your queen; again", "seconds": 1.6},
+    {"shot": "freeze", "piece": "queen", "text": "Rewind; it was right there", "seconds": 2.4},
+    {"shot": "smash", "piece": "queen", "text": "Too late", "seconds": 1.0, "offset": 0.4},
+    {"shot": "vortex", "piece": "queen", "text": "Same blunder; every single week", "seconds": 2.0},
+    {"shot": "scan", "text": "Every blunder; found in seconds", "seconds": 3.4},
+    {"shot": "ascend", "piece": "queen", "text": "Stop blundering; endgameking.com", "seconds": 4.6}
+  ]
+}
