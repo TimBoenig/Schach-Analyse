@@ -1,5 +1,6 @@
 // Chat vs Bot rules: reading moves from chat lines, votes, ladder, names.
 import { describe, expect, it } from "vitest";
+import { Chess } from "chess.js";
 
 import { award, gameStats, castVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
 
@@ -165,5 +166,18 @@ describe("resign and lost endings", () => {
     expect(chatIsLost("8/8/8/4k3/8/7p/8/R3K3 b - - 0 1", "b")).toBe(false);
     expect(chatIsLost("8/8/8/4k3/8/8/8/N3K3 b - - 0 1", "b")).toBe(false);
     expect(chatIsLost("8/8/8/4k3/8/8/8/R3K3 w - - 0 1", "b")).toBe(false);
+  });
+});
+
+describe("exampleMoves", () => {
+  it("gives up to three distinct real moves the chat reader understands, stable per position", async () => {
+    const { exampleMoves } = await import("../../src/domain/chatPlay");
+    for (const fen of [START, ITALIAN, "8/8/8/4k3/8/8/8/R3K3 w - - 0 1", "4k3/8/8/8/8/8/8/4K3 b - - 0 1"]) {
+      const ex = exampleMoves(fen);
+      expect(ex.length).toBe(Math.min(3, new Chess(fen).moves().length));
+      expect(new Set(ex.map((e) => readChatMove(e, fen))).size).toBe(ex.length);
+      for (const e of ex) expect(readChatMove(e, fen)).not.toBeNull();
+      expect(exampleMoves(fen)).toEqual(ex);
+    }
   });
 });
