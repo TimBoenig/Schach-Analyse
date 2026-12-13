@@ -2,14 +2,16 @@
 // training step. Only findings that already passed the evidence rules
 // (profile.weaknesses, error_patterns.top) are used; nothing new is judged here.
 import { CATEGORIES, CATEGORY_ORDER, type Category, type Exercise } from "../training/exercises";
+import { FOCUS_SKILLS, type FocusSkill, focusPool, MIN_FOCUS } from "../training/focus";
 import { type ErrorMotif, MOTIF_TRAINING } from "./errorMotifs";
 import type { Insight, PlayerProfile } from "./models";
 
-/** Where the step leads: an exercise area, the drills of one error pattern, the openings page or today's training. */
+/** Where the step leads: an exercise area, the drills of one error pattern, the openings page, a focus drill or today's training. */
 export type PlanTrain =
   | { kind: "category"; category: Category }
   | { kind: "motif"; motif: ErrorMotif }
   | { kind: "openings" }
+  | { kind: "focus"; skill: FocusSkill }
   | { kind: "today" };
 
 export interface PlanItem {
@@ -31,6 +33,9 @@ function stepFor(w: Insight, pool: Exercise[]): PlanTrain {
   if (w.key === "opening_worst" || w.key.startsWith("color_")) return { kind: "openings" };
   const cat = skillCategory(w.key, pool);
   if (cat) return { kind: "category", category: cat };
+  // Middlegame, time and consistency have drills on the player's own positions instead of an area.
+  const skill = w.key as FocusSkill;
+  if (FOCUS_SKILLS.includes(skill) && focusPool(skill, pool).length >= MIN_FOCUS) return { kind: "focus", skill };
   return { kind: "today" };
 }
 

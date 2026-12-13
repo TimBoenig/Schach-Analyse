@@ -81,3 +81,5 @@ export {
   themeRates,
 } from "./puzzles";
 export type { LichessPuzzle, PuzzleRow, PuzzleState } from "./puzzles";
+export { CLOCK_SECONDS, FOCUS, FOCUS_SKILLS, focusDrill, focusPool, MIN_FOCUS, SERIES_SIZE } from "./focus";
+export type { FocusDrill, FocusSkill } from "./focus";

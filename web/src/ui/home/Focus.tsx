@@ -1,7 +1,7 @@
 // "Deine Baustellen": the three biggest weaknesses of the period, each with how it
 // moved against the period before and one concrete training step.
 import { type PeriodComparison, type PlanItem, type PlanTrain, type PlayerProfile, weaknessPlan } from "../../domain/profile";
-import { CATEGORIES } from "../../domain/training";
+import { CATEGORIES, FOCUS } from "../../domain/training";
 import { IconPlay } from "../icons";
 import { InsightText } from "../kit";
 import { MOTIF_LABELS } from "../moves/motifs";
@@ -16,6 +16,8 @@ export function planStep(train: PlanTrain): { label: string; route: Route } {
       return { label: t("{label} üben", { label: CATEGORIES[train.category].label }), route: { view: "training", tab: "uebungen", category: train.category } };
     case "motif":
       return { label: t("„{label}“ üben", { label: MOTIF_LABELS[train.motif].label }), route: { view: "training", tab: "uebungen", category: `muster-${train.motif}` } };
+    case "focus":
+      return { label: t("{label} üben", { label: FOCUS[train.skill].title }), route: { view: "training", tab: "uebungen", category: `fokus-${train.skill}` } };
     case "openings":
       return { label: t("Eröffnungen ansehen"), route: { view: "openings" } };
     default:

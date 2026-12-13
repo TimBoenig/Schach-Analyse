@@ -37,4 +37,14 @@ describe("first plan: three biggest weaknesses with one step each", () => {
     expect(weaknessPlan(profile([], "fork_allowed", -1))).toEqual([]);
     expect(weaknessPlan(profile([], "fork_allowed"))[0].train).toEqual({ kind: "motif", motif: "fork_allowed" });
   });
+
+  it("sends middlegame, time and consistency to their drill once there are own positions", () => {
+    const own = (phase: string) => ({ kind: "puzzle", category: "blunder", phase, game_id: "g" }) as never;
+    const plan = weaknessPlan(profile([w("middlegame", 9), w("time", 6), w("consistency", 4)], null, 0, [own("middlegame"), own("middlegame"), own("middlegame")]));
+    expect(plan.map((p) => p.train)).toEqual([
+      { kind: "focus", skill: "middlegame" },
+      { kind: "focus", skill: "time" },
+      { kind: "focus", skill: "consistency" },
+    ]);
+  });
 });
