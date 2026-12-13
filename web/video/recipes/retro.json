@@ -1,0 +1,14 @@
+{
+  "about": "Retro neon, 15 s story told from the end: a pawn tears the picture and turns into a queen (hook), the king before the striped sun and his crowd, the pawn's run down the endless grid, the laser cage and the break-out, the promotion, the king bursts, the address. The same story plays in any world with --set look=space|ice|fire ...",
+  "seconds": 15,
+  "words": { "site": "endgameking.com", "look": "retro" },
+  "beats": [
+    { "shot": "glitchcam", "look": "{look}", "piece": "pawn", "hero": "queen", "text": ["This pawn; broke the game", "One pawn; glitched the whole game"], "seconds": 2.2 },
+    { "shot": "neonsun", "look": "{look}", "who": "b", "piece": "king", "text": ["The king; owned the grid", "His grid; his rules"], "seconds": 2 },
+    { "shot": "gridrun", "look": "{look}", "piece": "pawn", "text": ["One pawn; ran anyway", "The pawn; did not stop"], "seconds": 2.2 },
+    { "shot": "lasergrid", "look": "{look}", "piece": "pawn", "text": ["They caged it; bad idea", "Caged; not for long"], "seconds": 2.6 },
+    { "shot": "portal", "look": "{look}", "piece": "queen", "text": ["Promoted", "Level up"], "seconds": 1.6 },
+    { "shot": "shatter", "look": "{look}", "piece": "king", "hero": "queen", "text": ["Checkmate; game over", "Checkmate"], "seconds": 1.8 },
+    { "shot": "portal", "look": "{look}", "piece": "queen", "offset": 1.9, "text": ["Find your winning move; {site}", "Your games hide moves like this; {site}"], "seconds": 2.6 }
+  ]
+}

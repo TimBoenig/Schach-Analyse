@@ -499,7 +499,7 @@ def main() -> int:
     ap.add_argument("--who", help="try: a or b")
     ap.add_argument("--piece", help="try: the piece (rook, queen ...)")
     ap.add_argument("--hero", help="try: the second piece of a library shot")
-    ap.add_argument("--look", help="try: the world of a library shot (night, dusk, ice, fire, neon, mono, space, xmas, jungle)")
+    ap.add_argument("--look", help="try: the world of a library shot (night, dusk, ice, fire, neon, mono, space, xmas, jungle, retro)")
     ap.add_argument("--count", type=int, help="try: how many pieces a library shot's crowd has")
     ap.add_argument("--text", help="try: the shot's text")
     ap.add_argument("--frames", type=int, default=4, help="try: how many frames to report")

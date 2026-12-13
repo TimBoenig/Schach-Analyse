@@ -24,7 +24,7 @@ export interface PlanShot {
   piece?: string;
   /** Pawn shots: seconds per beat of the song, so landings and camera cuts fall on its beats. */
   beat?: number;
-  /** Library shots: the world they play in: "night" (default), "dusk", "ice", "fire", "neon", "mono", or a painted world: "space", "xmas", "jungle". A plan's own "look" is the default for all its shots. */
+  /** Library shots: the world they play in: "night" (default), "dusk", "ice", "fire", "neon", "mono", or a painted world: "space", "xmas", "jungle", "retro". A plan's own "look" is the default for all its shots. */
   look?: string;
   /** Library shots: the second piece in the shot (the small one in front, or the one opposite). */
   hero?: string;
@@ -1290,6 +1290,8 @@ interface Look {
   front?: () => void;
   /** The ground beyond the squares; "none" leaves the board floating as a 16 x 16 plate. */
   ground?: string;
+  /** Glowing grid lines on the ground, in this colour. */
+  grid?: string;
 }
 
 // ---------------------------------------------------------------- painted worlds: space, Christmas, jungle
@@ -1529,6 +1531,31 @@ const WORLDS: Record<string, Look> = {
       frond(W * 0.62, -H * 0.5, 330, Math.PI - 0.45, "#031409", -sway);
     },
   },
+  // Retro neon, the 80s: a striped sun between neon mountains under a purple sky, the board a glowing grid without end.
+  retro: {
+    sky: ["#07021a", "#3a0a5e", "#ff3d9a"], floor: ["#2b0f55", "#12052b"], sun: "rgba(255,80,170,0.55)", accent: "#ff4fd8", ground: "#07021a", grid: "#3df2ff",
+    back: (cam, hy) => {
+      const px = -cam.yaw * 900;
+      stars(120, px, hy - H, hy - 420);
+      const sx = wrap(px * 0.3);
+      retroSun(sx, hy - 250, 380);
+      for (const [fill, edge, h, par] of [["#1a0640", "#b14bff", 330, 0.45], ["#0d0326", "#3df2ff", 200, 0.7]] as const) {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-W, hy + 4);
+        for (let x = -W; x <= W; x += 45) {
+          const u = x - px * par;
+          // Shortcut: a valley round the sun keeps it in sight.
+          ctx.lineTo(x, hy - h * clamp(Math.abs(x - sx) / 420 - 0.35) * (0.25 + 0.75 * Math.abs(Math.sin(u * 0.011) + 0.5 * Math.sin(u * 0.027 + 1)) / 1.5));
+        }
+        ctx.lineTo(W, hy + 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+    },
+  },
 };
 /** The board as a plate of 16 x 16 squares floating free, with a lit edge. */
 function plate(cam: Cam, a: string, b: string, edge: string) {
@@ -1564,6 +1591,47 @@ const LOOKS: Record<string, Look> = {
   mono: { sky: ["#000000", "#1a1a1e", "#c9c9cf"], floor: BOARD, sun: "rgba(255,255,255,0.8)", accent: "#ffffff" },
   ...WORLDS,
 };
+/** The 80s sun: yellow to pink, cut by dark stripes that run down and get thicker. */
+function retroSun(x: number, y: number, r: number) {
+  glow(x, y, r * 2.2, "rgba(255,70,160,0.5)");
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.clip();
+  const g = ctx.createLinearGradient(0, y - r, 0, y + r);
+  g.addColorStop(0, "#fff36b");
+  g.addColorStop(0.5, "#ff8a3c");
+  g.addColorStop(1, "#ff2e97");
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.fillStyle = "#16042e";
+  for (let i = 0; i < 8; i++) {
+    const k = (i + ((clock * 0.4) % 1)) / 8;
+    ctx.fillRect(x - r, y - r * 0.15 + r * 1.15 * k, r * 2, r * (0.01 + 0.075 * k));
+  }
+  ctx.restore();
+}
+/** Glowing lines on every square's edge, far past the board. */
+function grid(cam: Cam, col: string, reach = 16) {
+  const cx = Math.floor(cam.x);
+  const cz = Math.floor(cam.z);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3;
+  for (const along of [true, false]) for (let d = -reach; d <= reach; d++) {
+    ctx.globalAlpha = clamp(1.2 - Math.abs(d) / reach);
+    ctx.beginPath();
+    let pen = false;
+    for (let s = -reach; s <= reach; s++) {
+      const p = along ? project(cam, cx + d, 0, cz + s) : project(cam, cx + s, 0, cz + d);
+      if (p) pen ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+      pen = !!p;
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 /** Paints the shot's world (sky, light on the horizon, board) and returns its look. */
 function stage(cam: Cam, shot: PlanShot): Look {
   const l = LOOKS[shot.look ?? ""] ?? LOOKS.night;
@@ -1579,6 +1647,7 @@ function stage(cam: Cam, shot: PlanShot): Look {
   glow(0, hy, W * 0.9, l.sun);
   if (l.ground === "none") plate(cam, ...l.floor, l.accent);
   else floor(cam, ...l.floor, 11, l.ground);
+  if (l.grid) grid(cam, l.grid);
   front = l.front;
   return l;
 }
@@ -1900,6 +1969,124 @@ const LIBRARY: Record<string, Shot> = {
     white(t > 0 ? clamp(1 - t / 0.12) : 0);
     if (t > 0 && t < 0.5) speed(age, l.accent, 0.5);
     vignette(t < 0 ? 0.85 : 0.55);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Retro grid run: the piece races down an endless neon grid toward the striped sun, a light trail behind it, giants of the other side flashing past as gates; the camera cuts between chase, ground and high.
+  gridrun: (age, _l, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const z = age * 9;
+    const gap = Math.max(1.5, 48 / (shot.count ?? 12));
+    const view = Math.floor(age / 0.5) % 3;
+    const cam = [() => lookAt(0.8, 1, z - 3.2, 0, 0.9, z + 5, lens), () => lookAt(0.35, 0.22, z - 1.7, 0, 1.3, z + 3, lens), () => lookAt(2.6, 4.2, z - 4.5, 0, 0, z + 4, lens)][view]();
+    ctx.save();
+    shake(age, 8 + 6 * Math.abs(Math.sin(age * 14)));
+    const l = stage(cam, shot);
+    line3(cam, [0, 0.06, z], [0, 0.06, z - 7], l.accent, 9, 1);
+    hero(cam, "p", 0, 0, z, 1.25, age);
+    const gates: P3[] = [];
+    for (let i = Math.max(1, Math.ceil((z - 2) / gap)); i * gap < z + 26; i++) gates.push({ type: ALL[1 + (i % 5)], x: i % 2 ? 1.7 : -1.7, z: i * gap, color: theirs, scale: 2.6, yaw: Math.PI, metal: 1 });
+    pieces(cam, [...gates, { type: pieceOf(shot.piece ?? "pawn"), x: 0, y: 0.08 * Math.abs(Math.sin(age * 14)), z, color: mine, scale: 1.25, roll: 0.12 * Math.sin(age * 7), metal: 1 }]);
+    ctx.restore();
+    speed(age, l.accent, view === 2 ? 0.25 : 0.6);
+    vignette(0.55);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Neon sun: a huge striped sun rises and the piece stands in it as a black outline, seen from the ground; then a cut wide, and the other side's crowd stands between it and the light.
+  neonsun: (age, life, text, shot) => {
+    const [mine] = sidesOf(shot);
+    const wide = age > life * 0.5;
+    const k = ease(age / life);
+    const cam = wide ? lookAt(1.2, 1.5 + 0.5 * k, -4.2, 0, 1.5, 6, lens) : lookAt(0.25, 0.3, -2.3 + 0.4 * k, 0, 1.5, 6, lens);
+    ctx.save();
+    shake(age, 5);
+    const l = stage(cam, shot);
+    const hy = -Math.tan(cam.pitch) * cam.f;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-W, -H, W * 2, H + hy);
+    ctx.clip();
+    retroSun(0, hy - W * (0.1 + 0.42 * k), W * 0.5);
+    ctx.restore();
+    const dark: RGB = [0.015, 0.01, 0.03];
+    const n = shot.count ?? 24;
+    const crowd = wide ? Array.from({ length: n }, (_, i): P3 => ({ type: i % 7 ? ALL[1 + (i % 5)] : "k", x: ((i % 8) - 3.5) * 1.5 + (Math.floor(i / 8) % 2) * 0.7, y: 0.1 * Math.abs(Math.sin(age * 10 + i)), z: 4.5 + Math.floor(i / 8) * 1.8, color: dark, scale: 1.5 + 0.5 * rnd(i, 141), yaw: Math.PI, metal: 0 })) : [];
+    pieces(cam, [...crowd, { type: pieceOf(shot.piece ?? "king"), x: 0, z: 0, color: wide ? mine : dark, scale: 1.3, metal: wide ? 1 : 0 }]);
+    fog(age, l.accent, 0.2);
+    ctx.restore();
+    vignette(0.65);
+    words(text, age, -1, l.accent, -H * 0.36);
+  },
+  // Laser grid: the other side stands round the board and fires a lattice of beams that closes on the piece like a cage; then it breaks out in a flash, cut to straight above, and they are all thrown away.
+  lasergrid: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const out = life * 0.6;
+    const t = age - out;
+    const n = Math.max(2, Math.round((shot.count ?? 8) / 2));
+    const cam = t < 0 ? lookAt(Math.sin(0.5 + age * 0.9) * 8, 1.7, -Math.cos(0.5 + age * 0.9) * 8, 0, 1, 0, lens) : lookAt(0.3, 6.5, -1.4, 0, 0, 0.2, lens);
+    ctx.save();
+    shake(age, t < 0 ? 4 + 14 * (age / out) : 90 * clamp(1 - t / 0.5));
+    const l = stage(cam, shot);
+    const reach = 4.4 - 3.3 * ease(age / out);
+    const u = Math.max(0, t);
+    const guns: P3[] = [];
+    for (let i = 0; i < n * 2; i++) {
+      const along = i < n;
+      // An even spread without a beam through the middle, so the cage closes round the piece and never through it.
+      const o = (((i % n) + 0.5) / n - 0.5) * 2 * reach;
+      const sd = i % 2 ? 1 : -1;
+      const y = 0.45 + 0.8 * ((i % n) % 2);
+      const from: [number, number, number] = along ? [sd * 5.5, y, o] : [o, y, sd * 5.5];
+      const to: [number, number, number] = along ? [-sd * 5.5, y, o] : [o, y, -sd * 5.5];
+      if (t < 0) line3(cam, from, to, i % 2 ? l.accent : "#3df2ff", 11, clamp((age + 0.12 - i * 0.05) / 0.12));
+      const d = 1 + 1.4 * u;
+      guns.push({ type: ALL[1 + (i % 5)], x: from[0] * d, y: Math.max(0, 6 * u - 5 * u * u), z: from[2] * d, color: theirs, scale: 1.3, yaw: along ? -sd * Math.PI / 2 : sd > 0 ? Math.PI : 0, roll: u * 6, pitch: u * 3, alpha: clamp(2.2 - u * 2), metal: 1 });
+    }
+    if (t > 0) for (let i = 0; i < 3; i++) slam(cam, 0, 0, t * 0.6 - i * 0.1, 2.5 + i * 1.5);
+    hero(cam, "q", 0, 0, 0, 1.35, age);
+    pieces(cam, [...guns.filter((p) => p.alpha! > 0), { type: pieceOf(shot.piece ?? "queen"), x: 0, y: t < 0 ? 0 : 1.2 * Math.sin(clamp(t / 0.5) * Math.PI), z: 0, color: mine, scale: 1.35, yaw: age * 1.5, metal: 1 }]);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.2) : 0);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Glitch camera: the picture tears, the camera jumps round the piece five times a second, and in every tear it shows more of what it becomes (`hero`); at the end the new piece stands still in the light.
+  glitchcam: (age, life, text, shot) => {
+    const [mine] = sidesOf(shot);
+    const calm = age > life * 0.72;
+    const n = Math.floor(age / 0.2);
+    const burst = calm ? clamp(1 - (age - life * 0.72) / 0.15) : Math.max(0.25, 1 - (age % 0.2) / 0.09);
+    const a = calm ? 0.4 + 0.3 * (age - life * 0.72) : rnd(n, 151) * TAU;
+    const r = calm ? 3.4 : 2 + 2.6 * rnd(n, 152);
+    const cam = lookAt(Math.sin(a) * r, calm ? 0.5 : 0.25 + 2.4 * rnd(n, 153), -Math.cos(a) * r, 0, 1, 0, lens);
+    const next = calm || rnd(n, 154) < (age / life) * 1.1;
+    const type = pieceOf(next ? shot.hero ?? "queen" : shot.piece ?? "pawn");
+    ctx.save();
+    shake(age, 30 * burst);
+    const l = stage(cam, shot);
+    hero(cam, "q", 0, 0, 0, 1.4, age);
+    const ghosts = Array.from({ length: calm ? 0 : shot.count ?? 3 }, (_, i): P3 => ({ type, x: (i + 1) * 0.45 * burst * (i % 2 ? 1 : -1), z: 0, color: mine, scale: 1.4, alpha: 0.3, metal: 1 }));
+    pieces(cam, [...ghosts, { type, x: 0, z: 0, color: mine, scale: 1.4, yaw: age, metal: 1 }]);
+    ctx.restore();
+    // The tear: strips of the finished picture pushed sideways, tinted pink and cyan, under scan lines.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const f = Math.floor(age * 30);
+    for (let i = 0; i < 7; i++) {
+      const y = Math.floor(rnd(i, f) * H);
+      const h = 20 + Math.floor(150 * rnd(i, f + 1));
+      const dx = Math.round((rnd(i, f + 2) - 0.5) * 260 * burst);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.drawImage(c, 0, y, W, h, dx, y, W, h);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = i % 2 ? `rgba(255,40,200,${0.22 * burst})` : `rgba(40,240,255,${0.22 * burst})`;
+      ctx.fillRect(0, y, W, h);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    for (let y = (f * 3) % 8; y < H; y += 8) ctx.fillRect(0, y, W, 3);
+    ctx.restore();
+    white(calm ? clamp(1 - (age - life * 0.72) / 0.18) : 0);
+    vignette(0.6);
     words(text, age, -1, l.accent, -H * 0.3);
   },
 };
