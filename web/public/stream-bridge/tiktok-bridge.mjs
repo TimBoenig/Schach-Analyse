@@ -88,7 +88,11 @@ async function connect() {
 tiktok.on(WebcastEvent.CHAT, (d) => {
   const c = readChat(d);
   if (!c) return;
-  console.log(`Chat ${c.user}: ${c.text}`);
+  // How long TikTok took to hand the line over (its send time vs now); our own path to the board adds well under a second.
+  let t = Number(d.common?.createTime);
+  if (t > 0 && t < 1e12) t *= 1000;
+  const lag = t > 0 ? ` (TikTok +${Math.max(0, (Date.now() - t) / 1000).toFixed(1)} s)` : "";
+  console.log(`Chat ${c.user}: ${c.text}${lag}`);
   send({ type: "chat", chat: c });
 });
 tiktok.on(WebcastEvent.LIKE, (d) => {
