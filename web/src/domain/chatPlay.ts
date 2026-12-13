@@ -17,9 +17,10 @@ const PIECE: Record<string, string> = { N: "N", n: "N", S: "N", s: "N", B: "B", 
 function normalise(word: string): string {
   let w = word.replace(/[+#!?.,;:)(]+$/g, "").replace(/^[(]+/, "");
   if (/^[0oO]-?[0oO](-?[0oO])?$/.test(w)) return w.replace(/-/g, "").length === 3 ? "O-O-O" : "O-O";
-  // Caps-lock chat ("NF3", "QXH2", "E2E4"): only the first letter may name a piece.
-  w = w[0] + w.slice(1).toLowerCase();
-  const coord = /^([a-h][1-8])[-x]?([a-h][1-8])=?([qrbndtls])?$/.exec(w.toLowerCase());
+  // Capital squares and captures ("QxD5", "KE8", "E4"): B and D up front stay pieces (bishop, Dame).
+  w = w[0].replace(/[ACEFGH]/, (c) => c.toLowerCase()) + w.slice(1).replace(/[A-H](?=[1-8])/g, (c) => c.toLowerCase()).replace(/X/g, "x");
+  w = w.replace(/^([NBRQKSLTD])-(?=[a-h])/, "$1");
+  const coord = /^[NBRQKSLTD]?([a-h][1-8])[-x]?([a-h][1-8])=?([qrbnQRBNDTLS])?$/.exec(w);
   if (coord) return coord[1] + coord[2] + (coord[3] ? PIECE[coord[3].toUpperCase()].toLowerCase() : "");
   // Lower-case b and d stay pawn files ("bxc5", "d4"); every other piece letter may come in either case or in German.
   if (PIECE[w[0]] && !(w[0] === "b" || w[0] === "d") && w.length >= 3) w = PIECE[w[0]] + w.slice(1);
@@ -58,37 +59,49 @@ function readNotation(words: string[], fen: string): string | null {
 const PIECE_WORD: Record<string, string> = {
   knight: "n", horse: "n", springer: "n", pferd: "n", bishop: "b", "läufer": "b", laeufer: "b", rook: "r", turm: "r",
   queen: "q", dame: "q", king: "k", "könig": "k", koenig: "k", pawn: "p", bauer: "p",
-  // Single letters as their own word ("Q takes h2", "R d5"); a file alone is never a square, so no clash.
-  n: "n", s: "n", b: "b", l: "b", r: "r", t: "r", q: "q", d: "q", k: "k",
 };
-const FILLER = new Set(["to", "from", "on", "at", "takes", "take", "x", "move", "play", "go", "nach", "von", "auf", "zieht", "schlägt", "schlaegt", "nimmt", "the", "my", "der", "die", "das", "mit", "short", "kurz", "kingside"]);
+const FILLER = new Set(["to", "from", "on", "at", "takes", "take", "captures", "x", "move", "play", "go", "pls", "plz", "please", "bitte", "now", "jetzt", "lol", "nach", "von", "auf", "zieht", "schlägt", "schlaegt", "nimmt", "the", "my", "der", "die", "das", "mit", "short", "kurz", "kingside"]);
 const CASTLE = new Set(["castle", "castles", "castling", "rochade", "rochiere"]);
 const LONG = new Set(["long", "lang", "lange", "queenside"]);
 
 /**
- * A move written in plain words. Every word must be a square, a piece name or a filler word,
- * and the words must point at exactly one legal move, so chatter never turns into a vote.
+ * A move written in plain words. Every word must be a square, a piece name or letter, a pawn's file,
+ * or a filler word, and the words must point at exactly one legal move, so chatter never turns into a vote.
+ * "queen takes h2", "Q x h2", "e takes d5", "knight takes pawn", "Rook D5" all count.
  */
 function readPlain(line: string, fen: string): string | null {
-  const words = line.toLowerCase().replace(/[!?.,;:]+/g, " ").trim().split(/\s+/);
-  if (words.length > 6) return null;
-  let piece = "";
+  // Emojis and punctuation go; letters (also ä, ö), digits and hyphens stay.
+  const raw = line.replace(/[^\p{L}\p{N}\s-]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!raw.length || raw.length > 6) return null;
+  const pieces: string[] = [];
+  let file = "";
   let castle = false;
   let long = false;
   const squares: string[] = [];
-  for (const w of words) {
+  for (const r of raw) {
+    const w = r.toLowerCase();
     if (/^[a-h][1-8]$/.test(w)) squares.push(w);
-    else if (PIECE_WORD[w]) piece = PIECE_WORD[w];
+    // One letter: a pawn's file ("e takes d5"), except capital B and D, which are bishop and Dame like N, R, Q, K.
+    else if (r.length === 1 && /^[a-hACEFGH]$/.test(r)) file = w;
+    else if (r.length === 1 && PIECE[r.toUpperCase()] && w !== "x") pieces.push(PIECE[r.toUpperCase()].toLowerCase());
+    else if (PIECE_WORD[w]) pieces.push(PIECE_WORD[w]);
     else if (CASTLE.has(w)) castle = true;
     else if (LONG.has(w)) long = true;
     else if (!FILLER.has(w)) return null;
   }
+  // First piece moves, a second one is the piece it takes ("knight takes pawn").
+  const [mover, taken] = pieces;
+  if (pieces.length > 2) return null;
   const legal = new Chess(fen).moves({ verbose: true });
   let hits = legal;
   if (castle) hits = legal.filter((m) => m.san.startsWith(long ? "O-O-O" : "O-O") && (long || !m.san.startsWith("O-O-O")));
   else if (squares.length === 2) hits = legal.filter((m) => m.from === squares[0] && m.to === squares[1]);
-  else if (squares.length === 1) hits = legal.filter((m) => m.to === squares[0] && (!piece || m.piece === piece));
-  else return null;
+  else if (squares.length === 1 || (squares.length === 0 && mover && taken)) {
+    // A lone file letter only steers pawn moves, so "A knight f3" still reads as the knight.
+    const piece = mover ?? (file ? "p" : "");
+    const from = mover ? "" : file;
+    hits = legal.filter((m) => (!squares[0] || m.to === squares[0]) && (!piece || m.piece === piece) && (!from || m.from[0] === from) && (!taken || m.captured === taken));
+  } else return null;
   // Promotions: without a word for the piece the queen is meant.
   const unique = new Set(hits.map((m) => m.from + m.to));
   if (unique.size !== 1) return null;
