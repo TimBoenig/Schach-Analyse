@@ -13,6 +13,29 @@ const BRAND = "EndGameKing";
 const SITE_URL = "https://endgameking.com";
 const OG_IMAGE = `${SITE_URL}/icons/og-image.png`;
 
+// Price wording of the review-limit pages in one place: it must change before
+// EndGameKing Plus starts (legal-audit 2026-12-13), then edit only these lines.
+const OFFER = {
+  en: { free: "free", limit: "no daily limit", short: "Free, no daily limit", title: "Free Chess Game Review – No Daily Limit" },
+  de: { free: "kostenlos", limit: "ohne Tageslimit", short: "Kostenlos, ohne Tageslimit", title: "Partieanalyse kostenlos – ohne Tageslimit" },
+};
+
+// Fixed words of the page frame per language.
+const UI = {
+  de: {
+    toApp: "Zur App", crumbs: "Brotkrumen", faq: "Häufige Fragen", start: "Partien jetzt analysieren", again: "Kostenlos starten",
+    more: "Mehr zu EndGameKing", moreLabel: "Weitere Themen", legal: "Impressum", privacy: "Datenschutz", locale: "de_DE",
+    where: "Wo spielst du?", user: "Benutzername", go: "Partien analysieren", ph: "Dein Benutzername",
+    note: "Ohne Konto und ohne Passwort. Nur dein öffentlicher Benutzername.",
+  },
+  en: {
+    toApp: "Open the app", crumbs: "Breadcrumbs", faq: "Questions", start: "Review my games now", again: "Start for free",
+    more: "More from EndGameKing", moreLabel: "More topics", legal: "Legal notice", privacy: "Privacy", locale: "en_US",
+    where: "Where do you play?", user: "Username", go: "Review my games", ph: "Your username",
+    note: "No account, no password. Only your public username.",
+  },
+};
+
 const PAGES = [
   {
     slug: "schachanalyse",
@@ -269,6 +292,103 @@ const PAGES = [
       ["Wie unterscheidet sich EndGameKing von chess.com und Lichess?", "Beide zeigen eine Partie nach der anderen. EndGameKing wertet alle Partien zusammen aus und baut daraus Profil und Training."],
     ],
   },
+  {
+    slug: "free-chess-game-review",
+    lang: "en",
+    alt: "partieanalyse-ohne-limit",
+    start: true,
+    title: OFFER.en.title,
+    description: `Used up your chess.com game review for today? Enter your chess.com or Lichess username and review all your games, ${OFFER.en.free}, with ${OFFER.en.limit}.`,
+    label: "Free game review",
+    h1: "Out of game reviews? Review all your games here",
+    lead: `Enter your chess.com or Lichess username below. EndGameKing loads your public games and checks every move with a chess engine that runs in your browser. ${OFFER.en.short}.`,
+    sections: [
+      {
+        h: "Why there is no daily limit",
+        p: [
+          "A game review costs engine time. Sites that run the engine on their own servers pay for every review, so free accounts get a limited number. EndGameKing runs the engine, Caissa, as WebAssembly on your own device. Your device does the work, so there is nothing to ration.",
+          "The flip side: how fast a review runs depends on your device. A recent laptop is quicker than an old phone, and you can choose how deep the engine should look.",
+        ],
+      },
+      {
+        h: "How it works",
+        ol: [
+          "Pick chess.com or Lichess and type your username. No password, no sign-up.",
+          "Your public games are loaded and checked move by move, a quick pass first, then a deeper one.",
+          "Every move gets a rating from best move to blunder, and critical moments are checked again more deeply.",
+          "Across all your games you see where you lose points: by phase, opening and type of mistake.",
+        ],
+      },
+      {
+        h: "More than one game at a time",
+        p: [
+          "A single review shows the move you missed today. Looking at many games together shows the mistakes you keep making. EndGameKing builds a profile with strengths and weaknesses, your opening tree and a short daily training plan made from positions in your own games.",
+        ],
+      },
+      {
+        h: "Other free options",
+        p: [
+          "Lichess has a free analysis board: you can paste a PGN from any site and let its engine check the game. That works well for one game. EndGameKing is made for reviewing all your games and finding patterns.",
+          "EndGameKing is an independent project. It is not affiliated with, endorsed by or connected to Chess.com or Lichess. Names are used only to describe which games can be loaded.",
+        ],
+      },
+    ],
+    faq: [
+      ["Do I need my chess.com password?", "No. Only your username. EndGameKing reads games that are publicly available for that username."],
+      ["Is there a limit on how many games I can review?", `Not at the moment: the engine runs on your device, so there is ${OFFER.en.limit}.`],
+      ["How long does a review take?", "That depends on your device and the depth you pick. The quick pass shows first results after a few minutes for a typical batch of games, the deeper pass keeps running afterwards."],
+      ["Do I need an account?", "No. An account is optional and only syncs your analyses between devices."],
+      ["Is the site in English?", "Yes. The app follows your browser's language and can be switched between English and German in the settings."],
+    ],
+  },
+  {
+    slug: "partieanalyse-ohne-limit",
+    lang: "de",
+    alt: "free-chess-game-review",
+    start: true,
+    title: OFFER.de.title,
+    description: `Partieanalyse auf chess.com für heute aufgebraucht? chess.com- oder Lichess-Benutzernamen eingeben und alle Partien prüfen, ${OFFER.de.free} und ${OFFER.de.limit}.`,
+    label: "Partieanalyse ohne Limit",
+    h1: "Keine Analysen mehr übrig? Hier alle Partien prüfen",
+    lead: `Gib unten deinen Benutzernamen bei chess.com oder Lichess ein. EndGameKing lädt deine öffentlichen Partien und prüft jeden Zug mit einer Schach-Engine, die in deinem Browser rechnet. ${OFFER.de.short}.`,
+    sections: [
+      {
+        h: "Warum es kein Tageslimit gibt",
+        p: [
+          "Eine Partieanalyse kostet Rechenzeit. Wer die Engine auf eigenen Servern laufen lässt, bezahlt jede Analyse, deshalb bekommen kostenlose Konten nur eine begrenzte Zahl. EndGameKing lässt die Engine Caissa als WebAssembly auf deinem Gerät rechnen. Dein Gerät macht die Arbeit, also gibt es nichts zu rationieren.",
+          "Die Kehrseite: Wie schnell die Analyse läuft, hängt von deinem Gerät ab. Ein neuer Laptop ist schneller als ein altes Handy, und du kannst einstellen, wie tief die Engine rechnet.",
+        ],
+      },
+      {
+        h: "So funktioniert es",
+        ol: [
+          "chess.com oder Lichess wählen und Benutzernamen eingeben. Kein Passwort, keine Anmeldung.",
+          "Deine öffentlichen Partien werden geladen und Zug für Zug geprüft, erst schnell, dann gründlich.",
+          "Jeder Zug wird eingeordnet, vom besten Zug bis zum Patzer, entscheidende Stellungen werden tiefer nachgeprüft.",
+          "Über alle Partien siehst du, wo du Punkte verlierst: nach Phase, Eröffnung und Art des Fehlers.",
+        ],
+      },
+      {
+        h: "Mehr als eine Partie auf einmal",
+        p: [
+          "Eine einzelne Analyse zeigt den Zug, den du heute verpasst hast. Viele Partien zusammen zeigen die Fehler, die du immer wieder machst. EndGameKing baut daraus ein Profil mit Stärken und Schwächen, deinen Eröffnungsbaum und einen kurzen Tagesplan aus Stellungen deiner eigenen Partien.",
+        ],
+      },
+      {
+        h: "Andere kostenlose Wege",
+        p: [
+          "Lichess hat ein kostenloses Analysebrett: Dort kannst du eine PGN von jeder Seite einfügen und von der Engine prüfen lassen. Für eine einzelne Partie klappt das gut. EndGameKing ist dafür gemacht, alle deine Partien zu prüfen und Muster zu finden.",
+          "EndGameKing ist ein unabhängiges Projekt und steht in keiner Verbindung zu Chess.com oder Lichess. Die Namen stehen hier nur, um zu beschreiben, welche Partien sich laden lassen.",
+        ],
+      },
+    ],
+    faq: [
+      ["Brauche ich mein chess.com Passwort?", "Nein. Nur deinen Benutzernamen. EndGameKing liest die Partien, die zu diesem Namen öffentlich abrufbar sind."],
+      ["Gibt es ein Limit für die Zahl der Analysen?", `Derzeit nicht: Die Engine rechnet auf deinem Gerät, deshalb gilt ${OFFER.de.limit}.`],
+      ["Wie lange dauert die Analyse?", "Das hängt von deinem Gerät und der gewählten Tiefe ab. Die schnelle Runde zeigt bei üblich vielen Partien nach wenigen Minuten erste Ergebnisse, die gründliche läuft danach weiter."],
+      ["Brauche ich ein Konto?", "Nein. Ein Konto ist freiwillig und gleicht nur deine Analysen zwischen Geräten ab."],
+    ],
+  },
 ];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -281,12 +401,24 @@ function body(sec) {
   return out;
 }
 
+// Plain GET form: the app reads ?site=&name= at "/" and starts fetching (startLink in ui/stage/store.ts).
+function startForm(u) {
+  return `      <form class="start" action="/" method="get">
+        <fieldset><legend>${u.where}</legend><label><input type="radio" name="site" value="chesscom" checked /> chess.com</label><label><input type="radio" name="site" value="lichess" /> Lichess</label></fieldset>
+        <div class="row"><input name="name" aria-label="${u.user}" placeholder="${u.ph}" required minlength="2" maxlength="30" pattern="[A-Za-z0-9_\\-]+" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="go" /><button class="cta" type="submit">${u.go}</button></div>
+        <p class="note">${u.note}</p>
+      </form>
+`;
+}
+
 function render(page) {
+  const lang = page.lang ?? "de";
+  const u = UI[lang];
   const url = `${SITE_URL}/${page.slug}`;
   const ld = {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "WebPage", "@id": `${url}#page`, url, name: page.title, description: page.description, inLanguage: "de", isPartOf: { "@id": `${SITE_URL}/#website` } },
+      { "@type": "WebPage", "@id": `${url}#page`, url, name: page.title, description: page.description, inLanguage: lang, isPartOf: { "@id": `${SITE_URL}/#website` } },
       {
         "@type": "BreadcrumbList",
         itemListElement: [
@@ -300,11 +432,11 @@ function render(page) {
       },
     ],
   };
-  const nav = PAGES.filter((p) => p.slug !== page.slug)
+  const nav = PAGES.filter((p) => p.slug !== page.slug && (p.lang ?? "de") === lang)
     .map((p) => `<li><a href="/${p.slug}">${esc(p.label)}</a></li>`)
     .join("");
   return `<!doctype html>
-<html lang="de">
+<html lang="${lang}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -313,12 +445,12 @@ function render(page) {
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#0a0c11" />
     <link rel="canonical" href="${url}" />
-    <link rel="icon" type="image/svg+xml" href="/icons/logo.svg" />
+${page.alt ? `    <link rel="alternate" hreflang="${lang}" href="${url}" />\n    <link rel="alternate" hreflang="${lang === "de" ? "en" : "de"}" href="${SITE_URL}/${page.alt}" />\n` : ""}    <link rel="icon" type="image/svg+xml" href="/icons/logo.svg" />
     <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta property="og:site_name" content="${BRAND}" />
     <meta property="og:type" content="website" />
-    <meta property="og:locale" content="de_DE" />
+    <meta property="og:locale" content="${u.locale}" />
     <meta property="og:url" content="${url}" />
     <meta property="og:title" content="${esc(page.title)}" />
     <meta property="og:description" content="${esc(page.description)}" />
@@ -331,18 +463,16 @@ function render(page) {
     <script type="application/ld+json">${JSON.stringify(ld)}</script>
   </head>
   <body>
-    <header class="top"><a class="brand" href="/">&#9818; ${BRAND}</a><a class="cta small" href="/">Zur App</a></header>
+    <header class="top"><a class="brand" href="/">&#9818; ${BRAND}</a><a class="cta small" href="/">${u.toApp}</a></header>
     <main>
-      <nav class="crumbs" aria-label="Brotkrumen"><a href="/">${BRAND}</a> &rsaquo; ${esc(page.label)}</nav>
+      <nav class="crumbs" aria-label="${u.crumbs}"><a href="/">${BRAND}</a> &rsaquo; ${esc(page.label)}</nav>
       <h1>${esc(page.h1)}</h1>
       <p class="lead">${esc(page.lead)}</p>
-      <p><a class="cta" href="/">Partien jetzt analysieren</a></p>
-${page.sections.map(body).join("")}      <h2>Häufige Fragen</h2>
+${page.start ? startForm(u) : `      <p><a class="cta" href="/">${u.start}</a></p>\n`}${page.sections.map(body).join("")}      <h2>${u.faq}</h2>
 ${page.faq.map(([q, a]) => `      <details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("\n")}
-      <p><a class="cta" href="/">Kostenlos starten</a></p>
-      <nav class="more" aria-label="Weitere Themen"><h2>Mehr zu EndGameKing</h2><ul>${nav}</ul></nav>
+${page.start ? startForm(u) : `      <p><a class="cta" href="/">${u.again}</a></p>\n`}${nav ? `      <nav class="more" aria-label="${u.moreLabel}"><h2>${u.more}</h2><ul>${nav}</ul></nav>` : ""}
     </main>
-    <footer><a href="/#/rechtliches">Impressum</a> &middot; <a href="/#/rechtliches/datenschutz">Datenschutz</a> &middot; ${BRAND}.com</footer>
+    <footer><a href="/#/rechtliches">${u.legal}</a> &middot; <a href="/#/rechtliches/datenschutz">${u.privacy}</a> &middot; ${BRAND}.com</footer>
   </body>
 </html>
 `;
