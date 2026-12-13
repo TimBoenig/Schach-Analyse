@@ -40,7 +40,7 @@ export function Privacy() {
         <div class={`ld-priv-node cloud${account ? " live" : ""}`}>
           <IconCloud />
           <b>{account ? t("Server in Frankfurt") : t("Unser Server")}</b>
-          <span>{account ? t("Kopie deiner Analysen für deine Geräte") : t("zählt nur anonym mit")}</span>
+          <span>{account ? t("Kopie deiner Analysen für deine Geräte") : t("zählt nur anonym die Besuche")}</span>
         </div>
       </div>
 

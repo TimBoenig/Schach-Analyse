@@ -5,7 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import { installMode, onInstallChange, promptInstall } from "../app/install";
 import { getSetting, setSetting } from "../storage/db";
 import { syncAvailable } from "../storage/sync";
-import { useSyncStatus } from "./AccountView";
+import { useSyncStatus } from "./useSyncStatus";
 import { LucenaNote } from "./LucenaNote";
 import { navigate } from "./router";
 import { t } from "../i18n";

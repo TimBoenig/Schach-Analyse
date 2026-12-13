@@ -98,6 +98,7 @@ export function ChatPlaySetup() {
         </label>
       </div>
       <Line label={t("Brett (Browser-Quelle 1080 x 1920 oder im Handy öffnen)")} text={board} open />
+      <Line label={t("Endszene zum Schluss (eigene Szene, gleicher Browser wie das Brett)")} text={`${origin}/#/stream/chatplay-end`} open />
       <Line label={t("Vorschau mit Test-Chat")} text={`${origin}/#/stream/chatplay?demo=1`} open />
       <Line label={t("Eingabe für dich oder einen Helfer (Züge von Hand)")} text={input} open />
 

@@ -8,7 +8,7 @@ import { describeChange, entries, jump, newHistory, record, step } from "../../s
 import { advancedLayout, DOCKS, cleanLayout, docksIn, frontOf, moveDock, resizeArea, showDock, simpleLayout, storableLayout, toggleDock } from "../../src/ui/studio/shell/docks";
 import { reelTemplate, normalizeProject, type StudioProject } from "../../src/ui/studio/model";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 
