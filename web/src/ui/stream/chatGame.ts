@@ -8,7 +8,7 @@ import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
 import { calculateMoveAccuracy } from "../../domain/math";
 import { award, castVote, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
-import { addPoints, noteViewer, readBoard, regulars, streamLeader, streamTop, weekTop } from "../../domain/chatBoard";
+import { addChatMove, addGame, addPoints, noteLikes, noteViewer, readBoard, regulars, streamLeader, streamTop, weekTop } from "../../domain/chatBoard";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
@@ -116,7 +116,7 @@ export interface ChatGameOptions {
   onChange: (v: ChatView) => void;
 }
 
-export function startChatGame(opts: ChatGameOptions): { chat: (user: string, name: string, text: string) => void; fen: () => string; reset: () => void; stop: () => void } {
+export function startChatGame(opts: ChatGameOptions): { chat: (user: string, name: string, text: string) => void; likes: (total: number) => void; fen: () => string; reset: () => void; stop: () => void } {
   let saved = load();
   let chess = new Chess();
   let history: PlayedMove[] = [];
@@ -214,6 +214,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     if (chatWon === true) saved.record.w++;
     else if (chatWon === false) saved.record.l++;
     else saved.record.d++;
+    addGame(board, chatWon);
+    saveBoard();
     say = bot?.finish({ winner, myColor: chatColor() }).say ?? null;
     const mvp = ranking(gamePts, names, 3);
     const before = saved.level;
@@ -286,6 +288,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       uci = lines[0]?.pv[0] && legal.some((m) => uciOf(m) === lines[0].pv[0]) ? lines[0].pv[0] : uciOf(legal[Math.floor(Math.random() * legal.length)]);
     }
     const san = play(uci, "me");
+    addChatMove(board);
+    saveBoard();
     const stat: ChatMoveStat = { san, cls: null, votes: t.reduce((n, x) => n + x.count, 0) };
     chatMoves.push(stat);
     for (const u of votes.keys()) gameVoters.add(u);
@@ -415,6 +419,10 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
         }).catch(() => undefined);
       }
       emit();
+    },
+    likes(total) {
+      noteLikes(board, total);
+      saveBoard();
     },
     fen: () => chess.fen(),
     reset() {

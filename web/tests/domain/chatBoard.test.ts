@@ -1,7 +1,7 @@
 // Chat vs Bot points across games: stream, week, regulars, place 1.
 import { describe, expect, it } from "vitest";
 
-import { addPoints, freshBoard, noteViewer, readBoard, regulars, STREAM_GAP_MS, streamLeader, streamTop, weekKey, weekTop } from "../../src/domain/chatBoard";
+import { addChatMove, addGame, addPoints, freshBoard, noteLikes, streamPlayers, noteViewer, readBoard, regulars, STREAM_GAP_MS, streamLeader, streamTop, weekKey, weekTop } from "../../src/domain/chatBoard";
 
 const T = new Date(2026, 11, 13, 20, 0).getTime(); // Sunday evening, ISO week 50
 
@@ -52,5 +52,26 @@ describe("chatBoard", () => {
     noteViewer(b, "c", "Cleo", much);
     expect(Object.keys(b.weeks)).toEqual([]);
     expect(b.names).toEqual({ c: "Cleo" });
+  });
+
+  it("counts the end scene numbers per stream and reads old boards without them", () => {
+    const b = freshBoard(T);
+    noteViewer(b, "a", "Anna", T);
+    noteViewer(b, "b", "Ben", T);
+    addChatMove(b, T);
+    addChatMove(b, T);
+    addGame(b, true, T);
+    addGame(b, null, T);
+    noteLikes(b, 120, T);
+    noteLikes(b, 80, T); // a late, lower total never lowers the count
+    expect([b.moves, b.wins, b.losses, b.draws, b.likes, streamPlayers(b)]).toEqual([2, 1, 0, 1, 120, 2]);
+
+    const later = T + STREAM_GAP_MS + 60_000;
+    addChatMove(b, later);
+    noteViewer(b, "a", "Anna", later);
+    expect([b.moves, b.wins, b.draws, b.likes, streamPlayers(b)]).toEqual([1, 0, 0, 0, 1]);
+
+    const { moves: _m, wins: _w, losses: _l, draws: _d, likes: _k, ...old } = freshBoard(T);
+    expect(readBoard(JSON.stringify(old), T).moves).toBe(0);
   });
 });

@@ -26,7 +26,7 @@ const H = 1920;
 const BOARD_PAGE_MS = 8000;
 const LIKE_GOALS = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 
-function useFitPortrait(): number {
+export function useFitPortrait(): number {
   const calc = () => Math.min(window.innerWidth / W, window.innerHeight / H);
   const [s, setS] = useState(calc);
   useEffect(() => {
@@ -81,7 +81,10 @@ export function ChatPlay({ query }: { query: string }) {
     game.current = g;
     const onEvent = (e: RelayEvent) => {
       if (e.type === "chat") g.chat(String(e.chat.user).slice(0, 40), String(e.chat.name ?? e.chat.user).slice(0, 40), String(e.chat.text).slice(0, 200));
-      else if (e.type === "likes" && Number.isFinite(e.total)) setLikes((l) => Math.max(l, e.total));
+      else if (e.type === "likes" && Number.isFinite(e.total)) {
+        setLikes((l) => Math.max(l, e.total));
+        g.likes(e.total);
+      }
       else if (e.type === "follow") {
         const name = screenName(String(e.name));
         if (name) setFollow({ name, id: Date.now() });

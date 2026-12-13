@@ -19,15 +19,23 @@ export interface ChatBoard {
   names: Record<string, string>;
   /** Per viewer: in how many streams they voted, and when last. */
   seen: Record<string, { n: number; at: number }>;
+  /** This stream's numbers for the end scene (chatEnd.tsx): chat moves, game results, highest like count. */
+  moves: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  likes: number;
 }
 
-export const freshBoard = (now = Date.now()): ChatBoard => ({ streamAt: now, last: now, stream: {}, weeks: {}, names: {}, seen: {} });
+const ZERO = { moves: 0, wins: 0, losses: 0, draws: 0, likes: 0 };
+
+export const freshBoard = (now = Date.now()): ChatBoard => ({ streamAt: now, last: now, stream: {}, weeks: {}, names: {}, seen: {}, ...ZERO });
 
 /** A board read back from storage, or a fresh one if it is broken. */
 export function readBoard(raw: string | null, now = Date.now()): ChatBoard {
   try {
     const b = raw ? (JSON.parse(raw) as ChatBoard) : null;
-    if (b && Number.isFinite(b.streamAt) && Number.isFinite(b.last) && b.stream && b.weeks && b.names && b.seen) return b;
+    if (b && Number.isFinite(b.streamAt) && Number.isFinite(b.last) && b.stream && b.weeks && b.names && b.seen) return { ...ZERO, ...b }; // boards saved before the end scene lack the counters
   } catch {
     // broken storage: start fresh
   }
@@ -50,6 +58,7 @@ function touch(b: ChatBoard, now: number): void {
   if (now - b.last > STREAM_GAP_MS) {
     b.streamAt = now;
     b.stream = {};
+    Object.assign(b, ZERO);
     const keep = new Set(Array.from({ length: KEEP_WEEKS }, (_, i) => weekKey(now - i * WEEK_MS)));
     for (const k of Object.keys(b.weeks)) if (!keep.has(k)) delete b.weeks[k];
     for (const [u, s] of Object.entries(b.seen)) {
@@ -101,3 +110,27 @@ export function regulars(b: ChatBoard, n: number): Leader[] {
   const back = Object.entries(b.seen).filter(([, s]) => s.n >= 2 && s.at >= b.streamAt);
   return ranking(new Map(back.map(([u, s]) => [u, s.n])), names(b), n);
 }
+
+/** The chat played a move (voted or by the engine for it). */
+export function addChatMove(b: ChatBoard, now = Date.now()): void {
+  touch(b, now);
+  b.moves++;
+}
+
+/** A game ended; `chatWon` null is a draw. */
+export function addGame(b: ChatBoard, chatWon: boolean | null, now = Date.now()): void {
+  touch(b, now);
+  if (chatWon === true) b.wins++;
+  else if (chatWon === false) b.losses++;
+  else b.draws++;
+}
+
+/** TikTok sends the running like total; the stream keeps the highest. */
+export function noteLikes(b: ChatBoard, total: number, now = Date.now()): void {
+  if (!Number.isFinite(total) || total <= b.likes) return;
+  touch(b, now);
+  b.likes = Math.floor(total);
+}
+
+/** Viewers who voted at least once this stream. */
+export const streamPlayers = (b: ChatBoard): number => Object.values(b.seen).filter((s) => s.at >= b.streamAt).length;
