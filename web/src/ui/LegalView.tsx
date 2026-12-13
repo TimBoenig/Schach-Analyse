@@ -258,6 +258,9 @@ function Lizenzen() {
           {tj("{x} – BSD-2-Clause; {x2}, {x3} und {x4} – MIT-Lizenz", { x: <strong>chess.js</strong>, x2: <strong>Preact</strong>, x3: <strong>supabase-js</strong>, x4: <strong>Workbox</strong> })}
         </li>
         <li>
+          {tj("{x} – Apache-2.0; {x2} – MIT-Lizenz; Sprachmodell {x3} – MIT-Lizenz (nur im Video-Studio)", { x: <strong>Transformers.js</strong>, x2: <strong>ONNX Runtime Web</strong>, x3: <strong>Whisper</strong> })}
+        </li>
+        <li>
           {tj("{x} und {x2} (Schriften) – SIL Open Font License 1.1", { x: <strong>Geist</strong>, x2: <strong>Instrument Serif</strong> })}
         </li>
         <li>

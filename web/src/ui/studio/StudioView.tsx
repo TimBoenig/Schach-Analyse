@@ -107,6 +107,7 @@ import { Assistant, MoveRecorder } from "./Assistant";
 import { AiImport } from "./AiImport";
 import { PgnImport } from "./PgnImport";
 import { TEXT_STYLE_LABEL, GamePanel, LayersPanel, VoiceSession } from "./GameTools";
+import { speechSignal } from "./autoCaptions";
 import { clipLength, type TrackClip } from "./tracks";
 import { boxHandle, clipAt, clipBox, layerFx, moveFx, scaleFx, type ClipSpot } from "./clipLayer";
 import { fxOf } from "./fx/clipRender";
@@ -201,6 +202,8 @@ interface ExportState {
   kind?: ExportPlan["kind"];
 }
 
+/** Centre height (share of the picture) of a text layer added over a card scene: below the card's own title and words. */
+const CARD_FREE_Y = 0.74;
 const NO_MEDIA: MediaItem[] = [];
 
 /** Long side of the editor preview in pixels (the export always renders at full size). */
@@ -1267,7 +1270,9 @@ export function StudioView() {
       slab: [t("Dein Name"), t("Schachtrainer")],
     };
     const [title, sub] = first[style];
-    const o = newTextOverlay(style, scene.id, W, H, title, sub, project.video.safeZone);
+    const made = newTextOverlay(style, scene.id, W, H, title, sub, project.video.safeZone);
+    // A card already fills the top and middle with its own words: the new text goes to the free lower third, not over them.
+    const o = scene.card !== "none" && made.y < CARD_FREE_Y ? { ...made, y: CARD_FREE_Y } : made;
     update((p) => ({ ...p, overlays: [...(p.overlays ?? []), o] }));
     setOvSel(o.id);
     const c = timeline.scenes[sel];
@@ -2160,6 +2165,11 @@ export function StudioView() {
                 onAddMedia={(files) => void addMediaLayer(files)}
                 onAddText={addText}
                 onRemoveOverlay={removeOverlay}
+                voiceSignal={
+                  ownVoice || clipSnd.length
+                    ? () => speechSignal(ownVoice ? [{ buf: ownVoice, at: 0 }] : clipSnd.map((c) => ({ buf: c.buf, at: c.t, offset: c.offset, dur: c.dur, rate: c.rate })), timeline.total)
+                    : null
+                }
               />
             )}
             {tab === "layers" && <EngagePanel project={project} timeline={timeline} time={time} onChange={(engage) => update((p) => ({ ...p, engage }))} onSeek={setTime} />}
