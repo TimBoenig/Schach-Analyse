@@ -1,0 +1,40 @@
+{
+ "about": "The knight's story, 16 s: nobody respects the white knight, giants crash down on it, it runs, then forks king and queen and takes the queen; the engine scan, the knight with the address. Hook in the first frame.",
+ "shots": [
+  {
+   "shot": "stomp",
+   "piece": "knight",
+   "text": "Nobody respects; the knight",
+   "seconds": 1.8
+  },
+  {
+   "shot": "run",
+   "piece": "knight",
+   "who": "a",
+   "text": "So he ran",
+   "seconds": 2.2
+  },
+  {
+   "shot": "fork",
+   "text": "Fork; king and queen",
+   "seconds": 3.4
+  },
+  {
+   "shot": "vortex",
+   "piece": "knight",
+   "text": "It was there; in your games too",
+   "seconds": 1.6
+  },
+  {
+   "shot": "scan",
+   "text": "Every fork you missed; found in seconds",
+   "seconds": 3.0
+  },
+  {
+   "shot": "ascend",
+   "piece": "knight",
+   "text": "Respect the knight; endgameking.com",
+   "seconds": 4.0
+  }
+ ]
+}

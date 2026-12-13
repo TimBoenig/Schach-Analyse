@@ -1,5 +1,5 @@
 {
-  "about": "Blunder story, 15 s: a knight smashes your queen, time freezes, the storm of pieces, the engine scan, the golden queen with the address",
+  "about": "Blunder story, 15 s: a knight smashes your queen, time freezes, the storm of pieces, the engine scan, the white queen with the address",
   "shots": [
     {"shot": "smash", "piece": "queen", "text": "You hung your queen; again", "seconds": 1.6},
     {"shot": "freeze", "piece": "queen", "text": "Rewind; it was right there", "seconds": 2.4},
