@@ -10,9 +10,6 @@ import { countingOptedOut, setCountingOptOut } from "../app/siteStats";
 import { PageHeader } from "./Layout";
 import { navigate, type LegalTab } from "./router";
 import { ENGINE_NAME, ENGINE_VERSION } from "../engine/info";
-import { commonsPage, LEGEND_PHOTOS } from "../domain/profile/legendPhotos";
-import { LEGENDS } from "../domain/profile/lookalike";
-import { licenseName } from "./wrapped/pictures";
 import { changeLang, lang, t, tj } from "../i18n";
 
 /**
@@ -262,26 +259,6 @@ function Lizenzen() {
         </li>
         <li>
           {tj("{x} aus lichess-org/chess-openings – CC0 (gemeinfrei)", { x: <strong>{t("Eröffnungsnamen")}</strong> })}
-        </li>
-        <li>
-          <strong>{t("Porträts im Spielerbericht")}</strong> {t("(Wikimedia Commons, quadratisch zugeschnitten und verkleinert):")}
-          <ul class="legal-credits">
-            {LEGENDS.filter((l) => LEGEND_PHOTOS[l.id]).map((l) => {
-              const p = LEGEND_PHOTOS[l.id];
-              return (
-                <li key={l.id}>
-                  {l.name} – {p.author ?? t("Urheber unbekannt")},{" "}
-                  <a href={p.licenseUrl ?? commonsPage(p.file)} target="_blank" rel="noopener">
-                    {licenseName(p.license)}
-                  </a>
-                  {" · "}
-                  <a href={commonsPage(p.file)} target="_blank" rel="noopener">
-                    {t("Original")}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
         </li>
       </ul>
       <p class="faint small">

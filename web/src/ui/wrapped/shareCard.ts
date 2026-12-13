@@ -6,6 +6,7 @@ import { BRAND, BRAND_DOMAIN, FILE_PREFIX } from "../../brand";
 import type { OutroSlide } from "../../domain/profile/wrapped";
 import { dec, locale, t } from "../../i18n";
 import { MOTIF_LABELS } from "../moves/motifs";
+import { legendPiece } from "./pictures";
 
 const W = 1080;
 const H = 1920;
@@ -39,10 +40,9 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.closePath();
 }
 
-/** Pictures for the card: the player's chess.com picture and the twin's portrait (URLs). */
+/** Pictures for the card: the player's chess.com picture (URL). The twin gets a style piece, never a portrait. */
 export interface CardPictures {
   me: string | null;
-  twin: string | null;
 }
 
 /** Loads a picture for the canvas; null when it fails or takes too long (the card is drawn without it). */
@@ -65,6 +65,23 @@ function loadImage(src: string | null): Promise<HTMLImageElement | null> {
   });
 }
 
+function drawPiece(ctx: CanvasRenderingContext2D, piece: string, cx: number, cy: number, r: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `${Math.round(r * 1.3)}px serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(piece, cx, cy + r * 0.06);
+  ctx.restore();
+}
+
 function drawFace(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cx: number, cy: number, r: number) {
   ctx.save();
   ctx.beginPath();
@@ -79,13 +96,13 @@ function drawFace(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cx: numb
   ctx.restore();
 }
 
-export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictures = { me: null, twin: null }): Promise<HTMLCanvasElement> {
+export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictures = { me: null }): Promise<HTMLCanvasElement> {
   try {
     await document.fonts?.ready;
   } catch {
     // Without the font API the system font draws the card.
   }
-  const [meImg, twinImg] = await Promise.all([loadImage(pics.me), loadImage(pics.twin)]);
+  const meImg = await loadImage(pics.me);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -172,10 +189,10 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
 
   // Strength, pattern and lookalike as plain lines.
   let y = top + Math.ceil(tiles.length / 2) * (th + gap) + 50;
-  const line = (label: string, value: string, face: HTMLImageElement | null = null) => {
-    // A face sits left of its line; the text moves over for it.
-    const x = face ? x0 + 130 : x0;
-    if (face) drawFace(ctx, face, x0 + 50, y + 30, 50);
+  const line = (label: string, value: string, piece: string | null = null) => {
+    // A style piece sits left of its line; the text moves over for it.
+    const x = piece ? x0 + 130 : x0;
+    if (piece) drawPiece(ctx, piece, x0 + 50, y + 30, 50);
     ctx.fillStyle = "rgba(255,255,255,0.55)";
     ctx.font = font(560, 34);
     ctx.fillText(label, x, y);
@@ -187,7 +204,7 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
   };
   if (s.strength) line(t("Größte Stärke"), s.strength);
   if (s.top) line(t("Häufigster Fehler"), MOTIF_LABELS[s.top].label);
-  if (s.twin) line(t("Spielt wie"), s.twin, twinImg);
+  if (s.twin) line(t("Spielt wie"), s.twin, s.twinId ? legendPiece(s.twinId) : null);
 
   // Footer: where to get one's own.
   ctx.fillStyle = "rgba(255,255,255,0.75)";
