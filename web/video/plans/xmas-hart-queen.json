@@ -1,0 +1,57 @@
+{
+  "about": "Tough Christmas edit, no story, no text but the address: the white queen in the snow world against the black army. Hit on frame 0 (she lands, the board flies), ambush, stand-off, the king bursts, no gravity, the boss, the end card. Render with --music sound.mp3 --on-beats --song-at 9.76 (Tim's duel sound, drop on frame 0).",
+  "grain": true,
+  "look": "xmas",
+  "shots": [
+    {
+      "shot": "ripple",
+      "piece": "queen",
+      "offset": 0.9,
+      "seconds": 1.57
+    },
+    {
+      "shot": "ambush",
+      "piece": "queen",
+      "count": 10,
+      "seconds": 2.09
+    },
+    {
+      "shot": "standoff",
+      "piece": "queen",
+      "hero": "king",
+      "seconds": 2.09
+    },
+    {
+      "shot": "shatter",
+      "piece": "king",
+      "hero": "queen",
+      "fx": "impactframe",
+      "seconds": 1.57
+    },
+    {
+      "shot": "zerog",
+      "piece": "queen",
+      "seconds": 2.09
+    },
+    {
+      "shot": "eclipse",
+      "piece": "king",
+      "hero": "queen",
+      "seconds": 1.57
+    },
+    {
+      "shot": "shatter",
+      "piece": "king",
+      "hero": "queen",
+      "fx": "shockwave",
+      "seconds": 1.04
+    },
+    {
+      "shot": "portal",
+      "piece": "queen",
+      "offset": 1.9,
+      "text": ";endgameking.com",
+      "seconds": 2.61
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "about": "Tough Christmas edit, no story, no text but the address: a black knight bursts out of a gift and goes through the white army in the snow world. Hit on frame 0 (the gift explodes), the army, stand-off with the queen, the ambush, the king bursts, no gravity, the end card. Render with --music sound.mp3 --on-beats --song-at 9.76 (Tim's duel sound, drop on frame 0).",
+  "grain": true,
+  "look": "xmas",
+  "shots": [
+    {
+      "shot": "gift",
+      "who": "b",
+      "piece": "knight",
+      "offset": 0.8,
+      "seconds": 1.57
+    },
+    {
+      "shot": "army",
+      "who": "b",
+      "piece": "knight",
+      "count": 18,
+      "seconds": 2.09
+    },
+    {
+      "shot": "standoff",
+      "who": "b",
+      "piece": "knight",
+      "hero": "queen",
+      "seconds": 2.09
+    },
+    {
+      "shot": "ripple",
+      "who": "b",
+      "piece": "knight",
+      "fx": "impactframe",
+      "offset": 0.9,
+      "seconds": 1.57
+    },
+    {
+      "shot": "ambush",
+      "who": "b",
+      "piece": "knight",
+      "count": 10,
+      "seconds": 1.57
+    },
+    {
+      "shot": "shatter",
+      "who": "b",
+      "piece": "king",
+      "hero": "knight",
+      "fx": "shockwave",
+      "seconds": 1.57
+    },
+    {
+      "shot": "zerog",
+      "who": "b",
+      "piece": "knight",
+      "seconds": 1.57
+    },
+    {
+      "shot": "portal",
+      "who": "b",
+      "piece": "knight",
+      "offset": 1.9,
+      "text": ";endgameking.com",
+      "seconds": 2.61
+    }
+  ]
+}
