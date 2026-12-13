@@ -10,6 +10,32 @@ import { createInterface } from "node:readline";
 import { createClient } from "@supabase/supabase-js";
 import { ControlEvent, TikTokLiveConnection, WebcastEvent } from "tiktok-live-connector";
 
+// tiktok-live-connector 2.x hands over TikTok's raw messages (content, user.displayId,
+// total as text); 1.x used comment, user.uniqueId and totalLikeCount. Both are read.
+const handle = (u) => u?.displayId || u?.uniqueId || u?.id || "";
+export function readChat(d) {
+  const text = String(d?.content ?? d?.comment ?? "").slice(0, 200).trim();
+  const user = handle(d?.user);
+  return user && text ? { user, name: d.user.nickname || user, text } : null;
+}
+export function readLikes(d) {
+  const total = Number(d?.total ?? d?.totalLikeCount);
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
+if (process.argv[2] === "--selftest") {
+  const { deepStrictEqual: eq } = await import("node:assert");
+  eq(readChat({ content: "e4", user: { displayId: "max_1", nickname: "Max", id: "7" } }), { user: "max_1", name: "Max", text: "e4" });
+  eq(readChat({ comment: "Nf3", user: { uniqueId: "old" } }), { user: "old", name: "old", text: "Nf3" });
+  eq(readChat({ content: "  ", user: { displayId: "a" } }), null);
+  eq(readChat({ content: "e4" }), null);
+  eq(readLikes({ total: "42" }), 42);
+  eq(readLikes({ totalLikeCount: 5 }), 5);
+  eq(readLikes({ total: "" }), null);
+  console.log("selftest ok");
+  process.exit(0);
+}
+
 const [name, room, url, key] = process.argv.slice(2);
 if (!name || !room || !url || !key) {
   console.log("Usage: node tiktok-bridge.mjs <tiktok-name> <room> <supabase-url> <key>");
@@ -50,16 +76,17 @@ async function connect() {
 }
 
 tiktok.on(WebcastEvent.CHAT, (d) => {
-  const text = String(d.comment ?? "").slice(0, 200);
-  const user = d.user?.uniqueId;
-  if (!user || !text) return;
-  send({ type: "chat", chat: { user, name: d.user?.nickname || user, text } });
+  const c = readChat(d);
+  if (!c) return;
+  console.log(`Chat ${c.user}: ${c.text}`);
+  send({ type: "chat", chat: c });
 });
 tiktok.on(WebcastEvent.LIKE, (d) => {
-  if (typeof d.totalLikeCount === "number") send({ type: "likes", total: d.totalLikeCount });
+  const total = readLikes(d);
+  if (total !== null) send({ type: "likes", total });
 });
 tiktok.on(WebcastEvent.FOLLOW, (d) => {
-  const n = d.user?.nickname || d.user?.uniqueId;
+  const n = d.user?.nickname || handle(d.user);
   if (n) send({ type: "follow", name: n });
 });
 tiktok.on(ControlEvent.DISCONNECTED, () => {

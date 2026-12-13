@@ -123,5 +123,6 @@ sonst gespeichert, auch nach einem Neuladen.
 | `Board room …: CHANNEL_ERROR` oder `TIMED_OUT` | Internet prüfen, Fenster schließen und Startzeile neu starten |
 | `TikTok: not connected (UserOfflineError …)` | LIVE läuft noch nicht oder falscher Name; er versucht es von selbst weiter |
 | `Sign Error`, `Rate Limited` | Der fremde Signatur-Dienst des Pakets ist überlastet; warten, er versucht es erneut |
+| Im PowerShell-Fenster erscheint keine Zeile `Chat name: …`, obwohl im LIVE geschrieben wird | Chat-Leser ist nicht mit dem LIVE verbunden (`reading chat` fehlt) oder eine alte Datei; `tiktok-bridge.mjs` neu laden |
 | Chat kommt an, aber kein Zug zählt | Zug muss eindeutig sein: `e4`, `Nf3`, `knight f3`, `Springer nach f3`, `O-O` |
 | Kein Ton im Stream | Haken „Audio über OBS steuern“ und einmal ins Brett klicken (Interagieren) |
