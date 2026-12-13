@@ -17,11 +17,13 @@ const PIECE: Record<string, string> = { N: "N", n: "N", S: "N", s: "N", B: "B", 
 function normalise(word: string): string {
   let w = word.replace(/[+#!?.,;:)(]+$/g, "").replace(/^[(]+/, "");
   if (/^[0oO]-?[0oO](-?[0oO])?$/.test(w)) return w.replace(/-/g, "").length === 3 ? "O-O-O" : "O-O";
-  const coord = /^([a-h][1-8])[-x]?([a-h][1-8])=?([qrbnQRBNDTLS])?$/.exec(w);
-  if (coord) return coord[1] + coord[2] + (coord[3] ? PIECE[coord[3]].toLowerCase() : "");
+  // Caps-lock chat ("NF3", "QXH2", "E2E4"): only the first letter may name a piece.
+  w = w[0] + w.slice(1).toLowerCase();
+  const coord = /^([a-h][1-8])[-x]?([a-h][1-8])=?([qrbndtls])?$/.exec(w.toLowerCase());
+  if (coord) return coord[1] + coord[2] + (coord[3] ? PIECE[coord[3].toUpperCase()].toLowerCase() : "");
   // Lower-case b and d stay pawn files ("bxc5", "d4"); every other piece letter may come in either case or in German.
   if (PIECE[w[0]] && !(w[0] === "b" || w[0] === "d") && w.length >= 3) w = PIECE[w[0]] + w.slice(1);
-  w = w.replace(/=?([qrbnDTLS])$/i, (_, p: string) => "=" + (PIECE[p] ?? p.toUpperCase()));
+  w = w.replace(/=?([qrbnDTLS])$/i, (_, p: string) => "=" + (PIECE[p] ?? PIECE[p.toUpperCase()]));
   return w;
 }
 
@@ -36,24 +38,28 @@ export function readChatMove(line: string, fen: string): string | null {
   return readPlain(line, fen) ?? readNotation(words, fen);
 }
 
+// Two different moves in one line ("e4 or d4") are no vote at all.
 function readNotation(words: string[], fen: string): string | null {
+  const found = new Set<string>();
   for (const word of words) {
     if (word.length < 2 || word.length > 8) continue;
     const san = normalise(word);
     try {
       const m = new Chess(fen).move(san, { strict: false });
-      if (m) return m.from + m.to + (m.promotion ?? "");
+      if (m) found.add(m.from + m.to + (m.promotion ?? ""));
     } catch {
       // not a move in this position
     }
   }
-  return null;
+  return found.size === 1 ? [...found][0] : null;
 }
 
 // Plain words for viewers who do not know notation: "knight f3", "springer nach f3", "g1 to f3", "castle long".
 const PIECE_WORD: Record<string, string> = {
   knight: "n", horse: "n", springer: "n", pferd: "n", bishop: "b", "läufer": "b", laeufer: "b", rook: "r", turm: "r",
   queen: "q", dame: "q", king: "k", "könig": "k", koenig: "k", pawn: "p", bauer: "p",
+  // Single letters as their own word ("Q takes h2", "R d5"); a file alone is never a square, so no clash.
+  n: "n", s: "n", b: "b", l: "b", r: "r", t: "r", q: "q", d: "q", k: "k",
 };
 const FILLER = new Set(["to", "from", "on", "at", "takes", "take", "x", "move", "play", "go", "nach", "von", "auf", "zieht", "schlägt", "schlaegt", "nimmt", "the", "my", "der", "die", "das", "mit", "short", "kurz", "kingside"]);
 const CASTLE = new Set(["castle", "castles", "castling", "rochade", "rochiere"]);

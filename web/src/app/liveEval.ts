@@ -23,12 +23,12 @@ function remember<T>(map: Map<string, T>, key: string, value: T): T {
 }
 
 /** Engine lines (side-to-move scores, SAN filled in) for a position, cached per FEN. */
-export function positionLines(fen: string, multiPv = LIVE_LIMITS.multiPv): Promise<PvLine[]> {
-  const key = `${fen}|${multiPv}`;
+export function positionLines(fen: string, multiPv = LIVE_LIMITS.multiPv, limits = LIVE_LIMITS): Promise<PvLine[]> {
+  const key = `${fen}|${multiPv}|${limits.depth}|${limits.movetimeMs}`;
   const hit = lines.get(key);
   if (hit) return hit;
   const p = getTrainingEngine()
-    .analyse(fen, { ...LIVE_LIMITS, multiPv })
+    .analyse(fen, { ...limits, multiPv })
     .then((res) => res.map((l) => ({ ...l, pv_san: pvToSan(fen, l.pv) })))
     .catch(() => {
       lines.delete(key);
@@ -41,12 +41,12 @@ export function positionLines(fen: string, multiPv = LIVE_LIMITS.multiPv): Promi
 /** A judged move plus the engine's best answer to it, for showing a refutation on the board. */
 export type TriedMove = MoveData & { reply_pv: string[] };
 
-export function judgeTried(fenBefore: string, uci: string, fenAfter: string, multiPv = LIVE_LIMITS.multiPv): Promise<TriedMove | null> {
-  const key = `${fenBefore}|${uci}|${multiPv}`;
+export function judgeTried(fenBefore: string, uci: string, fenAfter: string, multiPv = LIVE_LIMITS.multiPv, limits = LIVE_LIMITS): Promise<TriedMove | null> {
+  const key = `${fenBefore}|${uci}|${multiPv}|${limits.depth}|${limits.movetimeMs}`;
   const hit = verdicts.get(key);
   if (hit) return hit;
   const p = (async () => {
-    const parent = await positionLines(fenBefore, multiPv);
+    const parent = await positionLines(fenBefore, multiPv, limits);
     if (!parent.length) return null;
     const child = terminalScore(fenAfter) ? [] : await positionLines(fenAfter);
     const after = terminalScore(fenAfter) ?? whiteScore(fenAfter, child[0]);
