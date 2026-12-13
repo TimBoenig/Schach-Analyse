@@ -1,0 +1,56 @@
+{
+ "about": "The lone queen, 15 s story with the black side as the hero: she lands and throws a full board away (hook), then why: the white army came for her, the stand-off with their king, the giant watching, it bursts, the address. Set the world with --set look=ice|mono|night|neon|dusk|fire.",
+ "shots": [
+  {
+   "shot": "ripple",
+   "who": "b",
+   "look": "ice",
+   "piece": "queen",
+   "text": "80 pieces; one queen",
+   "seconds": 2.2
+  },
+  {
+   "shot": "army",
+   "who": "b",
+   "look": "ice",
+   "piece": "queen",
+   "text": "First they took; everyone she had",
+   "seconds": 2.0
+  },
+  {
+   "shot": "eclipse",
+   "who": "b",
+   "look": "ice",
+   "piece": "king",
+   "hero": "queen",
+   "text": "He thought; it was over",
+   "seconds": 2.2
+  },
+  {
+   "shot": "standoff",
+   "who": "b",
+   "look": "ice",
+   "piece": "queen",
+   "hero": "king",
+   "text": "One move; left",
+   "seconds": 2.6
+  },
+  {
+   "shot": "shatter",
+   "who": "b",
+   "look": "ice",
+   "piece": "king",
+   "hero": "queen",
+   "text": "Checkmate",
+   "seconds": 2.2
+  },
+  {
+   "shot": "ascend",
+   "who": "b",
+   "piece": "queen",
+   "offset": 1.4,
+   "text": "Find the move that saves you; endgameking.com",
+   "seconds": 3.8
+  }
+ ]
+}

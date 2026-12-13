@@ -24,6 +24,12 @@ export interface PlanShot {
   piece?: string;
   /** Pawn shots: seconds per beat of the song, so landings and camera cuts fall on its beats. */
   beat?: number;
+  /** Library shots: the world they play in: "night" (default), "dusk", "ice", "fire", "neon" or "mono". A plan's own "look" is the default for all its shots. */
+  look?: string;
+  /** Library shots: the second piece in the shot (the small one in front, or the one opposite). */
+  hero?: string;
+  /** Library shots: how many pieces the crowd has. */
+  count?: number;
 }
 export interface Picture {
   /** The image (scripts/video.py fills it from "file"); its flat background is cut away. */
@@ -38,6 +44,8 @@ export interface Plan {
   grain?: boolean;
   /** Pictures that play the giants "a" and "b" instead of the 3D pieces. */
   pictures?: Record<string, Picture>;
+  /** The look of every library shot that names none. */
+  look?: string;
   shots: PlanShot[];
 }
 
@@ -1140,7 +1148,7 @@ const SHOTS: Record<string, Shot> = {
       }
       ctx.restore();
       glow(s.x, s.y, s.s * 3, "rgba(255,200,90,0.6)");
-      pieces(cam, [{ type: pieceOf(shot.piece ?? "queen"), x: 0, y, z: 0, color: IVORY, scale: 1.8, yaw: t * 1.5, metal: 1 }]);
+      pieces(cam, [{ type: pieceOf(shot.piece ?? "queen"), x: 0, y, z: 0, color: sidesOf(shot)[0], scale: 1.8, yaw: t * 1.5, metal: 1 }]);
       ctx.fillStyle = LIME;
       for (let i = 0; i < 40; i++) {
         const u = (rnd(i, 1) + t * (0.1 + 0.2 * rnd(i, 2))) % 1;
@@ -1263,6 +1271,228 @@ const SHOTS: Record<string, Shot> = {
   },
 };
 
+// ---------------------------------------------------------------- the library: big shots that fit any story
+// Every one takes text ("line; small line", on screen from the first frame), `look` (the world), `who` ("b" swaps white and
+// black), `piece`, and where it has a second piece or a crowd, `hero` and `count`.
+
+interface Look {
+  sky: [string, string, string] | null;
+  floor: [string, string];
+  /** The light on the horizon. */
+  sun: string;
+  /** Colour of the small text line and of the light effects. */
+  accent: string;
+}
+const LOOKS: Record<string, Look> = {
+  night: { sky: null, floor: SLATE, sun: "rgba(255,60,40,0.3)", accent: LIME },
+  dusk: { sky: ["#0d0724", "#5a2468", "#ff8a3c"], floor: ["#f2b77e", "#40204c"], sun: "rgba(255,200,120,0.9)", accent: "#ffd58a" },
+  ice: { sky: ["#020a1c", "#0b3a6e", "#7fd6ff"], floor: ["#bfe6ff", "#0d2a4a"], sun: "rgba(170,230,255,0.85)", accent: "#7fd6ff" },
+  fire: { sky: ["#0c0202", "#5a0c08", "#ff5a1e"], floor: ["#4a1a12", "#140605"], sun: "rgba(255,130,40,0.9)", accent: "#ff7a4d" },
+  neon: { sky: ["#010103", "#07140a", "#3d6b12"], floor: ["#26301c", "#0a0d07"], sun: "rgba(198,255,61,0.6)", accent: LIME },
+  mono: { sky: ["#000000", "#1a1a1e", "#c9c9cf"], floor: BOARD, sun: "rgba(255,255,255,0.8)", accent: "#ffffff" },
+};
+/** Paints the shot's world (sky, light on the horizon, board) and returns its look. */
+function stage(cam: Cam, shot: PlanShot): Look {
+  const l = LOOKS[shot.look ?? ""] ?? LOOKS.night;
+  const hy = -Math.tan(cam.pitch) * cam.f;
+  bg();
+  if (l.sky) {
+    const sky = ctx.createLinearGradient(0, hy - H, 0, hy);
+    l.sky.forEach((c, i) => sky.addColorStop([0, 0.55, 1][i], c));
+    ctx.fillStyle = sky;
+    ctx.fillRect(-W, -H, W * 2, H * 2);
+  }
+  glow(0, hy, W * 0.9, l.sun);
+  floor(cam, ...l.floor, 11);
+  return l;
+}
+/** The hero's and the other side's colour. */
+const sidesOf = (shot: PlanShot): [RGB, RGB] => (shot.who === "b" ? [BLACK, IVORY] : [IVORY, BLACK]);
+
+const LIBRARY: Record<string, Shot> = {
+  // A giant piece shakes, glows from inside and bursts into a cloud of small pieces; hard cut wide on the burst, the small hero stands in front.
+  shatter: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const hit = Math.min(0.7, life * 0.35);
+    const t = age - hit;
+    const big = pieceOf(shot.piece ?? "king");
+    const cam = t < 0 ? lookAt(0.7, 0.3, -2.4 + 0.5 * age, 0, 2.6, 3, lens) : lookAt(2.2 + 0.5 * t, 1.1, -4.6, 0, 2.3, 2.4, lens);
+    ctx.save();
+    shake(age, t < 0 ? 10 + 50 * (age / hit) ** 2 : 100 * clamp(1 - t / 0.6));
+    const l = stage(cam, shot);
+    const core = project(cam, 0, 2.6, 3);
+    if (core) glow(core.x, core.y, core.s * (t < 0 ? 2 + 3 * (age / hit) : 4 + 14 * t), rgba(l.accent, 0.9), t < 0 ? 0.4 + 0.6 * (age / hit) : clamp(1 - t / 0.8));
+    const bits: P3[] = t < 0 ? [{ type: big, x: 0, z: 3, color: theirs, scale: 5.2, yaw: 0.4, metal: 1 }] : Array.from({ length: shot.count ?? 70 }, (_, i): P3 => {
+      const a = rnd(i, 31) * TAU;
+      const v = 0.8 + 3.2 * rnd(i, 32);
+      const up = 1 + 6 * rnd(i, 33);
+      return { type: ALL[i % 6], x: Math.cos(a) * (0.5 + v * t), y: Math.max(0, 5 * rnd(i, 34) + up * t - 5 * t * t), z: 3 + Math.sin(a) * (0.5 + v * t), color: theirs, scale: 0.5 + 0.7 * rnd(i, 35), roll: t * (3 + 6 * rnd(i, 36)), pitch: t * 4 + i, metal: 1 };
+    });
+    pieces(cam, [...bits, { type: pieceOf(shot.hero ?? "pawn"), x: 0, z: 0, color: mine, scale: 1.2, metal: 1 }]);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.22) : 0);
+    if (t < 0) speed(age, l.accent, 0.5);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // One piece against an army: rows of the other side march at it; the camera cuts between behind the hero, high above and in the front row.
+  army: (age, _l, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const rows = Math.max(1, Math.round((shot.count ?? 77) / 11));
+    const view = Math.floor(age / 0.6) % 3;
+    const z0 = Math.max(1.5, 3.6 - age * 1.2);
+    const cam = [() => lookAt(0.9, 1.1, -3, 0, 1, 4, lens), () => lookAt(7, 6.5, -1 + z0 * 0.5, 0, 0, z0 + 1.5, lens), () => lookAt(-0.5, 0.75, z0 + 2.1, 0.1, 0.8, -1, lens)][view]();
+    ctx.save();
+    shake(age, 10 + 8 * Math.abs(Math.sin(age * 12)));
+    const l = stage(cam, shot);
+    hero(cam, "k", 0, 0, 0, 1.3, age);
+    const crowd: P3[] = [];
+    for (let r = 0; r < rows; r++) for (let c = -5; c <= 5; c++) crowd.push({ type: r ? ALL[1 + ((r + c + 10) % 5)] : "p", x: c * 1.05, y: 0.12 * Math.abs(Math.sin(age * 12 + r + c)), z: z0 + r * 1.3, color: theirs, scale: 1.2, yaw: Math.PI, metal: 0.9 });
+    pieces(cam, [...crowd, { type: pieceOf(shot.piece ?? "king"), x: 0, z: 0, color: mine, scale: 1.3, metal: 1 }]);
+    ctx.restore();
+    speed(age, l.accent, view === 1 ? 0.15 : 0.4);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // A full board of the other side; the hero lands in the middle and a ring runs outward that throws them all away. Cut from above to ground level on the landing.
+  ripple: (age, _l, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const land = 0.35;
+    const t = age - land;
+    const n = Math.max(1, Math.min(5, Math.round((Math.sqrt(shot.count ?? 80) - 1) / 2)));
+    const cam = t < 0 ? lookAt(0.5, 8, -5.5, 0.5, 0, 0.8, lens) : lookAt(0.5 + Math.sin(0.3 + t * 0.5) * 7.5, 2.4, 0.5 - Math.cos(0.3 + t * 0.5) * 7.5, 0.5, 0.9, 0.5, lens);
+    ctx.save();
+    shake(age, t > 0 ? 90 * clamp(1 - t / 0.5) : 6);
+    const l = stage(cam, shot);
+    if (t > 0) for (let i = 0; i < 3; i++) slam(cam, 0.5, 0.5, t * 0.6 - i * 0.12, 2.5 + i * 1.5);
+    const fall = clamp(age / land) ** 2;
+    hero(cam, "q", 0.5, 0, 0.5, 1.4, age);
+    const crowd: P3[] = [];
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      if (!i && !j) continue;
+      const d = Math.hypot(i, j);
+      const u = Math.max(0, t - d / 9);
+      crowd.push({ type: ALL[(i + j + 20) % 6], x: 0.5 + i + (i / d) * 6 * u, y: Math.max(0, 7 * u - 6 * u * u), z: 0.5 + j + (j / d) * 6 * u, color: theirs, scale: 1.1, roll: u * (5 + 4 * rnd(i + 9, j + 9)), pitch: u * 3, alpha: clamp(2.4 - u * 2), metal: 0.9 });
+    }
+    pieces(cam, [...crowd.filter((p) => p.alpha! > 0), { type: pieceOf(shot.piece ?? "queen"), x: 0.5, y: 7 * (1 - fall), z: 0.5, color: mine, scale: 1.4, yaw: age * 2, metal: 1 }]);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.2) : 0);
+    if (t < 0) speed(age, l.accent, 0.5);
+    vignette(0.55);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // The boss: a huge disc of light rises behind a giant black outline, the small hero stands before it; the camera sinks to the ground.
+  eclipse: (age, life, text, shot) => {
+    const [mine] = sidesOf(shot);
+    const k = ease(age / life);
+    const cam = lookAt(0.3, 1.6 - 1.25 * k, -3.6 + 0.6 * k, 0, 1.2 + 1.6 * k, 6, lens);
+    ctx.save();
+    shake(age, 5);
+    const l = stage(cam, shot);
+    const hy = -Math.tan(cam.pitch) * cam.f;
+    const r = W * 0.46;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-W, -H, W * 2, H + hy);
+    ctx.clip();
+    glow(0, hy - r * (0.2 + 0.9 * k), r * 2.4, l.sun);
+    ctx.fillStyle = rgba(l.accent, 0.95);
+    ctx.beginPath();
+    ctx.arc(0, hy - r * (0.2 + 0.9 * k), r, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    hero(cam, "p", 0, 0, 0, 1.2, age);
+    pieces(cam, [
+      { type: pieceOf(shot.piece ?? "king"), x: 0, z: 13, color: [0.015, 0.015, 0.02], scale: 10, metal: 0 },
+      ...[-1, 1].map((sd): P3 => ({ type: sd < 0 ? "r" : "b", x: sd * 5.5, z: 11, color: [0.015, 0.015, 0.02], scale: 6, metal: 0 })),
+      { type: pieceOf(shot.hero ?? "pawn"), x: 0, z: 0, color: mine, scale: 1.2, metal: 1 },
+    ]);
+    fog(age, l.accent, 0.25);
+    ctx.restore();
+    vignette(0.7);
+    words(text, age, -1, l.accent, -H * 0.36);
+  },
+  // Two pieces face each other; the cuts jump between them, closer every time, then both charge and the picture goes white.
+  standoff: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const k = clamp(age / life) * 6;
+    const view = Math.min(5, Math.floor(k));
+    const rush = view === 5 ? ease(k - 5) : 0;
+    const zm = 2.3 * rush;
+    const zt = 5 - 2.3 * rush;
+    const cam = [
+      () => lookAt(4.4, 0.7, 2.5, 0, 0.8, 2.5, lens),
+      () => lookAt(0.9, 0.75, -1.6, 0, 0.8, 0, lens),
+      () => lookAt(-0.9, 0.75, 6.6, 0, 0.8, 5, lens),
+      () => lookAt(0.4, 0.95, -0.9, 0, 0.9, 0, lens),
+      () => lookAt(-0.4, 0.95, 5.9, 0, 0.9, 5, lens),
+      () => lookAt(5.2 - 1.5 * rush, 0.5, 2.5, 0, 0.8, 2.5, lens),
+    ][view]();
+    ctx.save();
+    shake(age, 6 + 40 * rush);
+    const l = stage(cam, shot);
+    hero(cam, "k", 0, 0, zm, 1.3, age);
+    const foe = project(cam, 0, 0.8, zt);
+    if (foe) glow(foe.x, foe.y, foe.s * 2, "rgba(255,50,35,0.55)");
+    pieces(cam, [
+      { type: pieceOf(shot.piece ?? "king"), x: 0, z: zm, color: mine, scale: 1.3, yaw: Math.PI, metal: 1, pitch: -0.25 * rush },
+      { type: pieceOf(shot.hero ?? shot.piece ?? "king"), x: 0, z: zt, color: theirs, scale: 1.3, metal: 1, pitch: -0.25 * rush },
+    ]);
+    ctx.restore();
+    if (view === 5) speed(age, l.accent, 0.7);
+    white(view === 5 ? clamp((k - 5.75) * 4) : 0);
+    vignette(0.65);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Arrival: rings of light open on the board, a column of light stands in them and the piece comes down inside it; cut from the side to straight above.
+  portal: (age, life, text, shot) => {
+    const [mine] = sidesOf(shot);
+    const top = age > life * 0.55;
+    const cam = top ? lookAt(0.2, 7.5, -1.2, 0, 0, 0.2, lens) : lookAt(Math.sin(age * 0.8) * 3.4, 0.4, -Math.cos(age * 0.8) * 3.4, 0, 1.3, 0, lens);
+    ctx.save();
+    shake(age, 6);
+    const l = stage(cam, shot);
+    const g0 = project(cam, 0, 0, 0)!;
+    const g1 = project(cam, 0, 9, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = l.accent;
+    for (let i = 0; i < 4; i++) {
+      const u = (age * 0.9 + i / 4) % 1;
+      ctx.globalAlpha = 1 - u;
+      ctx.lineWidth = g0.s * 0.12 * (1 - u) + 2;
+      ctx.beginPath();
+      ctx.ellipse(g0.x, g0.y, g0.s * (0.6 + 2.6 * u), g0.s * (0.6 + 2.6 * u) * Math.max(0.14, Math.abs(Math.sin(cam.pitch))), 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (g1 && !top) {
+      const beam = ctx.createLinearGradient(g0.x - g0.s * 0.8, 0, g0.x + g0.s * 0.8, 0);
+      beam.addColorStop(0, rgba(l.accent, 0));
+      beam.addColorStop(0.5, rgba(l.accent, 0.55 + 0.15 * Math.sin(age * 20)));
+      beam.addColorStop(1, rgba(l.accent, 0));
+      ctx.fillStyle = beam;
+      ctx.fillRect(g0.x - g0.s * 0.8, -H, g0.s * 1.6, g0.y + H);
+    }
+    ctx.fillStyle = l.accent;
+    for (let i = 0; i < 40; i++) {
+      const u = (rnd(i, 41) + age * (0.4 + 0.5 * rnd(i, 42))) % 1;
+      const s = project(cam, Math.cos(i * 2.4) * (0.4 + rnd(i, 43)), 5 * u, Math.sin(i * 2.4) * (0.4 + rnd(i, 43)));
+      if (!s) continue;
+      ctx.globalAlpha = 1 - u;
+      ctx.fillRect(s.x, s.y, 8, 8);
+    }
+    ctx.restore();
+    glow(g0.x, g0.y, g0.s * 2.6, rgba(l.accent, 0.7));
+    const y = 6 * (1 - ease(age / (life * 0.5))) + 0.35 + 0.1 * Math.sin(age * 3);
+    pieces(cam, [{ type: pieceOf(shot.piece ?? "queen"), x: 0, y, z: 0, color: mine, scale: 1.6, yaw: age * 2.2, metal: 1 }]);
+    ctx.restore();
+    vignette(0.6);
+    words(text, age, -1, l.accent, top ? H * 0.3 : -H * 0.32);
+  },
+};
+Object.assign(SHOTS, LIBRARY);
+
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];
 
@@ -1290,7 +1520,7 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   ctx.scale(punch, punch);
   ctx.save();
   const own = SHOTS[shot.shot];
-  if (own) own(age + off, shot.seconds + off, shot.text ?? "", shot);
+  if (own) own(age + off, shot.seconds + off, shot.text ?? "", plan.look && !shot.look ? { ...shot, look: plan.look } : shot);
   else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age: age + off, life: shot.seconds + off });
   ctx.restore();
   if (plan.grain) {
