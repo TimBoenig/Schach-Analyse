@@ -44,7 +44,7 @@ export type Route =
   | { view: "admin"; section?: AdminSection }
   | { view: "legal"; tab?: LegalTab };
 
-export type LegalTab = "impressum" | "datenschutz" | "lizenzen";
+export type LegalTab = "impressum" | "datenschutz" | "lizenzen" | "kuendigen" | "widerrufen";
 
 export function parseHash(hash: string): Route {
   // Links from account e-mails come back as "#access_token=…" or "#error=…".
@@ -108,7 +108,7 @@ export function parseHash(hash: string): Route {
     case "hallo":
       return { view: "landing" };
     case "rechtliches": {
-      const tab = (["impressum", "datenschutz", "lizenzen"] as const).find((tk) => tk === parts[1]);
+      const tab = (["impressum", "datenschutz", "lizenzen", "kuendigen", "widerrufen"] as const).find((tk) => tk === parts[1]);
       return { view: "legal", tab };
     }
     default:

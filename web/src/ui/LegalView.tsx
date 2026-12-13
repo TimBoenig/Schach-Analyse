@@ -7,6 +7,7 @@ import { BRAND, SUPPORT_EMAIL } from "../brand";
 import { useState } from "preact/hooks";
 
 import { countingOptedOut, setCountingOptOut } from "../app/siteStats";
+import { PLUS_ENABLED, sendDeclaration, type DeclarationResult } from "../app/plus";
 import { PageHeader } from "./Layout";
 import { navigate, type LegalTab } from "./router";
 import { ENGINE_NAME, ENGINE_VERSION } from "../engine/info";
@@ -292,10 +293,106 @@ function Lizenzen() {
   );
 }
 
+/**
+ * Cancel button (§ 312k BGB, "Verträge hier kündigen" → "jetzt kündigen") and
+ * withdraw button (§ 356a BGB, "Vertrag widerrufen" → "Widerruf bestätigen").
+ * Both work without login; a withdrawal never asks for a reason.
+ */
+function Declaration({ kind }: { kind: "cancel" | "withdraw" }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [contract, setContract] = useState("");
+  const [mode, setMode] = useState<"ordentlich" | "ausserordentlich">("ordentlich");
+  const [reason, setReason] = useState("");
+  const [step, setStep] = useState<"form" | "confirm" | "busy">("form");
+  const [res, setRes] = useState<DeclarationResult | null>(null);
+  const cancel = kind === "cancel";
+  if (res?.ok)
+    return (
+      <section class="card">
+        <h2>{cancel ? t("Kündigung eingegangen") : t("Widerruf eingegangen")}</h2>
+        <p>{t("Eine Bestätigung ist an {email} unterwegs. Du kannst diese Seite auch speichern oder drucken.", { email })}</p>
+        <pre class="legal-receipt" style={{ whiteSpace: "pre-wrap" }}>{res.receipt}</pre>
+        <button class="btn" onClick={() => window.print()}>{t("Seite speichern oder drucken")}</button>
+      </section>
+    );
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    if (!cancel && step === "form") return setStep("confirm");
+    setStep("busy");
+    const r = await sendDeclaration({ action: kind, name, email, contract, mode, reason });
+    setRes(r);
+    setStep(cancel ? "form" : "confirm");
+  };
+  return (
+    <section class="card">
+      <h2>{cancel ? t("Verträge hier kündigen") : t("Vertrag widerrufen")}</h2>
+      <p>
+        {cancel
+          ? t("Hier kündigst du dein EndGameKing-Plus-Abo. Ohne Angabe gilt die Kündigung zum nächstmöglichen Zeitpunkt, also zum Ende des laufenden Abrechnungszeitraums.")
+          : t("Hier widerrufst du deinen Vertrag über EndGameKing Plus innerhalb von 14 Tagen nach Abschluss. Einen Grund musst du nicht angeben.")}
+      </p>
+      <form onSubmit={submit}>
+        <label class="field">
+          <span>{t("Dein Name")}</span>
+          <input type="text" required autocomplete="name" maxLength={100} value={name} disabled={step !== "form"} onInput={(e) => setName(e.currentTarget.value)} />
+        </label>
+        <label class="field">
+          <span>{t("E-Mail für die Bestätigung")}</span>
+          <input type="email" required autocomplete="email" inputMode="email" maxLength={254} value={email} disabled={step !== "form"} onInput={(e) => setEmail(e.currentTarget.value)} />
+        </label>
+        <label class="field">
+          <span>{t("E-Mail-Adresse deines Kontos, falls anders")}</span>
+          <input type="email" maxLength={200} value={contract} disabled={step !== "form"} onInput={(e) => setContract(e.currentTarget.value)} />
+        </label>
+        {cancel && (
+          <fieldset class="field" style={{ border: 0, padding: 0, margin: "0 0 12px" }}>
+            <legend>{t("Art der Kündigung")}</legend>
+            <label style={{ display: "block", padding: "6px 0" }}>
+              <input type="radio" name="mode" checked={mode === "ordentlich"} onChange={() => setMode("ordentlich")} /> {t("Ordentlich, zum nächstmöglichen Zeitpunkt")}
+            </label>
+            <label style={{ display: "block", padding: "6px 0" }}>
+              <input type="radio" name="mode" checked={mode === "ausserordentlich"} onChange={() => setMode("ausserordentlich")} /> {t("Außerordentlich, aus wichtigem Grund")}
+            </label>
+          </fieldset>
+        )}
+        {cancel && mode === "ausserordentlich" && (
+          <label class="field">
+            <span>{t("Grund der außerordentlichen Kündigung")}</span>
+            <textarea required maxLength={2000} rows={3} value={reason} onInput={(e) => setReason(e.currentTarget.value)} />
+          </label>
+        )}
+        {res?.error && (
+          <p class="small error" role="alert">
+            {res.error === "locked" ? t("Zu viele Anfragen in kurzer Zeit. Bitte versuch es später noch einmal.") : t("Das hat nicht geklappt. Bitte schreib uns per E-Mail an {SUPPORT_EMAIL}, das gilt genauso.", { SUPPORT_EMAIL })}
+          </p>
+        )}
+        {!cancel && step !== "form" && <p>{t("Bitte prüfe deine Angaben und bestätige den Widerruf.")}</p>}
+        <div class="row" style={{ gap: "8px", flexWrap: "wrap" }}>
+          <button class="btn primary" type="submit" disabled={step === "busy"}>
+            {cancel ? t("jetzt kündigen") : step === "form" ? t("Weiter") : t("Widerruf bestätigen")}
+          </button>
+          {!cancel && step === "confirm" && (
+            <button class="btn ghost" type="button" onClick={() => setStep("form")}>
+              {t("Angaben ändern")}
+            </button>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}
+
 const TABS: [LegalTab, string, () => JSX.Element][] = [
   ["impressum", t("Impressum"), Impressum],
   ["datenschutz", t("Datenschutz"), Datenschutz],
   ["lizenzen", t("Lizenzen"), Lizenzen],
+  ...(PLUS_ENABLED
+    ? ([
+        ["kuendigen", t("Verträge hier kündigen"), () => <Declaration kind="cancel" />],
+        ["widerrufen", t("Vertrag widerrufen"), () => <Declaration kind="withdraw" />],
+      ] as [LegalTab, string, () => JSX.Element][])
+    : []),
 ];
 
 export function LegalView({ tab }: { tab: LegalTab }) {

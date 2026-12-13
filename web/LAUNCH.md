@@ -32,3 +32,12 @@ Stand: 2026-11-24. Häkchen = im Code erledigt und per Test abgesichert (`tests/
 - **hreflang DE/EN:** Die Sprache wird in der App gewählt und nicht über die Adresse unterschieden. Ohne eigene URLs je Sprache (z. B. `/en/`) wäre ein hreflang-Tag falsch. Das wäre ein eigener größerer Schritt.
 - **Impressum/Datenschutz als eigene Seiten:** bleiben App-Routen; für die Suche nicht nötig.
 - **Analytics:** keine eingebaut. Falls gewünscht: Vercel Web Analytics ist cookiefrei, braucht aber einen Satz in der Datenschutzerklärung und eine CSP-Anpassung.
+
+## EndGameKing Plus (vorbereitet, standardmäßig AUS)
+
+Code: `api/_plus.ts`, `api/plus.ts` (Checkout, Kündigen § 312k, Widerrufen § 356a), `api/plus-webhook.ts`, `src/app/plus.ts`, Formulare in `LegalView.tsx`, Karte in `AccountView.tsx`. Ohne die Schalter ist nichts davon sichtbar und alle Endpunkte antworten 404.
+
+Einschalten, erst nach Gewerbeanmeldung und geprüften Texten:
+1. Migration `supabase/migrations/20261215_plus_subscriptions.sql` anwenden.
+2. Stripe: Produkt + Monatspreis anlegen, im Dashboard die AGB-URL eintragen (Public details), Webhook auf `https://endgameking.com/api/plus-webhook` mit `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`.
+3. Vercel-Umgebung: `PLUS_ENABLED=1`, `VITE_PLUS_ENABLED=1`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` (dazu die schon vorhandenen `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`). Erst mit Stripe-Testschlüsseln auf einer Preview probieren.

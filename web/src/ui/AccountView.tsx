@@ -30,6 +30,7 @@ import {
   type SyncStatus,
 } from "../storage/sync";
 import { SUPPORT_EMAIL } from "../brand";
+import { myPlus, PLUS_ENABLED, startCheckout, type PlusState } from "../app/plus";
 import { navigate } from "./router";
 import { PageHeader } from "./Layout";
 import { Coach, CoachAvatar } from "./Coach";
@@ -144,7 +145,47 @@ function LegalLinks() {
     <p class="faint small legal-links">
       <a href="#/rechtliches">{t("Impressum")}</a> · <a href="#/rechtliches/datenschutz">{t("Datenschutz")}</a> ·{" "}
       <a href="#/rechtliches/lizenzen">{t("Lizenzen")}</a>
+      {PLUS_ENABLED && (
+        <>
+          {" "}· <a href="#/rechtliches/kuendigen">{t("Verträge hier kündigen")}</a> · <a href="#/rechtliches/widerrufen">{t("Vertrag widerrufen")}</a>
+        </>
+      )}
     </p>
+  );
+}
+
+/** EndGameKing Plus: state of the own subscription, start via Stripe Checkout, cancel via the legal form. */
+function PlusCard() {
+  const [plus, setPlus] = useState<PlusState | null | undefined>(undefined);
+  const [err, setErr] = useState("");
+  useEffect(() => void myPlus().then(setPlus, () => setPlus(null)), []);
+  const live = plus && ["active", "trialing", "past_due"].includes(plus.status);
+  const end = plus?.current_period_end ? new Date(plus.current_period_end).toLocaleDateString(locale()) : "";
+  return (
+    <section class="card tile span-6">
+      <div class="tile-head">
+        <h3>{t("EndGameKing Plus")}</h3>
+        <span class={`tile-sub${live ? " ok" : ""}`}>{live ? t("Aktiv") : " "}</span>
+      </div>
+      {live ? (
+        <p>{plus!.cancel_at_period_end ? t("Gekündigt, läuft bis {end}.", { end }) : end ? t("Verlängert sich am {end}. Monatlich kündbar.", { end }) : t("Monatlich kündbar.")}</p>
+      ) : (
+        <p>{t("4 € im Monat, monatlich kündbar. Alles, was heute kostenlos ist, bleibt kostenlos.")}</p>
+      )}
+      {err && <p class="small error" role="alert">{err === "already" ? t("Plus ist für dieses Konto schon aktiv.") : t("Das hat nicht geklappt. Bitte versuch es später noch einmal.")}</p>}
+      <div class="row" style={{ gap: "8px", flexWrap: "wrap" }}>
+        {!live && plus !== undefined && (
+          <button class="btn primary" onClick={() => void startCheckout().then(setErr)}>
+            {t("Plus abonnieren")}
+          </button>
+        )}
+        {live && !plus!.cancel_at_period_end && (
+          <a class="btn ghost" href="#/rechtliches/kuendigen">
+            {t("Verträge hier kündigen")}
+          </a>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -291,6 +332,7 @@ function SignedIn({ status, recovery }: { status: SyncStatus; recovery: boolean 
         </div>
         <BenefitList done />
       </section>
+      {PLUS_ENABLED && <PlusCard />}
 
       <section class="card tile span-6">
         <div class="tile-head">
