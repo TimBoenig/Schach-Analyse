@@ -196,6 +196,37 @@ describe("exampleMoves", () => {
   });
 });
 
+describe("loose chat notation", () => {
+  const ROOK = "4k3/8/8/8/8/8/8/3RK3 w - - 0 1";
+  const QUEEN_H2 = "6k1/8/8/7Q/8/8/7p/6K1 w - - 0 1";
+  const KING = "8/4K3/8/8/8/8/8/k7 w - - 0 1";
+  const CENTRE = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+
+  it("reads Tim's examples", () => {
+    expect(readChatMove("Queen takes H2", QUEEN_H2)).toBe("h5h2");
+    expect(readChatMove("Rook D5", ROOK)).toBe("d1d5");
+    expect(readChatMove("King E8", KING)).toBe("e7e8");
+  });
+
+  it("reads capitals, spaces, captured pieces, emojis and filler", () => {
+    for (const l of ["RD5", "R d5", "R-d5", "rook to D5", "Turm d5", "Rd1-d5", "Rook d5 pls", "Rook d5 🔥🔥"]) expect(readChatMove(l, ROOK)).toBe("d1d5");
+    for (const l of ["QxH2", "Q x h2", "queen takes pawn", "Dame nimmt h2", "QH2+"]) expect(readChatMove(l, QUEEN_H2)).toBe("h5h2");
+    for (const l of ["KE8", "K e8", "könig e8"]) expect(readChatMove(l, KING)).toBe("e7e8");
+    for (const l of ["exd5", "EXD5", "e takes d5", "E x d5", "pawn takes d5", "pawn takes pawn"]) expect(readChatMove(l, CENTRE)).toBe("e4d5");
+    expect(readChatMove("A knight f3", START)).toBe("g1f3");
+    expect(readChatMove("NF3", START)).toBe("g1f3");
+  });
+
+  it("still ignores chatter and anything that is not exactly one legal move", () => {
+    for (const l of ["hello chat", "gg", "K", "queen", "a good move", "knight", "rook takes", "lol this bot is bad", "x"]) expect(readChatMove(l, START)).toBeNull();
+    expect(readChatMove("rook d5", START)).toBeNull();
+    expect(readChatMove("knight takes pawn", START)).toBeNull();
+    // Two knights reach d2 in this position: no guessing.
+    expect(readChatMove("knight d2", "4k3/8/8/8/8/8/8/1N2K1N1 w - - 0 1")).toBe("b1d2");
+    expect(readChatMove("knight e2", "4k3/8/8/8/8/8/8/2N1K1N1 w - - 0 1")).toBeNull();
+  });
+});
+
 describe("troll filter", () => {
   it("mutes only after three more bad votes than sound ones", () => {
     const st = new Map<string, number>();
