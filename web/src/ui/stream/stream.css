@@ -2240,3 +2240,7 @@ html.stream-page .cp-input {
   padding-left: 18px;
   opacity: 0.8;
 }
+/* A viewer takes place 1 of the stream: same spot as the follow line, white so it reads as its own news. */
+.cp-follow.cp-crown {
+  background: #fff;
+}

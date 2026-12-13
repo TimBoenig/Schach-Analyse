@@ -8,6 +8,7 @@ import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
 import { calculateMoveAccuracy } from "../../domain/math";
 import { award, castVote, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { addPoints, noteViewer, readBoard, regulars, streamLeader, streamTop, weekTop } from "../../domain/chatBoard";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
@@ -15,6 +16,8 @@ import type { PlayColor, PlayedMove } from "../../domain/play/types";
 import type { Classification } from "../../domain/types";
 
 const KEY = "schach.chatplay";
+/** Stream and week points, kept apart from the game so a ladder reset keeps them. */
+const BOARD_KEY = "schach.chatplay.board";
 /**
  * Engine for chat verdicts: the vote window leaves time for a deeper search, and five lines put
  * most voted moves in the same search as the best one, so an equal move is never judged by noise.
@@ -67,10 +70,17 @@ export interface ChatView {
   verdict: { ply: number; cls: Exclude<Classification, "">; san: string } | null;
   /** Set while the result card shows. */
   result: { text: string; chatWon: boolean | null; mvp: Leader[]; next: string; stats: GameStat[] } | null;
-  /** Viewers with the most points this stream (points per backed move, by its verdict). */
+  /** TOP CHAT: viewers with the most points this game (points per backed move, by its verdict). */
   leaders: Leader[];
   /** A short pop-up line while it shows, else null. */
   tip: string | null;
+  /** Viewers with the most points this stream and this week (kept in localStorage, `BOARD_KEY`). */
+  stream: Leader[];
+  week: Leader[];
+  /** Viewers of this stream who were in earlier streams too; `pts` is their number of streams. */
+  regulars: Leader[];
+  /** Who last took place 1 of the stream; `id` changes with every takeover. */
+  newLeader: { name: string; id: number } | null;
 }
 
 interface Saved {
@@ -101,6 +111,8 @@ const uciOf = (m: { from: string; to: string; promotion?: string }) => m.from + 
 
 export interface ChatGameOptions {
   windowMs: number;
+  /** Demo chat: stream and week tables start empty and are never saved, so fake names stay out. */
+  demo?: boolean;
   onChange: (v: ChatView) => void;
 }
 
@@ -114,8 +126,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   let extended = false;
   const votes = new Map<string, Vote>();
   const names = new Map<string, string>();
-  // Points per viewer for this game (MVP, result card) and for the current game's TOP CHAT.
-  // shortcut: points live in memory, a reload of the page starts them at zero; persist them if reloads happen mid-stream.
+  // Points per viewer for this game (MVP, result card, TOP CHAT); stream and week points live in `board`.
+  // shortcut: game points live in memory, a reload of the page starts them at zero; persist them if reloads happen mid-game.
   let gamePts = new Map<string, number>();
   // shortcut: numbers for the result card start at zero after a reload mid-game; fine for a show.
   let chatMoves: ChatMoveStat[] = [];
@@ -123,7 +135,16 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   let strikes = new Map<string, number>();
   // Verdicts of this round's voted moves, filled in while the vote runs.
   let roundCls = new Map<string, Classification | null>();
-  let streamPts = new Map<string, number>();
+  const board = readBoard(opts.demo ? null : localStorage.getItem(BOARD_KEY));
+  let newLeader: ChatView["newLeader"] = null;
+  const saveBoard = () => {
+    if (opts.demo) return;
+    try {
+      localStorage.setItem(BOARD_KEY, JSON.stringify(board));
+    } catch {
+      // storage blocked: points still count for this page load
+    }
+  };
   let tip: string | null = null;
   let tips = 0;
   let say: string | null = null;
@@ -168,8 +189,12 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       chatWp,
       verdict,
       result,
-      leaders: ranking(streamPts, names, 5),
+      leaders: ranking(gamePts, names, 5),
       tip,
+      stream: streamTop(board, 5),
+      week: weekTop(board, 5),
+      regulars: regulars(board, 5),
+      newLeader,
     });
   };
 
@@ -275,8 +300,13 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       const white = played.fenBefore.split(" ")[1] === "w";
       stat.wp = white ? m.win_chance_before : 1 - m.win_chance_before;
       stat.acc = calculateMoveAccuracy(stat.wp, white ? m.win_chance_after : 1 - m.win_chance_after);
-      award(gamePts, backers, m.classification);
-      award(streamPts, backers, m.classification);
+      const pts = award(gamePts, backers, m.classification);
+      const before = streamLeader(board);
+      addPoints(board, backers, pts);
+      const after = streamLeader(board);
+      const name = after && screenName(board.names[after] ?? after);
+      if (after !== before && name) newLeader = { name, id: Date.now() };
+      saveBoard();
       emit();
     });
     hero = { name: assisted ? "Lucena" : (screenName(names.get(by) ?? by) ?? "Chat"), san, count, assisted };
@@ -318,8 +348,6 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     chess = new Chess();
     history = [];
     gamePts = new Map();
-    // TOP CHAT is per game: a new game starts the table at zero.
-    streamPts = new Map();
     chatMoves = [];
     gameVoters = new Set();
     strikes = new Map();
@@ -373,6 +401,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       const uci = readChatVote(text, chess.fen());
       if (!uci || isMuted(strikes, user)) return;
       names.set(user, name);
+      noteViewer(board, user, name);
+      saveBoard();
       castVote(votes, user, uci, Date.now());
       if (uci !== RESIGN && !roundCls.has(uci) && roundCls.size < JUDGE_CAP) {
         const cls = roundCls;
