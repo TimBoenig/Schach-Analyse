@@ -13,9 +13,14 @@ Vorrang. Ein geschlossenes Issue gilt als verworfen. Texte kann man vorher direk
   Bewertungen von Caissa (`social/engine.ts`).
 - Kein Duplikat: Jeder Inhalt hat einen Schlüssel, und alle bisherigen Issues sind die Historie. Textvorlagen der
   letzten Entwürfe werden übersprungen (`social/texts.ts`).
-- Fehler: Das Issue „Social-Pipeline: Fehler“ wird dir zugewiesen, also mailt GitHub dich. Schlägt eine Plattform
-  fehl, bleibt der Entwurf freigegeben, und der nächste Slot versucht nur die fehlgeschlagene Plattform erneut.
-  Label entfernen stoppt das.
+- Uhr: GitHub startet geplante Läufe oft Stunden zu spät oder gar nicht. Deshalb stößt Vercel Cron
+  (`web/api/social-tick.ts`, ein Eintrag pro Stunde in `vercel.json`) den Workflow stündlich an; der GitHub-Zeitplan
+  bleibt als Reserve. Braucht auf Vercel `SOCIAL_DISPATCH_TOKEN` (fein granularer Token nur für dieses Repo, Recht
+  „Actions: Read and write“) neben `CRON_SECRET`.
+- Fehler: Das Issue „Social-Pipeline: Fehler“ wird dir zugewiesen, also mailt GitHub dich. Ging der Post auf
+  mindestens einer Plattform raus, gilt der Slot als erledigt (Labels `gepostet` + `social-fehler`), damit eine kaputte
+  Plattform nicht alle späteren Posts blockiert. Ging nirgends etwas raus, bleibt der Entwurf freigegeben und der
+  nächste Slot versucht es erneut. Label entfernen stoppt das.
 - Stau-Schutz: Warten 6 Entwürfe auf Prüfung, entstehen keine neuen.
 - Reichweite und Spam-Schutz: Nur jeder dritte Entwurf wirbt (Link bzw. „Link in Bio“), die anderen sind reiner
   Inhalt. Keine Köder-Sätze wie „Kommentiere JA“ oder „Markiere einen Freund“ (Meta stuft so etwas herab), 3 wechselnde

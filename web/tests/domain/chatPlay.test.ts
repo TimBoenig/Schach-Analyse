@@ -9,6 +9,24 @@ const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const ITALIAN = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
 
 describe("readChatMove", () => {
+  it("reads caps-lock notation and single piece letters, never two moves at once", () => {
+    const qh = "4k3/8/8/8/8/8/7p/4K2Q w - - 0 1";
+    expect(readChatMove("NF3", START)).toBe("g1f3");
+    expect(readChatMove("E2E4", START)).toBe("e2e4");
+    expect(readChatMove("a7a8b", "4k3/P7/8/8/8/8/8/4K3 w - - 0 1")).toBe("a7a8b");
+    expect(readChatMove("a7a8d", "4k3/P7/8/8/8/8/8/4K3 w - - 0 1")).toBe("a7a8q");
+    expect(readChatMove("QXH2", qh)).toBe("h1h2");
+    expect(readChatMove("Queen takes H2", qh)).toBe("h1h2");
+    expect(readChatMove("Q takes h2", qh)).toBe("h1h2");
+    expect(readChatMove("R D5", "3rk3/8/8/8/8/8/8/3RK3 w - - 0 1")).toBe("d1d5");
+    expect(readChatMove("KE2", "8/8/8/8/8/8/8/4K2k w - - 0 1")).toBe("e1e2");
+    expect(readChatMove("King E2", "8/8/8/8/8/8/8/4K2k w - - 0 1")).toBe("e1e2");
+    expect(readChatMove("e4 or d4", START)).toBeNull();
+    // Two knights reach c3: no guess.
+    expect(readChatMove("Nc3", "k7/8/8/8/8/8/8/1N1NK3 w - - 0 1")).toBeNull();
+    expect(readChatMove("knight c3", "k7/8/8/8/8/8/8/1N1NK3 w - - 0 1")).toBeNull();
+  });
+
   it("reads English, German and coordinate notation", () => {
     expect(readChatMove("e4", START)).toBe("e2e4");
     expect(readChatMove("Nf3", START)).toBe("g1f3");

@@ -58,6 +58,8 @@ export function judgeMove(fenBefore: string, uci: string, parentLines: PvLine[],
     const keep = side === "white" ? Math.max : Math.min;
     move.win_chance_after = keep(move.win_chance_after, move.win_chance_before);
   }
+  // A listed alternative keeps the same search's gap, so its accuracy matches its badge.
+  else if ((move.multi_pvs ?? []).some((l) => l.pv[0] === uci)) move.win_chance_after = side === "white" ? move.win_chance_before - wpl : move.win_chance_before + wpl;
   classifyMove(move, wpl, side, move.multi_pvs, null);
   return move;
 }

@@ -29,6 +29,8 @@ const opt = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const dry = flag("dry") || env.SOCIAL_DRY_RUN === "1";
+// Timed runs (GitHub's schedule or the hourly Vercel kick in api/social-tick.ts) obey slots and the daily draft batch.
+const timed = env.GITHUB_EVENT_NAME === "schedule" || env.SOCIAL_TIMED === "1";
 const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
 
 function github(): GitHub | null {
@@ -143,7 +145,7 @@ async function draftCmd(): Promise<void> {
     // Unreviewed drafts pile up when Tim is away: stop instead of flooding the queue.
     const waiting = all.filter((i) => i.state === "open" && !i.labels.some((l) => l.name === APPROVED || l.name === FAILED)).length;
     // The second morning cron is a fallback for a dropped first one: one draft batch a day.
-    if (env.GITHUB_EVENT_NAME === "schedule" && all.some((i) => i.created_at.startsWith(new Date().toISOString().slice(0, 10)))) return console.log("Drafts made today already.");
+    if (timed && all.some((i) => i.created_at.startsWith(new Date().toISOString().slice(0, 10)))) return console.log("Drafts made today already.");
     const max = num(env.SOCIAL_MAX_OPEN_DRAFTS, 6);
     if (waiting >= max) {
       console.log(`${waiting} drafts wait for review (max ${max}); no new drafts today.`);
@@ -213,7 +215,7 @@ async function publishCmd(): Promise<void> {
   const gh = github();
   if (!gh) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY are needed");
   const posted = await gh.issues(POSTED, "all");
-  if (env.GITHUB_EVENT_NAME === "schedule") {
+  if (timed) {
     // GitHub starts scheduled runs hours late or drops them, so a late run still posts a slot that is due.
     const now = new Date();
     const today = posted.filter((p) => (p.closed_at ?? "").startsWith(now.toISOString().slice(0, 10))).length;
@@ -289,12 +291,14 @@ async function publishCmd(): Promise<void> {
   if (dry) return;
   const lines = Object.entries(done).map(([pf, url]) => `- ${pf}: ${url}`);
   await gh.call("POST", `/issues/${target.number}/comments`, { body: `Gepostet:\n${lines.join("\n") || "- (nichts)"}${errors.length ? `\n\nFehler:\n${errors.map((e) => `- ${e}`).join("\n")}` : ""}\n\n${postedMarker(done)}` });
-  if (errors.length) {
-    // Stays open with "freigegeben": the next slot retries only the failed platforms.
+  if (errors.length && !Object.keys(done).length) {
+    // Nothing went out: stays open with "freigegeben", the next slot retries.
     await gh.call("POST", `/issues/${target.number}/labels`, { labels: [FAILED] });
     throw new Error(`#${target.number}: ${errors.join(" | ")}`);
   }
-  await gh.call("PATCH", `/issues/${target.number}`, { state: "closed", labels: [LABEL, POSTED] });
+  // Posted somewhere: the slot is used and the queue moves on, so one broken platform cannot block every later post.
+  await gh.call("PATCH", `/issues/${target.number}`, { state: "closed", labels: errors.length ? [LABEL, POSTED, FAILED] : [LABEL, POSTED] });
+  if (errors.length) throw new Error(`#${target.number} posted, but failed on: ${errors.join(" | ")}`);
 }
 
 // ---------------------------------------------------------------- refresh ----
