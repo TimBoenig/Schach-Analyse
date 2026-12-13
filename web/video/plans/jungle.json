@@ -1,0 +1,58 @@
+{
+ "about": "The jungle, 16 s story: eyes open in the dark around the lone king and the pack leaps in (hook), the whole jungle comes, their queen waits before the light, the stand-off, one move throws them all, the queen bursts, the address.",
+ "shots": [
+  {
+   "shot": "ambush",
+   "look": "jungle",
+   "piece": "king",
+   "text": "Something is watching; your king",
+   "seconds": 2.4
+  },
+  {
+   "shot": "army",
+   "look": "jungle",
+   "piece": "king",
+   "text": "The whole jungle; came for him",
+   "seconds": 1.8
+  },
+  {
+   "shot": "eclipse",
+   "look": "jungle",
+   "piece": "queen",
+   "hero": "king",
+   "text": "Their queen; never hunts alone",
+   "seconds": 2.0
+  },
+  {
+   "shot": "standoff",
+   "look": "jungle",
+   "piece": "king",
+   "hero": "queen",
+   "text": "Kings; do not run",
+   "seconds": 2.2
+  },
+  {
+   "shot": "ripple",
+   "look": "jungle",
+   "piece": "king",
+   "text": "One move",
+   "seconds": 2.2
+  },
+  {
+   "shot": "shatter",
+   "look": "jungle",
+   "piece": "queen",
+   "hero": "king",
+   "text": "The jungle; went quiet",
+   "seconds": 2.0
+  },
+  {
+   "shot": "portal",
+   "look": "jungle",
+   "piece": "king",
+   "offset": 1.9,
+   "text": "Survive your next game; endgameking.com",
+   "seconds": 3.4
+  }
+ ]
+}
