@@ -1,7 +1,7 @@
 // Queue order: explicit requests first, otherwise the newest played games.
 import { describe, expect, it } from "vitest";
 
-import { mergeQueue, pickBackgroundGames, type BackgroundGame } from "../../src/domain/analysisQueue";
+import { backgroundToKeepOff, mergeQueue, pickBackgroundGames, type BackgroundGame } from "../../src/domain/analysisQueue";
 
 const played: Record<string, number | null> = { old: 1, mid: 2, new: 3, newest: 4, undated: null };
 const at = (id: string) => played[id];
@@ -51,5 +51,13 @@ describe("background analysis selection", () => {
     [{ own: false, friends: false, skipBullet: false }, []],
   ])("queues only unanalysed games of the enabled groups (%o)", (opts, want) => {
     expect(pickBackgroundGames(games, opts)).toEqual(want);
+  });
+});
+
+describe("backgroundToKeepOff", () => {
+  it("keeps background analysis off only on devices that analysed before and never chose", () => {
+    expect(backgroundToKeepOff(false, { own: undefined, friends: undefined })).toEqual([]);
+    expect(backgroundToKeepOff(true, { own: undefined, friends: true })).toEqual(["own"]);
+    expect(backgroundToKeepOff(true, { own: false, friends: undefined })).toEqual(["friends"]);
   });
 });

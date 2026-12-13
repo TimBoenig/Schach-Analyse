@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { backgroundAnalyze, resumeQueue, subscribeQueue } from "../app/analysisService";
 import { refreshFriends } from "../app/players";
+import { autoImportOwn } from "../app/accountImport";
 import { repairOpeningNames } from "../app/openingNames";
 import { repairGames } from "../app/repairGames";
 import { getSetting, listGames, onDataChanged } from "../storage/db";
@@ -201,7 +202,8 @@ export function App() {
           .then(() => repairOpeningNames())
           .catch(() => 0)
           .then(() => resumeQueue())
-          // Friends' new games first, so the background analysis below sees them.
+          // New own and friends' games first, so the background analysis below sees them.
+          .then(() => autoImportOwn().catch(() => undefined))
           .then(() => refreshFriends().catch(() => 0))
           .then(() => backgroundAnalyze())
           .catch(() => undefined),

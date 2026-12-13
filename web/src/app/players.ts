@@ -163,6 +163,9 @@ const MONTH_MS = 30 * 86_400_000;
 const tried = new Map<string, number>();
 let running: Promise<number> | null = null;
 
+/** Setting keys: fetch new own / friends' games by themselves when the app opens (on by default). */
+export const AUTO_IMPORT_KEYS = { own: "import.auto.own", friends: "import.auto.friends" } as const;
+
 /** The shown friends with an online account whose games are due for a reload. */
 export function staleFriends(players: TrackedPlayer[], now: number): TrackedPlayer[] {
   return rankedFriends(players).filter(
@@ -177,6 +180,7 @@ export function staleFriends(players: TrackedPlayer[], now: number): TrackedPlay
 export function refreshFriends(now = Date.now()): Promise<number> {
   running ??= (async () => {
     if (typeof navigator !== "undefined" && navigator.onLine === false) return 0;
+    if (!(await getSetting<boolean>(AUTO_IMPORT_KEYS.friends, true))) return 0;
     const due = staleFriends(await loadPlayers(), now);
     if (!due.length) return 0;
     for (const p of due) tried.set(p.id, now);
