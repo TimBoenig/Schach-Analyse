@@ -1,0 +1,14 @@
+{
+  "about": "The deep, 16 s story: a king sinks to the seabed among wrecked pieces (hook), their queen's shadow glides over the light, the shoal closes in, one move throws them all, he shoots back up to the surface, the queen bursts, the address.",
+  "seconds": 16,
+  "words": { "site": "endgameking.com", "look": "deep" },
+  "beats": [
+    { "shot": "sink", "look": "{look}", "piece": "king", "text": ["Down a queen; and still sinking", "This king is lost; or is he"], "seconds": 2.4 },
+    { "shot": "lurk", "look": "{look}", "piece": "king", "hero": "queen", "text": ["Their queen; was right above him", "Something big; was still up there"], "seconds": 2.2 },
+    { "shot": "shoal", "look": "{look}", "piece": "king", "text": ["Then every piece; closed in", "They all came; to finish it"], "seconds": 2.4 },
+    { "shot": "ripple", "look": "{look}", "piece": "king", "text": ["One move", "He found; one move"], "seconds": 2 },
+    { "shot": "rise", "look": "{look}", "piece": "king", "text": ["And he came back up", "From minus nine; to the surface"], "seconds": 2.2 },
+    { "shot": "shatter", "look": "{look}", "piece": "queen", "hero": "king", "text": ["She; went under", "And their queen; went under"], "seconds": 1.8 },
+    { "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": ["Find the move that saves you; {site}", "Never drown in a lost game; {site}"], "seconds": 3.2 }
+  ]
+}
