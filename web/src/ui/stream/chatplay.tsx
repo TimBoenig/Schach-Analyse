@@ -45,7 +45,7 @@ export function parseChatPlayQuery(query: string): ChatPlayConfig {
   const q = new URLSearchParams(query.replace(/^\?/, ""));
   const room = (q.get("room") ?? "").toLowerCase();
   const secs = Number(q.get("secs"));
-  return { room: validRoom(room) ? room : "", windowMs: (Number.isFinite(secs) && secs >= 8 && secs <= 90 ? Math.round(secs) : 20) * 1000, demo: q.get("demo") === "1" };
+  return { room: validRoom(room) ? room : "", windowMs: (Number.isFinite(secs) && secs >= 8 && secs <= 90 ? Math.round(secs) : 30) * 1000, demo: q.get("demo") === "1" };
 }
 
 /** The vote bars show moves the way viewers type them. */
