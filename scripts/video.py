@@ -213,7 +213,7 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
         pool = rng.sample(opts, len(opts))
         for i in range(rng.randint(*take) if isinstance(take, list) else take):
             s = dict(pool[i % len(pool)])
-            for key in ("text", "piece", "hero", "look"):
+            for key in ("text", "piece", "hero", "look", "fx"):
                 if isinstance(s.get(key), list):
                     s[key] = rng.choice(s[key])
             for key, v in s.items():

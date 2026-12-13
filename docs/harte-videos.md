@@ -1,0 +1,31 @@
+# Harte Videos: wenig Text, kein Story-Zwang
+
+Tims Maßstab (2026-12-13): das Duell-Video mit den beiden Riesen (Mann und Katze mit Laseraugen) war stark, nur die Hook war schwach, viele haben in den ersten Sekunden weggewischt. Videos mit viel Text wirken nach KI und werden weggewischt. Eine episch aussehende Partie reicht, eine Geschichte ist nicht nötig.
+
+## Regeln
+
+1. **Der Höhepunkt kommt zuerst.** Bild 0 ist schon ein Treffer: Strahlen, die sich in der Mitte treffen, Strobe-Chaos, ein Gesicht, das in die Kamera aufflammt, oder eine Figur, die das Brett wegschleudert. Kein Aufbau, kein ruhiges Gesicht, kein stehender König mit Text.
+2. **Der Drop liegt auf Bild 0.** Song mit `--on-beats --song-at DROP` starten (bei Tims `duel/sound.mp3`: 9.76 s). Die ersten 0,6 s sind dann so laut wie der Rest (gemessen: -15 dB gegen -14 dB im Schnitt).
+3. **Kein Text außer der Adresse.** Höchstens zwei Wörter, wenn sie die Hook tragen (z. B. "10 on 1"). Keine Erklärzeilen, keine Story-Sätze, keine Emojis.
+4. **Schnitt auf dem halben oder ganzen Beat.** Gesichter je 0,5 s (halber Takt bei 115 BPM), Züge je ein Beat, nur Höhepunkte länger (Opfer 4 Beats, Strahlen 5).
+5. **Länge 11 bis 16 s.** Ende: endgameking.com 2 bis 3 s.
+6. **Das Meme wiederverwenden.** Die beiden Riesen mit glühenden Augen sind der Wiedererkennungswert; Tims Bilder dafür über `"pictures"` im Plan (Projektordner `videos/3d-promo/duel/`).
+
+## So geht ein neues Video
+
+    python scripts/video.py new hart --seed N --out ORDNER/name.mp4   # Plan würfeln, Storyboard lesen
+    # Tims Bilder: "pictures" aus duel-pictures.json in den gespeicherten Plan kopieren, a.png/b.png daneben
+    python scripts/video.py render ORDNER/name.json --music sound.mp3 --on-beats --song-at 9.76 --out ORDNER/name.mp4
+
+Jeder Seed ist ein anderer Schnitt (Hook aus drei Varianten, 2 bis 4 Blicke, 3 bis 5 Züge, Strahlen oder Laser). Ohne Gesichter: Plan `hart-epic` (Weltbild mono, Bibliotheks-Shots) oder `hart-hunt` (eine durchgehende Szene).
+
+## Experimente vom 2026-12-13
+
+| Video | Hook in Bild 0 | Einschätzung |
+|---|---|---|
+| 1-climax-first | Strahlen treffen sich, Schockwelle | stärkste Hook: Meme und Action sofort |
+| 2-stare-down | beide Gesichter flammen auf, Schnitt jeden halben Beat | Meme sofort, aber erst nach 2 s Bewegung auf dem Brett |
+| 3-epic-game | Dame landet, das Brett fliegt weg | gut ohne Gesichter, weniger Wiedererkennung |
+| 4-hunt | König steht, "10 on 1" | schwächste Hook: die erste Sekunde ist ruhig |
+
+Die Einschätzung ist meine Vermutung aus Standbildern, nicht gemessen. Entscheidend sind die TikTok-Zahlen (Anteil nach 3 s).
