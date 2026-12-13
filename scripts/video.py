@@ -128,6 +128,8 @@ STYLE: dict[str, tuple] = {
     "detail": ((0, 2), "library shots: shadows, light on the board, dust and backdrop life: 0 = bare, 1 = default, 2 = dense"),
     "count": ((1, 400), "library shots: how many pieces the crowd has"),
     "cam": ("cams", "camera hits and hard transitions, several with spaces, e.g. cam=\"crash shake\" (see the list below)"),
+    "trail": (["fire", "lightning", "ice", "aura", "smoke", "sparks", "laser", "shock", "void", "gold", "all"],
+              "element effects on the moving hero, several with spaces, \"all\" = on every moving piece, e.g. trail=\"fire all\" (see the list below)"),
 }
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 CAMFX = WEB / "video" / "camfx.ts"
@@ -144,6 +146,8 @@ def style_errors(opts: dict, where: str) -> list[str]:
         kind = STYLE.get(key, (None,))[0]
         if isinstance(kind, tuple) and not (isinstance(v, (int, float)) and not isinstance(v, bool) and kind[0] <= v <= kind[1]):
             errs.append(f"{where}: \"{key}\" must be a number from {kind[0]} to {kind[1]}")
+        elif isinstance(kind, list) and not (isinstance(v, str) and v.split() and set(v.split()) <= set(kind) and set(v.split()) != {"all"}):
+            errs.append(f"{where}: \"{key}\" must be words from: {', '.join(kind)}")
         elif kind == "colour" and not (isinstance(v, str) and COLOUR.fullmatch(v)):
             errs.append(f"{where}: \"{key}\" must be a colour like \"#ff8800\"")
         elif kind == "colours" and not (isinstance(v, list) and len(v) == 2 and all(isinstance(c, str) and COLOUR.fullmatch(c) for c in v)):
@@ -433,6 +437,11 @@ def selftest() -> None:
         'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, {", ".join(STYLE)}']
     assert plan_errors({"style": {"speed": 9}, "shots": [{"shot": "a", "seconds": 1}]}) == ['style: "speed" must be a number from 0.25 to 4']
     assert parse_style(["speed=1.5", "floor=#ffffff,#202020", "accent=#ff00aa"]) == {"speed": 1.5, "floor": ["#ffffff", "#202020"], "accent": "#ff00aa"}
+    assert plan_errors({"shots": [{"shot": "a", "seconds": 1, "trail": "fire all"}]}) == []
+    assert plan_errors({"shots": [{"shot": "a", "seconds": 1, "trail": "lava"}]})[0].startswith('shot 1: "trail" must be words from: fire')
+    assert plan_errors({"shots": [{"shot": "a", "seconds": 1, "trail": "all"}]}) != []
+    src_el = (DIRECTOR.parent / "elements.ts").read_text(encoding="utf-8")
+    assert re.findall(r"^  (\w+): \{\n    doc:", src_el, re.M) == STYLE["trail"][0][:-1], "trail words and ELEMENTS in elements.ts must match"
     src_ts = DIRECTOR.read_text(encoding="utf-8")
     assert all(f"  {k}?: " in src_ts for k in STYLE), "STYLE and PlanShot in director.ts must name the same options"
     assert len(cams()) >= 8 and plan_errors({"shots": [{"shot": "a", "seconds": 1, "cam": "crash shake"}]}) == []
@@ -642,9 +651,12 @@ def main() -> int:
     if args.command == "options":
         print("Style options: per shot in a plan or recipe, for a whole video in its \"style\": {...}, or on the command line as --style NAME=VALUE.")
         for key, (kind, doc) in STYLE.items():
-            print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else 'names' if kind == 'cams' else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
+            print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else 'names' if kind == 'cams' else 'words' if isinstance(kind, list) else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
         print("Camera effects (cam), on every beat when the shot has \"beat\" (--on-beats fills it in), else once at the cut:")
         for name, doc in cams().items():
+            print(f"  {name:9} {doc}")
+        print("Element effects (trail), on the hero or with \"all\" on every piece that moves:")
+        for name, doc in re.findall(r'^  (\w+): \{\n    doc: "([^"]*)"', (DIRECTOR.parent / "elements.ts").read_text(encoding="utf-8"), re.M):
             print(f"  {name:9} {doc}")
         print("Also per shot: look (the world, in recipes --set look=...), who (b = black is the hero), piece, hero, text, seconds, offset.")
         return 0
