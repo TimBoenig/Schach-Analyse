@@ -99,7 +99,7 @@ export function HeroStage() {
       <div class="ld-reel-bar">
         <div class="ld-reel-clips" role="tablist" aria-label={t("Kurzfilme")}>
           {SCENES.map((s, i) => (
-            <button key={s.id} role="tab" aria-selected={i === scene} class={i === scene ? "on" : ""} onClick={() => goScene(i)}>
+            <button key={s.id} role="tab" aria-label={s.title} aria-selected={i === scene} class={i === scene ? "on" : ""} onClick={() => goScene(i)}>
               <span class="ld-reel-name">{s.title}</span>
               <span class="ld-reel-prog">
                 <span style={{ width: i < scene ? "100%" : i === scene ? `${(frame / (frames.length - 1)) * 100}%` : "0%" }} />

@@ -48,13 +48,13 @@ const SOURCE = "https://support.chess.com/en/articles/8584089-how-does-game-revi
 function Mark({ v }: { v: Cell }) {
   if (typeof v === "string") return <span class="ld-cmp-text">{v}</span>;
   return v ? (
-    <span class="ld-cmp-yes" aria-label={t("ja")}>
+    <span class="ld-cmp-yes" role="img" aria-label={t("ja")}>
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d="M3.5 8.5l3 3 6-7" />
       </svg>
     </span>
   ) : (
-    <span class="ld-cmp-no" aria-label={t("nein")}>
+    <span class="ld-cmp-no" role="img" aria-label={t("nein")}>
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d="M4 8h8" />
       </svg>
