@@ -12,6 +12,8 @@ import { ALL, IVORY, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
 import { drawSoft } from "../src/ui/studio/motion/soft3d";
 import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
 
+import { mateShots } from "./mates";
+
 export interface PlanShot {
   shot: string;
   text?: string;
@@ -32,6 +34,8 @@ export interface PlanShot {
   count?: number;
   /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
   fx?: string;
+  /** Shot "kingfall": how the king falls: "glass", "lightning", "abyss", "crown", "timestop", "meteor", "slice", "ash" (web/video/mates.ts). */
+  mate?: string;
   // ---- style: every option below may also stand in the plan's "style" as the default for all its shots.
   /** Tempo: 2 plays the shot's animation twice as fast (0.25 to 4). */
   speed?: number;
@@ -2857,6 +2861,7 @@ const LIBRARY: Record<string, Shot> = {
   },
 };
 Object.assign(SHOTS, LIBRARY);
+Object.assign(SHOTS, mateShots({ ctx, lens, stage, pieces, sidesOf, words, glow, white, shake, speed, vignette, slam, line3 }));
 
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];

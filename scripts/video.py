@@ -180,8 +180,10 @@ def plan_errors(plan: dict, names: set[str] | None = None) -> list[str]:
         if not isinstance(s.get("text", ""), str):
             errs.append(f"shot {i}: \"text\" must be text")
         errs += style_errors(s, f"shot {i}")
-    if not isinstance(plan.get("style", {}), dict) or set(plan.get("style", {})) - set(STYLE) - {"look", "who", "piece", "hero"}:
-        errs.append(f"\"style\" may only hold: look, who, piece, hero, {', '.join(STYLE)}")
+        if "mate" in s and s["mate"] not in mates():
+            errs.append(f"shot {i}: \"mate\" must be one of: {', '.join(mates())}")
+    if not isinstance(plan.get("style", {}), dict) or set(plan.get("style", {})) - set(STYLE) - {"look", "who", "piece", "hero", "mate"}:
+        errs.append(f"\"style\" may only hold: look, who, piece, hero, mate, {', '.join(STYLE)}")
     else:
         errs += style_errors(plan.get("style", {}), "style")
     pics = plan.get("pictures", {})
@@ -213,7 +215,7 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
         pool = rng.sample(opts, len(opts))
         for i in range(rng.randint(*take) if isinstance(take, list) else take):
             s = dict(pool[i % len(pool)])
-            for key in ("text", "piece", "hero", "look"):
+            for key in ("text", "piece", "hero", "look", "mate"):
                 if isinstance(s.get(key), list):
                     s[key] = rng.choice(s[key])
             for key, v in s.items():
@@ -237,7 +239,7 @@ def story(plan: dict) -> str:
     """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
     t, lines = 0.0, []
     for s in plan["shots"]:
-        extra = " ".join([str(s[k]) for k in ("who", "piece", "hero", "look", "fx", "text") if s.get(k)] + [f"{k}={s[k]}" for k in STYLE if k in s])
+        extra = " ".join([str(s[k]) for k in ("who", "piece", "hero", "look", "mate", "fx", "text") if s.get(k)] + [f"{k}={s[k]}" for k in STYLE if k in s])
         lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
         t += s["seconds"]
     return "\n".join(lines + [f"{t:5.1f} s  end"])
@@ -251,10 +253,17 @@ def catalogue() -> dict[str, str]:
         out[name] = f"{c}  [text: {d}]" if fn == "m" else b
     for doc, name in re.findall(r"^  // (.*)\n  (\w+): \(age", (WEB / "video/director.ts").read_text(encoding="utf-8"), re.M):
         out[name] = doc
+    out.update({f"kingfall mate={name}": doc for name, doc in mates().items()})
     return out
 
 
+def mates() -> dict[str, str]:
+    """The ways the king falls in shot "kingfall", with what each shows (the comment over each in web/video/mates.ts)."""
+    return dict((name, doc) for doc, name in re.findall(r"^  // (.*)\n  (\w+): \(k, s\)", MATES.read_text(encoding="utf-8"), re.M))
+
+
 DIRECTOR = WEB / "video" / "director.ts"
+MATES = WEB / "video" / "mates.ts"
 SHADES = " .:-=+*#%@"
 
 
@@ -418,9 +427,12 @@ def selftest() -> None:
     styled = {"style": {"speed": 1.5, "tint": "#ff8800", "floor": ["#ffffff", "#202020"], "look": "ice"}, "shots": [{"shot": "a", "seconds": 1, "zoom": 1.4, "heroColor": "#ffd76a"}]}
     assert plan_errors(styled) == []
     assert plan_errors({"style": {"speed": 9, "wobble": 1}, "shots": [{"shot": "a", "seconds": 1, "tint": "red", "floor": ["#fff"]}]}) == [
-        'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, {", ".join(STYLE)}']
+        'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, mate, {", ".join(STYLE)}']
     assert plan_errors({"style": {"speed": 9}, "shots": [{"shot": "a", "seconds": 1}]}) == ['style: "speed" must be a number from 0.25 to 4']
     assert parse_style(["speed=1.5", "floor=#ffffff,#202020", "accent=#ff00aa"]) == {"speed": 1.5, "floor": ["#ffffff", "#202020"], "accent": "#ff00aa"}
+    assert len(mates()) >= 6 and "glass" in mates()
+    assert plan_errors({"style": {"mate": "ash"}, "shots": [{"shot": "kingfall", "seconds": 2, "mate": "glass"}]}) == []
+    assert plan_errors({"shots": [{"shot": "kingfall", "seconds": 2, "mate": "boom"}]}) == [f'shot 1: "mate" must be one of: {", ".join(mates())}']
     src_ts = DIRECTOR.read_text(encoding="utf-8")
     assert all(f"  {k}?: " in src_ts for k in STYLE), "STYLE and PlanShot in director.ts must name the same options"
     assert build({"words": {"v": "1.5"}, "style": {"detail": 2}, "beats": [{"shot": "army", "speed": "{v}", "accent": "#ff00aa", "seconds": 1}]}, 1) == {"style": {"detail": 2}, "shots": [{"shot": "army", "speed": 1.5, "accent": "#ff00aa", "seconds": 1}]}
@@ -577,6 +589,7 @@ def main() -> int:
     ap.add_argument("--hero", help="try: the second piece of a library shot")
     ap.add_argument("--look", help="try: the world of a library shot (night, dusk, ice, fire, neon, mono, space, xmas, jungle, retro, deep, stadium)")
     ap.add_argument("--count", type=int, help="try: how many pieces a library shot's crowd has")
+    ap.add_argument("--mate", help="try: how the king falls in shot kingfall (see `video.py shots mate`)")
     ap.add_argument("--text", help="try: the shot's text")
     ap.add_argument("--frames", type=int, default=4, help="try: how many frames to report")
     ap.add_argument("--selftest", action="store_true")
@@ -605,7 +618,7 @@ def main() -> int:
         if not args.plan:
             sys.exit("Which shot? See `video.py shots`.")
         secs = args.seconds or 2.0
-        shot = {"shot": args.plan, "seconds": secs, **parse_style(args.style), **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("hero", args.hero), ("look", args.look), ("count", args.count), ("text", args.text)) if v}}
+        shot = {"shot": args.plan, "seconds": secs, **parse_style(args.style), **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("hero", args.hero), ("look", args.look), ("count", args.count), ("mate", args.mate), ("text", args.text)) if v}}
         n = max(1, args.frames)
         times = [round(0.1 + i * (secs - 0.15) / max(1, n - 1), 3) for i in range(n)]
         server = start_server(args.base)
@@ -627,7 +640,8 @@ def main() -> int:
         print("Style options: per shot in a plan or recipe, for a whole video in its \"style\": {...}, or on the command line as --style NAME=VALUE.")
         for key, (kind, doc) in STYLE.items():
             print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
-        print("Also per shot: look (the world, in recipes --set look=...), who (b = black is the hero), piece, hero, text, seconds, offset.")
+        print("Also per shot: look (the world, in recipes --set look=...), who (b = black is the hero), piece, hero, text, seconds, offset;\n"
+              "shot kingfall also takes mate (how the king falls, `video.py shots mate`), in recipes a list rolls one.")
         return 0
 
     if args.command == "shots":
