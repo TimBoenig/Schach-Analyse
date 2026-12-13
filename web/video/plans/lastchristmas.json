@@ -1,0 +1,58 @@
+{
+ "about": "Last Christmas, 17 s story in the Christmas world, silent: lay the song under it with --music SONG.mp3 --on-beats (shot lengths are whole beats at 107 BPM). A gift shakes and opens on the queen you gave away last year (hook), they all come for her, their king waits, this year she sees it, clears the board, the king bursts, the address.",
+ "shots": [
+  {
+   "shot": "gift",
+   "look": "xmas",
+   "piece": "queen",
+   "text": "Last Christmas; you gave away your queen",
+   "seconds": 2.8
+  },
+  {
+   "shot": "army",
+   "look": "xmas",
+   "piece": "queen",
+   "text": "The very next move; they all came",
+   "seconds": 2.2
+  },
+  {
+   "shot": "eclipse",
+   "look": "xmas",
+   "piece": "king",
+   "hero": "queen",
+   "text": "This year; same trap",
+   "seconds": 2.2
+  },
+  {
+   "shot": "standoff",
+   "look": "xmas",
+   "piece": "queen",
+   "hero": "king",
+   "text": "But this year; she is ready",
+   "seconds": 2.2
+  },
+  {
+   "shot": "ripple",
+   "look": "xmas",
+   "piece": "queen",
+   "text": "One move; the whole board",
+   "seconds": 2.2
+  },
+  {
+   "shot": "shatter",
+   "look": "xmas",
+   "piece": "king",
+   "hero": "queen",
+   "text": "Merry Checkmas",
+   "seconds": 2.2
+  },
+  {
+   "shot": "portal",
+   "look": "xmas",
+   "piece": "queen",
+   "offset": 1.9,
+   "text": "Check your games free; endgameking.com",
+   "seconds": 3.4
+  }
+ ]
+}

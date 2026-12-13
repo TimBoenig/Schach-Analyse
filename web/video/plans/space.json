@@ -1,0 +1,65 @@
+{
+ "about": "Chess in space, 17 s story: pieces float without gravity before a ringed planet (hook), the king of the galaxy before the light, one pawn against the fleet, the stand-off, the promotion, gravity returns and clears the board, the king bursts, the address. The same story plays in any world with --set look=jungle|xmas|fire ...",
+ "shots": [
+  {
+   "shot": "zerog",
+   "look": "space",
+   "piece": "pawn",
+   "text": "Chess in space; no gravity. no rules.",
+   "seconds": 2.6
+  },
+  {
+   "shot": "eclipse",
+   "look": "space",
+   "piece": "king",
+   "hero": "pawn",
+   "text": "Then he arrived; the king of the galaxy",
+   "seconds": 2.0
+  },
+  {
+   "shot": "army",
+   "look": "space",
+   "piece": "pawn",
+   "text": "His fleet; one pawn",
+   "seconds": 1.8
+  },
+  {
+   "shot": "standoff",
+   "look": "space",
+   "piece": "pawn",
+   "hero": "king",
+   "text": "One square left",
+   "seconds": 2.2
+  },
+  {
+   "shot": "portal",
+   "look": "space",
+   "piece": "queen",
+   "text": "Promoted; at light speed",
+   "seconds": 1.7
+  },
+  {
+   "shot": "ripple",
+   "look": "space",
+   "piece": "queen",
+   "text": "Gravity; is back",
+   "seconds": 2.2
+  },
+  {
+   "shot": "shatter",
+   "look": "space",
+   "piece": "king",
+   "hero": "queen",
+   "text": "Checkmate; galaxy saved",
+   "seconds": 1.8
+  },
+  {
+   "shot": "portal",
+   "look": "space",
+   "piece": "queen",
+   "offset": 1.9,
+   "text": "Your games hide moves like this; endgameking.com",
+   "seconds": 2.7
+  }
+ ]
+}
