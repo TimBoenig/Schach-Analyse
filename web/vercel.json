@@ -10,6 +10,75 @@
       "path": "/api/social-cron",
       "schedule": "15 4 * * *"
     }
+,
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 6 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 7 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 8 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 9 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 10 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 11 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 12 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 13 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 14 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 15 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 16 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 17 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 18 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 19 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 20 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 21 * * *"
+    },
+    {
+      "path": "/api/social-tick",
+      "schedule": "5 22 * * *"
+    }
   ],
   "rewrites": [
     {
