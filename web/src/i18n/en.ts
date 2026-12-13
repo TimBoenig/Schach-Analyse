@@ -5511,6 +5511,7 @@ export const EN: Record<string, string> = {
   "Neuer Code": "New code",
   "Brett (Browser-Quelle 1080 x 1920 oder im Handy öffnen)": "Board (browser source 1080 x 1920, or open it on your phone)",
   "Vorschau mit Test-Chat": "Preview with test chat",
+  "Endszene zum Schluss (eigene Szene, gleicher Browser wie das Brett)": "End scene for the finish (own scene, same browser as the board)",
   "Eingabe für dich oder einen Helfer (Züge von Hand)": "Input for you or a helper (moves by hand)",
   "So kommt das Brett zu TikTok": "How the board gets to TikTok",
   "Vom PC mit TikTok LIVE Studio oder OBS: Brett-Adresse als Browser-Quelle (Link-Quelle) mit 1080 x 1920 einfügen, Stream im Hochformat.": "From a PC with TikTok LIVE Studio or OBS: add the board address as a browser source (link source) at 1080 x 1920 and stream in portrait.",
