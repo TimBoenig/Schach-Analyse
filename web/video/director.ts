@@ -30,6 +30,8 @@ export interface PlanShot {
   hero?: string;
   /** Library shots: how many pieces the crowd has. */
   count?: number;
+  /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
+  fx?: string;
   // ---- style: every option below may also stand in the plan's "style" as the default for all its shots.
   /** Tempo: 2 plays the shot's animation twice as fast (0.25 to 4). */
   speed?: number;
@@ -2368,6 +2370,138 @@ const LIBRARY: Record<string, Shot> = {
     vignette(t < 0 ? 0.85 : 0.55);
     words(text, age, -1, l.accent, -H * 0.3);
   },
+  // One scene, one action, cut on its beats: a pack leaps in around the hero; it jumps from piece to piece and bursts one per beat (the count of those left
+  // punches in), the last four rush it and one slam throws them, the giant stomps closer, the hero leaps at its head and it bursts; address ("hook; address").
+  hunt: (age, _life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const b = shot.beat ?? 0.4;
+    const n = Math.max(5, shot.count ?? 10);
+    const m = n - 4;
+    const R = 3.3;
+    const spot = (j: number): [number, number] => [Math.sin((j / n) * TAU + 0.3) * R, Math.cos((j / n) * TAU + 0.3) * R];
+    // Singles die in an order that jumps across the ring; the rest rush.
+    const order = Array.from({ length: n }, (_, i) => (i * 3) % n).filter((j, i, a) => a.indexOf(j) === i);
+    for (let j = 0; order.length < n; j++) if (!order.includes(j)) order.push(j);
+    const hookEnd = 4 * b;
+    const L = (i: number) => hookEnd + (i + 1) * b;
+    const rushFrom = L(m - 1) + b / 2;
+    const slamAt = L(m) + b;
+    const stomp = (i: number) => slamAt + (i + 1) * b;
+    const leapAt = stomp(2);
+    const hit = leapAt + b;
+    const end = hit + 2 * b;
+    const QZ = (t: number) => 9.5 - 1.5 * clamp((t - slamAt) / b) - 1.5 * clamp((t - stomp(0)) / b) - 1.5 * clamp((t - stomp(1)) / b);
+    // The hero: rests half a beat on every square it took, then flies half a beat to the next.
+    const stops: [number, number, number][] = [[0, 0, 0], ...order.slice(0, m).map((j, i): [number, number, number] => [L(i), ...spot(j)]), [L(m), 0, 0]];
+    let hx = 0, hy = 0, hz = 0, fly = 0, hyaw = Math.PI;
+    for (let i = 1; i < stops.length; i++) {
+      const k = clamp((age - (stops[i][0] - b / 2)) / (b / 2));
+      if (k <= 0) break;
+      const [, x0, z0] = stops[i - 1];
+      const [, x1, z1] = stops[i];
+      hx = x0 + (x1 - x0) * k; hz = z0 + (z1 - z0) * k; hy = 1.8 * Math.sin(k * Math.PI); fly = k < 1 ? 1 : 0;
+      hyaw = Math.atan2(x1 - x0, z1 - z0);
+    }
+    if (age > slamAt - b * 0.3 && age < slamAt) hy = 1.2 * (1 - (slamAt - age) / (b * 0.3)) ** 0.5 * ((slamAt - age) / (b * 0.3)) * 4;
+    if (age > leapAt) {
+      const k = clamp((age - leapAt) / b);
+      const d = clamp((age - hit) / b);
+      hx = 0; hz = (QZ(hit) - 0.6) * k * (1 - d); hy = (7 * k + 2 * Math.sin(k * Math.PI)) * (1 - d * d); fly = d < 1 ? 1 : 0; hyaw = 0;
+    }
+    // Which single is next, and the camera of its half beat of flight plus half beat of burst.
+    const cut = Math.floor((age - hookEnd - b / 2) / b);
+    let cam: Cam;
+    if (age < 2 * b) cam = lookAt(2.6 * Math.sin(0.5 + age * 1.4), 0.55, -2.6 * Math.cos(0.5 + age * 1.4), 0, 1, 0, lens);
+    else if (age < hookEnd + b / 2) cam = lookAt(0.8, 3.6, -6.4 + 0.8 * (age - 2 * b), 0, 1.9, 3, lens);
+    else if (cut < m) {
+      const [, x0, z0] = stops[cut];
+      const [, x1, z1] = stops[cut + 1];
+      const d = Math.hypot(x1 - x0, z1 - z0) || 1;
+      const dx = (x1 - x0) / d, dz = (z1 - z0) / d;
+      const u = age - (hookEnd + b / 2 + cut * b);
+      cam = [
+        () => lookAt(x1 + dx * 2.6 - dz * 0.9, 0.5, z1 + dz * 2.6 + dx * 0.9, x1 - dx * 0.6, 1.2, z1 - dz * 0.6, lens),
+        () => lookAt(x1 + 0.4, 7 - 2 * u, z1 - 2.6, x1, 0.3, z1, lens),
+        () => lookAt((x0 + x1) / 2 - dz * (4.6 - u), 0.6, (z0 + z1) / 2 + dx * (4.6 - u), x1, 0.9, z1, lens),
+      ][cut % 3]();
+    } else if (age < slamAt) {
+      const a = 0.4 + (age - rushFrom) * 1.6;
+      cam = lookAt(5 * Math.sin(a), 1.1, -5 * Math.cos(a), 0, 1.1, 0, lens);
+    } else if (age < slamAt + b) cam = lookAt(0.5, 5.5, -4.6, 0, 0, 0.6, lens);
+    else if (age < leapAt) cam = lookAt(0.8, 0.35, -2.7, 0, 3.4, 4, lens);
+    else if (age < hit) cam = lookAt(9, 2.4, -1, 0, 4.2, 3, lens);
+    else if (age < end) cam = lookAt(1.6 + 0.5 * (age - hit), 0.9, -4.2, 0, 3, 3.6, lens);
+    else cam = lookAt(Math.sin(0.5 + (age - end) * 0.5) * 3.6, 0.45, -Math.cos(0.5 + (age - end) * 0.5) * 3.6, 0, 1.25, 0, lens);
+
+    // What shakes the ground: every landing, the slam, the stomps, the burst.
+    const hits = [...stops.slice(1).map((s) => s[0]), slamAt, stomp(0), stomp(1), stomp(2), hit];
+    const since = Math.min(...hits.map((h) => (age >= h ? age - h : 9)));
+    ctx.save();
+    shake(age, 8 + (age >= slamAt ? 90 : 55) * clamp(1 - since / 0.25));
+    const l = stage(cam, shot);
+    const list: P3[] = [];
+    const chips = (x: number, y: number, z: number, t: number, count: number, seed: number, force: number, size = 1) => {
+      for (let c = 0; c < count; c++) {
+        const a = rnd(c, seed) * TAU;
+        const v = force * (0.5 + rnd(c, seed + 1));
+        const py = y + (2 + 5 * rnd(c, seed + 2)) * t - 6 * t * t;
+        if (py < 0 && t > 1.2) continue;
+        list.push({ type: ALL[c % 6], x: x + Math.cos(a) * v * t, y: Math.max(0, py), z: z + Math.sin(a) * v * t, color: theirs, scale: size * (0.28 + 0.3 * rnd(c, seed + 3)), roll: t * (4 + 8 * rnd(c, seed + 4)), pitch: t * 5 + c, metal: 1 });
+      }
+    };
+    order.forEach((j, i) => {
+      const [x, z] = spot(j);
+      const yaw = Math.atan2(hx - x, hz - z);
+      const type = ALL[1 + (j % 5)];
+      const arrive = clamp((age + 0.25 - (j / n) * 1.4 * b) / 0.25);
+      if (i < m) {
+        const t = age - L(i);
+        if (t >= 0) {
+          slam(cam, x, z, t, 1.3);
+          chips(x, 0.6, z, t, 9, 300 + j * 7, 2.6);
+          return;
+        }
+        slam(cam, x, z, age + 0.25 - (j / n) * 1.4 * b - 0.25, 0.9);
+        list.push({ type, x: x * (1 + 1.6 * (1 - arrive)), y: 2.6 * Math.sin(arrive * Math.PI) + 0.1 * Math.abs(Math.sin(age * 9 + j)), z: z * (1 + 1.6 * (1 - arrive)), color: theirs, scale: 1.2, yaw, roll: (1 - arrive) * 1.1, metal: 1 });
+        return;
+      }
+      // The rush: off fast, then almost frozen in the air above the hero; the slam throws them out.
+      const k = clamp((age - rushFrom) / (slamAt - rushFrom));
+      const near = 1 - 0.62 * (1 - (1 - k) ** 3);
+      const out = Math.max(0, age - slamAt);
+      const far = near + 2.4 * out;
+      if (out > 1.1) return;
+      slam(cam, x, z, age + 0.25 - (j / n) * 1.4 * b - 0.25, 0.9);
+      list.push({ type, x: x * (age < rushFrom ? 1 + 1.6 * (1 - arrive) : far), y: age < rushFrom ? 2.6 * Math.sin(arrive * Math.PI) : 2.2 * Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.6) + 7 * out - 6 * out * out, z: z * (age < rushFrom ? 1 + 1.6 * (1 - arrive) : far), color: theirs, scale: 1.2, yaw, roll: out * 7 + (age < rushFrom ? (1 - arrive) * 1.1 : 0.5 * k), pitch: out * 4, alpha: clamp(2.2 - out * 2), metal: 1 });
+    });
+    for (let i = 0; i < 3; i++) slam(cam, 0, 0, (age - slamAt) * 0.6 - i * 0.1, 2.5 + i * 1.5);
+    // The giant: waits in the trees with burning eyes, then comes one stomp per beat.
+    const qz = QZ(age);
+    const qk = [slamAt, stomp(0), stomp(1)].map((s) => clamp((age - s) / b)).find((k) => k > 0 && k < 1) ?? 0;
+    const big = pieceOf(shot.hero ?? "queen");
+    if (age < hit) {
+      for (let i = 0; i < 3; i++) slam(cam, 0, qz, age - stomp(i), 3.5);
+      list.push({ type: big, x: 0, y: 1.6 * Math.sin(qk * Math.PI), z: qz, color: theirs, scale: 6.5, yaw: Math.PI, pitch: age > stomp(2) ? -0.25 * clamp((age - stomp(2)) / b) : 0, metal: 1 });
+    } else chips(0, 4, qz, age - hit, 70, 900, 4.6, 2.4);
+    const core = project(cam, 0, 7.6, qz);
+    if (core && age < hit) for (const sd of [-1, 1]) {
+      glow(core.x + sd * core.s * 0.45, core.y, core.s * 0.5, "rgba(255,50,25,1)", 0.9);
+      glow(core.x + sd * core.s * 0.45, core.y, core.s * 0.16, "rgba(255,240,200,1)");
+    }
+    if (core && age >= hit) glow(core.x, core.y, core.s * (4 + 14 * (age - hit)), rgba(l.accent, 0.9), clamp(1 - (age - hit) / 0.8));
+    hero(cam, "k", hx, hy, hz, 1.3, age);
+    list.push({ type: pieceOf(shot.piece ?? "king"), x: hx, y: hy, z: hz, color: mine, scale: 1.3, yaw: hyaw, pitch: fly * 0.45, metal: 1 });
+    pieces(cam, list.filter((p) => (p.alpha ?? 1) > 0));
+    ctx.restore();
+    white(clamp(1 - since / (age >= hit ? 0.22 : 0.09)) * (since < 9 ? 1 : 0) * (age >= slamAt ? 1 : 0.7));
+    if (fly) speed(age, l.accent, 0.45);
+    vignette(0.6);
+    const [hook, site] = text.split(";").map((s) => s.trim());
+    const dead = stops.slice(1, m + 1).filter((s) => age >= s[0]).length;
+    const label = age < 2 * b ? hook : age >= end ? `;${site ?? ""}` : age >= slamAt && age < slamAt + b * 0.7 ? "0" : dead && age < slamAt && age - L(dead - 1) < b * 0.6 ? String(n - dead) : "";
+    const from = age >= end ? end - 0.3 : age >= slamAt ? slamAt : dead ? L(dead - 1) : -1;
+    words(label, age, from, l.accent, age >= end ? H * 0.25 : -H * 0.3);
+  },
   // The walk-out: from the dark players' tunnel the hero walks toward the bright arch, past a lane of the other side; hard cut with a flash to the front, low, the floodlights behind it.
   walkout: (age, life, text, shot) => {
     const [mine, theirs] = sidesOf(shot);
@@ -2757,6 +2891,7 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   const own = SHOTS[shot.shot];
   if (own) own(age + off, shot.seconds * pace + off, shot.text ?? "", now);
   else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: now.accent ?? "#c6ff3d", age: age + off, life: shot.seconds * pace + off });
+  for (const fx of (shot.fx ?? "").split(" ").filter(Boolean)) paintMotion(fx, { ctx, main: "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age, life: shot.seconds });
   ctx.restore();
   if (now.tint) {
     ctx.save();
