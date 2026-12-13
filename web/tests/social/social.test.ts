@@ -183,3 +183,10 @@ describe("slotDue", () => {
     expect(slotDue([7, 16], 22, 2)).toBe(false);
   });
 });
+
+describe("tickCommand", () => {
+  it("drafts at 06 and 09 UTC, checks posting slots 07-22, sleeps at night", async () => {
+    const { tickCommand } = await import("../../api/social-tick");
+    expect([5, 6, 7, 9, 12, 22, 23].map(tickCommand)).toEqual([null, "draft", "publish", "draft", "publish", "publish", null]);
+  });
+});
