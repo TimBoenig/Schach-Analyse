@@ -1,0 +1,58 @@
+{
+ "about": "Retro neon, 15 s story told from the end: a pawn tears the picture and turns into a queen (hook), the king before the striped sun and his crowd, the pawn's run down the endless grid, the laser cage and the break-out, the promotion, the king bursts, the address. The same story plays in any world with --set look=space|ice|fire ...",
+ "shots": [
+  {
+   "shot": "glitchcam",
+   "look": "retro",
+   "piece": "pawn",
+   "hero": "queen",
+   "text": "This pawn; broke the game",
+   "seconds": 2.2
+  },
+  {
+   "shot": "neonsun",
+   "look": "retro",
+   "who": "b",
+   "piece": "king",
+   "text": "The king; owned the grid",
+   "seconds": 2.0
+  },
+  {
+   "shot": "gridrun",
+   "look": "retro",
+   "piece": "pawn",
+   "text": "The pawn; did not stop",
+   "seconds": 2.2
+  },
+  {
+   "shot": "lasergrid",
+   "look": "retro",
+   "piece": "pawn",
+   "text": "Caged; not for long",
+   "seconds": 2.6
+  },
+  {
+   "shot": "portal",
+   "look": "retro",
+   "piece": "queen",
+   "text": "Promoted",
+   "seconds": 1.6
+  },
+  {
+   "shot": "shatter",
+   "look": "retro",
+   "piece": "king",
+   "hero": "queen",
+   "text": "Checkmate; game over",
+   "seconds": 1.8
+  },
+  {
+   "shot": "portal",
+   "look": "retro",
+   "piece": "queen",
+   "offset": 1.9,
+   "text": "Your games hide moves like this; endgameking.com",
+   "seconds": 2.6
+  }
+ ]
+}
