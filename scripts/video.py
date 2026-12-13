@@ -7,6 +7,8 @@ The cheap way to a new video (no code, no plan writing, nothing to look at first
                                                          renders it; every seed is another cut of the same idea
        python scripts/video.py new RECIPE [--seed N] ... [--out F.json]   only writes the plan and prints its storyboard
        python scripts/video.py shots [WORD]              every shot with what it shows and its sample text (no browser)
+       python scripts/video.py options                   style options (tempo, colours, camera, text, detail): per shot,
+                                                         per video ("style": {...}) or as --style NAME=VALUE on make/render/try
 A new shot (when no existing one fits), cheap too:
        python scripts/video.py api                       the director's building blocks, one line each (no code reading)
        python scripts/video.py newshot NAME --like SHOT  copies a similar shot in web/video/director.ts under NAME
@@ -108,6 +110,58 @@ def load_plan(name: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Style options of a shot, or of a whole video in the plan's "style" (the same list as PlanShot in web/video/director.ts):
+# a (from, to) range for numbers, "colour" for "#rrggbb", "colours" for two of them.
+STYLE: dict[str, tuple] = {
+    "speed": ((0.25, 4), "tempo: 2 plays the animation twice as fast"),
+    "shake": ((0, 3), "camera shake: 0 = still, 1 = as built"),
+    "tint": ("colour", "a colour wash over the picture"),
+    "textColor": ("colour", "colour of the big text line"),
+    "textSize": ((0.4, 2), "text size, 1 = as built"),
+    "textY": ((-0.45, 0.45), "moves the text down the picture (share of its height), negative = up"),
+    "accent": ("colour", "library shots: colour of the light effects and the small text line"),
+    "floor": ("colours", "library shots: the two colours of the board, e.g. floor=#ffffff,#202020"),
+    "heroColor": ("colour", "library shots: colour of the hero's side (default white)"),
+    "rivalColor": ("colour", "library shots: colour of the other side (default black)"),
+    "zoom": ((0.5, 2.5), "library shots: camera zoom, 1.5 = closer"),
+    "tilt": ((-15, 15), "library shots: slanted horizon in degrees"),
+    "detail": ((0, 2), "library shots: shadows, light on the board, dust and backdrop life: 0 = bare, 1 = default, 2 = dense"),
+    "count": ((1, 400), "library shots: how many pieces the crowd has"),
+}
+COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def style_errors(opts: dict, where: str) -> list[str]:
+    errs = []
+    for key, v in opts.items():
+        kind = STYLE.get(key, (None,))[0]
+        if isinstance(kind, tuple) and not (isinstance(v, (int, float)) and not isinstance(v, bool) and kind[0] <= v <= kind[1]):
+            errs.append(f"{where}: \"{key}\" must be a number from {kind[0]} to {kind[1]}")
+        elif kind == "colour" and not (isinstance(v, str) and COLOUR.fullmatch(v)):
+            errs.append(f"{where}: \"{key}\" must be a colour like \"#ff8800\"")
+        elif kind == "colours" and not (isinstance(v, list) and len(v) == 2 and all(isinstance(c, str) and COLOUR.fullmatch(c) for c in v)):
+            errs.append(f"{where}: \"{key}\" must be two colours like [\"#ffffff\", \"#202020\"]")
+    return errs
+
+
+def parse_style(pairs: list[str]) -> dict:
+    """--style key=value pairs as plan values: numbers as numbers, "a,b" as a list; unknown keys are refused."""
+    out: dict = {}
+    for pair in pairs:
+        key, eq, v = pair.partition("=")
+        if not eq or key not in STYLE:
+            sys.exit(f"--style {pair}: use NAME=VALUE with one of: {', '.join(STYLE)} (see `video.py options`)")
+        kind = STYLE[key][0]
+        try:
+            out[key] = float(v) if isinstance(kind, tuple) else v.split(",") if kind == "colours" else v
+        except ValueError:
+            sys.exit(f"--style {pair}: {key} needs a number")
+    bad = style_errors(out, "--style")
+    if bad:
+        sys.exit("\n".join(bad))
+    return out
+
+
 def plan_errors(plan: dict, names: set[str] | None = None) -> list[str]:
     """What is wrong with a plan (empty when it is fine). Shot names are only checked when `names` is given."""
     shots = plan.get("shots")
@@ -125,6 +179,11 @@ def plan_errors(plan: dict, names: set[str] | None = None) -> list[str]:
             errs.append(f"shot {i}: \"seconds\" must be a number from 0.3 to 20")
         if not isinstance(s.get("text", ""), str):
             errs.append(f"shot {i}: \"text\" must be text")
+        errs += style_errors(s, f"shot {i}")
+    if not isinstance(plan.get("style", {}), dict) or set(plan.get("style", {})) - set(STYLE) - {"look", "who", "piece", "hero"}:
+        errs.append(f"\"style\" may only hold: look, who, piece, hero, {', '.join(STYLE)}")
+    else:
+        errs += style_errors(plan.get("style", {}), "style")
     pics = plan.get("pictures", {})
     for who, p in pics.items() if isinstance(pics, dict) else [("", None)]:
         eyes = p.get("eyes") if isinstance(p, dict) else None
@@ -157,8 +216,12 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
             for key in ("text", "piece", "hero", "look"):
                 if isinstance(s.get(key), list):
                     s[key] = rng.choice(s[key])
-                if key in s:
-                    s[key] = s[key].format_map(words)
+            for key, v in s.items():
+                if isinstance(v, str):
+                    s[key] = v.format_map(words)
+                    # a style number filled from a word ("speed": "{speed}", --set speed=1.5)
+                    if isinstance(STYLE.get(key, (None,))[0], tuple):
+                        s[key] = float(s[key])
             if s.get("who") == "alt":
                 s["who"] = "ab"[i % 2]
             if isinstance(s["seconds"], list):
@@ -174,7 +237,7 @@ def story(plan: dict) -> str:
     """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
     t, lines = 0.0, []
     for s in plan["shots"]:
-        extra = " ".join(str(s[k]) for k in ("who", "piece", "hero", "look", "text") if s.get(k))
+        extra = " ".join([str(s[k]) for k in ("who", "piece", "hero", "look", "text") if s.get(k)] + [f"{k}={s[k]}" for k in STYLE if k in s])
         lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
         t += s["seconds"]
     return "\n".join(lines + [f"{t:5.1f} s  end"])
@@ -352,6 +415,16 @@ def selftest() -> None:
     assert plan_errors(plan, {"graveyard"}) == ['shot 2: unknown shot "kingsign"']
     assert plan_errors({"shots": [{"shot": "a", "seconds": 0}]}) == ['shot 1: "seconds" must be a number from 0.3 to 20']
     assert plan_errors({}) == ["the plan has no shots"]
+    styled = {"style": {"speed": 1.5, "tint": "#ff8800", "floor": ["#ffffff", "#202020"], "look": "ice"}, "shots": [{"shot": "a", "seconds": 1, "zoom": 1.4, "heroColor": "#ffd76a"}]}
+    assert plan_errors(styled) == []
+    assert plan_errors({"style": {"speed": 9, "wobble": 1}, "shots": [{"shot": "a", "seconds": 1, "tint": "red", "floor": ["#fff"]}]}) == [
+        'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, {", ".join(STYLE)}']
+    assert plan_errors({"style": {"speed": 9}, "shots": [{"shot": "a", "seconds": 1}]}) == ['style: "speed" must be a number from 0.25 to 4']
+    assert parse_style(["speed=1.5", "floor=#ffffff,#202020", "accent=#ff00aa"]) == {"speed": 1.5, "floor": ["#ffffff", "#202020"], "accent": "#ff00aa"}
+    src_ts = DIRECTOR.read_text(encoding="utf-8")
+    assert all(f"  {k}?: " in src_ts for k in STYLE), "STYLE and PlanShot in director.ts must name the same options"
+    assert build({"words": {"v": "1.5"}, "style": {"detail": 2}, "beats": [{"shot": "army", "speed": "{v}", "accent": "#ff00aa", "seconds": 1}]}, 1) == {"style": {"detail": 2}, "shots": [{"shot": "army", "speed": 1.5, "accent": "#ff00aa", "seconds": 1}]}
+    assert story({"shots": [{"shot": "army", "seconds": 1, "speed": 1.5}]}).splitlines()[0].endswith("army        speed=1.5")
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2], [3, 4]]}}}) == []
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2]]}}}) == ['picture "a": needs "file" and "eyes" [[x, y], [x, y]]']
     with tempfile.TemporaryDirectory() as d:
@@ -481,7 +554,7 @@ def ffmpeg(args: list[str]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", nargs="?", choices=["make", "new", "shots", "api", "newshot", "try", "list", "check", "sheet", "render"])
+    ap.add_argument("command", nargs="?", choices=["make", "new", "shots", "options", "api", "newshot", "try", "list", "check", "sheet", "render"])
     ap.add_argument("plan", nargs="?")
     ap.add_argument("--out")
     ap.add_argument("--music", help="song under the video (mp3, wav, m4a ...)")
@@ -497,6 +570,7 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0, help="make/new: which cut of the recipe")
     ap.add_argument("--seconds", type=float, help="make/new: length of the video")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=WORDS", help="make/new: fills {NAME} in the recipe")
+    ap.add_argument("--style", action="append", default=[], metavar="NAME=VALUE", help="make/new/render/sheet/try: a style option for every shot that sets none itself (see `video.py options`)")
     ap.add_argument("--like", help="newshot: the shot to copy")
     ap.add_argument("--who", help="try: a or b")
     ap.add_argument("--piece", help="try: the piece (rook, queen ...)")
@@ -531,7 +605,7 @@ def main() -> int:
         if not args.plan:
             sys.exit("Which shot? See `video.py shots`.")
         secs = args.seconds or 2.0
-        shot = {"shot": args.plan, "seconds": secs, **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("hero", args.hero), ("look", args.look), ("count", args.count), ("text", args.text)) if v}}
+        shot = {"shot": args.plan, "seconds": secs, **parse_style(args.style), **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("hero", args.hero), ("look", args.look), ("count", args.count), ("text", args.text)) if v}}
         n = max(1, args.frames)
         times = [round(0.1 + i * (secs - 0.15) / max(1, n - 1), 3) for i in range(n)]
         server = start_server(args.base)
@@ -547,6 +621,13 @@ def main() -> int:
                 print(args.out)
         finally:
             server and server.terminate()
+        return 0
+
+    if args.command == "options":
+        print("Style options: per shot in a plan or recipe, for a whole video in its \"style\": {...}, or on the command line as --style NAME=VALUE.")
+        for key, (kind, doc) in STYLE.items():
+            print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
+        print("Also per shot: look (the world, in recipes --set look=...), who (b = black is the hero), piece, hero, text, seconds, offset.")
         return 0
 
     if args.command == "shots":
@@ -597,6 +678,8 @@ def main() -> int:
     else:
         plan = load_plan(args.plan)
         folder = Path(args.plan).parent if args.plan.endswith(".json") else PLANS
+    if args.style:
+        plan["style"] = {**plan.get("style", {}), **parse_style(args.style)}
     errs = plan_errors(plan)
     if errs:
         sys.exit("\n".join(errs))
