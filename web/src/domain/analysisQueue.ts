@@ -84,3 +84,12 @@ export function pickBackgroundGames(games: BackgroundGame[], { own, friends, ski
 export function backgroundToKeepOff(analysedBefore: boolean, stored: Record<"own" | "friends", unknown>): ("own" | "friends")[] {
   return analysedBefore ? (["own", "friends"] as const).filter((k) => stored[k] === undefined) : [];
 }
+
+/**
+ * After an engine crash or hang (`retries` fresh engines tried so far): one fresh
+ * engine always, more only while each try got further than the last (`before` →
+ * `now` positions done), so a game that crashes at the same spot gives up quickly.
+ */
+export function retryAfterCrash(retries: number, before: number, now: number): boolean {
+  return retries < 1 || (retries < 5 && now > before);
+}

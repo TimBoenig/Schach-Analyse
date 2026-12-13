@@ -27,6 +27,7 @@ describe("hit parsing", () => {
     ['{"e":"visit","src":"TikTok!","d":"phone"}', { event: "visit", source: "tiktok", device: "phone" }],
     ['{"e":"signup","d":"fridge"}', { event: "signup", source: null, device: null }],
     ['{"e":"area-training","d":"phone"}', { event: "area-training", source: null, device: "phone" }],
+    ['{"e":"run-crash","d":"phone"}', { event: "run-crash", source: null, device: "phone" }],
     ['{"e":"area-secret"}', null],
     ['{"e":"delete-all"}', null],
     ["not json", null],
@@ -84,5 +85,7 @@ describe("admin funnel action", () => {
     const bodies = f.mock.calls.map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
     expect(bodies).toEqual([{ p_days: 7 }, { p_days: 30 }]);
     expect(String((f.mock.calls[0] as unknown as [string])[0])).toMatch(/rpc\/admin_funnel$/);
+    expect((await call({ action: "reliability", days: 90 }, token)).status).toBe(200);
+    expect(String((f.mock.calls[2] as unknown as [string])[0])).toMatch(/rpc\/admin_reliability$/);
   });
 });

@@ -1,7 +1,7 @@
 // Queue order: explicit requests first, otherwise the newest played games.
 import { describe, expect, it } from "vitest";
 
-import { backgroundToKeepOff, mergeQueue, pickBackgroundGames, type BackgroundGame } from "../../src/domain/analysisQueue";
+import { backgroundToKeepOff, mergeQueue, pickBackgroundGames, retryAfterCrash, type BackgroundGame } from "../../src/domain/analysisQueue";
 
 const played: Record<string, number | null> = { old: 1, mid: 2, new: 3, newest: 4, undated: null };
 const at = (id: string) => played[id];
@@ -59,5 +59,15 @@ describe("backgroundToKeepOff", () => {
     expect(backgroundToKeepOff(false, { own: undefined, friends: undefined })).toEqual([]);
     expect(backgroundToKeepOff(true, { own: undefined, friends: true })).toEqual(["own"]);
     expect(backgroundToKeepOff(true, { own: false, friends: undefined })).toEqual(["friends"]);
+  });
+});
+
+describe("retry after an engine crash", () => {
+  it("always tries one fresh engine, then only while each try gets further, at most five", () => {
+    expect(retryAfterCrash(0, 10, 10)).toBe(true);
+    expect(retryAfterCrash(1, 10, 10)).toBe(false);
+    expect(retryAfterCrash(1, 10, 14)).toBe(true);
+    expect(retryAfterCrash(4, 10, 14)).toBe(true);
+    expect(retryAfterCrash(5, 10, 14)).toBe(false);
   });
 });

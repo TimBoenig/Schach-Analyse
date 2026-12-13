@@ -3,6 +3,7 @@
 //   {action:"verify"}           → {ok:true}            (Authorization: Bearer <token>)
 //   {action:"stats"}            → aggregated numbers   (Authorization: Bearer <token>)
 //   {action:"funnel", days}     → visitors + conversion (Authorization: Bearer <token>)
+//   {action:"reliability", days} → how analyses end per device (Authorization: Bearer <token>)
 //   {action:"activity"}         → how regularly accounts are active (Authorization: Bearer <token>)
 //   {action:"ai-status"}        → {configured}           (Authorization: Bearer <token>)
 //   {action:"ai", prompt, images?, effort?} → {text, model}: the studio's AI editor (Authorization: Bearer <token>)
@@ -52,8 +53,8 @@ export async function POST(req: Request): Promise<Response> {
     const r = await fetchStats(env);
     return r.ok ? json(200, r.stats) : json(r.status, { error: r.error, detail: r.detail });
   }
-  if (body.action === "funnel") {
-    const r = await fetchFunnel(env, body.days);
+  if (body.action === "funnel" || body.action === "reliability") {
+    const r = await fetchFunnel(env, body.days, fetch, body.action === "funnel" ? "admin_funnel" : "admin_reliability");
     return r.ok ? json(200, r.stats) : json(r.status, { error: r.error, detail: r.detail });
   }
   if (body.action === "activity") {

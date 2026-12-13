@@ -23,6 +23,11 @@ export const SITE_EVENTS = [
   "area-training",
   "area-players",
   "area-settings",
+  // How analyses end (migration 20261213_analysis_reliability.sql).
+  "run-start",
+  "run-crash",
+  "run-error",
+  "run-left",
 ] as const;
 export type SiteEvent = (typeof SITE_EVENTS)[number];
 const DEVICES = ["phone", "tablet", "desktop"] as const;

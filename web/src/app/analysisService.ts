@@ -15,7 +15,7 @@ import {
   type DepthScope,
   type SpeedLog,
 } from "../domain/analysisDepth";
-import { backgroundToKeepOff, mergeQueue, pickBackgroundGames } from "../domain/analysisQueue";
+import { backgroundToKeepOff, mergeQueue, pickBackgroundGames, retryAfterCrash } from "../domain/analysisQueue";
 import { needsDeeperPass, QUICK_SETTINGS, type Pass } from "../domain/firstPass";
 import { getUserColor } from "../domain/metrics";
 import { playerUsernames } from "../domain/players/models";
@@ -25,13 +25,14 @@ import { parsePlayedAt } from "../domain/metrics/played";
 import {
   normalizePerfChoice,
   resolvePerf,
+  shrinkAfterCrash,
   type DeviceInfo,
   type PerfChoice,
   type PerfSettings,
 } from "../domain/performance";
 import type { GameAnalysis } from "../domain/types";
 import { EnginePool } from "../engine/pool";
-import { createEngineWorker, EngineFailure, UciEngine } from "../engine/uci";
+import { createEngineWorker, EngineFailure, getEngineLoad, UciEngine } from "../engine/uci";
 import { track } from "./siteStats";
 import { holdUpdates } from "./updateGate";
 import { evalCache, getGame, getSetting, listGames, onDataChanged, putGames, setSetting } from "../storage/db";
@@ -155,6 +156,8 @@ export async function resumeQueue(): Promise<number> {
   const ids = readIds(QUEUE_KEY);
   const rows = await Promise.all(ids.map((id) => getGame(id)));
   const open = ids.filter((_, i) => rows[i] && rows[i]!.summary_json?.analysis_status !== "completed");
+  // The last visit ended with analysis still open (tab closed, or iOS ended the app in the background).
+  if (open.length) track("run-left");
   if (open.length) await enqueue(open);
   else {
     rememberQueue();
@@ -197,7 +200,9 @@ export function currentPerf(): PerfSettings {
 }
 
 const pool = new EnginePool(() => new UciEngine(createEngineWorker()));
-pool.configure(currentPerf());
+// What the pool runs with now: the setting, made smaller for this session after crashes.
+let appliedPerf = currentPerf();
+pool.configure(appliedPerf);
 
 /** Saves the performance choice and applies it at once, also to a running analysis. */
 export function setPerfChoice(choice: PerfChoice): PerfSettings {
@@ -208,6 +213,7 @@ export function setPerfChoice(choice: PerfChoice): PerfSettings {
     // Not remembered, but still applied for this session.
   }
   const perf = resolvePerf(c, deviceInfo());
+  appliedPerf = perf;
   pool.configure(perf);
   emit({ engines: perf.engines });
   return perf;
@@ -411,6 +417,17 @@ async function holdWakeLock(on: boolean): Promise<void> {
   }
 }
 
+if (typeof window !== "undefined") {
+  // Closing the tab mid-analysis is counted (anonymously) to see how often analyses stay unfinished.
+  window.addEventListener("pagehide", () => {
+    if (running) track("run-left");
+  });
+  // A queue stopped because the engine data could not be downloaded continues once online again.
+  window.addEventListener("online", () => {
+    if (!running && state.queued.length) void pump();
+  });
+}
+
 if (typeof document !== "undefined") {
   // The lock is dropped when the page is hidden; take it again on return.
   document.addEventListener("visibilitychange", () => {
@@ -440,23 +457,43 @@ async function pump(): Promise<void> {
       const [id, ...rest] = state.queued;
       priority.delete(id);
       emit({ queued: rest, current: id, done: 0, total: 0, error: null });
-      try {
-        await analyseOne(id);
-        emit({ finished: state.finished + 1 });
-      } catch (e) {
-        if (e instanceof EngineFailure) {
-          // Typical on phones: the WASM worker dies (memory) or stalls in a
-          // background tab. Start a new engine and resume the game once;
-          // finished moves were saved, so it continues where it stopped.
-          try {
-            await analyseOne(id);
-            continue;
-          } catch (again) {
-            e = again;
+      track("run-start");
+      // Read once: a retry after a crash must keep the quick/deeper pass and its limits.
+      const plan = { override: overrides.get(id), quick: quickIds.delete(id) };
+      overrides.delete(id);
+      let retries = 0;
+      let reached = -1;
+      let stopQueue = false;
+      for (;;) {
+        try {
+          await analyseOne(id, plan);
+          emit({ finished: state.finished + 1 });
+          break;
+        } catch (e) {
+          if (e instanceof EngineFailure) {
+            // Typical on phones: the WASM worker dies (memory) or stalls in a
+            // background tab. A fresh engine resumes where the saved moves end;
+            // after a crash the pool runs smaller for the rest of the visit.
+            track("run-crash");
+            appliedPerf = shrinkAfterCrash(appliedPerf);
+            pool.configure(appliedPerf);
+            emit({ engines: appliedPerf.engines });
+            if (retryAfterCrash(retries++, reached, state.done)) {
+              reached = Math.max(reached, state.done);
+              continue;
+            }
+            // Without the engine data (offline, dropped download) every game would fail the same way: keep the queue and wait.
+            if (getEngineLoad().state === "failed") {
+              emit({ queued: [id, ...state.queued] });
+              stopQueue = true;
+            }
           }
+          track("run-error");
+          emit({ error: e instanceof Error ? e.message : String(e) });
+          break;
         }
-        emit({ error: e instanceof Error ? e.message : String(e) });
       }
+      if (stopQueue) break;
     }
   } finally {
     running = false;
@@ -466,11 +503,8 @@ async function pump(): Promise<void> {
   }
 }
 
-async function analyseOne(id: string): Promise<void> {
+async function analyseOne(id: string, { override, quick }: { override?: { settings?: AnalysisSettings; restart?: boolean; deeper?: boolean }; quick: boolean }): Promise<void> {
   const row = await getGame(id);
-  const override = overrides.get(id);
-  overrides.delete(id);
-  const quick = quickIds.delete(id);
   const isDeeper = Boolean(override?.deeper);
   if (isDeeper) {
     deeper.delete(id);
@@ -531,7 +565,8 @@ async function analyseOne(id: string): Promise<void> {
     saveSpeed(first, (summary.analyzed_moves ?? 0) - from, Date.now() - started, enginesAtStart);
   }
   await putGames([toStoredGame({ ...game, summary: { ...game.summary, analysed_at: Date.now() / 1000 } }, row.timestamp)]);
-  track("analysed");
+  // A cancelled run ends "paused": only a finished game counts as analysed.
+  if (summary.analysis_status === "completed") track("analysed");
   if (quick) {
     const own = scopeOf(row, await getSetting<string[]>("usernames", []));
     if (needsDeeperPass(liveDepth[own])) {
