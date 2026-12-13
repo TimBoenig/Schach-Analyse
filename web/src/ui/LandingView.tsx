@@ -24,6 +24,7 @@ import { navigate } from "./router";
 import { markSeen, openStage } from "./stage/store";
 import { t } from "../i18n";
 import { track } from "../app/siteStats";
+import { PLUS_ENABLED } from "../app/plus";
 
 /** Marks the front door as seen, so the next visit at "/" opens the app. */
 function openApp(): void {
@@ -325,6 +326,8 @@ export function LandingView() {
       <footer class="ld-foot">
         <a href="#/rechtliches">{t("Impressum")}</a>
         <a href="#/rechtliches/datenschutz">{t("Datenschutz")}</a>
+        {PLUS_ENABLED && <a href="#/rechtliches/kuendigen">{t("Verträge hier kündigen")}</a>}
+        {PLUS_ENABLED && <a href="#/rechtliches/widerrufen">{t("Vertrag widerrufen")}</a>}
         <button onClick={openApp}>{t("{BRAND} öffnen", { BRAND })}</button>
       </footer>
     </div>
