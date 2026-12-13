@@ -200,3 +200,8 @@ export function autoTarget(open: Issue[], now: number, delayHours: number, only?
   const ripe = now - delayHours * 3600_000;
   return open.filter((i) => i.state === "open" && !i.labels.some((l) => l.name === POSTED || l.name === FAILED) && Date.parse(i.created_at) <= ripe && (!only || String(i.number) === only)).pop();
 }
+
+/** A slot is due once its hour has come and fewer posts went out today than slots have passed. */
+export function slotDue(slotHours: number[], hourNow: number, postedToday: number): boolean {
+  return postedToday < slotHours.filter((h) => h <= hourNow).length;
+}
