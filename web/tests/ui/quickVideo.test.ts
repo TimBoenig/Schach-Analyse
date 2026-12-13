@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { OPENING_LIBRARY } from "../../src/domain/training/library";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { setLangNow } from "../../src/i18n";
 import { TAP_LEN, TAPS, tapState } from "../../src/ui/studio/engageIcons";
 import { buildScript, estimateSeconds, fitScript } from "../../src/ui/studio/quickLesson";

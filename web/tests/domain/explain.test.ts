@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { explainMove, explainMoveDetailed } from "../../src/domain/explain";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 describe("explainMove", () => {
   it("names the fork the opponent's reply sets up", () => {
