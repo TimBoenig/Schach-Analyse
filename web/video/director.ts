@@ -30,6 +30,29 @@ export interface PlanShot {
   hero?: string;
   /** Library shots: how many pieces the crowd has. */
   count?: number;
+  // ---- style: every option below may also stand in the plan's "style" as the default for all its shots.
+  /** Tempo: 2 plays the shot's animation twice as fast (0.25 to 4). */
+  speed?: number;
+  /** How hard the picture shakes: 0 = still, 1 = as built, up to 3. */
+  shake?: number;
+  /** A colour wash over the whole shot ("#rrggbb"). */
+  tint?: string;
+  /** Text of the bold lines: colour of the big line, size (1 = as built) and a shift down the picture (share of its height, negative = up). */
+  textColor?: string;
+  textSize?: number;
+  textY?: number;
+  /** Library shots: colour of the light effects and of the small text line, in place of the look's own. */
+  accent?: string;
+  /** Library shots: the two colours of the board's squares. */
+  floor?: [string, string];
+  /** Library shots: colour of the hero's side and of the other side, in place of white and black. */
+  heroColor?: string;
+  rivalColor?: string;
+  /** Library shots: camera zoom (1 = as built, 1.5 = closer) and tilt in degrees (a slanted horizon). */
+  zoom?: number;
+  tilt?: number;
+  /** Library shots: how much lives in the world besides the pieces (shadows, light on the board, dust, backdrop): 0 = bare as before, 1 = default, 2 = dense. */
+  detail?: number;
 }
 export interface Picture {
   /** The image (scripts/video.py fills it from "file"); its flat background is cut away. */
@@ -46,6 +69,8 @@ export interface Plan {
   pictures?: Record<string, Picture>;
   /** The look of every library shot that names none. */
   look?: string;
+  /** Style options (see PlanShot) for every shot that does not set them itself. */
+  style?: Partial<PlanShot>;
   shots: PlanShot[];
 }
 
@@ -58,6 +83,14 @@ const ctx = c.getContext("2d")!;
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const ease = (k: number) => 1 - Math.pow(1 - clamp(k), 3);
 const lens = 0.4 * (W + H);
+/** True while the staged board is the floating plate (shadows end at its edge). */
+let plated = false;
+/** The shot being painted, with the plan's style filled in. */
+let now: PlanShot = { shot: "", seconds: 1 };
+/** True once stage() has painted this frame's world: only then do pieces cast shadows. */
+let staged = false;
+const detail = () => (staged ? (now.detail ?? 1) : 0);
+const hex = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
 
 function glow(x: number, y: number, r: number, col: string, a = 1) {
   if (r <= 0 || a <= 0) return;
@@ -97,7 +130,7 @@ function beam(x0: number, y0: number, x1: number, y1: number, col: string, wide:
 function floor(cam: Cam, a: string, b: string, reach = 9, base = "#020204") {
   const hy = Math.max(-H / 2, Math.min(H / 2, -Math.tan(cam.pitch) * cam.f));
   ctx.fillStyle = base;
-  ctx.fillRect(-W / 2, hy, W, H / 2 - hy);
+  ctx.fillRect(-W, hy, W * 2, H - hy);
   const cx = Math.floor(cam.x);
   const cz = Math.floor(cam.z);
   for (let i = -reach; i < reach; i++) for (let j = -reach; j < reach; j++) {
@@ -137,6 +170,22 @@ function pieces(cam: Cam, list: P3[]) {
     })
     .filter((i) => i.s && Math.abs(i.s.x) < W / 2 + i.s.s * i.k)
     .sort((a, b) => b.s!.d - a.s!.d);
+  // Contact shadows: a soft dark spot on the board under every piece, fading as the piece leaves the ground.
+  if (detail() && cam.y > 0 && cam.pitch > 0.02) for (const { p, m, k } of items) {
+    const g = project(cam, p.x, 0, p.z);
+    const a = 0.5 * (p.alpha ?? 1) * clamp(1 - (p.y ?? 0) / (2.5 * m.tall * k));
+    if (!g || a <= 0 || (p.y ?? 0) < 0 || (plated && (Math.abs(p.x) > 8 || p.z < -6 || p.z > 10))) continue;
+    const r = g.s * k * 0.5 * (1 + (p.y ?? 0) * 0.15);
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.scale(1, Math.max(0.08, Math.sin(cam.pitch)));
+    const sh = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r);
+    sh.addColorStop(0, `rgba(0,0,0,${a})`);
+    sh.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = sh;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+    ctx.restore();
+  }
   for (const { p, m, k, s } of items) {
     ctx.save();
     ctx.globalAlpha = p.alpha ?? 1;
@@ -316,6 +365,7 @@ function bg() {
   ctx.fillRect(-W / 2, -H / 2, W, H);
 }
 function shake(age: number, amp: number) {
+  amp *= now.shake ?? 1;
   const n = Math.floor(age * 30);
   ctx.translate((rnd(n, 1) - 0.5) * amp, (rnd(n, 2) - 0.5) * amp);
 }
@@ -433,6 +483,8 @@ function words(text: string, age: number, from: number, col: string, y: number) 
   front?.();
   front = undefined;
   const parts = text.split(";").map((s) => s.trim());
+  const big = now.textSize ?? 1;
+  y = Math.max(-H * 0.44, Math.min(H * 0.4, y + (now.textY ?? 0) * H));
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -441,14 +493,14 @@ function words(text: string, age: number, from: number, col: string, y: number) 
   [parts[0]?.toUpperCase(), parts[1]].forEach((s, i) => {
     const k = clamp((age - from - i * 0.3) / 0.12);
     if (!s || k <= 0) return;
-    const sz = fit(ctx, s, W * 0.86, W * (i ? 0.1 : 0.13));
+    const sz = fit(ctx, s, W * 0.86, W * (i ? 0.1 : 0.13) * big);
     ctx.save();
-    ctx.translate(0, y + i * W * 0.15);
+    ctx.translate(0, y + i * W * 0.15 * big);
     ctx.scale(1.5 - 0.5 * ease(k), 1.5 - 0.5 * ease(k));
     ctx.globalAlpha = k;
     ctx.lineWidth = sz * 0.22;
     ctx.strokeText(s, 0, 0);
-    ctx.fillStyle = i ? col : "#fff";
+    ctx.fillStyle = i ? col : (now.textColor ?? "#fff");
     ctx.fillText(s, 0, 0);
     ctx.restore();
   });
@@ -1710,6 +1762,179 @@ function plate(cam: Cam, a: string, b: string, edge: string) {
   });
   ctx.restore();
 }
+// ---------------------------------------------------------------- what lives in a world besides the pieces (off with "detail": 0)
+/** A mountain ridge along the horizon; it shifts as the camera turns. */
+function ridge(px: number, hy: number, tall: number, seed: number, col: string) {
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-W, hy + 2);
+  for (let x = -W; x <= W; x += 30) {
+    const u = (x - px) / W;
+    ctx.lineTo(x, hy - tall * (0.4 + 0.3 * Math.sin(u * 3.1 + seed) + 0.2 * Math.sin(u * 7.3 + seed * 2.3) + 0.15 * Math.abs(Math.sin(u * 17 + seed * 5))));
+  }
+  ctx.lineTo(W, hy + 2);
+  ctx.fill();
+}
+/** Northern lights: waving curtains of light high over the horizon. */
+function aurora(hy: number, cols: string[]) {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  cols.forEach((col, j) => {
+    for (let x = -W / 2 - 60; x < W / 2 + 60; x += 24) {
+      const u = x / W;
+      const top = hy - H * (0.55 + 0.1 * j) + 90 * Math.sin(u * 5 + clock * 0.6 + j * 2) + 40 * Math.sin(u * 13 - clock * 0.9 + j);
+      const tall = H * 0.22 * (0.6 + 0.4 * Math.sin(u * 9 + clock * 1.3 + j * 4));
+      const g = ctx.createLinearGradient(0, top, 0, top + tall);
+      g.addColorStop(0, rgba(col, 0));
+      g.addColorStop(0.3, rgba(col, 0.16));
+      g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(x, top, 25, tall);
+    }
+  });
+  ctx.restore();
+}
+/** Light cones swaying from points on a line `up` above the horizon (search lights, light shafts). */
+function cones(hy: number, up: number, n: number, col: string, a: number) {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = rgba(col, a);
+  for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n - 0.5) * W * 1.1;
+    const lean = 420 * Math.sin(clock * (0.5 + 0.3 * rnd(i, 211)) + i * 2.1);
+    ctx.beginPath();
+    ctx.moveTo(x, hy - up);
+    ctx.lineTo(x + lean - 90, hy + (up > 0 ? 300 : -H));
+    ctx.lineTo(x + lean + 90, hy + (up > 0 ? 300 : -H));
+    ctx.fill();
+  }
+  ctx.restore();
+}
+/** What stands and moves behind the board of each world, on top of its own backdrop. */
+const ALIVE: Record<string, (px: number, hy: number) => void> = {
+  night: (px, hy) => {
+    stars(150, px, hy - H, hy - 60);
+    const x = wrap(270 + px * 0.2);
+    glow(x, hy - 760, 420, "rgba(190,205,255,0.35)");
+    ctx.fillStyle = "#e9edf7";
+    ctx.beginPath();
+    ctx.arc(x, hy - 760, 74, 0, TAU);
+    ctx.fill();
+    ridge(px * 0.25, hy, 210, 1, "#0b0b12");
+    ridge(px * 0.5, hy, 120, 4, "#050508");
+  },
+  dusk: (px, hy) => {
+    const x = wrap(-120 + px * 0.15);
+    glow(x, hy - 150, 520, "rgba(255,190,110,0.7)");
+    ctx.fillStyle = "#ffe2b0";
+    ctx.beginPath();
+    ctx.arc(x, hy - 150, 120, 0, TAU);
+    ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.translate(wrap((rnd(i, 221) - 0.5) * W * 1.8 + px * 0.3 + clock * (6 + 8 * rnd(i, 222))), hy - 260 - 520 * rnd(i, 223));
+      ctx.scale(1, 0.12);
+      glow(0, 0, 380 + 260 * rnd(i, 224), "rgba(255,150,110,0.5)");
+      ctx.restore();
+    }
+    ridge(px * 0.25, hy, 230, 2, "#4a1d58");
+    ridge(px * 0.5, hy, 130, 6, "#200c2e");
+  },
+  ice: (px, hy) => {
+    stars(120, px, hy - H, hy - 200);
+    aurora(hy, ["#5cffc8", "#7fd6ff"]);
+    ridge(px * 0.25, hy, 300, 3, "#12406f");
+    ridge(px * 0.5, hy, 150, 8, "#081f3c");
+  },
+  fire: (px, hy) => {
+    ridge(px * 0.25, hy, 320, 5, "#2c0906");
+    const x = wrap(180 + px * 0.25);
+    glow(x, hy - 300, 260 + 40 * Math.sin(clock * 5), "rgba(255,120,30,0.8)");
+    for (let i = 0; i < 5; i++) {
+      const u = (clock * 0.12 + i / 5) % 1;
+      glow(x + 120 * u * Math.sin(i * 2 + clock), hy - 320 - 700 * u, 120 + 260 * u, "rgba(90,40,30,0.5)", 1 - u);
+    }
+    ridge(px * 0.5, hy, 140, 9, "#120303");
+    for (let i = 0; i < 9; i++) glow(wrap((rnd(i, 231) - 0.5) * W * 1.8 + px * 0.5), hy - 8, 60 + 50 * rnd(i, 232), "rgba(255,90,20,0.8)", 0.4 + 0.6 * Math.abs(Math.sin(clock * 2 + i)));
+  },
+  neon: (px, hy) => {
+    cones(hy, 0, 4, LIME, 0.05);
+    for (let i = 0; i < 34; i++) {
+      const x = wrap((rnd(i, 241) - 0.5) * W * 1.8 + px * 0.4);
+      const tall = 90 + 380 * rnd(i, 242) ** 2;
+      const wide = 50 + 60 * rnd(i, 243);
+      ctx.fillStyle = "#040804";
+      ctx.fillRect(x, hy - tall, wide, tall + 2);
+      ctx.fillStyle = LIME;
+      for (let j = 0; j < tall / 34 - 1; j++) for (let k = 0; k < 3; k++) {
+        ctx.globalAlpha = rnd(i * 97 + j * 7 + k, 244 + Math.floor(clock * 0.8 + rnd(i + j, 245))) > 0.55 ? 0.75 : 0.06;
+        ctx.fillRect(x + 8 + (k * (wide - 16)) / 3, hy - tall + 12 + j * 34, (wide - 16) / 3 - 5, 14);
+      }
+      ctx.globalAlpha = 1;
+    }
+  },
+  mono: (px, hy) => {
+    cones(hy, H * 0.9, 5, "#ffffff", 0.05);
+    ridge(px * 0.25, hy, 240, 7, "#232328");
+    ridge(px * 0.5, hy, 130, 2, "#0c0c0f");
+  },
+  // A shooting star every 1.3 s.
+  space: (_px, hy) => {
+    const n = Math.floor(clock / 1.3);
+    const u = (clock / 1.3) % 1;
+    if (u > 0.45) return;
+    const x = (rnd(n, 251) - 0.5) * W + 900 * u;
+    const y = hy - 300 - 900 * rnd(n, 252) + 500 * u;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createLinearGradient(x - 260, y - 144, x, y);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(1, "rgba(255,255,255,0.9)");
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x - 260, y - 144);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+    glow(x, y, 26, "#ffffff");
+  },
+  xmas: (_px, hy) => aurora(hy, ["#5cffc8", "#b48cff"]),
+  // Two schools of fish cross the light.
+  deep: (px, hy) => {
+    for (let i = 0; i < 26; i++) {
+      const dir = i % 2 ? 1 : -1;
+      const x = wrap((rnd(i, 261) * 0.5 + (i % 2) * 0.9) * W + dir * clock * (70 + 40 * rnd(i, 262)) + px * 0.4);
+      const y = hy - 380 - (i % 2) * 420 - 260 * rnd(i, 263) + 14 * Math.sin(clock * 3 + i);
+      const len = 46 + 30 * rnd(i, 264);
+      leaf(x - (dir * len) / 2, y, len * dir, 0, len * 0.3, "rgba(2,18,30,0.75)");
+      leaf(x - dir * len * 0.75, y, len * 0.4 * dir, 0, len * 0.3, "rgba(2,18,30,0.75)");
+    }
+  },
+  stadium: (_px, hy) => cones(hy, 640, 6, "#fffbe0", 0.045),
+};
+/** What floats in the air of each world: colour, climb in squares per second (negative falls), how many, and whether it blinks. */
+const AIR: Record<string, [string, number, number, boolean]> = {
+  night: ["#ffffff", 0.05, 40, false],
+  dusk: ["#ffd58a", 0.12, 50, false],
+  ice: ["#ffffff", -0.9, 90, false],
+  fire: ["#ff9a3c", 0.9, 80, true],
+  neon: [LIME, 0.5, 50, true],
+  mono: ["#ffffff", 0.05, 40, false],
+  space: ["#bcd8ff", 0.03, 40, true],
+  jungle: ["#d8ff6a", 0.08, 45, true],
+  deep: ["#c8f4ff", -0.1, 60, false],
+  stadium: ["#fff6c8", -0.25, 50, false],
+};
+/** Dust, snow, embers or fireflies around the camera, wherever it flies. */
+function motes(cam: Cam, [col, vy, n, blink]: [string, number, number, boolean], dense: number) {
+  const m = (v: number, size: number) => ((v % size) + size) % size;
+  for (let i = 0; i < n * dense; i++) {
+    const s = project(cam, cam.x - 6 + m(rnd(i, 201) * 12 + 0.3 * Math.sin(clock * 0.7 + i) - cam.x + 6, 12), m(rnd(i, 202) * 6 + vy * clock * (0.6 + 0.8 * rnd(i, 203)), 6), cam.z - 6 + m(rnd(i, 204) * 12 - cam.z + 6, 12));
+    if (s) glow(s.x, s.y, Math.min(28, s.s * 0.07), col, (blink ? 0.3 + 0.7 * Math.abs(Math.sin(clock * 3 + i * 1.7)) : 0.7) * clamp(s.d - 0.6));
+  }
+}
+
 const LOOKS: Record<string, Look> = {
   night: { sky: null, floor: SLATE, sun: "rgba(255,60,40,0.3)", accent: LIME },
   dusk: { sky: ["#0d0724", "#5a2468", "#ff8a3c"], floor: ["#f2b77e", "#40204c"], sun: "rgba(255,200,120,0.9)", accent: "#ffd58a" },
@@ -1760,11 +1985,18 @@ function grid(cam: Cam, col: string, reach = 16) {
   }
   ctx.restore();
 }
-/** Paints the shot's world (sky, light on the horizon, board) and returns its look. */
+/** Paints the shot's world (sky, light on the horizon, board) and returns its look. The shot's style options change it: accent, floor, zoom, tilt, detail. */
 function stage(cam: Cam, shot: PlanShot): Look {
-  const l = LOOKS[shot.look ?? ""] ?? LOOKS.night;
+  const name = LOOKS[shot.look ?? ""] ? shot.look! : "night";
+  const l: Look = { ...LOOKS[name], accent: shot.accent ?? LOOKS[name].accent, floor: shot.floor ?? LOOKS[name].floor };
+  cam.f *= shot.zoom ?? 1;
+  ctx.rotate(((shot.tilt ?? 0) * Math.PI) / 180);
+  staged = true;
+  plated = l.ground === "none";
+  const dense = detail();
   const hy = -Math.tan(cam.pitch) * cam.f;
-  bg();
+  ctx.fillStyle = "#010103";
+  ctx.fillRect(-W, -H, W * 2, H * 2);
   if (l.sky) {
     const sky = ctx.createLinearGradient(0, hy - H, 0, hy);
     l.sky.forEach((c, i) => sky.addColorStop([0, 0.55, 1][i], c));
@@ -1772,15 +2004,36 @@ function stage(cam: Cam, shot: PlanShot): Look {
     ctx.fillRect(-W, -H, W * 2, H * 2);
   }
   l.back?.(cam, hy);
+  if (dense) ALIVE[name]?.(-cam.yaw * 900, hy);
   glow(0, hy, W * 0.9, l.sun);
-  if (l.ground === "none") plate(cam, ...l.floor, l.accent);
-  else floor(cam, ...l.floor, 11, l.ground);
+  if (plated) plate(cam, ...l.floor, l.accent);
+  else {
+    floor(cam, ...l.floor, 11, l.ground);
+    // The horizon's light lies on the board as a soft sheen.
+    if (dense && hy < H / 2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-W, hy, W * 2, H * 2);
+      ctx.clip();
+      ctx.translate(0, hy);
+      ctx.scale(1, 0.45);
+      glow(0, 0, W * 0.8, l.sun, 0.5);
+      ctx.restore();
+    }
+  }
+  const air = dense ? AIR[name] : undefined;
   if (l.grid) grid(cam, l.grid);
-  front = l.front;
+  front = air || l.front ? () => {
+    if (air) motes(cam, air, dense);
+    l.front?.();
+  } : undefined;
   return l;
 }
-/** The hero's and the other side's colour. */
-const sidesOf = (shot: PlanShot): [RGB, RGB] => (shot.who === "b" ? [BLACK, IVORY] : [IVORY, BLACK]);
+/** The hero's and the other side's colour ("who": "b" swaps white and black; heroColor and rivalColor replace them). */
+const sidesOf = (shot: PlanShot): [RGB, RGB] => {
+  const [mine, theirs] = shot.who === "b" ? [BLACK, IVORY] : [IVORY, BLACK];
+  return [shot.heroColor ? hex(shot.heroColor) : mine, shot.rivalColor ? hex(shot.rivalColor) : theirs];
+};
 
 /** A box in the world for a camera in front of it at x = ex: top, the side it shows, front. */
 function box(cam: Cam, ex: number, x0: number, x1: number, y1: number, z0: number, z1: number, face: string, top: string) {
@@ -2487,7 +2740,10 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
     start += s.seconds;
   }
   if (t >= start + shot.seconds) start -= shot.seconds;
-  const age = t - start;
+  now = { ...plan.style, ...(plan.look ? { look: plan.look } : {}), ...shot };
+  staged = false;
+  const pace = now.speed ?? 1;
+  const age = (t - start) * pace;
   const off = shot.offset ?? 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
@@ -2495,20 +2751,27 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   ctx.save();
   ctx.translate(W / 2, H / 2);
   // A small punch-in on every cut.
-  const punch = 1 + 0.06 * Math.max(0, 1 - age / 0.18);
+  const punch = 1 + 0.06 * Math.max(0, 1 - (t - start) / 0.18);
   ctx.scale(punch, punch);
   ctx.save();
   const own = SHOTS[shot.shot];
-  if (own) own(age + off, shot.seconds + off, shot.text ?? "", plan.look && !shot.look ? { ...shot, look: plan.look } : shot);
-  else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age: age + off, life: shot.seconds + off });
+  if (own) own(age + off, shot.seconds * pace + off, shot.text ?? "", now);
+  else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: now.accent ?? "#c6ff3d", age: age + off, life: shot.seconds * pace + off });
   ctx.restore();
+  if (now.tint) {
+    ctx.save();
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.fillStyle = rgba(now.tint, 0.6);
+    ctx.fillRect(-W / 2, -H / 2, W, H);
+    ctx.restore();
+  }
   if (plan.grain) {
     const n = Math.floor(t * 30);
     for (let i = 0; i < 500; i++) {
       ctx.fillStyle = `rgba(255,255,255,${0.05 * rnd(i, n)})`;
       ctx.fillRect((rnd(i, n + 1) - 0.5) * W, (rnd(i, n + 2) - 0.5) * H, 3, 3);
     }
-    if (age < 0.07 && start > 0) {
+    if (t - start < 0.07 && start > 0) {
       ctx.fillStyle = "rgba(255,255,255,0.35)";
       ctx.fillRect(-W / 2, -H / 2, W, H);
     }
