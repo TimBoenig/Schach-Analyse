@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 
-import { award, giftTier, queueGift, gameStats, castVote, isMuted, noteVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
+import { addMoves, award, boostText, giftBoost, firstGift, giftTier, queueGift, gameStats, castVote, isMuted, noteVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 // After 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6: White can castle short, the c4 bishop can take on f7.
@@ -273,26 +273,35 @@ describe("troll filter", () => {
 });
 
 describe("gifts", () => {
-  const g = (id: string, diamonds: number) => ({ id, name: "Anna", gift: "Rose", count: 1, diamonds });
+  const g = (id: string, diamonds: number) => ({ id, user: "anna", name: "Anna", gift: "Rose", count: 1, diamonds });
+  it("gives longer 3x votes and the engine's best moves for bigger gifts", () => {
+    expect([1, 30, 299, 44999].map(giftBoost)).toEqual([{ votes: 3, sight: 0 }, { votes: 10, sight: 0 }, { votes: 10, sight: 3 }, { votes: 10, sight: 8 }]);
+    expect(boostText(1)).toBe("Vote counts 3x for 3 moves");
+    expect(boostText(5000)).toBe("Vote counts 3x for 10 moves · best moves shown for 8");
+    expect(addMoves(28, 10, 30)).toBe(30);
+  });
+  it("counts a gifter's vote three times", () => {
+    const votes = new Map<string, Vote>();
+    castVote(votes, "a", "e2e4", 1);
+    castVote(votes, "b", "e2e4", 2);
+    castVote(votes, "c", "d2d4", 3);
+    expect(tally(votes)[0].uci).toBe("e2e4");
+    const t = tally(votes, (u) => (u === "c" ? 3 : 1));
+    expect(t.map((x) => [x.uci, x.count])).toEqual([["d2d4", 3], ["e2e4", 2]]);
+  });
   it("sorts gifts into four tiers by diamonds", () => {
     expect([1, 9, 10, 99, 100, 999, 1000, 44999].map(giftTier)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
   });
-  it("plays each gift id once", () => {
+  it("lets each gift id count once", () => {
     const seen = new Set<string>();
-    let q = queueGift([], seen, g("a", 1));
-    q = queueGift(q, seen, g("a", 1));
-    expect(q.map((x) => x.id)).toEqual(["a"]);
-    // Already played and gone from the queue: still not again.
-    expect(queueGift([], seen, g("a", 1))).toEqual([]);
+    expect([firstGift(seen, "a"), firstGift(seen, "a"), firstGift(seen, "b")]).toEqual([true, false, true]);
   });
   it("keeps big gifts when the queue is full", () => {
-    const seen = new Set<string>();
     let q = ["s1", "b1", "s2", "b2", "b3", "b4"].map((id) => g(id, id[0] === "s" ? 1 : 500));
-    q.forEach((x) => seen.add(x.id));
-    expect(queueGift(q, seen, g("s3", 1))).toBe(q);
-    q = queueGift(q, seen, g("b5", 5000));
+    expect(queueGift(q, g("s3", 1))).toBe(q);
+    q = queueGift(q, g("b5", 5000));
     expect(q.map((x) => x.id)).toEqual(["b1", "s2", "b2", "b3", "b4", "b5"]);
-    q = queueGift(q.filter((x) => x.id !== "s2").concat(g("b6", 500)), seen, g("b7", 500));
+    q = queueGift(q.filter((x) => x.id !== "s2").concat(g("b6", 500)), g("b7", 500));
     expect(q.map((x) => x.id)).toEqual(["b2", "b3", "b4", "b5", "b6", "b7"]);
   });
 });

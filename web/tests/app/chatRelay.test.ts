@@ -16,11 +16,11 @@ describe("chat relay", () => {
     expect(readRelayEvent({ type: "likes", total: 12.7 })).toEqual({ type: "likes", total: 12 });
     expect(readRelayEvent({ type: "follow", name: "Anna" })).toEqual({ type: "follow", name: "Anna" });
     expect(readRelayEvent({ type: "bridge", on: true })).toEqual({ type: "bridge", on: true });
-    expect(readRelayEvent({ type: "gift", id: "m1", name: "Anna", gift: "Rose", count: 5, diamonds: 5, extra: 1 })).toEqual({ type: "gift", id: "m1", name: "Anna", gift: "Rose", count: 5, diamonds: 5 });
+    expect(readRelayEvent({ type: "gift", id: "m1", user: "anna", name: "Anna", gift: "Rose", count: 5, diamonds: 5, extra: 1 })).toEqual({ type: "gift", id: "m1", user: "anna", name: "Anna", gift: "Rose", count: 5, diamonds: 5 });
   });
 
   it("drops malformed events", () => {
-    for (const p of [null, "chat", 5, {}, { type: "chat" }, { type: "chat", chat: { user: 1, text: "e4" } }, { type: "chat", chat: { user: "u", text: "  " } }, { type: "likes", total: "9" }, { type: "likes", total: Infinity }, { type: "follow" }, { type: "bridge", on: "yes" }, { type: "gift", id: "m", name: "A", gift: "Rose", count: 1, diamonds: 0 }, { type: "gift", id: "m", name: "A", gift: "Rose", count: 1, diamonds: "5" }, { type: "gift", name: "A", gift: "Rose", count: 1, diamonds: 1 }, { type: "gift", id: "m", name: "A", gift: "Rose", count: 1, diamonds: 1e9 }, { type: "admin" }])
+    for (const p of [null, "chat", 5, {}, { type: "chat" }, { type: "chat", chat: { user: 1, text: "e4" } }, { type: "chat", chat: { user: "u", text: "  " } }, { type: "likes", total: "9" }, { type: "likes", total: Infinity }, { type: "follow" }, { type: "bridge", on: "yes" }, { type: "gift", id: "m", user: "a", name: "A", gift: "Rose", count: 1, diamonds: 0 }, { type: "gift", id: "m", user: "a", name: "A", gift: "Rose", count: 1, diamonds: "5" }, { type: "gift", user: "a", name: "A", gift: "Rose", count: 1, diamonds: 1 }, { type: "gift", id: "m", name: "A", gift: "Rose", count: 1, diamonds: 1 }, { type: "gift", id: "m", user: "a", name: "A", gift: "Rose", count: 1, diamonds: 1e9 }, { type: "admin" }])
       expect(readRelayEvent(p)).toBeNull();
   });
 });

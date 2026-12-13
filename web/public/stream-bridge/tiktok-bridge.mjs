@@ -40,7 +40,7 @@ export function readGift(d, now = Date.now()) {
   const each = Number(g.diamondCount);
   if (!user || !(each > 0)) return null;
   const id = String(d?.common?.msgId || `${user}:${d?.groupId ?? ""}:${d?.giftId ?? g.id ?? ""}:${count}`);
-  return { id, name: d.user.nickname || user, gift: String(g.name || g.giftName || "Gift").slice(0, 40), count, diamonds: each * count };
+  return { id, user, name: d.user.nickname || user, gift: String(g.name || g.giftName || "Gift").slice(0, 40), count, diamonds: each * count };
 }
 
 if (process.argv[2] === "--selftest") {
@@ -54,10 +54,10 @@ if (process.argv[2] === "--selftest") {
   eq(readLikes({ total: "" }), null);
   const rose = (end, n) => ({ common: { msgId: `m${n}` }, user: { displayId: "anna", nickname: "Anna" }, repeatCount: n, repeatEnd: end, gift: { name: "Rose", diamondCount: 1, type: 1 } });
   eq(readGift(rose(0, 3)), null);
-  eq(readGift(rose(1, 5)), { id: "m5", name: "Anna", gift: "Rose", count: 5, diamonds: 5 });
-  eq(readGift({ common: { msgId: "u1", createTime: "1700000000000" }, user: { displayId: "b" }, repeatCount: 1, repeatEnd: 0, gift: { name: "Universe", diamondCount: 44999, type: 2 } }, 1700000005000), { id: "u1", name: "b", gift: "Universe", count: 1, diamonds: 44999 });
+  eq(readGift(rose(1, 5)), { id: "m5", user: "anna", name: "Anna", gift: "Rose", count: 5, diamonds: 5 });
+  eq(readGift({ common: { msgId: "u1", createTime: "1700000000000" }, user: { displayId: "b" }, repeatCount: 1, repeatEnd: 0, gift: { name: "Universe", diamondCount: 44999, type: 2 } }, 1700000005000), { id: "u1", user: "b", name: "b", gift: "Universe", count: 1, diamonds: 44999 });
   eq(readGift({ common: { msgId: "old", createTime: "1700000000" }, user: { displayId: "b" }, gift: { name: "Lion", diamondCount: 29999, type: 2 } }, 1700000000000 + 120_000), null);
-  eq(readGift({ user: { uniqueId: "c" }, giftId: 5655, repeatCount: 2, repeatEnd: true, giftDetails: { giftName: "Rose", diamondCount: 1, giftType: 1 } }), { id: "c::5655:2", name: "c", gift: "Rose", count: 2, diamonds: 2 });
+  eq(readGift({ user: { uniqueId: "c" }, giftId: 5655, repeatCount: 2, repeatEnd: true, giftDetails: { giftName: "Rose", diamondCount: 1, giftType: 1 } }), { id: "c::5655:2", user: "c", name: "c", gift: "Rose", count: 2, diamonds: 2 });
   eq(readGift({ user: { displayId: "d" }, gift: { name: "X" } }), null);
   console.log("selftest ok");
   process.exit(0);

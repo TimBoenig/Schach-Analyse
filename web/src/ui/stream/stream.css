@@ -2335,3 +2335,32 @@ html.stream-page .cp-input {
     animation: none !important;
   }
 }
+.cp-gift-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.cp-gift-card small {
+  font-size: 28px;
+  font-weight: 800;
+}
+/* Running gift boosts, quiet, in the TOP CHAT card. */
+.cp-lb-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cp-boost {
+  overflow: hidden;
+  font-size: 28px;
+  font-style: normal;
+  letter-spacing: 0;
+  color: #fff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cp-boost.sight {
+  color: var(--cp-chat);
+}

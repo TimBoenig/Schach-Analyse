@@ -31,7 +31,7 @@ const str = (v: unknown, max: number): string | null => (typeof v === "string" &
 /** Anyone with the room code can broadcast: keep only well-formed events, with capped text. */
 export function readRelayEvent(p: unknown): RelayEvent | null {
   if (!p || typeof p !== "object") return null;
-  const e = p as { type?: unknown; chat?: { user?: unknown; name?: unknown; text?: unknown }; total?: unknown; name?: unknown; on?: unknown; id?: unknown; gift?: unknown; count?: unknown; diamonds?: unknown };
+  const e = p as { type?: unknown; chat?: { user?: unknown; name?: unknown; text?: unknown }; total?: unknown; name?: unknown; on?: unknown; id?: unknown; user?: unknown; gift?: unknown; count?: unknown; diamonds?: unknown };
   if (e.type === "chat" && e.chat && typeof e.chat === "object") {
     const user = str(e.chat.user, 64);
     const text = str(e.chat.text, 300);
@@ -46,12 +46,13 @@ export function readRelayEvent(p: unknown): RelayEvent | null {
   }
   if (e.type === "gift") {
     const id = str(e.id, 64);
+    const user = str(e.user, 64);
     const name = str(e.name, 64);
     const gift = str(e.gift, 40);
     const n = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= max ? Math.floor(v) : null);
     const count = n(e.count, 10_000);
     const diamonds = n(e.diamonds, 10_000_000);
-    return id && name && gift && count && diamonds ? { type: "gift", id, name, gift, count, diamonds } : null;
+    return id && user && name && gift && count && diamonds ? { type: "gift", id, user, name, gift, count, diamonds } : null;
   }
   if (e.type === "bridge") return typeof e.on === "boolean" ? { type: "bridge", on: e.on } : null;
   return null;

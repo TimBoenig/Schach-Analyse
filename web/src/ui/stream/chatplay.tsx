@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { listenRoom, relayAvailable, roomSender, validRoom, type RelayEvent } from "../../app/chatRelay";
 import { BRAND_DOMAIN } from "../../brand";
 import { botById } from "../../domain/bots/roster";
-import { exampleMoves, giftTier, LADDER, queueGift, RESIGN, screenName, VERDICT_TEXT, type Gift } from "../../domain/chatPlay";
+import { boostText, exampleMoves, firstGift, giftTier, LADDER, queueGift, RESIGN, screenName, VERDICT_TEXT, type Gift } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
 import { badgeFor, CLASS_COLOR } from "../labels";
 import { startChatGame, type ChatView } from "./chatGame";
@@ -90,8 +90,11 @@ export function ChatPlay({ query }: { query: string }) {
         if (name) setFollow({ name, id: Date.now() });
       } else if (e.type === "gift") {
         const name = screenName(e.name);
-        // Gifts never touch the vote: they only queue a screen effect.
-        if (name) setGifts((q) => queueGift(q, seenGifts.current, { ...e, name, gift: screenName(e.gift) ?? "Gift" }));
+        if (!name || !firstGift(seenGifts.current, e.id)) return;
+        // The boost: this viewer's votes weigh more (cast votes stay as they are), big gifts show the best moves.
+        g.gift(e.user, name, e.diamonds);
+        const { type: _t, ...gift } = e;
+        setGifts((q) => queueGift(q, { ...gift, name, gift: screenName(e.gift) ?? "Gift" }));
       } else if (e.type === "bridge") setBridge({ on: Boolean(e.on), at: Date.now() });
     };
     const stopRoom = cfg.room ? listenRoom(cfg.room, onEvent, setOnline) : () => undefined;
@@ -136,7 +139,12 @@ export function ChatPlay({ query }: { query: string }) {
 
   // The board shows from the chat's side.
   const flip = view?.chatColor === "black";
-  const arrows: Arrow[] = view && view.phase === "vote" ? view.votes.filter((v) => v.uci !== RESIGN).slice(0, 3).map((v, i) => ({ from: v.uci.slice(0, 2), to: v.uci.slice(2, 4), kind: (["best", "hint", "engine2"] as const)[i] })) : [];
+  const sight = view?.phase === "vote" ? view.boosts.sight : null;
+  // A gifted engine view replaces the vote arrows with the engine's top 3.
+  const arrows: Arrow[] = sight?.moves.length
+    ? sight.moves.map((m, i) => ({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), kind: (["best", "engine2", "hint"] as const)[i] }))
+    : view && view.phase === "vote"
+      ? view.votes.filter((v) => v.uci !== RESIGN).slice(0, 3).map((v, i) => ({ from: v.uci.slice(0, 2), to: v.uci.slice(2, 4), kind: (["best", "hint", "engine2"] as const)[i] })) : [];
   // The bridge on the PC reports every 10 s; silence or "not connected to TikTok" shows a hint for the streamer.
   // The verdict badge sits on the chat's move until the bot answers; the stamp plays once per chat move.
   const verdict = view?.verdict && view.verdict.ply >= view.sans.length - 2 ? view.verdict : null;
@@ -281,7 +289,16 @@ export function ChatPlay({ query }: { query: string }) {
 
             {/* Five places, always shown, so a new viewer sees there is a ranking to get on. */}
             <div class="cp-lb">
-              <span class="cp-lb-title">TOP CHAT</span>
+              <span class="cp-lb-title">
+                TOP CHAT
+                {view.boosts.sight ? (
+                  <em class="cp-boost sight">
+                    Best moves shown: {view.boosts.sight.left} more, from {view.boosts.sight.by}
+                  </em>
+                ) : (
+                  view.boosts.voters.length > 0 && <em class="cp-boost">3x vote: {view.boosts.voters.join(", ")}</em>
+                )}
+              </span>
               {[0, 1, 2, 3, 4].map((i) => {
                 const l = view.leaders[i];
                 return (
@@ -337,8 +354,11 @@ export function ChatPlay({ query }: { query: string }) {
                     />
                   ))}
                 <div class="cp-gift-card">
-                  <b>{gift.name}</b> sent {gift.count > 1 ? `${gift.count}x ` : ""}
-                  {gift.gift}
+                  <span>
+                    <b>{gift.name}</b> sent {gift.count > 1 ? `${gift.count}x ` : ""}
+                    {gift.gift}
+                  </span>
+                  <small>{boostText(gift.diamonds)}</small>
                 </div>
               </div>
             )}
@@ -397,7 +417,7 @@ function startDemoChat(g: { chat: (user: string, name: string, text: string) => 
     // Every ~11 s a demo gift, cycling through the four tiers.
     if (++tick % 12 === 0) {
       const [gift, diamonds] = DEMO_GIFTS[(tick / 12) % DEMO_GIFTS.length];
-      onEvent({ type: "gift", id: `demo-${tick}`, name: DEMO_NAMES[n], gift, count: 1, diamonds });
+      onEvent({ type: "gift", id: `demo-${tick}`, user: `demo${n}`, name: DEMO_NAMES[n], gift, count: 1, diamonds });
     }
   }, 900);
   return () => window.clearInterval(id);

@@ -124,10 +124,24 @@ nach Gesamtwert (Diamanten × Anzahl) mehr:
 | 100-999 | Corgi (299) | Blitz + starkes Wackeln |
 | ab 1.000 | Lion, Universe | Blitze, Wackeln, Figurenregen |
 
+Dazu bringt jedes Geschenk einen Vorteil im Spiel (gezählt in Chat-Zügen, läuft auch über
+die nächste Partie weiter):
+
+| Diamanten | Vorteil |
+|---|---|
+| 1-9 | Stimme des Schenkers zählt 3x, 3 Züge lang |
+| 10-99 | Stimme zählt 3x, 10 Züge lang |
+| 100-999 | dazu zeigt das Brett allen 3 Züge lang die 3 besten Engine-Züge als Pfeile |
+| ab 1.000 | dazu 8 Züge lang die besten Züge |
+
+Unter der Geschenk-Karte steht der Vorteil („Vote counts 3x for 3 moves“), so lernen die
+Zuschauer, was Geschenke bringen, ohne dass jemand darum bittet. Laufende Vorteile stehen
+klein in der Zeile „TOP CHAT“. Obergrenzen: 30 Züge 3x-Stimme, 15 Züge beste Züge.
+
 - Eine Rosen-Serie zählt einmal, wenn sie endet (nicht jeder Tipp einzeln).
 - Jedes Geschenk wirkt nur einmal, auch wenn TikTok es doppelt schickt; Geschenke älter als
   60 s (nach einem Neuverbinden wiederholt) werden ignoriert.
-- Geschenke ändern nichts an der Abstimmung; sie spielen nacheinander, höchstens 6 warten.
+- Schon abgegebene Stimmen bleiben, wie sie sind; die Effekte spielen nacheinander, höchstens 6 warten.
 - Im PowerShell-Fenster steht für jedes Geschenk eine Zeile „Gift Name: 5x Rose (5 diamonds)“.
 - Ansehen ohne LIVE: Brett-Adresse mit `&demo=1`, dort kommt alle ~11 s ein Beispielgeschenk.
 - Nach dem Update der Datei `tiktok-bridge.mjs` einmal `node tiktok-bridge.mjs --selftest`.

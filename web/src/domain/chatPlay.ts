@@ -199,14 +199,14 @@ export interface Tally {
   by: string;
 }
 
-/** Moves by votes, most first; a tie goes to the move that was named earlier. */
-export function tally(votes: Map<string, Vote>): Tally[] {
+/** Moves by votes, most first; a tie goes to the move that was named earlier. `weight` counts a gifter's vote more. */
+export function tally(votes: Map<string, Vote>, weight: (user: string) => number = () => 1): Tally[] {
   const out = new Map<string, Tally>();
   for (const [user, v] of votes) {
     const t = out.get(v.uci);
-    if (!t) out.set(v.uci, { uci: v.uci, count: 1, first: v.at, by: user });
+    if (!t) out.set(v.uci, { uci: v.uci, count: weight(user), first: v.at, by: user });
     else {
-      t.count++;
+      t.count += weight(user);
       if (v.at < t.first) {
         t.first = v.at;
         t.by = user;
@@ -329,6 +329,8 @@ function rankOf(cls: string | null): number {
 /** A finished gift from the TikTok LIVE (a combo counts once, at its end): `diamonds` = all of it. */
 export interface Gift {
   id: string;
+  /** The sender's TikTok handle: the same id their chat votes carry. */
+  user: string;
   name: string;
   gift: string;
   count: number;
@@ -340,13 +342,36 @@ export const giftTier = (diamonds: number): 1 | 2 | 3 | 4 => (diamonds >= 1000 ?
 
 export const GIFT_QUEUE = 6;
 
+/** A gifter's vote counts this many times. */
+export const VOTE_WEIGHT = 3;
+
 /**
- * Adds a gift to the effects still to play. A gift id seen before is ignored (TikTok and the
- * relay can deliver one twice); a full queue drops a new Rose-size gift, else its oldest small one (or its oldest).
+ * What a gift is worth in the game, in chat moves: `votes` = moves the sender's vote counts 3x,
+ * `sight` = moves the board shows the engine's best moves to everyone.
  */
-export function queueGift(queue: Gift[], seen: Set<string>, g: Gift): Gift[] {
-  if (seen.has(g.id)) return queue;
-  seen.add(g.id);
+export function giftBoost(diamonds: number): { votes: number; sight: number } {
+  return [{ votes: 3, sight: 0 }, { votes: 10, sight: 0 }, { votes: 10, sight: 3 }, { votes: 10, sight: 8 }][giftTier(diamonds) - 1];
+}
+
+/** The reward line under a gift's card, so viewers learn what gifts do without being asked for them. */
+export function boostText(diamonds: number): string {
+  const b = giftBoost(diamonds);
+  const vote = `Vote counts ${VOTE_WEIGHT}x for ${b.votes} moves`;
+  return b.sight ? `${vote} · best moves shown for ${b.sight}` : vote;
+}
+
+/** Adds moves to a running boost; capped so one big gift cannot own a whole stream. */
+export const addMoves = (left: number, add: number, cap: number): number => Math.min(cap, left + add);
+
+/** True the first time a gift id comes in: TikTok and the relay can deliver one twice, it may only count once. */
+export function firstGift(seen: Set<string>, id: string): boolean {
+  if (seen.has(id)) return false;
+  seen.add(id);
+  return true;
+}
+
+/** Adds a gift to the effects still to play; a full queue drops a new Rose-size gift, else its oldest small one (or its oldest). */
+export function queueGift(queue: Gift[], g: Gift): Gift[] {
   if (queue.length < GIFT_QUEUE) return [...queue, g];
   if (giftTier(g.diamonds) === 1) return queue;
   const drop = Math.max(0, queue.findIndex((q) => giftTier(q.diamonds) === 1));
