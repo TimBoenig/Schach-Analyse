@@ -110,6 +110,8 @@ def load_plan(name: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Board events of web/video/boardfx.ts (selftest checks the names are there).
+BOARD = ("break", "fall", "quake", "tilt", "pulse", "fold", "crack", "rise", "flip", "drain")
 # Style options of a shot, or of a whole video in the plan's "style" (the same list as PlanShot in web/video/director.ts):
 # a (from, to) range for numbers, "colour" for "#rrggbb", "colours" for two of them.
 STYLE: dict[str, tuple] = {
@@ -127,6 +129,8 @@ STYLE: dict[str, tuple] = {
     "tilt": ((-15, 15), "library shots: slanted horizon in degrees"),
     "detail": ((0, 2), "library shots: shadows, light on the board, dust and backdrop life: 0 = bare, 1 = default, 2 = dense"),
     "count": ((1, 400), "library shots: how many pieces the crowd has"),
+    "board": ("board", "a board event: " + ", ".join(BOARD) + " (web/video/boardfx.ts); timed by \"beat\", set by --on-beats"),
+    "boardAt": ((0, 20), "seconds into the shot the board event starts"),
 }
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 
@@ -139,6 +143,8 @@ def style_errors(opts: dict, where: str) -> list[str]:
             errs.append(f"{where}: \"{key}\" must be a number from {kind[0]} to {kind[1]}")
         elif kind == "colour" and not (isinstance(v, str) and COLOUR.fullmatch(v)):
             errs.append(f"{where}: \"{key}\" must be a colour like \"#ff8800\"")
+        elif kind == "board" and v not in BOARD:
+            errs.append(f"{where}: \"{key}\" must be one of: {', '.join(BOARD)}")
         elif kind == "colours" and not (isinstance(v, list) and len(v) == 2 and all(isinstance(c, str) and COLOUR.fullmatch(c) for c in v)):
             errs.append(f"{where}: \"{key}\" must be two colours like [\"#ffffff\", \"#202020\"]")
     return errs
@@ -180,8 +186,8 @@ def plan_errors(plan: dict, names: set[str] | None = None) -> list[str]:
         if not isinstance(s.get("text", ""), str):
             errs.append(f"shot {i}: \"text\" must be text")
         errs += style_errors(s, f"shot {i}")
-    if not isinstance(plan.get("style", {}), dict) or set(plan.get("style", {})) - set(STYLE) - {"look", "who", "piece", "hero"}:
-        errs.append(f"\"style\" may only hold: look, who, piece, hero, {', '.join(STYLE)}")
+    if not isinstance(plan.get("style", {}), dict) or set(plan.get("style", {})) - set(STYLE) - {"look", "who", "piece", "hero", "beat"}:
+        errs.append(f"\"style\" may only hold: look, who, piece, hero, beat, {', '.join(STYLE)}")
     else:
         errs += style_errors(plan.get("style", {}), "style")
     pics = plan.get("pictures", {})
@@ -394,7 +400,9 @@ def on_beats(plan: dict, beat_map: dict, song_at: float | None = None, pins: dic
     for i in range(1, len(natural)):
         prev = max(prev + 1, round(moved(i) / beat))
         beats.append(prev)
-    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3)} for s, a, b in zip(plan["shots"], beats, beats[1:], strict=False)]}
+    # Board events without their own "beat" pulse on the song's.
+    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3), **({"beat": round(beat, 4)} if s.get("board") and "beat" not in s else {})}
+                             for s, a, b in zip(plan["shots"], beats, beats[1:], strict=False)]}
     return out, round(start, 3)
 
 
@@ -418,11 +426,15 @@ def selftest() -> None:
     styled = {"style": {"speed": 1.5, "tint": "#ff8800", "floor": ["#ffffff", "#202020"], "look": "ice"}, "shots": [{"shot": "a", "seconds": 1, "zoom": 1.4, "heroColor": "#ffd76a"}]}
     assert plan_errors(styled) == []
     assert plan_errors({"style": {"speed": 9, "wobble": 1}, "shots": [{"shot": "a", "seconds": 1, "tint": "red", "floor": ["#fff"]}]}) == [
-        'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, {", ".join(STYLE)}']
+        'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, beat, {", ".join(STYLE)}']
     assert plan_errors({"style": {"speed": 9}, "shots": [{"shot": "a", "seconds": 1}]}) == ['style: "speed" must be a number from 0.25 to 4']
     assert parse_style(["speed=1.5", "floor=#ffffff,#202020", "accent=#ff00aa"]) == {"speed": 1.5, "floor": ["#ffffff", "#202020"], "accent": "#ff00aa"}
     src_ts = DIRECTOR.read_text(encoding="utf-8")
     assert all(f"  {k}?: " in src_ts for k in STYLE), "STYLE and PlanShot in director.ts must name the same options"
+    board_ts = (ROOT / "web/video/boardfx.ts").read_text(encoding="utf-8")
+    assert all(f"\n  {b}: {{" in board_ts for b in BOARD), "BOARD must name the events of web/video/boardfx.ts"
+    assert style_errors({"board": "quake", "boardAt": 1}, "s") == [] and style_errors({"board": "wobble"}, "s")
+    assert on_beats({"shots": [{"shot": "a", "board": "quake", "seconds": 1}]}, {"bpm": 120, "first": 0})[0]["shots"][0]["beat"] == 0.5
     assert build({"words": {"v": "1.5"}, "style": {"detail": 2}, "beats": [{"shot": "army", "speed": "{v}", "accent": "#ff00aa", "seconds": 1}]}, 1) == {"style": {"detail": 2}, "shots": [{"shot": "army", "speed": 1.5, "accent": "#ff00aa", "seconds": 1}]}
     assert story({"shots": [{"shot": "army", "seconds": 1, "speed": 1.5}]}).splitlines()[0].endswith("army        speed=1.5")
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2], [3, 4]]}}}) == []

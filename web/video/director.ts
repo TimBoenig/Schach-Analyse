@@ -11,6 +11,7 @@ import { fit, rnd, TAU } from "../src/ui/studio/motion/kit";
 import { ALL, IVORY, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
 import { drawSoft } from "../src/ui/studio/motion/soft3d";
 import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
+import { board, boardAccent, place, setBoard } from "./boardfx";
 
 export interface PlanShot {
   shot: string;
@@ -55,6 +56,10 @@ export interface PlanShot {
   tilt?: number;
   /** Library shots: how much lives in the world besides the pieces (shadows, light on the board, dust, backdrop): 0 = bare as before, 1 = default, 2 = dense. */
   detail?: number;
+  /** A board event (web/video/boardfx.ts): "break", "fall", "quake", "tilt", "pulse", "fold", "crack", "rise", "flip", "drain"; timed by `beat`. */
+  board?: string;
+  /** Seconds into the shot the board event starts. */
+  boardAt?: number;
 }
 export interface Picture {
   /** The image (scripts/video.py fills it from "file"); its flat background is cut away. */
@@ -133,6 +138,7 @@ function floor(cam: Cam, a: string, b: string, reach = 9, base = "#020204") {
   const hy = Math.max(-H / 2, Math.min(H / 2, -Math.tan(cam.pitch) * cam.f));
   ctx.fillStyle = base;
   ctx.fillRect(-W, hy, W * 2, H - hy);
+  if (board(ctx, cam, a, b, reach)) return;
   const cx = Math.floor(cam.x);
   const cz = Math.floor(cam.z);
   for (let i = -reach; i < reach; i++) for (let j = -reach; j < reach; j++) {
@@ -165,6 +171,7 @@ interface P3 {
 }
 function pieces(cam: Cam, list: P3[]) {
   const items = list
+    .map(place)
     .map((p) => {
       const m = piece(p.type);
       const k = p.scale ?? 1;
@@ -1741,6 +1748,7 @@ function bubbles(cam: Cam, x: number, y: number, z: number, n: number, age: numb
 }
 /** The board as a plate of 16 x 16 squares floating free, with a lit edge. */
 function plate(cam: Cam, a: string, b: string, edge: string) {
+  if (board(ctx, cam, a, b, 0, [-8, 8, -6, 10])) return;
   for (let x = -8; x < 8; x++) for (let z = -6; z < 10; z++) {
     const q = [project(cam, x, 0, z), project(cam, x + 1, 0, z), project(cam, x + 1, 0, z + 1), project(cam, x, 0, z + 1)];
     if (q.some((p) => !p)) continue;
@@ -1994,6 +2002,7 @@ function stage(cam: Cam, shot: PlanShot): Look {
   cam.f *= shot.zoom ?? 1;
   ctx.rotate(((shot.tilt ?? 0) * Math.PI) / 180);
   staged = true;
+  boardAccent(l.accent);
   plated = l.ground === "none";
   const dense = detail();
   const hy = -Math.tan(cam.pitch) * cam.f;
@@ -2879,6 +2888,7 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   const pace = now.speed ?? 1;
   const age = (t - start) * pace;
   const off = shot.offset ?? 0;
+  setBoard(now, age);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
