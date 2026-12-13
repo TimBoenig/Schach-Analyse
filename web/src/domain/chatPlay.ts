@@ -89,6 +89,35 @@ function readPlain(line: string, fen: string): string | null {
   return m.from + m.to + (m.promotion ?? "");
 }
 
+/** The vote that gives the game up; it competes with moves like any other vote. */
+export const RESIGN = "resign";
+const RESIGN_LINE = /^(resign|resigns|aufgeben|aufgabe|ich gebe auf|give up)[!.]*$/i;
+
+/** A chat line's vote: a legal move as UCI, RESIGN, or null. */
+export function readChatVote(line: string, fen: string): string | null {
+  return RESIGN_LINE.test(line?.trim() ?? "") ? RESIGN : readChatMove(line, fen);
+}
+
+/**
+ * True when the chat (to move, `chat` = its colour) has only its king left and the bot keeps a queen
+ * or rook whatever the king does: a forced loss that would only drag on.
+ * shortcut: K+B+B and K+B+N are also lost but take long technique bots may lack; extend if those games drag.
+ */
+export function chatIsLost(fen: string, chat: "w" | "b"): boolean {
+  const pos = new Chess(fen);
+  if (pos.turn() !== chat) return false;
+  const pieces = pos.board().flat().filter((sq) => sq !== null);
+  if (pieces.some((p) => p.color === chat && p.type !== "k")) return false;
+  const heavy = (c: Chess) => c.board().flat().some((p) => p !== null && p.color !== chat && (p.type === "q" || p.type === "r"));
+  const moves = pos.moves({ verbose: true });
+  if (!moves.length) return false; // mate or stalemate: the board result decides
+  return moves.every((m) => {
+    const next = new Chess(fen);
+    next.move(m);
+    return heavy(next);
+  });
+}
+
 export interface Vote {
   uci: string;
   /** When this person first named this move (ms); earlier wins a tie. */

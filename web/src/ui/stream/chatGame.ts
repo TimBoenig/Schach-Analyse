@@ -6,7 +6,7 @@ import { Chess } from "chess.js";
 import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
-import { award, castVote, gameStats, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, readChatMove, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { award, castVote, chatIsLost, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
@@ -86,6 +86,7 @@ function load(): Saved {
 }
 
 const WHY: Record<string, string> = { insufficient: "insufficient material", fifty: "the 50-move rule" };
+const botColor = (chat: PlayColor): PlayColor => (chat === "white" ? "black" : "white");
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 const uciOf = (m: { from: string; to: string; promotion?: string }) => m.from + m.to + (m.promotion ?? "");
@@ -197,6 +198,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     const out = boardOutcome(chess);
     if (out) return finish(out.winner, out.reason);
     if (history.length >= MAX_PLIES) return finish(null, "move limit");
+    // Bare king against queen or rook: the chat gives up instead of being chased for 30 moves.
+    if (turnIsChat() && chatIsLost(chess.fen(), chatColor() === "white" ? "w" : "b")) return finish(botColor(chatColor()), "resignation");
     if (turnIsChat()) openVote();
     else await botMove();
   };
@@ -219,6 +222,10 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       return;
     }
     phase = "bot"; // blocks further votes while the move is played
+    if (t[0]?.uci === RESIGN) {
+      for (const u of votes.keys()) gameVoters.add(u);
+      return finish(botColor(chatColor()), "resignation");
+    }
     let uci: string;
     let assisted = false;
     let count = 0;
@@ -341,7 +348,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   return {
     chat(user, name, text) {
       if (phase !== "vote") return;
-      const uci = readChatMove(text, chess.fen());
+      const uci = readChatVote(text, chess.fen());
       if (!uci) return;
       names.set(user, name);
       castVote(votes, user, uci, Date.now());

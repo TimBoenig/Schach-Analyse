@@ -144,3 +144,26 @@ describe("gameStats", () => {
     expect(gameStats([{ san: "e4", cls: null, votes: 4 }], 2)[3]).toEqual({ label: "Most votes (4)", value: "e4" });
   });
 });
+
+describe("resign and lost endings", () => {
+  it("reads resign words as a vote, moves as before", async () => {
+    const { readChatVote, RESIGN } = await import("../../src/domain/chatPlay");
+    expect(readChatVote("resign", START)).toBe(RESIGN);
+    expect(readChatVote("Aufgeben!", START)).toBe(RESIGN);
+    expect(readChatVote("I resign this game", START)).toBeNull();
+    expect(readChatVote("e4", START)).toBe("e2e4");
+  });
+
+  it("calls a bare king against a safe rook or queen lost, nothing else", async () => {
+    const { chatIsLost } = await import("../../src/domain/chatPlay");
+    // Black: bare king; White: king and rook far away.
+    expect(chatIsLost("8/8/8/4k3/8/8/8/R3K3 b - - 0 1", "b")).toBe(true);
+    expect(chatIsLost("8/8/8/4k3/8/8/8/3QK3 b - - 0 1", "b")).toBe(true);
+    // The king can take the rook next to it.
+    expect(chatIsLost("8/8/8/4k3/4R3/8/8/4K3 b - - 0 1", "b")).toBe(false);
+    // The chat still has a pawn, or the bot has only a knight, or it is not the chat's turn.
+    expect(chatIsLost("8/8/8/4k3/8/7p/8/R3K3 b - - 0 1", "b")).toBe(false);
+    expect(chatIsLost("8/8/8/4k3/8/8/8/N3K3 b - - 0 1", "b")).toBe(false);
+    expect(chatIsLost("8/8/8/4k3/8/8/8/R3K3 w - - 0 1", "b")).toBe(false);
+  });
+});

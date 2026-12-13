@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { listenRoom, relayAvailable, roomSender, validRoom, type RelayEvent } from "../../app/chatRelay";
 import { BRAND_DOMAIN } from "../../brand";
 import { botById } from "../../domain/bots/roster";
-import { LADDER, screenName, VERDICT_TEXT } from "../../domain/chatPlay";
+import { LADDER, RESIGN, screenName, VERDICT_TEXT } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
 import { badgeFor, CLASS_COLOR } from "../labels";
 import { startChatGame, type ChatView } from "./chatGame";
@@ -50,6 +50,7 @@ export function parseChatPlayQuery(query: string): ChatPlayConfig {
 
 /** The vote bars show moves the way viewers type them. */
 function san(fen: string, uci: string): string {
+  if (uci === RESIGN) return "Resign";
   try {
     return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
   } catch {
@@ -113,7 +114,7 @@ export function ChatPlay({ query }: { query: string }) {
 
   // The board shows from the chat's side.
   const flip = view?.chatColor === "black";
-  const arrows: Arrow[] = view && view.phase === "vote" ? view.votes.slice(0, 3).map((v, i) => ({ from: v.uci.slice(0, 2), to: v.uci.slice(2, 4), kind: (["best", "hint", "engine2"] as const)[i] })) : [];
+  const arrows: Arrow[] = view && view.phase === "vote" ? view.votes.filter((v) => v.uci !== RESIGN).slice(0, 3).map((v, i) => ({ from: v.uci.slice(0, 2), to: v.uci.slice(2, 4), kind: (["best", "hint", "engine2"] as const)[i] })) : [];
   // The bridge on the PC reports every 10 s; silence or "not connected to TikTok" shows a hint for the streamer.
   // The verdict badge sits on the chat's move until the bot answers; the stamp plays once per chat move.
   const verdict = view?.verdict && view.verdict.ply >= view.sans.length - 2 ? view.verdict : null;
