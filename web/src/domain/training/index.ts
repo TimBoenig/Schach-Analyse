@@ -14,8 +14,8 @@ export {
   repertoireDrill,
 } from "./exercises";
 export type { Category, CategoryInfo, Exercise, PlayoutExercise, PlayoutGoal, PuzzleExercise, RepertoireExercise } from "./exercises";
-export { errorDeck, errorSession, isOwnError, NEW_ERROR_DAYS, NEW_ERRORS_PER_DAY, newErrors } from "./errorDeck";
-export type { ErrorDeck } from "./errorDeck";
+export { DECK_GROUPS, deckGroups, errorDeck, errorSession, isOwnError, NEW_ERROR_DAYS, NEW_ERRORS_PER_DAY, newErrors } from "./errorDeck";
+export type { DeckGroup, ErrorDeck } from "./errorDeck";
 export { buildDailyPlan, categoryNeeds, DEFAULT_PREFS, EXERCISE_MINUTES, interleave, MINUTE_CHOICES, planOutdated, relevance, sessionParts } from "./plan";
 export type { CategoryNeed, DailyPlan, PlanBlock, PlanInput, SessionPart, TrainingPrefs } from "./plan";
 export {

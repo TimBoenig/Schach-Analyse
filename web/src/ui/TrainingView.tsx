@@ -135,7 +135,7 @@ function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; 
       {tab === "heute" && <TodayPage t={tk} start={setSession} />}
       {tab === "uebungen" && <LibraryPage t={tk} start={setSession} initial={category} />}
       {tab === "endspiele" && <EndgameSchool t={tk} start={setSession} />}
-      {tab === "fortschritt" && <ProgressPage t={tk} />}
+      {tab === "fortschritt" && <ProgressPage t={tk} start={setSession} />}
     </div>
   );
 }
