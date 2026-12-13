@@ -415,6 +415,64 @@ function hero(cam: Cam, type: PieceSymbol, x: number, y: number, z: number, scal
   if (s) glow(s.x, s.y, s.s * scale * (1.5 + 0.15 * Math.sin(age * 9)), "rgba(255,200,90,0.75)");
 }
 
+// ---------------------------------------------------------------- the blunder story: bright board, lime light, bold words
+
+const LIME = "#c6ff3d";
+const SLATE: [string, string] = ["#3a4048", "#14171b"];
+/** A bold line that slams in at `from` with a smaller line in colour under it ("line; small line"). */
+function words(text: string, age: number, from: number, col: string, y: number) {
+  const parts = text.split(";").map((s) => s.trim());
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#000";
+  [parts[0]?.toUpperCase(), parts[1]].forEach((s, i) => {
+    const k = clamp((age - from - i * 0.3) / 0.12);
+    if (!s || k <= 0) return;
+    const sz = fit(ctx, s, W * 0.86, W * (i ? 0.1 : 0.13));
+    ctx.save();
+    ctx.translate(0, y + i * W * 0.15);
+    ctx.scale(1.5 - 0.5 * ease(k), 1.5 - 0.5 * ease(k));
+    ctx.globalAlpha = k;
+    ctx.lineWidth = sz * 0.22;
+    ctx.strokeText(s, 0, 0);
+    ctx.fillStyle = i ? col : "#fff";
+    ctx.fillText(s, 0, 0);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+/** Lights the board square whose near left corner is (x, z). */
+function square(cam: Cam, x: number, z: number, col: string, a: number) {
+  const q = [project(cam, x, 0, z), project(cam, x + 1, 0, z), project(cam, x + 1, 0, z + 1), project(cam, x, 0, z + 1)];
+  if (q.some((p) => !p)) return;
+  ctx.fillStyle = rgba(col, a);
+  ctx.beginPath();
+  for (const p of q) ctx.lineTo(p!.x, p!.y);
+  ctx.fill();
+}
+/** A glowing line through the world from p0 toward p1, drawn up to share k. */
+function line3(cam: Cam, p0: [number, number, number], p1: [number, number, number], col: string, wide: number, k: number) {
+  const a = project(cam, ...p0);
+  const b = project(cam, ...(p0.map((v, i) => v + (p1[i] - v) * k) as [number, number, number]));
+  if (!a || !b || k <= 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  for (const [lw, al, cc] of [[wide * 3, 0.3, col], [wide, 1, col], [wide * 0.35, 1, "#ffffff"]] as [number, number, string][]) {
+    ctx.strokeStyle = cc;
+    ctx.globalAlpha = al;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+  glow(b.x, b.y, wide * 5, col, 0.9);
+}
+
 type Shot = (age: number, life: number, text: string, shot: PlanShot) => void;
 
 const SHOTS: Record<string, Shot> = {
@@ -865,6 +923,235 @@ const SHOTS: Record<string, Shot> = {
     if (t < 0) speed(age, "#ffd58a", 0.6);
     vignette(0.55);
     caption(text, age, hitAt + 1.05, "#ffffff", -H * 0.3);
+  },
+  // Hook: a dark piece comes down like a comet on the white queen; on the hit the picture cuts wide and everything is thrown ("line; small line").
+  smash: (age, _l, text, shot) => {
+    bg();
+    const t = age - 0.5;
+    const q = clamp(age / 0.5) ** 2;
+    // Hard cut on the hit: from close under the victim to a wide view of the wreck.
+    const cam = t < 0 ? lookAt(-1.1, 0.3, -2.5, 0.15, 1, 0, lens) : lookAt(1.3 + t * 0.4, 1.5, -3.5, 0, 0.9, 0.4, lens);
+    ctx.save();
+    shake(age, t < 0 ? 12 : 90 * clamp(1 - t / 0.7));
+    floor(cam, ...SLATE);
+    const at = (k: number): [number, number, number] => [2.2 * (1 - k), 5.5 * (1 - k), 1.4 * (1 - k)];
+    for (let j = 0; j < 9 && t < 0; j++) {
+      const s = project(cam, ...at(Math.max(0, q - j * 0.03)));
+      if (s) glow(s.x, s.y - s.s * 0.5, s.s * (1.5 - j * 0.12), "rgba(255,60,40,0.6)", 1 - j / 9);
+    }
+    const fly = (i: number, far: number) => (t < 0 ? { x: 0 } : { y: (3 + 3 * rnd(i, 4)) * t - 4 * t * t, roll: t * (6 + 5 * rnd(i, 5)), pitch: t * 5, alpha: clamp(2.2 - t * 1.4), x: far * t });
+    const ring: P3[] = Array.from({ length: 7 }, (_, i): P3 => {
+      const a = (i / 7) * TAU + 0.4;
+      const f = fly(i, Math.cos(a) * 4);
+      return { type: ALL[2 + (i % 4)], color: IVORY, z: Math.sin(a) * 1.7 + 1.2 + Math.max(0, t) * 2, ...f, x: Math.cos(a) * 1.9 + f.x };
+    });
+    const [ax, ay, az] = at(q);
+    const as = project(cam, ax, ay + 0.6, az);
+    if (as) glow(as.x, as.y, as.s * 1.6, "rgba(255,50,35,0.55)");
+    pieces(cam, [
+      ...ring,
+      { type: pieceOf(shot.piece ?? "queen"), z: Math.max(0, t) * 1.5, color: t < 0 ? IVORY : ([1, 0.45, 0.3] as RGB), scale: 1.3, metal: 1, ...fly(9, -2.6) },
+      { type: "n", x: ax, y: ay, z: az, color: BLACK, scale: 1.3, metal: 1, roll: (1 - q) * 3, yaw: 0.6 },
+    ]);
+    const hit = project(cam, 0, 0.4, 0);
+    if (t > 0 && hit) {
+      glow(hit.x, hit.y, hit.s * (1.5 + 10 * t), "rgba(255,80,50,0.9)", 1 - t / 1.1);
+      ctx.fillStyle = "#ffd9c8";
+      for (let i = 0; i < 70; i++) {
+        const a = rnd(i, 11) * TAU;
+        const r = hit.s * t * (2 + 8 * rnd(i, 12));
+        ctx.globalAlpha = clamp(1.4 - t * (0.7 + rnd(i, 13)));
+        ctx.fillRect(hit.x + Math.cos(a) * r, hit.y + Math.sin(a) * r * 0.7 + 260 * t * t, 10, 10);
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    if (t < 0) speed(age, "#ff6a55", 0.6);
+    white(clamp(1 - t / 0.2) * (t > 0 ? 1 : 0));
+    white(0.14 * clamp(t * 4) * (0.6 + 0.4 * Math.sin(age * 14)), "#ff2010");
+    vignette(0.65);
+    words(text, age, -1, "#ff5a4d", -H * 0.3);
+  },
+  // Time stands still a moment before the capture: the camera races round the hanging piece, the threat glows on the board, then a cut to straight above.
+  freeze: (age, life, text, shot) => {
+    bg();
+    const cut = life * 0.62;
+    const a = -1 + age * 1.7;
+    const cam = age > cut ? lookAt(0.6, 6.4 - (age - cut) * 1.2, -1.6, 0.6, 0, 0.5, lens) : lookAt(Math.sin(a) * 3 + 0.4, 0.7, -Math.cos(a) * 3, 0.4, 1.2, 0.2, lens);
+    floor(cam, ...SLATE);
+    const pulse = 0.55 + 0.45 * Math.sin(age * 16);
+    square(cam, 0, 0, "#ff2a1e", 0.35 + 0.4 * pulse);
+    line3(cam, [2.2, 0, 1.4], [0, 0, 0], "#ff2a1e", 10, clamp(age / 0.5));
+    const hang = project(cam, 0.62, 2.1, 0.4);
+    if (hang) glow(hang.x, hang.y, hang.s * 1.7, "rgba(255,50,35,0.5)");
+    pieces(cam, [
+      ...Array.from({ length: 7 }, (_, i): P3 => ({ type: ALL[2 + (i % 4)], x: Math.cos(i * 0.9 + 0.4) * 1.9, z: Math.sin(i * 0.9 + 0.4) * 1.7 + 1.2, color: IVORY })),
+      { type: pieceOf(shot.piece ?? "queen"), x: 0, z: 0, color: IVORY, scale: 1.3, metal: 1 },
+      ...[0.5, 0.36, 0.22].map((k, j): P3 => ({ type: "n", x: 2.2 * k, y: 5.5 * k, z: 1.4 * k, color: BLACK, scale: 1.3, roll: k * 3, yaw: 0.6, alpha: 0.18 + 0.1 * j })),
+      { type: "n", x: 0.62, y: 1.55, z: 0.4, color: BLACK, scale: 1.3, metal: 1, roll: 0.85, yaw: 0.6 },
+    ]);
+    // Dust hanging in the air: nothing moves but the camera.
+    ctx.fillStyle = "#cfe0ff";
+    for (let i = 0; i < 70; i++) {
+      const s = project(cam, (rnd(i, 1) - 0.5) * 7, rnd(i, 2) * 4, (rnd(i, 3) - 0.4) * 6);
+      if (!s) continue;
+      ctx.globalAlpha = 0.25 + 0.6 * rnd(i, 4);
+      ctx.fillRect(s.x, s.y, s.s * 0.03, s.s * 0.03);
+    }
+    ctx.globalAlpha = 1;
+    white(0.1, "#3d6bff");
+    white(clamp(1 - Math.abs(age - cut) / 0.07) * 0.6);
+    vignette(0.7);
+    words(text, age, 0.1, "#8fb4ff", -H * 0.3);
+  },
+  // The engine reads the game: a lime light sweeps over the board, blunders light up red with "??", the best move draws itself, then a cut close to the first blunder.
+  scan: (age, life, text) => {
+    bg();
+    const cut = life * 0.66;
+    const bad: [number, number][] = [[-1.5, 2.5], [1.5, 4.5], [-0.5, 6.5]];
+    const cam = age > cut ? lookAt(bad[0][0] + 1.7, 0.9, bad[0][1] - 2.4 + (age - cut) * 0.3, bad[0][0], 1.2, bad[0][1], lens) : lookAt(Math.sin(age * 0.5) * 0.8, 4.4, -3.4 + age * 0.4, 0, 0, 3.4, lens);
+    const zs = -0.5 + 9.5 * clamp(age / (cut * 0.8));
+    floor(cam, ...SLATE);
+    const found = bad.filter(([, z]) => zs > z);
+    for (const [x, z] of found) square(cam, x - 0.5, z - 0.5, "#ff2a1e", 0.5 + 0.3 * Math.sin(age * 12));
+    if (zs > 8) line3(cam, [2.5, 0, 1.5], [0.5, 0, 3.5], LIME, 12, clamp((age - cut * 0.8) / 0.25));
+    const hot = (x: number, z: number) => found.some(([bx, bz]) => bx === x && bz === z);
+    const list: P3[] = [...bad, ...Array.from({ length: 13 }, (_, i): [number, number] => [Math.floor(rnd(i, 21) * 8) - 3.5, Math.floor(rnd(i, 22) * 8) + 0.5])].map(([x, z], i) => ({
+      type: i < 3 ? (["q", "r", "n"] as const)[i] : ALL[i % 6],
+      x,
+      z,
+      color: hot(x, z) ? [1, 0.3, 0.22] : i % 2 ? IVORY : BLACK,
+      metal: 1,
+    }));
+    pieces(cam, list.concat({ type: "b", x: 2.5, z: 1.5, color: IVORY, metal: 1 }));
+    // The light sheet, standing on the board at the sweep line.
+    const sheet = [project(cam, -4.5, 0, zs), project(cam, 4.5, 0, zs), project(cam, 4.5, 2.4, zs), project(cam, -4.5, 2.4, zs)];
+    if (zs < 9 && sheet.every((p) => p)) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const g = ctx.createLinearGradient(0, sheet[0]!.y, 0, sheet[3]!.y);
+      g.addColorStop(0, rgba(LIME, 0.75));
+      g.addColorStop(1, rgba(LIME, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      for (const p of sheet) ctx.lineTo(p!.x, p!.y);
+      ctx.fill();
+      ctx.restore();
+      line3(cam, [-4.5, 0, zs], [4.5, 0, zs], LIME, 8, 1);
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const [x, z] of found) {
+      const s = project(cam, x, 1.5, z);
+      if (!s) continue;
+      ctx.font = `900 ${s.s * 0.6}px "Geist", "Segoe UI", sans-serif`;
+      glow(s.x, s.y, s.s * 0.8, "rgba(255,40,30,0.7)");
+      ctx.fillStyle = "#fff";
+      ctx.fillText("??", s.x, s.y);
+    }
+    white(clamp(1 - Math.abs(age - cut) / 0.07) * 0.6, LIME);
+    vignette(0.6);
+    words(text, age, 0.1, LIME, -H * 0.36);
+  },
+  // The ending: a pawn races up the board, the camera chasing it; with a flash it rises as a golden piece in rays of light, the text ("line; address") under it.
+  ascend: (age, life, text, shot) => {
+    bg();
+    const turn = Math.min(1.3, life * 0.35);
+    const t = age - turn;
+    if (t < 0) {
+      const z = age * 10;
+      const cam = lookAt(0.7, 0.55, z - 2.3, 0, 0.5, z + 1.5, lens);
+      const hy = -Math.tan(cam.pitch) * cam.f;
+      glow(0, hy, W * (0.3 + (0.9 * age) / turn), rgba(LIME, 0.8));
+      floor(cam, ...SLATE);
+      const z0 = Math.floor(z / 2) * 2;
+      pieces(cam, [
+        ...Array.from({ length: 10 }, (_, i): P3 => ({ type: ALL[(z0 / 2 + i) % 5], x: i % 2 ? 1.6 : -1.6, z: z0 + i * 2 - 2, color: BLACK, scale: 1.2 })),
+        { type: "p", x: 0, y: Math.abs(Math.sin(age * 16)) * 0.14, z, color: IVORY, metal: 1 },
+      ]);
+      speed(age, LIME, 0.5);
+    } else {
+      const cam = lookAt(Math.sin(t * 0.9) * 3, 0.35, -Math.cos(t * 0.9) * 3, 0, 1.25, 0, lens);
+      floor(cam, ...SLATE);
+      const y = 0.8 * ease(t / 0.9);
+      const s = project(cam, 0, y + 0.9, 0)!;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.translate(s.x, s.y);
+      ctx.rotate(t * 0.4);
+      ctx.fillStyle = rgba(LIME, 0.09);
+      for (let i = 0; i < 12; i++) {
+        ctx.rotate(TAU / 12);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-s.s * 0.3, -H);
+        ctx.lineTo(s.s * 0.3, -H);
+        ctx.fill();
+      }
+      ctx.restore();
+      glow(s.x, s.y, s.s * 3, "rgba(255,200,90,0.6)");
+      pieces(cam, [{ type: pieceOf(shot.piece ?? "queen"), x: 0, y, z: 0, color: GOLD, scale: 1.8, yaw: t * 1.5, metal: 1 }]);
+      ctx.fillStyle = LIME;
+      for (let i = 0; i < 40; i++) {
+        const u = (rnd(i, 1) + t * (0.1 + 0.2 * rnd(i, 2))) % 1;
+        ctx.globalAlpha = (1 - u) * 0.8;
+        ctx.fillRect((rnd(i, 3) - 0.5) * W, H * (0.45 - u), 7, 7);
+      }
+      ctx.globalAlpha = 1;
+      white(1 - t / 0.25);
+    }
+    vignette(0.6);
+    words(text, age, turn + 0.2, LIME, H * 0.2);
+  },
+  // Hook: a row of pieces topples like dominoes toward the king, the camera racing along; the king falls last ("line; small line").
+  domino: (age, _l, text) => {
+    bg();
+    const n = 11;
+    const front = (age + 0.3) / 0.13;
+    const fx = Math.min(n + 0.5, front) * 0.95;
+    const down = age - (n * 0.13 - 0.3) - 0.45;
+    ctx.save();
+    shake(age, 8 + 80 * clamp(down * 20) * clamp(1 - down / 0.6));
+    const cam = lookAt(fx - 1.1, 0.55, -2.7, fx + 0.3, 0.85, 0, lens);
+    floor(cam, ...SLATE);
+    pieces(
+      cam,
+      Array.from({ length: n + 1 }, (_, i): P3 => {
+        const king = i === n;
+        const scale = king ? 2 : 1.15;
+        const type = king ? "k" : ALL[1 + (i % 5)];
+        const half = (piece(type).tall * scale) / 2;
+        const roll = 1.45 * clamp((front - i) / (king ? 3.4 : 1.7)) ** 2;
+        return { type, scale, x: i * 0.95 + (king ? 0.5 : 0) + half * Math.sin(roll) * 0.9, y: -(half - 0.2) * (1 - Math.cos(roll)), z: 0, roll: -roll, color: king ? GOLD : i % 2 ? IVORY : BLACK, metal: 1, yaw: 0.5 };
+      }),
+    );
+    ctx.restore();
+    speed(age, "#ffffff", down < 0 ? 0.35 : 0);
+    white(clamp(1 - down / 0.2) * (down > 0 ? 0.9 : 0));
+    white(0.12 * clamp(down * 4), "#ff2010");
+    vignette(0.65);
+    words(text, age, -1, "#ff5a4d", -H * 0.3);
+  },
+  // A storm of pieces spirals up round one piece standing still in a red light, seen from the ground ("line; small line").
+  vortex: (age, _l, text, shot) => {
+    bg();
+    const cam = lookAt(Math.sin(age * 0.9) * 1.4, 0.3, -3.9 + age * 0.25, 0, 2.3, 0, lens);
+    const hy = -Math.tan(cam.pitch) * cam.f;
+    glow(0, hy - H * 0.3, W * 0.9, "rgba(255,50,40,0.35)");
+    floor(cam, ...SLATE);
+    square(cam, -0.5, -0.5, "#ff2a1e", 0.5 + 0.3 * Math.sin(age * 12));
+    pieces(cam, [
+      { type: pieceOf(shot.piece ?? "king"), x: 0, z: 0, color: IVORY, scale: 1.5, metal: 1 },
+      ...Array.from({ length: 36 }, (_, i): P3 => {
+        const u = (rnd(i, 2) + age * 0.3) % 1;
+        const a = i * 2.4 + age * (2.4 + 1.6 * rnd(i, 1));
+        const r = 1.5 + 2.8 * u;
+        return { type: ALL[i % 6], x: Math.cos(a) * r, y: 0.1 + 6.5 * u, z: Math.sin(a) * r, roll: age * 5 + i, pitch: age * 3 + i, color: i % 2 ? IVORY : BLACK, scale: 0.7 + 0.6 * rnd(i, 5), alpha: clamp(u * 8) * clamp((1 - u) * 5) };
+      }),
+    ]);
+    speed(age, "#ff6a55", 0.3);
+    vignette(0.7);
+    words(text, age, 0.1, "#ff5a4d", -H * 0.3);
   },
 };
 
