@@ -1,84 +1,16 @@
 {
- "about": "Jungle edit, 11 s, fast cuts with effects on a 0.4 s grid (150 BPM), silent: lay a song under it with --music SONG.mp3 --on-beats and every cut moves onto its beats. Eyes open around the lone king (hook), the pack leaps, their queen, the stand-off in six cuts, the army, one move throws them all, the queen bursts, the address.",
+ "about": "Jungle edit, 10 s, one continuous scene (shot hunt): the pack leaps in around the lone king, he takes one per beat while the count runs down, the last four rush him and one slam throws them, the giant queen stomps closer, he leaps at her head and she bursts; address. Only text: the count and the address. Silent; for a song set \"beat\" to 60 / BPM so every hit lands on a beat.",
  "grain": true,
  "shots": [
   {
-   "shot": "ambush",
-   "look": "jungle",
-   "piece": "king",
-   "text": "They hunt in packs; he hunts alone",
-   "seconds": 1.2
-  },
-  {
-   "shot": "ambush",
-   "look": "jungle",
-   "piece": "king",
-   "offset": 1.2,
-   "fx": "shockwave",
-   "text": "",
-   "seconds": 0.8
-  },
-  {
-   "shot": "eclipse",
-   "look": "jungle",
-   "piece": "queen",
-   "hero": "king",
-   "fx": "glitchbars",
-   "text": "The alpha",
-   "seconds": 0.8
-  },
-  {
-   "shot": "standoff",
+   "shot": "hunt",
    "look": "jungle",
    "piece": "king",
    "hero": "queen",
-   "text": "Bad idea",
-   "seconds": 1.6
-  },
-  {
-   "shot": "army",
-   "look": "jungle",
-   "piece": "king",
-   "fx": "speedlines",
-   "text": "All of them",
-   "seconds": 1.2
-  },
-  {
-   "shot": "ripple",
-   "look": "jungle",
-   "piece": "king",
-   "offset": 0.25,
-   "fx": "impactframe",
-   "text": "One",
-   "seconds": 1.2
-  },
-  {
-   "shot": "shatter",
-   "look": "jungle",
-   "piece": "queen",
-   "hero": "king",
-   "offset": 0.3,
-   "fx": "strobe",
-   "text": "Mate",
-   "seconds": 1.2
-  },
-  {
-   "shot": "shatter",
-   "look": "jungle",
-   "piece": "queen",
-   "hero": "king",
-   "offset": 1.5,
-   "fx": "embers",
-   "text": "Checkmate",
-   "seconds": 0.8
-  },
-  {
-   "shot": "portal",
-   "look": "jungle",
-   "piece": "king",
-   "offset": 1.9,
-   "text": "Hunt your own blunders; endgameking.com",
-   "seconds": 2.4
+   "count": 10,
+   "beat": 0.44,
+   "text": "10 on 1; endgameking.com",
+   "seconds": 10.3
   }
  ]
 }
