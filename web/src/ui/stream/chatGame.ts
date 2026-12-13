@@ -6,6 +6,7 @@ import { Chess } from "chess.js";
 import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
+import { calculateMoveAccuracy } from "../../domain/math";
 import { award, castVote, chatIsLost, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
@@ -254,6 +255,10 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       if (tok !== token || !m?.classification) return;
       verdict = { ply, cls: m.classification, san };
       stat.cls = m.classification;
+      // Win chances are White's; the chat's view decides the accuracy.
+      const white = played.fenBefore.split(" ")[1] === "w";
+      stat.wp = white ? m.win_chance_before : 1 - m.win_chance_before;
+      stat.acc = calculateMoveAccuracy(stat.wp, white ? m.win_chance_after : 1 - m.win_chance_after);
       award(gamePts, backers, m.classification);
       award(streamPts, backers, m.classification);
       emit();

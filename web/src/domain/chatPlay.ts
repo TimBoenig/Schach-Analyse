@@ -3,6 +3,7 @@
 // Pure rules here (reading a move out of a chat line, counting votes, the
 // ladder); the overlay in ui/stream/chatplay.tsx runs the clock and the engine.
 import { Chess } from "chess.js";
+import { gameAccuracy } from "./math";
 
 /** Bots the chat climbs, weakest first (ids from domain/bots/roster.ts). */
 export const LADDER = ["emil", "mia", "lena", "max", "clara", "ivana", "caissa"] as const;
@@ -256,6 +257,9 @@ export interface ChatMoveStat {
   san: string;
   cls: string | null;
   votes: number;
+  /** Move accuracy (0-100) and the chat's win chance before it, once the engine judged the move. */
+  acc?: number;
+  wp?: number;
 }
 export interface GameStat {
   label: string;
@@ -264,7 +268,7 @@ export interface GameStat {
 
 const RANK = ["Brilliant", "Great", "Best", "Excellent", "Good", "Book"];
 
-/** Four big numbers for the result card: votes, players, top-move rate and the move of the game. */
+/** Six tiles for the result card: accuracy, votes, players, top-move rate, blunders and the move of the game. */
 export function gameStats(moves: ChatMoveStat[], voters: number): GameStat[] {
   const votes = moves.reduce((n, m) => n + m.votes, 0);
   const judged = moves.filter((m) => m.cls);
@@ -272,10 +276,14 @@ export function gameStats(moves: ChatMoveStat[], voters: number): GameStat[] {
   const best = [...judged].sort((a, b) => rankOf(a.cls) - rankOf(b.cls))[0];
   const loud = [...moves].sort((a, b) => b.votes - a.votes)[0];
   const star = best && rankOf(best.cls) < 3 ? { label: `${best.cls} move`, value: best.san } : loud ? { label: `Most votes (${loud.votes})`, value: loud.san } : { label: "Moves", value: "0" };
+  const rated = moves.filter((m) => m.acc !== undefined && m.wp !== undefined);
+  const acc = rated.length ? gameAccuracy(rated.map((m) => m.acc!), rated.map((m) => m.wp!)) : null;
   return [
+    { label: "Chat accuracy", value: acc === null ? "-" : `${acc.toFixed(1)}%` },
     { label: "Votes cast", value: String(votes) },
     { label: "Players", value: String(voters) },
-    { label: "Top engine moves", value: judged.length ? `${Math.round((top / judged.length) * 100)}%` : "-" },
+    { label: "Top moves", value: judged.length ? `${Math.round((top / judged.length) * 100)}%` : "-" },
+    { label: "Blunders", value: String(judged.filter((m) => m.cls === "Blunder").length) },
     star,
   ];
 }
