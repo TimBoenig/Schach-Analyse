@@ -1812,94 +1812,426 @@ function cones(hy: number, up: number, n: number, col: string, a: number) {
   }
   ctx.restore();
 }
+/** A soft cloud of five overlapping puffs, `w` wide; `lit` paints a glowing underside (light from below). */
+function cloud(x: number, y: number, w: number, h: number, col: string, seed: number, lit?: string) {
+  const puffs = (dy: number, sh: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const u = i / 4;
+      const cx = x + (u - 0.5) * w * 0.8;
+      const cy = y + dy - h * 0.35 * Math.sin(u * Math.PI) * (0.5 + rnd(i, seed));
+      const rx = w * (0.18 + 0.1 * rnd(i, seed + 1));
+      ctx.moveTo(cx + rx, cy);
+      ctx.ellipse(cx, cy, rx, h * sh * (0.6 + 0.4 * Math.sin(u * Math.PI)), 0, 0, TAU);
+    }
+    ctx.fill();
+  };
+  if (lit) {
+    ctx.fillStyle = lit;
+    puffs(h * 0.12, 0.5);
+  }
+  ctx.fillStyle = col;
+  puffs(0, 0.5);
+}
+/** A lightning bolt from (x, y0) down to y1 with two side branches, plus the flash it throws on the sky; k fades it. */
+function bolt(x: number, y0: number, y1: number, seed: number, k: number) {
+  if (k <= 0) return;
+  glow(x, y0 + (y1 - y0) * 0.3, 700, "rgba(220,225,255,0.5)", k);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const path = (sx: number, sy: number, ey: number, s: number, steps: number) => {
+    const pts: [number, number][] = [[sx, sy]];
+    for (let i = 1; i <= steps; i++) pts.push([pts[i - 1][0] + (rnd(i, s) - 0.5) * 90, sy + ((ey - sy) * i) / steps]);
+    return pts;
+  };
+  const main = path(x, y0, y1, seed, 12);
+  const all = [main, path(...main[4], y0 + (y1 - y0) * 0.65, seed + 9, 6), path(...main[7], y0 + (y1 - y0) * 0.9, seed + 17, 5)];
+  for (const [lw, a] of [[22, 0.18], [8, 0.5], [3, 1]]) {
+    ctx.strokeStyle = lw === 3 ? "#ffffff" : "#b9c6ff";
+    ctx.globalAlpha = a * k;
+    ctx.lineWidth = lw;
+    for (const pts of all) {
+      ctx.beginPath();
+      for (const [px, py] of pts) ctx.lineTo(px, py);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+/** Strength of a world's lightning at the clock: a flash of 0.25 s now and then (every `period` s, some skipped). */
+const flash = (period: number, seed: number) => {
+  const n = Math.floor(clock / period);
+  const u = clock - n * period;
+  return rnd(n, seed) > 0.35 && u < 0.25 ? (1 - u / 0.25) * (u < 0.06 || u > 0.1 ? 1 : 0.4) : 0;
+};
+/** A flock of birds, flapping, flying right across the sky. */
+function birds(x: number, y: number, n: number, col: string) {
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  for (let i = 0; i < n; i++) {
+    const bx = wrap(x + i * 46 - Math.abs(i - n / 2) * 10);
+    const by = y + Math.abs(i - n / 2) * 26 + 6 * Math.sin(clock * 2 + i);
+    const f = 10 * Math.sin(clock * 9 + i * 1.3);
+    ctx.beginPath();
+    ctx.moveTo(bx - 18, by - f);
+    ctx.quadraticCurveTo(bx - 8, by - 6, bx, by);
+    ctx.quadraticCurveTo(bx + 8, by - 6, bx + 18, by - f);
+    ctx.stroke();
+  }
+}
+/** Sharp mountain peaks; `cap` paints their snowy tops. */
+function peaks(px: number, hy: number, tall: number, seed: number, col: string, cap?: string) {
+  const top = (x: number) => {
+    const u = (x - px) / W;
+    const tri = (v: number) => 1 - 2 * Math.abs(v - Math.floor(v) - 0.5);
+    return hy - tall * (0.25 + 0.55 * tri(u * 2.2 + seed * 0.37) ** 1.4 + 0.2 * tri(u * 6.1 + seed) ** 2);
+  };
+  // The rock line sinks below the ridge only where it is high, so snow stays on the tops.
+  const fill = (snow: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-W, hy + 2);
+    for (let x = -W; x <= W; x += 18) {
+      const y = top(x);
+      ctx.lineTo(x, y + snow * tall * 0.3 * clamp(((hy - y) / tall - 0.5) / 0.5));
+    }
+    ctx.lineTo(W, hy + 2);
+    ctx.fill();
+  };
+  if (cap) fill(0, cap);
+  fill(cap ? 1 : 0, col);
+}
+/** A row of tower blocks along the horizon with windows lit at random; `sign` puts blinking neon strips on some. */
+function skyline(px: number, hy: number, n: number, seed: number, tall: number, col: string, win: string, lit: number, sign?: string[]) {
+  for (let i = 0; i < n; i++) {
+    const x = wrap((rnd(i, seed) - 0.5) * W * 1.8 + px);
+    const h = tall * (0.25 + 0.75 * rnd(i, seed + 1) ** 2);
+    const w = 40 + 60 * rnd(i, seed + 2);
+    ctx.fillStyle = col;
+    ctx.fillRect(x, hy - h, w, h + 2);
+    if (rnd(i, seed + 3) > 0.6) {
+      ctx.fillRect(x + w / 2 - 2, hy - h - 70, 4, 70);
+      glow(x + w / 2, hy - h - 70, 18, "#ff3b3b", 0.4 + 0.6 * Math.max(0, Math.sin(clock * 4 + i)));
+    }
+    ctx.fillStyle = win;
+    for (let j = 0; j < h / 30 - 1; j++) for (let k = 0; k < 3; k++) {
+      ctx.globalAlpha = rnd(i * 97 + j * 7 + k, seed + 4 + Math.floor(clock * 0.8 + rnd(i + j, seed + 5))) > 0.55 ? lit : lit * 0.08;
+      ctx.fillRect(x + 7 + (k * (w - 14)) / 3, hy - h + 10 + j * 30, (w - 14) / 3 - 4, 12);
+    }
+    ctx.globalAlpha = 1;
+    if (sign && rnd(i, seed + 6) > 0.7) {
+      const c = sign[i % sign.length];
+      const on = rnd(Math.floor(clock * 7), i + seed) > 0.08 ? 1 : 0.2;
+      ctx.fillStyle = c;
+      ctx.globalAlpha = on;
+      ctx.fillRect(x + w * 0.15, hy - h * 0.85, 9, h * 0.45);
+      ctx.globalAlpha = 1;
+      glow(x + w * 0.15 + 4, hy - h * 0.62, h * 0.35, c, 0.35 * on);
+    }
+  }
+}
+/** Thin rain streaks falling over the backdrop. */
+function rain(hy: number, col: string, n: number) {
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = (rnd(i, 271) - 0.5) * W * 1.2;
+    const y = hy - H + ((rnd(i, 272) * H + clock * (1400 + 600 * rnd(i, 273))) % H);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 14, y + 60);
+  }
+  ctx.stroke();
+}
+/** A band of mist lying on the horizon. */
+function mist(hy: number, col: string, tall: number) {
+  const g = ctx.createLinearGradient(0, hy - tall, 0, hy);
+  g.addColorStop(0, rgba(col, 0));
+  g.addColorStop(1, rgba(col, 0.45));
+  ctx.fillStyle = g;
+  ctx.fillRect(-W, hy - tall, W * 2, tall);
+}
+/** A shooting star every 1.3 s. */
+function shootingStar(hy: number) {
+  const n = Math.floor(clock / 1.3);
+  const u = (clock / 1.3) % 1;
+  if (u > 0.45) return;
+  const x = (rnd(n, 251) - 0.5) * W + 900 * u;
+  const y = hy - 300 - 900 * rnd(n, 252) + 500 * u;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createLinearGradient(x - 260, y - 144, x, y);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(1, "rgba(255,255,255,0.9)");
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(x - 260, y - 144);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.restore();
+  glow(x, y, 26, "#ffffff");
+}
 /** What stands and moves behind the board of each world, on top of its own backdrop. */
 const ALIVE: Record<string, (px: number, hy: number) => void> = {
+  // A cratered moon with clouds drifting over it, a castle with flickering windows on the hills, mist in the valley.
   night: (px, hy) => {
-    stars(150, px, hy - H, hy - 60);
+    stars(220, px, hy - H, hy - 60);
     const x = wrap(270 + px * 0.2);
-    glow(x, hy - 760, 420, "rgba(190,205,255,0.35)");
-    ctx.fillStyle = "#e9edf7";
+    const y = hy - 760;
+    glow(x, y, 560, "rgba(170,190,255,0.32)");
+    glow(x, y, 200, "rgba(220,230,255,0.45)");
+    const disc = ctx.createRadialGradient(x - 26, y - 26, 10, x, y, 80);
+    disc.addColorStop(0, "#fbfcff");
+    disc.addColorStop(1, "#b6bfd4");
+    ctx.fillStyle = disc;
     ctx.beginPath();
-    ctx.arc(x, hy - 760, 74, 0, TAU);
+    ctx.arc(x, y, 80, 0, TAU);
     ctx.fill();
-    ridge(px * 0.25, hy, 210, 1, "#0b0b12");
+    ctx.fillStyle = "rgba(110,120,150,0.35)";
+    for (const [dx, dy, r] of [[-28, -14, 16], [20, 18, 22], [26, -30, 9], [-12, 34, 10], [-40, 20, 7]]) {
+      ctx.beginPath();
+      ctx.arc(x + dx, y + dy, r, 0, TAU);
+      ctx.fill();
+    }
+    for (let i = 0; i < 4; i++) cloud(wrap(x - 600 + i * 420 + clock * (18 + 8 * i)), y - 140 + i * 110, 520, 90, "rgba(12,14,28,0.88)", 280 + i, "rgba(150,165,215,0.3)");
+    ridge(px * 0.15, hy, 300, 3, "#151726");
+    const cx = wrap(-260 + px * 0.3);
+    ctx.fillStyle = "#0b0b12";
+    ctx.beginPath();
+    ctx.moveTo(cx - 260, hy);
+    ctx.quadraticCurveTo(cx, hy - 320, cx + 260, hy);
+    ctx.fill();
+    for (const [dx, w, h] of [[-90, 50, 330], [-40, 100, 250], [60, 46, 380], [110, 60, 280]]) {
+      ctx.fillRect(cx + dx - w / 2, hy - 200 - h, w, h);
+      for (let k = 0; k < 3; k++) ctx.fillRect(cx + dx - w / 2 + k * (w / 2.5), hy - 222 - h, w / 5, 24);
+      ctx.beginPath();
+      ctx.moveTo(cx + dx - w / 2 - 8, hy - 200 - h);
+      ctx.lineTo(cx + dx, hy - 270 - h);
+      ctx.lineTo(cx + dx + w / 2 + 8, hy - 200 - h);
+      ctx.fill();
+    }
+    for (let i = 0; i < 7; i++) {
+      const on = 0.5 + 0.5 * Math.sin(clock * (2 + rnd(i, 291) * 3) + i);
+      ctx.fillStyle = `rgba(255,190,90,${0.5 + 0.5 * on})`;
+      const wx = cx - 110 + 230 * rnd(i, 292);
+      const wy = hy - 260 - 300 * rnd(i, 293);
+      ctx.fillRect(wx, wy, 9, 16);
+      glow(wx + 4, wy + 8, 30, "rgba(255,170,70,0.6)", on);
+    }
     ridge(px * 0.5, hy, 120, 4, "#050508");
+    mist(hy, "#8a95c8", 160);
   },
+  // A glowing sun with slow rays, clouds lit pink from below, flocks of birds, three ranges of hills fading into haze.
   dusk: (px, hy) => {
     const x = wrap(-120 + px * 0.15);
-    glow(x, hy - 150, 520, "rgba(255,190,110,0.7)");
-    ctx.fillStyle = "#ffe2b0";
-    ctx.beginPath();
-    ctx.arc(x, hy - 150, 120, 0, TAU);
-    ctx.fill();
-    for (let i = 0; i < 6; i++) {
-      ctx.save();
-      ctx.translate(wrap((rnd(i, 221) - 0.5) * W * 1.8 + px * 0.3 + clock * (6 + 8 * rnd(i, 222))), hy - 260 - 520 * rnd(i, 223));
-      ctx.scale(1, 0.12);
-      glow(0, 0, 380 + 260 * rnd(i, 224), "rgba(255,150,110,0.5)");
-      ctx.restore();
+    const y = hy - 170;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = "rgba(255,200,140,0.07)";
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + clock * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a - 0.06) * 1600, y + Math.sin(a - 0.06) * 1600);
+      ctx.lineTo(x + Math.cos(a + 0.06) * 1600, y + Math.sin(a + 0.06) * 1600);
+      ctx.fill();
     }
+    ctx.restore();
+    glow(x, y, 560, "rgba(255,190,110,0.7)");
+    const disc = ctx.createLinearGradient(0, y - 120, 0, y + 120);
+    disc.addColorStop(0, "#fff3c8");
+    disc.addColorStop(1, "#ff9a5a");
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(x, y, 120, 0, TAU);
+    ctx.fill();
+    for (let i = 0; i < 7; i++) {
+      const cy = hy - 300 - 620 * rnd(i, 223);
+      cloud(wrap((rnd(i, 221) - 0.5) * W * 1.8 + px * 0.3 + clock * (10 + 10 * rnd(i, 222))), cy, 420 + 300 * rnd(i, 224), 70 + 40 * rnd(i, 225), cy < hy - 600 ? "#4a1f5c" : "#7a3062", 230 + i, "rgba(255,150,100,0.85)");
+    }
+    birds(-W * 0.6 + ((clock * 70) % (W * 1.8)) + px * 0.4, hy - 720, 7, "#2a0e30");
+    birds(-W * 0.2 + ((clock * 50 + 400) % (W * 1.8)) + px * 0.4, hy - 520, 5, "#3a1640");
+    ridge(px * 0.12, hy, 300, 9, "#8a3c6a");
+    mist(hy - 120, "#ffb38a", 140);
     ridge(px * 0.25, hy, 230, 2, "#4a1d58");
     ridge(px * 0.5, hy, 130, 6, "#200c2e");
+    mist(hy, "#ff9a6a", 90);
   },
+  // Aurora in three colours over snow-capped peaks that glint, frost mist on the plain.
   ice: (px, hy) => {
-    stars(120, px, hy - H, hy - 200);
-    aurora(hy, ["#5cffc8", "#7fd6ff"]);
-    ridge(px * 0.25, hy, 300, 3, "#12406f");
+    stars(160, px, hy - H, hy - 200);
+    aurora(hy, ["#5cffc8", "#7fd6ff", "#b48cff"]);
+    peaks(px * 0.15, hy, 520, 2, "#2a5d8f", "#e8f6ff");
+    peaks(px * 0.3, hy, 340, 5, "#12406f", "#cfeaff");
+    for (let i = 0; i < 9; i++) {
+      const on = Math.max(0, Math.sin(clock * 2.2 + i * 2.7)) ** 6;
+      if (on < 0.05) continue;
+      const gx = wrap((rnd(i, 301) - 0.5) * W * 1.8 + px * 0.3);
+      const gy = hy - 160 - 160 * rnd(i, 302);
+      glow(gx, gy, 40, "#ffffff", on);
+      ctx.fillStyle = `rgba(255,255,255,${on})`;
+      ctx.fillRect(gx - 34 * on, gy - 1.5, 68 * on, 3);
+      ctx.fillRect(gx - 1.5, gy - 34 * on, 3, 68 * on);
+    }
     ridge(px * 0.5, hy, 150, 8, "#081f3c");
+    mist(hy, "#bfe6ff", 140);
   },
+  // An ash sky with lightning, an erupting volcano with lava running down, lava bombs, smoke, glowing pools.
   fire: (px, hy) => {
-    ridge(px * 0.25, hy, 320, 5, "#2c0906");
+    for (let i = 0; i < 5; i++) cloud(wrap((rnd(i, 311) - 0.5) * W * 1.8 + px * 0.2 + clock * 14), hy - 900 - 260 * rnd(i, 312), 700, 130, "rgba(30,6,5,0.9)", 310 + i, "rgba(255,80,20,0.45)");
     const x = wrap(180 + px * 0.25);
-    glow(x, hy - 300, 260 + 40 * Math.sin(clock * 5), "rgba(255,120,30,0.8)");
+    const k = flash(2.3, 313);
+    if (k) bolt(x - 260 + 520 * rnd(Math.floor(clock / 2.3), 314), hy - 1050, hy - 420, Math.floor(clock / 2.3), k);
+    ridge(px * 0.15, hy, 260, 7, "#3a0d08");
+    const top = hy - 430;
+    ctx.fillStyle = "#1e0605";
+    ctx.beginPath();
+    ctx.moveTo(x - 520, hy);
+    ctx.quadraticCurveTo(x - 140, top + 60, x - 70, top);
+    ctx.lineTo(x + 70, top);
+    ctx.quadraticCurveTo(x + 140, top + 60, x + 520, hy);
+    ctx.fill();
+    glow(x, top, 260 + 40 * Math.sin(clock * 5), "rgba(255,120,30,0.85)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    for (const [lw, col] of [[22, "rgba(255,80,20,0.35)"], [7, "#ffb347"]] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      for (let s = 0; s < 3; s++) {
+        ctx.beginPath();
+        ctx.moveTo(x - 40 + s * 40, top + 4);
+        for (let j = 1; j <= 8; j++) ctx.lineTo(x - 40 + s * 40 + (s - 1) * j * 38 + 16 * Math.sin(j * 1.7 + s), top + j * 50);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    for (let i = 0; i < 14; i++) {
+      const u = (clock * 0.5 + rnd(i, 315)) % 1;
+      const vx = (rnd(i, 316) - 0.5) * 700;
+      glow(x + vx * u, top - 900 * u + 1100 * u * u, 22, "#ffb347", 1 - u * 0.6);
+    }
     for (let i = 0; i < 5; i++) {
       const u = (clock * 0.12 + i / 5) % 1;
-      glow(x + 120 * u * Math.sin(i * 2 + clock), hy - 320 - 700 * u, 120 + 260 * u, "rgba(90,40,30,0.5)", 1 - u);
+      glow(x + 120 * u * Math.sin(i * 2 + clock), top - 20 - 700 * u, 120 + 260 * u, "rgba(90,40,30,0.5)", 1 - u);
     }
     ridge(px * 0.5, hy, 140, 9, "#120303");
     for (let i = 0; i < 9; i++) glow(wrap((rnd(i, 231) - 0.5) * W * 1.8 + px * 0.5), hy - 8, 60 + 50 * rnd(i, 232), "rgba(255,90,20,0.8)", 0.4 + 0.6 * Math.abs(Math.sin(clock * 2 + i)));
+    mist(hy, "#ff5a1e", 120);
   },
+  // Two layers of city with blinking antennas and flickering neon signs, flying traffic, rain.
   neon: (px, hy) => {
     cones(hy, 0, 4, LIME, 0.05);
-    for (let i = 0; i < 34; i++) {
-      const x = wrap((rnd(i, 241) - 0.5) * W * 1.8 + px * 0.4);
-      const tall = 90 + 380 * rnd(i, 242) ** 2;
-      const wide = 50 + 60 * rnd(i, 243);
-      ctx.fillStyle = "#040804";
-      ctx.fillRect(x, hy - tall, wide, tall + 2);
-      ctx.fillStyle = LIME;
-      for (let j = 0; j < tall / 34 - 1; j++) for (let k = 0; k < 3; k++) {
-        ctx.globalAlpha = rnd(i * 97 + j * 7 + k, 244 + Math.floor(clock * 0.8 + rnd(i + j, 245))) > 0.55 ? 0.75 : 0.06;
-        ctx.fillRect(x + 8 + (k * (wide - 16)) / 3, hy - tall + 12 + j * 34, (wide - 16) / 3 - 5, 14);
-      }
-      ctx.globalAlpha = 1;
+    rain(hy, "rgba(198,255,61,0.12)", 70);
+    skyline(px * 0.2, hy, 40, 321, 620, "#071009", LIME, 0.3);
+    for (let lane = 0; lane < 3; lane++) for (let i = 0; i < 4; i++) {
+      const dir = lane % 2 ? -1 : 1;
+      const cx = wrap((rnd(i + lane * 9, 322) - 0.5) * W * 1.8 + dir * clock * (260 + 80 * lane) + px * 0.3);
+      const cy = hy - 520 - lane * 150;
+      ctx.fillStyle = dir > 0 ? "#ffffff" : "#ff3b5c";
+      ctx.fillRect(cx - 30, cy, 60, 5);
+      glow(cx + dir * 30, cy + 2, 40, dir > 0 ? "#e8fffb" : "#ff3b5c", 0.8);
     }
+    skyline(px * 0.4, hy, 30, 241, 470, "#030603", LIME, 0.75, [LIME, "#ff3df0", "#3dfcff"]);
+    mist(hy, LIME, 120);
   },
+  // Film noir: a storm with rolling grey clouds and lightning, a moon behind them, gothic spires, rain.
   mono: (px, hy) => {
+    glow(wrap(-200 + px * 0.2), hy - 900, 380, "rgba(255,255,255,0.35)");
+    for (let i = 0; i < 6; i++) cloud(wrap((rnd(i, 331) - 0.5) * W * 1.8 + px * 0.2 + clock * (20 + 12 * rnd(i, 332))), hy - 700 - 420 * rnd(i, 333), 640, 120, i % 2 ? "#2a2a30" : "#1a1a1f", 330 + i, "rgba(200,200,210,0.25)");
     cones(hy, H * 0.9, 5, "#ffffff", 0.05);
+    const k = flash(2.7, 334);
+    if (k) bolt((rnd(Math.floor(clock / 2.7), 335) - 0.5) * W * 0.9, hy - 1100, hy - 260, Math.floor(clock / 2.7) + 5, k);
     ridge(px * 0.25, hy, 240, 7, "#232328");
+    ctx.fillStyle = "#0e0e11";
+    for (let i = 0; i < 9; i++) {
+      const sx = wrap((rnd(i, 336) - 0.5) * W * 1.8 + px * 0.35);
+      const h = 160 + 240 * rnd(i, 337);
+      const w = 36 + 40 * rnd(i, 338);
+      ctx.fillRect(sx - w / 2, hy - h, w, h);
+      ctx.beginPath();
+      ctx.moveTo(sx - w / 2 - 6, hy - h);
+      ctx.lineTo(sx, hy - h - 120 - 80 * rnd(i, 339));
+      ctx.lineTo(sx + w / 2 + 6, hy - h);
+      ctx.fill();
+      if (rnd(i, 340) > 0.5) {
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.fillRect(sx - 4, hy - h + 30, 8, 18);
+        ctx.fillStyle = "#0e0e11";
+      }
+    }
     ridge(px * 0.5, hy, 130, 2, "#0c0c0f");
+    rain(hy, "rgba(255,255,255,0.13)", 80);
+    mist(hy, "#9a9aa4", 140);
   },
-  // A shooting star every 1.3 s.
-  space: (_px, hy) => {
-    const n = Math.floor(clock / 1.3);
-    const u = (clock / 1.3) % 1;
-    if (u > 0.45) return;
-    const x = (rnd(n, 251) - 0.5) * W + 900 * u;
-    const y = hy - 300 - 900 * rnd(n, 252) + 500 * u;
+  // A turning spiral galaxy, flaring bright stars, a comet, an asteroid belt drifting past, shooting stars.
+  space: (px, hy) => {
+    const gx = wrap(-300 + px * 0.2);
+    const gy = hy - 1150;
+    glow(gx, gy, 260, "rgba(255,220,180,0.45)");
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    const g = ctx.createLinearGradient(x - 260, y - 144, x, y);
-    g.addColorStop(0, "rgba(255,255,255,0)");
-    g.addColorStop(1, "rgba(255,255,255,0.9)");
-    ctx.strokeStyle = g;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(x - 260, y - 144);
-    ctx.lineTo(x, y);
-    ctx.stroke();
+    ctx.translate(gx, gy);
+    ctx.scale(1, 0.45);
+    ctx.rotate(clock * 0.06);
+    for (let i = 0; i < 220; i++) {
+      const arm = i % 2;
+      const t = rnd(i, 341);
+      const a = arm * Math.PI + t * 4.2 + (rnd(i, 342) - 0.5) * 0.5;
+      const r = 20 + t * 300;
+      ctx.fillStyle = t < 0.3 ? "rgba(255,230,190,0.8)" : rnd(i, 343) > 0.5 ? "rgba(170,200,255,0.7)" : "rgba(220,150,255,0.6)";
+      ctx.fillRect(Math.cos(a) * r, Math.sin(a) * r, 4, 4);
+    }
     ctx.restore();
-    glow(x, y, 26, "#ffffff");
+    for (let i = 0; i < 6; i++) {
+      const sx = wrap((rnd(i, 344) - 0.5) * W * 1.8 + px * 0.3);
+      const sy = hy - 200 - 1100 * rnd(i, 345);
+      const s = 30 + 40 * Math.abs(Math.sin(clock * 1.5 + i * 2));
+      glow(sx, sy, s, "rgba(200,225,255,0.9)");
+      ctx.fillStyle = "rgba(230,240,255,0.8)";
+      ctx.fillRect(sx - s * 1.6, sy - 1, s * 3.2, 2);
+      ctx.fillRect(sx - 1, sy - s * 1.6, 2, s * 3.2);
+    }
+    const cu = (clock * 0.04) % 1;
+    const cx = W * (0.6 - 1.2 * cu);
+    const cy = hy - 1300 + 300 * cu;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const tail = ctx.createLinearGradient(cx, cy, cx + 420, cy - 120);
+    tail.addColorStop(0, "rgba(160,230,255,0.7)");
+    tail.addColorStop(1, "rgba(160,230,255,0)");
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 6);
+    ctx.lineTo(cx + 420, cy - 170);
+    ctx.lineTo(cx + 440, cy - 60);
+    ctx.lineTo(cx, cy + 6);
+    ctx.fill();
+    ctx.restore();
+    glow(cx, cy, 40, "#e8f8ff");
+    for (let i = 0; i < 18; i++) {
+      const ax = wrap((rnd(i, 346) - 0.5) * W * 1.8 + clock * (20 + 30 * rnd(i, 347)) + px * (0.5 + 0.3 * rnd(i, 348)));
+      const ay = hy - 120 - 240 * rnd(i, 349) + (ax / W) * 120;
+      const r = 8 + 34 * rnd(i, 350) ** 2;
+      const spin = clock * (0.3 + rnd(i, 351)) + i;
+      ctx.fillStyle = "#2b2740";
+      ctx.beginPath();
+      for (let j = 0; j < 7; j++) {
+        const a = spin + (j / 7) * TAU;
+        const rr = r * (0.7 + 0.3 * rnd(i * 7 + j, 352));
+        ctx.lineTo(ax + Math.cos(a) * rr, ay + Math.sin(a) * rr);
+      }
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,200,160,0.5)";
+      ctx.beginPath();
+      ctx.arc(ax - r * 0.25, ay - r * 0.25, r * 0.4, 0, TAU);
+      ctx.fill();
+    }
+    shootingStar(hy);
   },
   xmas: (_px, hy) => aurora(hy, ["#5cffc8", "#b48cff"]),
   // Two schools of fish cross the light.
