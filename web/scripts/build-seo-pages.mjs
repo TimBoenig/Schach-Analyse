@@ -2,10 +2,16 @@
 // (public/<slug>.html, served at /<slug> by Vercel's cleanUrls) and the
 // sitemap. The app itself is a single-page app with #/ routes, which Google
 // treats as one page; these pages give each search intent its own address,
-// title and text. Run: node scripts/build-seo-pages.mjs
+// title and text. Run: npx vite-node scripts/build-seo-pages.mjs
+// (vite-node, so the opening pages can read the app's TypeScript opening book).
 // Rule as everywhere: nothing invented (no ratings, no user numbers, no quotes).
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { Chess } from "chess.js";
+import { OPENING_LIBRARY } from "../src/domain/training/library.ts";
+import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary.ts";
+import { EN } from "../src/i18n/en.ts";
+import { OPENINGS, TRAPS } from "./seo-openings.mjs";
 
 const PUBLIC = fileURLToPath(new URL("../public/", import.meta.url));
 // Keep in step with src/brand.ts (this script runs in plain Node, without the TS build).
@@ -393,8 +399,116 @@ const PAGES = [
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// ---- English opening and trap pages (/opening/<slug>), lines from the app's opening book ----
+
+const en = (de) => {
+  if (!EN[de] && /[äöüßÄÖÜ]|Falle|Gegen|Variante/.test(de)) throw new Error(`No English text for "${de}"`);
+  return EN[de] ?? de; // names like "Winawer" are the same in both languages
+};
+const moveNo = (ply, san, always) => (ply % 2 === 0 ? `${ply / 2 + 1}.${san}` : always ? `${(ply + 1) / 2}...${san}` : san);
+/** "1.e4 e5 2.Nf3", with the move at `mark` (0-based ply) in bold and a "?". */
+const numbered = (sans, mark = -1) =>
+  sans.map((s, i) => (i === mark ? `<strong>${esc(moveNo(i, s, true))}?</strong>` : esc(moveNo(i, s, i === mark + 1 && mark >= 0)))).join(" ");
+const play = (sans) => {
+  const chess = new Chess();
+  for (const s of sans) chess.move(s); // throws on an illegal move: the build stops
+  return chess;
+};
+
+// shortcut: Unicode pieces depend on the visitor's fonts (U+FE0E keeps the pawn from turning into an emoji); swap for SVG pieces if a device draws boxes.
+const GLYPH = { k: "\u265A", q: "\u265B", r: "\u265C", b: "\u265D", n: "\u265E", p: "\u265F\uFE0E" };
+function boardSvg(sans, flip, label) {
+  const rows = play(sans).board();
+  let out = `<figure class="board"><svg viewBox="0 0 360 360" role="img" aria-label="${esc(label)}">`;
+  for (let r = 0; r < 8; r++)
+    for (let f = 0; f < 8; f++) {
+      const [x, y] = flip ? [(7 - f) * 45, (7 - r) * 45] : [f * 45, r * 45];
+      out += `<rect x="${x}" y="${y}" width="45" height="45" fill="${(r + f) % 2 ? "#6b7394" : "#d9dde8"}"/>`;
+      const sq = rows[r][f];
+      if (sq) out += `<text x="${x + 22.5}" y="${y + 25}" class="${sq.color}">${GLYPH[sq.type]}</text>`;
+    }
+  return `${out}</svg><figcaption>${esc(label)}</figcaption></figure>\n`;
+}
+const after = (sans) => `Position after ${moveNo(sans.length - 1, sans[sans.length - 1], true)}`;
+const HUB = { slug: "chess-openings", label: "Chess openings" };
+const pageBase = { lang: "en", group: "openings", start: true };
+
+const openingPages = OPENINGS.map((o) => {
+  const book = OPENING_LIBRARY.find((b) => b.key === o.key);
+  const board = o.board.split(" ");
+  if (book.lines[0].moves.split(" ").slice(0, board.length).join(" ") !== o.board) throw new Error(`${o.slug}: board is not the start of the book line`);
+  const lines = book.lines.map((l) => `<h3>${esc(en(l.name))}</h3>\n<p class="line">${numbered(l.moves.split(" "))}</p>\n${l.plan ? `<p>${esc(en(l.plan))}</p>\n` : ""}`);
+  return {
+    ...pageBase,
+    slug: `opening/${o.slug}`,
+    parent: HUB,
+    label: o.name,
+    title: `${o.name}: Main Lines, Plans and Typical Mistakes`,
+    description: `${o.name} explained: ${book.lines.length} engine-checked lines with plans, the typical mistakes on both sides, and a free review of your own games.`,
+    h1: `${o.name}: main lines and typical mistakes`,
+    lead: o.lead,
+    sections: [
+      { h: "The idea", html: boardSvg(board, book.color === "black", after(board)), p: [en(book.idea)] },
+      { h: "Main lines", html: lines.join("") },
+      { h: "Typical mistakes", ul: o.mistakes },
+    ],
+    faq: [
+      ["Are these lines checked?", "Yes. Every line on this page comes from the opening book of EndGameKing, and every move in it was checked with a chess engine. The same lines are in the app's opening trainer."],
+      [`How do I find out how I do with the ${o.name}?`, `Enter your chess.com or Lichess username above. EndGameKing loads your public games and shows your results and mistakes per opening, the ${o.name} included.`],
+    ],
+  };
+});
+
+const trapPages = TRAPS.map((t) => {
+  const trap = TRAP_LIBRARY.find((x) => x.id === t.id);
+  const chess = new Chess();
+  chess.loadPgn(trap.pgn);
+  const sans = chess.history();
+  const err = trap.error - 1; // trap plies are 1-based
+  const before = sans.slice(0, err);
+  return {
+    ...pageBase,
+    slug: `opening/${t.slug}`,
+    parent: HUB,
+    label: t.name,
+    title: `${t.name}: How the Trap Works and How to Avoid It`,
+    description: `${t.name} explained move by move: the natural-looking mistake that walks into it, how to avoid it, and how to spot the pattern in your own games.`,
+    h1: `${t.name}: how it works and how to avoid it`,
+    lead: t.lead,
+    sections: [
+      {
+        h: "The trap move by move",
+        html: `${boardSvg(before.length ? before : sans.slice(0, 1), trap.side === "white" ? false : true, before.length ? `${after(before)}: the next move is the mistake` : "Starting position")}<p class="line">${numbered(sans, err)}</p>\n`,
+        p: [`The mistake is ${moveNo(err, sans[err], true)}. It looks natural, and that is why it is played so often.${trap.mate ? " The line ends in checkmate." : ""}`],
+      },
+      { h: "How to avoid it", ul: t.avoid },
+    ],
+    faq: [
+      [`Does the ${t.name} work against strong players?`, "Rarely. A trap needs a natural-looking mistake. Against correct defence the side setting it gets no advantage and is often worse."],
+      ["How can I see which traps I fall for?", "Review your own games: EndGameKing checks every move and lists the positions where you lost the most, so you see when the same pattern keeps catching you."],
+    ],
+  };
+});
+
+const hubPage = {
+  ...pageBase,
+  slug: HUB.slug,
+  label: HUB.label,
+  noNav: true, // its sections already link every page
+  title: "Chess Openings and Traps: Main Lines and Mistakes",
+  description: "The most popular chess openings and traps explained: engine-checked main lines, plans, typical mistakes, and a free review of your own games.",
+  h1: "Chess openings and traps",
+  lead: "Main lines from EndGameKing's engine-checked opening book, the plans behind them and the mistakes that cost the most points at club level.",
+  sections: [
+    { h: "Openings", html: `<ul>${openingPages.map((p) => `<li><a href="/${p.slug}">${esc(p.label)}</a></li>`).join("")}</ul>\n` },
+    { h: "Traps", html: `<ul>${trapPages.map((p) => `<li><a href="/${p.slug}">${esc(p.label)}</a></li>`).join("")}</ul>\n` },
+  ],
+  faq: [["Which opening should I learn first?", "The one you already play most. Enter your username above: EndGameKing shows which of your openings cost you the most points."]],
+};
+PAGES.push(hubPage, ...openingPages, ...trapPages);
+
 function body(sec) {
-  let out = `<h2>${esc(sec.h)}</h2>\n`;
+  let out = `<h2>${esc(sec.h)}</h2>\n${sec.html ?? ""}`;
   for (const p of sec.p ?? []) out += `<p>${esc(p)}</p>\n`;
   if (sec.ol) out += `<ol>${sec.ol.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>\n`;
   if (sec.ul) out += `<ul>${sec.ul.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>\n`;
@@ -423,7 +537,8 @@ function render(page) {
         "@type": "BreadcrumbList",
         itemListElement: [
           { "@type": "ListItem", position: 1, name: BRAND, item: `${SITE_URL}/` },
-          { "@type": "ListItem", position: 2, name: page.label, item: url },
+          ...(page.parent ? [{ "@type": "ListItem", position: 2, name: page.parent.label, item: `${SITE_URL}/${page.parent.slug}` }] : []),
+          { "@type": "ListItem", position: page.parent ? 3 : 2, name: page.label, item: url },
         ],
       },
       {
@@ -432,7 +547,7 @@ function render(page) {
       },
     ],
   };
-  const nav = PAGES.filter((p) => p.slug !== page.slug && (p.lang ?? "de") === lang)
+  const nav = page.noNav ? "" : PAGES.filter((p) => p.slug !== page.slug && (p.lang ?? "de") === lang && p.group === page.group)
     .map((p) => `<li><a href="/${p.slug}">${esc(p.label)}</a></li>`)
     .join("");
   return `<!doctype html>
@@ -465,7 +580,7 @@ ${page.alt ? `    <link rel="alternate" hreflang="${lang}" href="${url}" />\n   
   <body>
     <header class="top"><a class="brand" href="/">&#9818; ${BRAND}</a><a class="cta small" href="/">${u.toApp}</a></header>
     <main>
-      <nav class="crumbs" aria-label="${u.crumbs}"><a href="/">${BRAND}</a> &rsaquo; ${esc(page.label)}</nav>
+      <nav class="crumbs" aria-label="${u.crumbs}"><a href="/">${BRAND}</a> &rsaquo; ${page.parent ? `<a href="/${page.parent.slug}">${esc(page.parent.label)}</a> &rsaquo; ` : ""}${esc(page.label)}</nav>
       <h1>${esc(page.h1)}</h1>
       <p class="lead">${esc(page.lead)}</p>
 ${page.start ? startForm(u) : `      <p><a class="cta" href="/">${u.start}</a></p>\n`}${page.sections.map(body).join("")}      <h2>${u.faq}</h2>
@@ -478,6 +593,7 @@ ${page.start ? startForm(u) : `      <p><a class="cta" href="/">${u.again}</a></
 `;
 }
 
+mkdirSync(`${PUBLIC}opening`, { recursive: true });
 for (const page of PAGES) writeFileSync(`${PUBLIC}${page.slug}.html`, render(page));
 
 const urls = [`${SITE_URL}/`, ...PAGES.map((p) => `${SITE_URL}/${p.slug}`)];

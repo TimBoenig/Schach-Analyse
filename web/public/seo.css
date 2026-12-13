@@ -24,3 +24,11 @@ footer{max-width:760px;margin:0 auto;padding:24px 20px 48px;color:#a3a9bd;font-s
 .start input[name=name]{flex:1 1 220px;min-height:46px;padding:0 14px;font:inherit;font-size:16px;color:#e8eaf2;background:#0a0c11;border:1px solid #39405a;border-radius:12px}
 .start button{flex:1 0 auto;border:0;font:inherit;font-weight:700;cursor:pointer;min-height:46px}
 .start .note{margin:8px 0 0;font-size:14px;color:#a3a9bd}
+h3{font-size:18px;margin:24px 0 4px}
+.line{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;color:#c7ccdc;overflow-wrap:anywhere}
+.board{margin:12px 0 4px;max-width:360px}
+.board svg{display:block;width:100%;height:auto;border-radius:8px}
+.board text{font-size:38px;text-anchor:middle;dominant-baseline:central;font-family:"Segoe UI Symbol","Apple Symbols","DejaVu Sans","Noto Sans Symbols2",serif}
+.board text.w{fill:#fff;stroke:#111;stroke-width:1.2}
+.board text.b{fill:#111}
+.board figcaption{font-size:14px;color:#a3a9bd;margin-top:6px}
