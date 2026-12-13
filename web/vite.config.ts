@@ -24,12 +24,15 @@ function preloadBoot(): Plugin {
         for (const name of boot.imports) js.add(name);
         // The entry and its own preloads are already on the page.
         for (const f of js) if (html.includes(`/${f}"`)) js.delete(f);
-        // CSS of the app and of the shared chunks it imports (base styles live in one of those).
+        // CSS of the app and of the shared chunks it imports, plus the front door's stylesheets,
+        // which boot.tsx asks for first on a new device (src/ui/styleSheets.ts).
         const css = new Set(boot.viteMetadata?.importedCss ?? []);
         for (const name of boot.imports) {
           const c = bundle[name];
           if (c?.type === "chunk") for (const f of c.viteMetadata?.importedCss ?? []) css.add(f);
         }
+        const frontDoor = Object.values(bundle).find((c) => c.type === "asset" && c.names.includes("frontDoor.css"));
+        if (frontDoor) css.add(frontDoor.fileName);
         return [
           ...[...js].map((f) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `/${f}` }, injectTo: "head" as const })),
           ...[...css].filter((f) => !html.includes(`/${f}"`)).map((f) => ({ tag: "link", attrs: { rel: "preload", as: "style", crossorigin: true, href: `/${f}` }, injectTo: "head" as const })),

@@ -10,7 +10,7 @@ import { BrilliantFx } from "../BrilliantFx";
 import { CoachAvatar } from "../Coach";
 import { IconNext, IconPlay, IconPrev } from "../icons";
 import { badgeFor, classLabel } from "../labels";
-import { buildFrames, SCENES } from "./reel";
+import { buildFrames, type Frame, SCENES } from "./reel";
 import { t } from "../../i18n";
 
 const reducedMotion = () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -22,17 +22,20 @@ const IconPause = () => (
   </svg>
 );
 
+// Built when a clip first plays, so the first render only replays the first one.
+const built: Frame[][] = [];
+const framesOf = (i: number): Frame[] => (built[i] ??= buildFrames(SCENES[i]));
+
 export function HeroStage() {
-  const allFrames = useMemo(() => SCENES.map(buildFrames), []);
   const reduced = useMemo(reducedMotion, []);
   const [scene, setScene] = useState(0);
   // People who ask for less motion start on the finished first clip, paused.
-  const [frame, setFrame] = useState(reduced ? allFrames[0].length - 1 : 0);
+  const [frame, setFrame] = useState(reduced ? framesOf(0).length - 1 : 0);
   const [playing, setPlaying] = useState(!reduced);
   const [visible, setVisible] = useState(true);
   const root = useRef<HTMLDivElement>(null);
 
-  const frames = allFrames[scene];
+  const frames = framesOf(scene);
   const f = frames[frame];
 
   // The show stops when it is scrolled out of view, so it does not run unseen.
@@ -67,7 +70,7 @@ export function HeroStage() {
     if (next >= 0 && next < frames.length) return setFrame(next);
     const to = (scene + (d > 0 ? 1 : SCENES.length - 1)) % SCENES.length;
     setScene(to);
-    setFrame(d > 0 ? 0 : allFrames[to].length - 1);
+    setFrame(d > 0 ? 0 : framesOf(to).length - 1);
   };
 
   const badge = f.badge ? badgeFor(f.badge) : null;

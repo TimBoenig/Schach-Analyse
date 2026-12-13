@@ -7,6 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { recoverFromChunkError } from "../app/chunkReload";
 import { t } from "../i18n";
+import { loadAppStyles } from "./styleSheets";
 
 type Loader<P> = () => Promise<ComponentType<P>>;
 
@@ -17,8 +18,8 @@ export function lazyView<P extends object>(load: Loader<P>, busy?: JSX.Element |
   let loaded: ComponentType<P> | null = null;
   let pending: Promise<ComponentType<P>> | null = null;
   const start = () =>
-    (pending ??= load().then(
-      (c) => (loaded = c),
+    (pending ??= Promise.all([load(), loadAppStyles()]).then(
+      ([c]) => (loaded = c),
       (e) => {
         // Allow a retry (the connection may have dropped while loading).
         pending = null;

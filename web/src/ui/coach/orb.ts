@@ -44,6 +44,7 @@ const pointer = { x: 0, y: 0, at: -1e9 };
 const live = new Set<Orb>();
 let raf = 0;
 let listening = false;
+const START_MS = 4000;
 
 function frame(now: number): void {
   raf = 0;
@@ -57,7 +58,23 @@ function frame(now: number): void {
 }
 
 function wake(): void {
-  if (!raf && live.size && !document.hidden) raf = requestAnimationFrame(frame);
+  if (moving && !raf && live.size && !document.hidden) raf = requestAnimationFrame(frame);
+}
+
+// While the page loads, every frame of the orb competes with the first render (the landing hero
+// showed it at once): orbs show their first picture and start moving once the page has settled
+// or the visitor touches it.
+let moving = false;
+function startMoving(): void {
+  if (moving) return;
+  moving = true;
+  wake();
+}
+if (typeof window !== "undefined") {
+  const later = () => setTimeout(startMoving, START_MS);
+  if (document.readyState === "complete") later();
+  else window.addEventListener("load", later, { once: true });
+  for (const type of ["pointerdown", "keydown", "scroll"]) window.addEventListener(type, startMoving, { once: true, passive: true });
 }
 
 function listen(): void {
@@ -101,6 +118,7 @@ export class Orb {
   private burst = 1;
   private centre = { x: 0, y: 0, at: -1e9 };
   private observer: IntersectionObserver | null = null;
+  private sizer: ResizeObserver | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -118,6 +136,14 @@ export class Orb {
     this.gaze = [...this.look.gaze];
     if (mood === "wow") this.burst = 0;
     this.resize();
+    if (typeof ResizeObserver !== "undefined") {
+      this.sizer = new ResizeObserver(() => {
+        const px = this.px;
+        this.resize();
+        if (px !== this.px) this.draw();
+      });
+      this.sizer.observe(canvas);
+    }
     if (still) {
       // Reduced motion: one finished picture, with a few signals caught mid-way.
       this.settle();
@@ -155,13 +181,19 @@ export class Orb {
   destroy(): void {
     live.delete(this);
     this.observer?.disconnect();
+    this.sizer?.disconnect();
   }
 
   private resize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, this.size > 96 ? 2 : 3);
-    this.px = Math.round(this.size * dpr);
-    this.canvas.width = this.px;
-    this.canvas.height = this.px;
+    const dpr = window.devicePixelRatio || 1;
+    // CSS often shows the orb smaller than `size` (the landing hero: 200 drawn at 112 on phones);
+    // a backing store sized for the shown pixels looks the same and costs a fraction per frame.
+    const shown = this.canvas.clientWidth ? Math.ceil(this.canvas.clientWidth * dpr) : Infinity;
+    const px = Math.min(shown, Math.round(this.size * Math.min(dpr, this.size > 96 ? 2 : 3)));
+    if (px === this.px) return;
+    this.px = px;
+    this.canvas.width = px;
+    this.canvas.height = px;
   }
 
   private settle(): void {
