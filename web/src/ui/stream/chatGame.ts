@@ -7,7 +7,7 @@ import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
 import { calculateMoveAccuracy } from "../../domain/math";
-import { award, castVote, chatIsLost, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { award, castVote, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
 import { boardOutcome } from "../../domain/play/game";
@@ -26,6 +26,8 @@ const TIP_EVERY_MS = 75_000;
 const TIP_MS = 7_000;
 /** A game that runs this long is called a draw (no one should watch 150 moves of shuffling). */
 const MAX_PLIES = 300;
+// Distinct voted moves judged per round for the troll filter; more would hold up the engine.
+const JUDGE_CAP = 6;
 
 export type Phase = "vote" | "bot" | "over";
 
@@ -113,6 +115,9 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   // shortcut: numbers for the result card start at zero after a reload mid-game; fine for a show.
   let chatMoves: ChatMoveStat[] = [];
   let gameVoters = new Set<string>();
+  let strikes = new Map<string, number>();
+  // Verdicts of this round's voted moves, filled in while the vote runs.
+  let roundCls = new Map<string, Classification | null>();
   let streamPts = new Map<string, number>();
   let tip: string | null = null;
   let tips = 0;
@@ -208,6 +213,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   const openVote = () => {
     phase = "vote";
     votes.clear();
+    roundCls = new Map();
     extended = false;
     deadline = Date.now() + opts.windowMs;
     // Searched while the chat votes: the same lines judge the chat's move afterwards.
@@ -223,6 +229,11 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       return;
     }
     phase = "bot"; // blocks further votes while the move is played
+    // Troll filter: only votes the engine already judged count either way.
+    for (const [u, v] of votes) {
+      const cls = roundCls.get(v.uci);
+      if (cls) noteVote(strikes, u, cls === "Blunder" || cls === "Mistake");
+    }
     if (t[0]?.uci === RESIGN) {
       for (const u of votes.keys()) gameVoters.add(u);
       return finish(botColor(chatColor()), "resignation");
@@ -306,6 +317,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     streamPts = new Map();
     chatMoves = [];
     gameVoters = new Set();
+    strikes = new Map();
     hero = null;
     chatWp = null;
     verdict = null;
@@ -354,9 +366,19 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     chat(user, name, text) {
       if (phase !== "vote") return;
       const uci = readChatVote(text, chess.fen());
-      if (!uci) return;
+      if (!uci || isMuted(strikes, user)) return;
       names.set(user, name);
       castVote(votes, user, uci, Date.now());
+      if (uci !== RESIGN && !roundCls.has(uci) && roundCls.size < JUDGE_CAP) {
+        const cls = roundCls;
+        cls.set(uci, null);
+        const fenBefore = chess.fen();
+        const after = new Chess(fenBefore);
+        after.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+        void judgeTried(fenBefore, uci, after.fen(), 3).then((m) => {
+          if (cls === roundCls && m?.classification) cls.set(uci, m.classification);
+        }).catch(() => undefined);
+      }
       emit();
     },
     fen: () => chess.fen(),
