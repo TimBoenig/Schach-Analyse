@@ -1,6 +1,6 @@
 // A tiny software renderer: draws the site's 3D meshes (the studio's chess set, the cup) with plain canvas triangles, so a 3D
 // model can be a normal layer over the video (the WebGL stage is busy with the board and cannot be read back per layer).
-// Flat-shaded triangles, back faces dropped, far ones painted first. A piece is ~3000 triangles: fine per frame.
+// Triangles shaded from corner to corner, back faces dropped, far ones painted first. A piece is ~3000 triangles: fine per frame.
 // shortcut: no depth buffer (painter's order), good for single convex-ish models; upgrade if models ever intersect each other.
 import { STRIDE, type Mesh } from "../../three/mesh";
 
@@ -12,6 +12,8 @@ export interface Soft {
   /** Scratch: turned positions and normals of the current frame. */
   tp: Float32Array;
   tn: Float32Array;
+  /** Scratch: light per vertex (shade, added shine, unused). */
+  lit: Float32Array;
   order: number[];
   /** Height of the model (its foot is at -tall / 2). */
   tall: number;
@@ -34,7 +36,7 @@ export function soften(mesh: Mesh, tall = 1): Soft {
     pos[i * 3 + 2] = mesh.vertices[i * STRIDE + 2] * s;
     for (let k = 0; k < 3; k++) nor[i * 3 + k] = mesh.vertices[i * STRIDE + 3 + k];
   }
-  return { pos, nor, tri: Uint32Array.from(mesh.indices), tp: new Float32Array(n * 3), tn: new Float32Array(n * 3), order: [], tall };
+  return { pos, nor, tri: Uint32Array.from(mesh.indices), tp: new Float32Array(n * 3), tn: new Float32Array(n * 3), lit: new Float32Array(n * 3), order: [], tall };
 }
 
 export interface Pose {
@@ -120,31 +122,56 @@ export function drawSoft(ctx: CanvasRenderingContext2D, m: Soft, p: Pose): numbe
     }
     ctx.stroke();
   }
+  // Light per corner, once: neighbouring triangles then agree along their shared edge and the surface reads as round.
+  if (m.lit.length !== tn.length) m.lit = new Float32Array(tn.length);
+  const lit = m.lit;
+  for (let i = 0; i < tn.length; i += 3) {
+    const nz = tn[i + 2];
+    lit[i] = 0.2 + 0.8 * Math.max(0, tn[i] * L[0] + tn[i + 1] * L[1] + nz * L[2]);
+    lit[i + 1] = Math.pow(Math.max(0, tn[i] * HV[0] + tn[i + 1] * HV[1] + nz * HV[2]), 26) * metal;
+    // Edges that turn away from the viewer catch a little light from behind, which lifts the model off a dark picture.
+    lit[i + 1] += Math.pow(1 - Math.max(0, nz), 3) * 0.18;
+  }
+  const colour = (k: number, add: number) => {
+    const ch = (v: number) => Math.min(255, Math.round((v * k + add) * 255));
+    return `rgb(${ch(p.color[0])},${ch(p.color[1])},${ch(p.color[2])})`;
+  };
   ctx.lineWidth = 0.9;
   for (const t of order) {
     const a = tri[t] * 3;
     const b = tri[t + 1] * 3;
     const c = tri[t + 2] * 3;
-    let nx = tn[a] + tn[b] + tn[c];
-    let ny = tn[a + 1] + tn[b + 1] + tn[c + 1];
-    let nz = tn[a + 2] + tn[b + 2] + tn[c + 2];
-    const len = Math.hypot(nx, ny, nz) || 1;
-    nx /= len;
-    ny /= len;
-    nz /= len;
-    const diff = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
-    const spec = Math.pow(Math.max(0, nx * HV[0] + ny * HV[1] + nz * HV[2]), 26) * metal;
-    // Edges that turn away from the viewer catch a little light from behind, which lifts the model off a dark picture.
-    const rim = Math.pow(1 - nz, 3) * 0.3;
-    const k = 0.2 + 0.8 * diff;
-    const ch = (v: number) => Math.min(255, Math.round((v * k + spec + rim * 0.6) * 255));
-    const colour = `rgb(${ch(p.color[0])},${ch(p.color[1])},${ch(p.color[2])})`;
-    ctx.fillStyle = colour;
-    ctx.strokeStyle = colour;
+    const ax = p.x + tp[a] * p.size;
+    const ay = p.y - tp[a + 1] * p.size;
+    const bx = p.x + tp[b] * p.size;
+    const by = p.y - tp[b + 1] * p.size;
+    const cx = p.x + tp[c] * p.size;
+    const cyy = p.y - tp[c + 1] * p.size;
+    // Brightness at the corners; where they differ, a gradient across the triangle carries it from the darkest to the brightest.
+    const sa = lit[a] + lit[a + 1];
+    const sb = lit[b] + lit[b + 1];
+    const sc = lit[c] + lit[c + 1];
+    const lo = sa <= sb && sa <= sc ? a : sb <= sc ? b : c;
+    const hi = sa >= sb && sa >= sc ? a : sb >= sc ? b : c;
+    const det = (bx - ax) * (cyy - ay) - (cx - ax) * (by - ay);
+    const gx = ((sb - sa) * (cyy - ay) - (sc - sa) * (by - ay)) / (det || 1);
+    const gy = ((sc - sa) * (bx - ax) - (sb - sa) * (cx - ax)) / (det || 1);
+    const g2 = gx * gx + gy * gy;
+    const flat = colour((lit[a] + lit[b] + lit[c]) / 3, (lit[a + 1] + lit[b + 1] + lit[c + 1]) / 3);
+    let fill: string | CanvasGradient = flat;
+    if (Math.abs(det) > 1 && g2 > 1e-12 && lit[hi] + lit[hi + 1] - lit[lo] - lit[lo + 1] > 0.02) {
+      const at = (s: number) => [ax + (gx * (s - sa)) / g2, ay + (gy * (s - sa)) / g2];
+      const [p0, p1] = [at(lit[lo] + lit[lo + 1]), at(lit[hi] + lit[hi + 1])];
+      fill = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+      fill.addColorStop(0, colour(lit[lo], lit[lo + 1]));
+      fill.addColorStop(1, colour(lit[hi], lit[hi + 1]));
+    }
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = fill;
     ctx.beginPath();
-    ctx.moveTo(p.x + tp[a] * p.size, p.y - tp[a + 1] * p.size);
-    ctx.lineTo(p.x + tp[b] * p.size, p.y - tp[b + 1] * p.size);
-    ctx.lineTo(p.x + tp[c] * p.size, p.y - tp[c + 1] * p.size);
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.lineTo(cx, cyy);
     ctx.closePath();
     ctx.fill();
     // A hair of stroke closes the seams the canvas leaves between neighbouring triangles.

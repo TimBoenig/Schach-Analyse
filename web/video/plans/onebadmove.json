@@ -1,5 +1,5 @@
 {
-  "about": "One bad move, 15 s: dominoes down to the king, the storm, the frozen threat, the engine scan, the golden king with the address",
+  "about": "One bad move, 15 s: dominoes down to the king, the storm, the frozen threat, the engine scan, the white king with the address",
   "shots": [
     {"shot": "domino", "text": "One bad move; and the king falls", "seconds": 2.6},
     {"shot": "vortex", "piece": "king", "text": "Then you tilt; and queue again", "seconds": 2.0},

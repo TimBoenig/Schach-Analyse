@@ -1,5 +1,5 @@
 // The studio's 3D chess set, built from code like the site's other 3D objects
-// (lathe profiles plus one extruded knight head): no model files, nothing to
+// (lathe profiles plus a knight lofted along a bent spine): no model files, nothing to
 // license. Vertex colours are white; the renderer tints each side.
 import { lathe, merge, STRIDE, type Material, type Mesh, type ProfilePoint } from "../three/mesh";
 import type { PieceSymbol } from "chess.js";
@@ -13,19 +13,6 @@ function arc(cx: number, cy: number, r: number, from: number, to: number, n: num
     out.push([Math.max(0, cx + r * Math.cos(a)), cy + r * Math.sin(a)]);
   }
   return out;
-}
-
-/** Round foot shared by every piece: a wide disc with a soft bevel and a step. */
-function foot(r: number): ProfilePoint[] {
-  return [
-    [0, 0],
-    [r, 0],
-    [r + 0.012, 0.035],
-    [r - 0.005, 0.075],
-    [r * 0.86, 0.1],
-    [r * 0.86, 0.125],
-    [r * 0.78, 0.15],
-  ];
 }
 
 export function translate(mesh: Mesh, dx: number, dy: number, dz: number): Mesh {
@@ -194,40 +181,6 @@ export function slitBand(profile: ProfilePoint[], y0: number, slope: number, wid
   return { vertices, indices };
 }
 
-/** Crown points for the queen: small upright cones on a ring. */
-function crownPoints(count: number, ring: number, y: number, r: number, h: number): Mesh[] {
-  const out: Mesh[] = [];
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
-    const cone = lathe([[0, 0], [r, 0], [r * 0.55, h * 0.55], [0.012, h], [0, h]], WHITE, 14);
-    out.push(translate(cone, Math.cos(a) * ring, y, Math.sin(a) * ring), translate(sphere(r * 0.55, 10), Math.cos(a) * ring, y + h, Math.sin(a) * ring));
-  }
-  return out;
-}
-
-// Heights rise clearly from pawn to king, and each piece has its own head
-// (ball, battlements, horse, slit mitre, spiked crown, cross) so they can be told apart at a glance.
-function pawn(): Mesh {
-  return lathe(
-    [...foot(0.29), [0.2, 0.18], [0.15, 0.25], [0.11, 0.34], [0.09, 0.39], [0.17, 0.41], [0.17, 0.445], [0.095, 0.47], ...arc(0, 0.585, 0.13, -64, 90, 14)],
-    WHITE,
-  );
-}
-
-function rook(): Mesh {
-  const body = lathe(
-    [...foot(0.34), [0.26, 0.19], [0.23, 0.3], [0.21, 0.55], [0.25, 0.59], [0.31, 0.62], [0.31, 0.66], [0.29, 0.68], [0.29, 0.8], [0.19, 0.8], [0.19, 0.74], [0, 0.74]],
-    WHITE,
-  );
-  // Battlements: four curved merlons on the rim with clear gaps, like a real turret.
-  const merlons: Mesh[] = [];
-  for (let i = 0; i < 4; i++) {
-    const mid = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    merlons.push(ringSegment(0.19, 0.29, 0.8, 0.9, mid - 0.5, mid + 0.5, 10));
-  }
-  return merge(body, ...merlons);
-}
-
 /** A solid piece of a ring (inner and outer radius, height range, angle range): rook battlements. */
 export function ringSegment(r0: number, r1: number, y0: number, y1: number, a0: number, a1: number, n: number, material: Material = WHITE): Mesh {
   const vertices: number[] = [];
@@ -315,85 +268,157 @@ export function extrudeRound(outline: [number, number][], thickness: number, rad
   return { vertices, indices };
 }
 
+// ---------------------------------------------------------------- the set
+// One family: a heavy rounded foot with a bead, a slim waist drawn as a smooth curve, a ring under the head, and a head
+// that names the piece (ball, turret, horse, slit mitre, coronet with pearls, crown with a cross). Heights rise from pawn to king.
+
+/** A smooth curve through the given points (Catmull-Rom), `per` steps between two of them; works for any number of columns. */
+export function spline(ctrl: number[][], per = 6): number[][] {
+  const out: number[][] = [];
+  const at = (i: number) => ctrl[Math.max(0, Math.min(ctrl.length - 1, i))];
+  for (let i = 0; i < ctrl.length - 1; i++) {
+    for (let s = 0; s < per; s++) {
+      const t = s / per;
+      out.push(at(i).map((_, c) => {
+        const [a, b, d, e] = [at(i - 1)[c], at(i)[c], at(i + 1)[c], at(i + 2)[c]];
+        return 0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t);
+      }));
+    }
+  }
+  out.push(ctrl[ctrl.length - 1].slice());
+  return out;
+}
+const curve = (pts: ProfilePoint[], per = 3) => spline(pts, per).map(([r, y]) => [Math.max(0, r), y] as ProfilePoint);
+
+/** The foot every piece stands on: a rounded disc, a step and a bead; ends at height 0.183 with radius 0.8 r. */
+function foot(r: number): ProfilePoint[] {
+  return [[0, 0], ...arc(r - 0.05, 0.05, 0.05, -90, 90, 5), [r * 0.84, 0.105], [r * 0.84, 0.13], ...arc(r * 0.8, 0.155, 0.028, -70, 90, 4)];
+}
+/** A rounded ring around the stem at height y, reaching out to radius r. */
+const ring = (r: number, y: number, thick = 0.025): ProfilePoint[] => arc(r, y, thick, -90, 90, 4);
+const pearls = (count: number, at: number, y: number, r: number): Mesh[] =>
+  Array.from({ length: count }, (_, i) => translate(sphere(r, 10), Math.cos((i / count) * Math.PI * 2) * at, y, Math.sin((i / count) * Math.PI * 2) * at));
+
+function pawn(): Mesh {
+  return lathe([...foot(0.27), ...curve([[0.19, 0.19], [0.15, 0.25], [0.105, 0.36], [0.08, 0.47], [0.075, 0.52]]), ...ring(0.15, 0.56), [0.09, 0.59], ...arc(0, 0.73, 0.14, -66, 90, 12)], WHITE, 36);
+}
+
+function rook(): Mesh {
+  const body = lathe(
+    [
+      ...foot(0.32), ...curve([[0.235, 0.19], [0.2, 0.27], [0.175, 0.42], [0.165, 0.62], [0.17, 0.7]]), ...ring(0.23, 0.745), [0.2, 0.775],
+      ...curve([[0.2, 0.78], [0.22, 0.82], [0.27, 0.86]]), [0.28, 0.87], [0.28, 0.93], [0.2, 0.93], [0.2, 0.89], [0, 0.89],
+    ],
+    WHITE, 36,
+  );
+  // Battlements: six merlons on the rim with clear gaps.
+  const merlons = Array.from({ length: 6 }, (_, i) => ringSegment(0.2, 0.28, 0.93, 1.02, (i / 6) * Math.PI * 2 - 0.36, (i / 6) * Math.PI * 2 + 0.36, 8));
+  return merge(body, ...merlons);
+}
+
 const BISHOP: ProfilePoint[] = [
-  ...foot(0.31), [0.21, 0.19], [0.15, 0.3], [0.11, 0.46], [0.095, 0.56], [0.19, 0.59], [0.19, 0.625], [0.11, 0.65],
-  [0.14, 0.7], [0.175, 0.78], [0.18, 0.86], [0.16, 0.94], [0.12, 1.01], [0.07, 1.06], [0.03, 1.08], [0, 1.08],
+  ...foot(0.31), ...curve([[0.22, 0.19], [0.17, 0.28], [0.115, 0.44], [0.085, 0.6], [0.08, 0.68]]), ...ring(0.17, 0.725), [0.1, 0.755],
+  ...curve([[0.1, 0.76], [0.15, 0.83], [0.165, 0.9], [0.15, 0.99], [0.1, 1.08], [0.045, 1.14]]), [0, 1.15],
 ];
 
 function bishop(): Mesh {
-  const body = lathe(BISHOP, WHITE);
-  return merge(body, slitBand(BISHOP, 0.9, 0.75, 0.022, DETAIL), translate(sphere(0.055), 0, 1.12, 0));
+  return merge(lathe(BISHOP, WHITE, 36), slitBand(BISHOP, 0.99, 0.75, 0.02, DETAIL), translate(sphere(0.048), 0, 1.165, 0));
 }
 
 function queen(): Mesh {
   const body = lathe(
     [
-      ...foot(0.36), [0.25, 0.2], [0.18, 0.33], [0.13, 0.55], [0.115, 0.72], [0.22, 0.755], [0.22, 0.795], [0.14, 0.82],
-      [0.17, 0.92], [0.24, 1.03], [0.255, 1.06], [0.2, 1.07], [0.13, 1.09], [0.08, 1.13], [0, 1.15],
+      ...foot(0.35), ...curve([[0.25, 0.19], [0.19, 0.3], [0.13, 0.5], [0.1, 0.72], [0.095, 0.84]]), ...ring(0.2, 0.885), [0.12, 0.915],
+      [0.15, 0.93], [0.15, 0.95], [0.115, 0.965], ...curve([[0.115, 0.97], [0.14, 1.05], [0.19, 1.15], [0.235, 1.22]]), [0.24, 1.235],
+      ...curve([[0.2, 1.235], [0.16, 1.27], [0.09, 1.31], [0.04, 1.325]]), [0, 1.325],
     ],
-    WHITE,
+    WHITE, 36,
   );
-  return merge(body, ...crownPoints(8, 0.215, 1.04, 0.045, 0.11), translate(sphere(0.07), 0, 1.2, 0));
+  return merge(body, ...pearls(9, 0.222, 1.245, 0.04), translate(sphere(0.05), 0, 1.345, 0));
 }
 
 function king(): Mesh {
   const body = lathe(
     [
-      ...foot(0.37), [0.26, 0.2], [0.19, 0.34], [0.14, 0.56], [0.125, 0.74], [0.23, 0.775], [0.23, 0.815], [0.15, 0.84],
-      [0.18, 0.95], [0.235, 1.06], [0.22, 1.1], [0.14, 1.13], [0.1, 1.17], [0, 1.18],
+      ...foot(0.36), ...curve([[0.26, 0.19], [0.2, 0.3], [0.14, 0.52], [0.11, 0.76], [0.105, 0.88]]), ...ring(0.21, 0.925), [0.13, 0.955],
+      [0.16, 0.97], [0.16, 0.99], [0.125, 1.005], ...curve([[0.125, 1.01], [0.15, 1.09], [0.19, 1.18], [0.22, 1.24]]), [0.225, 1.255],
+      ...curve([[0.2, 1.27], [0.14, 1.3], [0.07, 1.32], [0.03, 1.325]]), [0, 1.325],
     ],
-    WHITE,
+    WHITE, 36,
   );
-  // A cross with flared, rounded arms (cross pattée) instead of two sharp boxes; turned so it reads from the front.
-  const w = 0.05;
-  const crossOutline: [number, number][] = [
-    [-w, 1.16], [w, 1.16], [w * 0.8, 1.3], [0.14, 1.35], [0.15, 1.44], [w * 0.8, 1.42], [w * 1.1, 1.55], [-w * 1.1, 1.55],
-    [-w * 0.8, 1.42], [-0.15, 1.44], [-0.14, 1.35], [-w * 0.8, 1.3],
-  ];
-  const cross = extrudeRound(crossOutline, 0.1, 0.035);
-  return merge(body, lathe([[0, 1.15], [0.075, 1.15], [0.085, 1.19], [0.06, 1.22], [0, 1.22]], WHITE, 20), turnQuarter(cross));
+  // A plain cross with soft edges, turned so it reads from the front.
+  const w = 0.036;
+  const cross: [number, number][] = [[-w, 1.3], [w, 1.3], [w, 1.39], [0.1, 1.39], [0.1, 1.455], [w, 1.455], [w, 1.52], [-w, 1.52], [-w, 1.455], [-0.1, 1.455], [-0.1, 1.39], [-w, 1.39]];
+  return merge(body, turnQuarter(extrudeRound(cross, 0.075, 0.02)));
+}
+
+/**
+ * A tube along a bent spine in the (z, y) plane, for the knight: each control row is [z, y, half width across, half depth,
+ * ridge]; the ridge is a crest on the outer side of the bend (the mane). The far end closes round, the near end stays open.
+ */
+export function loft(ctrl: number[][], cols = 24, per = 4): Mesh {
+  const rows = spline(ctrl, per);
+  const grid: [number, number, number][][] = [];
+  const mid: [number, number][] = [];
+  const put = (z: number, y: number, a: number, b: number, ridge: number, tz: number, ty: number) => {
+    // The cross-section stands across the spine: its "up" is the spine's direction turned a quarter.
+    const [nz, ny] = [ty, -tz];
+    mid.push([z, y]);
+    grid.push(Array.from({ length: cols }, (_, j) => {
+      const th = (j / cols) * Math.PI * 2 - Math.PI;
+      const out = b * Math.cos(th) + ridge * Math.exp(-((th / 0.32) ** 2));
+      return [a * Math.sin(th), y + ny * out, z + nz * out] as [number, number, number];
+    }));
+  };
+  rows.forEach(([z, y, a, b, ridge], i) => {
+    const [p, q] = [rows[Math.max(0, i - 1)], rows[Math.min(rows.length - 1, i + 1)]];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const [tz, ty] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+    if (i < rows.length - 1) return put(z, y, a, b, ridge, tz, ty);
+    // The round end: the last section shrinks to a point while moving on by its own depth.
+    for (let k = 0; k <= 5; k++) {
+      const phi = (k / 5) * (Math.PI / 2);
+      put(z + tz * b * Math.sin(phi), y + ty * b * Math.sin(phi), a * Math.cos(phi), b * Math.cos(phi), 0, tz, ty);
+    }
+  });
+  const vertices: number[] = [];
+  const indices: number[] = [];
+  const n = grid.length;
+  grid.forEach((row, i) =>
+    row.forEach((p, j) => {
+      // Normal from the neighbours on the surface, turned to point away from the spine.
+      const u = [0, 1, 2].map((c) => grid[Math.min(n - 1, i + 1)][j][c] - grid[Math.max(0, i - 1)][j][c]);
+      const v = [0, 1, 2].map((c) => row[(j + 1) % cols][c] - row[(j + cols - 1) % cols][c]);
+      let nor = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      let l = Math.hypot(nor[0], nor[1], nor[2]);
+      const away = [p[0], p[1] - mid[i][1], p[2] - mid[i][0]];
+      if (l < 1e-9) {
+        // The closing point: straight on along the spine.
+        nor = [0, mid[i][1] - mid[i - 1][1], mid[i][0] - mid[i - 1][0]];
+        l = Math.hypot(nor[0], nor[1], nor[2]) || 1;
+      } else if (nor[0] * away[0] + nor[1] * away[1] + nor[2] * away[2] < 0) l = -l;
+      vertices.push(p[0], p[1], p[2], nor[0] / l, nor[1] / l, nor[2] / l, 1, 1, 1, 0);
+      if (i < n - 1) {
+        const [a, b, c, d] = [i * cols + j, i * cols + ((j + 1) % cols), (i + 1) * cols + ((j + 1) % cols), (i + 1) * cols + j];
+        indices.push(a, b, c, a, c, d);
+      }
+    }),
+  );
+  return { vertices, indices };
 }
 
 function knight(): Mesh {
-  const base = lathe([...foot(0.34), [0.25, 0.2], [0.22, 0.26], [0, 0.26]], WHITE);
-  // Side outline of a Staunton horse head, nose pointing to -z: neck, mane, ears, forehead, muzzle, jaw, chest.
-  const head: [number, number][] = [
-    [0.25, 0.24], [0.29, 0.38], [0.3, 0.52], [0.29, 0.65], [0.25, 0.78], [0.19, 0.89], [0.15, 0.97], [0.13, 1.06], [0.1, 1.11],
-    [0.065, 1.03], [0.02, 1.0], [-0.06, 0.97], [-0.14, 0.92], [-0.21, 0.85], [-0.28, 0.77], [-0.33, 0.7], [-0.355, 0.64],
-    [-0.345, 0.59], [-0.3, 0.565], [-0.24, 0.57], [-0.18, 0.59], [-0.12, 0.6], [-0.08, 0.56], [-0.085, 0.48], [-0.13, 0.4],
-    [-0.18, 0.32], [-0.2, 0.24],
-  ];
-  // Mane: a raised ridge down the back of the neck.
-  const mane: [number, number][] = [
-    [0.26, 0.34], [0.31, 0.46], [0.315, 0.6], [0.29, 0.74], [0.23, 0.86], [0.17, 0.96], [0.13, 0.92], [0.19, 0.82], [0.24, 0.7], [0.255, 0.56], [0.24, 0.44],
-  ];
-  const eyes = [-1, 1].map((side) => recolor(translate(sphere(0.028, 10), side * 0.125, 0.86, -0.08), DETAIL));
-  const nostrils = [-1, 1].map((side) => recolor(translate(sphere(0.018, 8), side * 0.09, 0.66, -0.33), DETAIL));
-  // A real horse head is wide at the jaw and neck and narrow at the muzzle and between the ears: shaping the slab across
-  // turns the flat cut-out into a solid head that also reads from the front.
-  const across = (y: number, z: number) => {
-    const muzzle = Math.min(1, Math.max(0, (-z - 0.12) / 0.22));
-    const neck = Math.min(1, Math.max(0, (0.62 - y) / 0.36));
-    const ears = Math.min(1, Math.max(0, (y - 0.98) / 0.12));
-    return (1 + 0.32 * neck) * (1 - 0.3 * muzzle) * (1 - 0.35 * ears);
-  };
-  const collar = lathe([[0.25, 0.25], [0.27, 0.28], [0.23, 0.33], [0, 0.33]], WHITE, 40);
-  return merge(base, collar, scaleAcross(extrudeRound(head, 0.32, 0.11, WHITE, 6), across), scaleAcross(extrudeRound(mane, 0.13, 0.05), across), ...eyes.map((e) => scaleAcross(e, (y, z) => across(y, z) * 1.18)), ...nostrils.map((e) => scaleAcross(e, across)));
-}
-
-/** Widens or narrows a mesh across (x) by a factor that depends on height and depth, keeping its normals right. */
-function scaleAcross(mesh: Mesh, f: (y: number, z: number) => number): Mesh {
-  const v = mesh.vertices.slice();
-  for (let i = 0; i < v.length; i += STRIDE) {
-    const k = f(v[i + 1], v[i + 2]);
-    v[i] *= k;
-    v[i + 3] /= k;
-    const l = Math.hypot(v[i + 3], v[i + 4], v[i + 5]) || 1;
-    v[i + 3] /= l;
-    v[i + 4] /= l;
-    v[i + 5] /= l;
-  }
-  return { vertices: v, indices: mesh.indices.slice() };
+  // The plinth stays open on top: the horse stands in it.
+  const base = lathe([...foot(0.32), ...curve([[0.24, 0.19], [0.25, 0.22], [0.215, 0.25], [0.15, 0.265]])], WHITE, 36);
+  // Chest and neck rise in an arch, the head turns forward and down to the muzzle (nose toward -z); the crest is the mane.
+  const horse = loft([
+    [0.01, 0.22, 0.19, 0.215, 0], [0.015, 0.38, 0.165, 0.22, 0.02], [0.06, 0.53, 0.135, 0.195, 0.05], [0.09, 0.68, 0.115, 0.165, 0.06], [0.075, 0.81, 0.108, 0.145, 0.06],
+    [0.015, 0.915, 0.11, 0.145, 0.045], [-0.08, 0.94, 0.118, 0.16, 0.01], [-0.17, 0.875, 0.112, 0.155, 0], [-0.24, 0.79, 0.098, 0.13, 0], [-0.29, 0.715, 0.088, 0.108, 0], [-0.31, 0.675, 0.082, 0.098, 0],
+  ]);
+  const ears = [-1, 1].map((side) => translate(lathe([[0, 0], [0.05, 0], [0.042, 0.07], [0.01, 0.16], [0, 0.16]], WHITE, 12), side * 0.065, 0.99, 0.01));
+  const eyes = [-1, 1].map((side) => recolor(translate(sphere(0.026, 10), side * 0.104, 0.925, -0.13), DETAIL));
+  const nostrils = [-1, 1].map((side) => recolor(translate(sphere(0.017, 8), side * 0.05, 0.68, -0.385), DETAIL));
+  return merge(base, horse, ...ears, ...eyes, ...nostrils);
 }
 
 /** Turns a mesh a quarter about the vertical axis: an outline extruded along x then faces the viewer. */

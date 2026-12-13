@@ -1,0 +1,13 @@
+{
+  "about": "The early queen, 15 s: the white queen came out on move 2 and is chased by giants, time freezes on the wrong square, she is smashed, the whole row falls down to the king; the engine scan, the queen with the address. Hook in the first frame.",
+  "seconds": 15,
+  "words": { "site": "endgameking.com" },
+  "beats": [
+    { "shot": "run", "piece": "queen", "who": "b", "text": ["Queen out; on move 2", "She came out; way too early"], "seconds": 1.9 },
+    { "shot": "freeze", "piece": "queen", "text": ["One wrong square; that is all", "Freeze; she is trapped"], "seconds": 2.2 },
+    { "shot": "smash", "piece": "queen", "text": ["Gone", "Trapped"], "seconds": 1.2, "offset": 0.3 },
+    { "shot": "domino", "text": ["Then the rest; falls with her", "One piece; then all of them"], "seconds": 2.4 },
+    { "shot": "scan", "text": ["See the trap; before you walk in", "Every blunder; found in seconds"], "seconds": 3 },
+    { "shot": "ascend", "piece": "queen", "text": ["Keep your queen; {site}", "Check your games free; {site}"], "seconds": 4.3 }
+  ]
+}
