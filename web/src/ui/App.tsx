@@ -15,6 +15,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { areaOf, ShellContext } from "./Layout";
 import { LandingView } from "./LandingView";
 import { isTyping } from "./keys";
+import { LigaNotice } from "./players/LigaNotice";
 import { Dock, Sidebar } from "./Shell";
 import { StageHost } from "./stage/Host";
 import { StudioRoute } from "./studio/StudioRoute";
@@ -205,6 +206,8 @@ export function App() {
           // New own and friends' games first, so the background analysis below sees them.
           .then(() => autoImportOwn().catch(() => undefined))
           .then(() => refreshFriends().catch(() => 0))
+          // Loaded on demand: the league's maths stay out of the first download.
+          .then(() => import("../app/ligaCheck").then((m) => m.checkLigaNews()).catch(() => undefined))
           .then(() => backgroundAnalyze())
           .catch(() => undefined),
       2500,
@@ -302,6 +305,7 @@ export function App() {
       <div class="app">
         <Sidebar route={route} area={area} analysing={analysing} onNavigate={open} onSearch={() => setOverlay("palette")} />
         <Dock area={area} analysing={analysing} onNavigate={open} />
+        <LigaNotice onLiga={area.id === "players"} />
         <main class="main" data-view={route.view}>
           {Object.entries(pages).map(([key, r]) => (
             // A kept page that is not shown stays mounted but out of sight.

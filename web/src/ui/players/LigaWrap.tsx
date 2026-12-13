@@ -81,11 +81,18 @@ export function WeekWrap({ league, players, now, mePic }: { league: LigaPlayer[]
     };
   }, [league, from, now]);
   const { placed, mine, rival, goals, champion } = wrap;
-  if (seen === from || !mine?.games || !placed.length) return null;
+  // Shown once someone scored; a week the user sat out still tells who won it.
+  if (seen === from || !mine || !placed.some((r) => r.points > 0)) return null;
 
   const week = weekNumber(from);
   const theirs = rival ? wrap.rows.find((r) => r.id === rival.id) : undefined;
   const lead = theirs ? mine.points - theirs.points : 0;
+  const winners = placed.filter((r) => r.rank === 1);
+  // The user's game of the week: the one that brought the most points.
+  const best = league
+    .find((p) => p.is_me)
+    ?.games.filter((g) => g.at >= from && g.at < weekEndOf(from) && g.counts)
+    .sort((a, b) => b.points - a.points)[0];
   const done = goals.filter((g) => g.done).length;
   const close = () => {
     try {
@@ -111,7 +118,15 @@ export function WeekWrap({ league, players, now, mePic }: { league: LigaPlayer[]
   return (
     <section class="card tile span-12 liga-wrap">
       <span class="lg-kicker">{t("Woche {n} ist vorbei", { n: week })}</span>
-      <h2 class="lg-hero-title">{mine.rank !== null ? t("Du bist Platz {rank} von {n} geworden", { rank: mine.rank, n: placed.length }) : t("Du warst diesmal nicht in der Tabelle")}</h2>
+      <h2 class="lg-hero-title">
+        {mine.rank === 1
+          ? winners.length > 1
+            ? t("Geteilter Wochensieg!")
+            : t("Du hast die Woche gewonnen!")
+          : mine.rank !== null
+            ? t("Du bist Platz {rank} von {n} geworden", { rank: mine.rank, n: placed.length })
+            : t("{name} gewinnt die Woche", { name: winners[0]?.name ?? "" })}
+      </h2>
       <ol class="liga-podium">
         {placed.slice(0, 3).map((r) => (
           <li key={r.id} class={r.is_me ? "me" : ""}>
@@ -123,13 +138,21 @@ export function WeekWrap({ league, players, now, mePic }: { league: LigaPlayer[]
         ))}
       </ol>
       <p class="liga-wrap-lines">
-        {rival && theirs && (
+        {mine.rank === null && <span>{t("Du warst diesmal nicht dabei. Eine Partie reicht, und du bist im Rennen.")}</span>}
+        {best && (
+          <span>
+            {t("Deine beste Partie: gegen {name}", { name: best.opponent })}
+            <span class="faint tnum">{` +${pts(best.points)}`}</span>
+          </span>
+        )}
+        {rival && theirs && mine.rank !== null && theirs.rank === null && <span>{t("{name} hat diese Woche nicht gespielt", { name: rival.name })}</span>}
+        {rival && theirs && mine.rank !== null && theirs.rank !== null && (
           <span>
             {lead > 0 ? t("Wochenduell gegen {name} gewonnen", { name: rival.name }) : lead < 0 ? t("Wochenduell gegen {name} verloren", { name: rival.name }) : t("Wochenduell gegen {name} unentschieden", { name: rival.name })}
             <span class="faint tnum">{` ${pts(mine.points)} : ${pts(theirs.points)}`}</span>
           </span>
         )}
-        <span>{done === goals.length ? t("Perfekte Woche: alle {n} Ziele erfüllt", { n: goals.length }) : t("{done} von {n} Zielen erfüllt", { done, n: goals.length })}</span>
+        {mine.rank !== null && <span>{done === goals.length ? t("Perfekte Woche: alle {n} Ziele erfüllt", { n: goals.length }) : t("{done} von {n} Zielen erfüllt", { done, n: goals.length })}</span>}
         {champion && <span>{t("Saison {month}: Meister {name}", { month: wrap.month, name: champion.name })}</span>}
       </p>
       <div class="row liga-wrap-actions">

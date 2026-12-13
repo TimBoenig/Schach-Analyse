@@ -12,6 +12,7 @@ import { MOD } from "./keys";
 import { AREAS, type Area, MAIN_AREAS } from "./Layout";
 import { navigate, type Route } from "./router";
 import { setChatOpen } from "./chat/store";
+import { useLigaNews } from "./players/LigaNotice";
 import { t } from "../i18n";
 
 const SETTINGS_AREA = AREAS.find((a) => a.id === "settings")!;
@@ -69,8 +70,14 @@ export interface ShellNavProps {
 }
 
 /** Tablets and desktops: a slim rail of icons with their names. The pages of an area are the tabs under its title. */
+/** A coral dot on the league's icon while someone has passed the user there. */
+function LigaDot({ names }: { names: string[] }) {
+  return names.length ? <span class="side-status liga-dot" title={t("{name} hat dich in der Liga überholt", { name: names[0] })} /> : null;
+}
+
 export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellNavProps) {
   const job = useJob();
+  const liga = useLigaNews();
   const item = (a: Area) => (
     <button
       key={a.id}
@@ -82,6 +89,7 @@ export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellN
       <span class="side-ico">
         <a.icon />
         {a.id === "games" && analysing && <span class="side-status" title={t("Analyse läuft")} />}
+        {a.id === "players" && <LigaDot names={liga} />}
       </span>
       <span class="side-label">{a.label}</span>
     </button>
@@ -124,6 +132,7 @@ export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellN
 /** Phones: the areas as a floating tab bar, and the running analysis as a strip above it. */
 export function Dock({ area, analysing, onNavigate }: Pick<ShellNavProps, "area" | "analysing" | "onNavigate">) {
   const job = useJob();
+  const liga = useLigaNews();
   return (
     <>
       {job && (
@@ -141,6 +150,7 @@ export function Dock({ area, analysing, onNavigate }: Pick<ShellNavProps, "area"
             <span class="side-ico">
               <a.icon />
               {a.id === "games" && analysing && <span class="side-status" title={t("Analyse läuft")} />}
+              {a.id === "players" && <LigaDot names={liga} />}
             </span>
             <span>{a.label}</span>
           </button>

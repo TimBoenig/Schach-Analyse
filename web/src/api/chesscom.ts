@@ -13,6 +13,7 @@ export interface ChesscomGame {
   pgn?: string;
   end_time?: number;
   rules?: string;
+  rated?: boolean;
   time_class?: string;
   white?: { username?: string; rating?: number; result?: string };
   black?: { username?: string; rating?: number; result?: string };

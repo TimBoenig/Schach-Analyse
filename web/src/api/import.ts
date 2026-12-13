@@ -124,7 +124,8 @@ export async function importChesscomGames(
       // Bughouse, crazyhouse etc. cannot be analyzed by the engine.
       const playable = games
         .filter((g) => ["chess", "chess960"].includes(g.rules ?? "chess"))
-        .map((g) => g.pgn as string);
+        // Chess.com's PGN does not say whether a game was rated; the league needs to know (domain/players/liga.ts).
+        .map((g) => (g.rated === false ? `[Rated "false"]\n${g.pgn}` : (g.pgn as string)));
       const part = await importPgnText(playable.join("\n\n"), exists, "chesscom", seen);
       addResult(total, part.result);
       all.push(...part.games);

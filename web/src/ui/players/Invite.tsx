@@ -18,14 +18,14 @@ function ownAccounts(games: StoredGame[], me: string[]): PlayerAccount[] {
   });
 }
 
-export function InviteButton({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
+export function InviteButton({ players, games, me, pitch }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[]; pitch?: string }) {
   const [note, setNote] = useState("");
   const share = async () => {
     const invite = encodeInvite([ownAccounts(games, me), ...rankedFriends(players).map((p) => p.accounts)]);
     const url = `${location.origin}${location.pathname}${toHash({ view: "players", invite })}`;
     try {
       // Phones get their share sheet; on a PC a copied link is more use than the system dialog.
-      if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text: t("Komm in meine Schach-Liga:"), url });
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text: pitch ?? t("Komm in meine Schach-Liga:"), url });
       else {
         await navigator.clipboard.writeText(url);
         setNote(t("Link kopiert."));

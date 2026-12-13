@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RawGame } from "../../src/domain/metrics";
-import { directRecord, GOAL_GAMES, LIGA_K, ligaGames, ligaMedals, ligaPlayers, ligaTable, ligaTicker, perfectWeeks, playStreak, seasonOf, sinceVisit, WEEK_BEST, weekCurve, weekDuels, weekEndOf, weekGoals, weekNumber, weekRival, weekStartOf, WIN_MIN, winGain, type LigaMember } from "../../src/domain/players";
+import { aheadOf, directRecord, neighbours, passedBy, GOAL_GAMES, LIGA_K, ligaGames, ligaMedals, ligaPlayers, ligaTable, ligaTicker, perfectWeeks, playStreak, seasonOf, sinceVisit, WEEK_BEST, weekCurve, weekDuels, weekEndOf, weekGoals, weekNumber, weekRival, weekStartOf, WIN_MIN, winGain, type LigaMember } from "../../src/domain/players";
 
 const DAY = 86400;
 // A Wednesday noon (UTC): the same local week in every time zone, hours either way.
@@ -231,5 +231,34 @@ describe("Liga-Punkte", () => {
       ["points", true],
     ]);
     expect(perfectWeeks(league, NOW)).toBe(1);
+  });
+
+  it("leaves out Daily games, unrated Chess.com games and second copies of a game", () => {
+    const site = (id: string) => `[Site "https://lichess.org/${id}"]\n[UTCDate "2026.07.01"]\n[UTCTime "10:00:00"]\n\n1. e4 *`;
+    const games = [
+      game("tim", hoursAgo(5), 1, 1500, { speed_category: "Daily", time_control: "1/259200" }),
+      game("tim", hoursAgo(4), 1, 1500, { source: "chesscom", speed_category: "Rapid", event: "Live Chess", pgn: `[Rated "false"]\n[UTCDate "2026.07.01"]\n[UTCTime "08:00:00"]\n\n1. e4 *` }),
+      // One Lichess game stored twice (once by each player's import): it counts once.
+      game("tim", hoursAgo(3), 1, 1500, { pgn: site("abcdefgh") }),
+      game("tim", hoursAgo(3), 1, 1500, { pgn: `${site("abcdefgh")}\n` }),
+    ];
+    expect(ligaGames(games, ["tim"]).map((g) => g.points)).toEqual([10]);
+  });
+
+  it("finds the neighbours by points when places are shared, and who passed the user", () => {
+    // Rows as ligaTable gives them: by points, equal points share a place.
+    const row = (id: string, points: number, rank: number | null) => ({ id, name: id, is_me: id === "ich", games: rank ? 1 : 0, wins: 0, draws: 0, losses: 0, points, rank });
+    // Anna is listed above the user on the same points: level, not ahead.
+    const t1 = [row("ben", 40, 1), row("anna", 30, 2), row("ich", 30, 2), row("cem", 10, 4)];
+    const n = neighbours(t1);
+    expect(n.above?.id).toBe("ben");
+    expect(n.below?.id).toBe("cem");
+    expect(n.level.map((r) => r.id)).toEqual(["anna"]);
+    expect(aheadOf(t1)).toEqual(["ben"]);
+    // Later Anna has more: she passed the user; Ben was ahead before.
+    const t2 = [row("ben", 40, 1), row("anna", 34, 2), row("ich", 30, 3), row("cem", 10, 4)];
+    expect(passedBy(t2, aheadOf(t1)).map((r) => r.id)).toEqual(["anna"]);
+    // Without a game the user is in no race and nobody passed them.
+    expect(passedBy([row("anna", 34, 1), row("ich", 0, null)], [])).toEqual([]);
   });
 });

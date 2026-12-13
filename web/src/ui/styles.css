@@ -4588,11 +4588,19 @@ button.line-move:hover {
   text-decoration: none;
 }
 
+/* Label and week record on top, the score on a line of its own (it wrapped on phones beside them). */
 .player-card-duel {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 4px 10px;
+}
+.player-card-duel > strong {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .player-card-duel .liga-tug {
