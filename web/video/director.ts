@@ -10,7 +10,10 @@ import { MOTION_STYLES } from "../src/ui/studio/motion/ids";
 import { fit, rnd, TAU } from "../src/ui/studio/motion/kit";
 import { ALL, IVORY, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
 import { drawSoft } from "../src/ui/studio/motion/soft3d";
-import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
+import { lookAt as aim, project, type Cam } from "../src/ui/studio/motion/worldFx";
+
+import { shoot, view } from "./camfx";
+import { ELEMENTS, hitsOf, parseTrail, REACH, STEP, withSpeed, type Body } from "./elements";
 
 export interface PlanShot {
   shot: string;
@@ -32,6 +35,10 @@ export interface PlanShot {
   count?: number;
   /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
   fx?: string;
+  /** Camera hits and hard transitions (web/video/camfx.ts): "crash", "whip", "ramp", "shake", "freeze", "orbit", "split", "flash", "stutter", "rgb", several separated by spaces. With "beat" they hit on every beat, else once at the cut. */
+  cam?: string;
+  /** Element effects on the moving hero (the last piece the shot paints): "fire", "lightning", "ice", "aura", "smoke", "sparks", "laser", "shock", "void", "gold"; several separated by spaces, "all" puts them on every piece that moves (web/video/elements.ts). */
+  trail?: string;
   // ---- style: every option below may also stand in the plan's "style" as the default for all its shots.
   /** Tempo: 2 plays the shot's animation twice as fast (0.25 to 4). */
   speed?: number;
@@ -81,10 +88,20 @@ const H = 1920;
 const c = document.getElementById("c") as HTMLCanvasElement;
 c.width = W;
 c.height = H;
-const ctx = c.getContext("2d")!;
+const real = c.getContext("2d")!;
+let ctx = real;
+/** A canvas that swallows every call: shots replayed for the element trails paint into it. */
+const sink: unknown = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : sink), set: () => true, apply: () => sink });
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const ease = (k: number) => 1 - Math.pow(1 - clamp(k), 3);
 const lens = 0.4 * (W + H);
+/** Every shot's camera; the camera effect "orbit" turns it round its target. */
+function lookAt(x: number, y: number, z: number, tx: number, ty: number, tz: number, f: number): Cam {
+  view.used = true;
+  const s = Math.sin(view.yaw);
+  const co = Math.cos(view.yaw);
+  return aim(tx + (x - tx) * co - (z - tz) * s, y, tz + (x - tx) * s + (z - tz) * co, tx, ty, tz, f);
+}
 /** True while the staged board is the floating plate (shadows end at its edge). */
 let plated = false;
 /** The shot being painted, with the plan's style filled in. */
@@ -163,7 +180,42 @@ interface P3 {
   alpha?: number;
   metal?: number;
 }
+/** Element trails: while a shot is replayed at an earlier time, pieces() only notes where each piece stands ("call:index"). */
+let dry: Map<string, { x: number; y: number; z: number }> | null = null;
+let calls = 0;
+/** Where each piece stood at the replayed times (oldest last), for the frame being painted. */
+let replays: { t: number; at: Map<string, { x: number; y: number; z: number }> }[] = [];
+let shotAge = 0;
+/** The pieces of this pieces() call that wear the shot's elements, with their path through the last second. */
+function bodies(call: number, list: P3[], all: boolean): Body[] {
+  const out: Body[] = [];
+  list.forEach((p, i) => {
+    if (!all && i !== list.length - 1) return;
+    const key = `${call}:${i}`;
+    const path = [{ t: shotAge, x: p.x, y: p.y ?? 0, z: p.z }];
+    for (const r of replays) {
+      const q = r.at.get(key);
+      if (!q) break;
+      path.push({ t: r.t, ...q });
+    }
+    const past = withSpeed(path);
+    if (all && !past.slice(0, 8).some((s) => s.v > 0.8)) return;
+    out.push({ type: p.type, color: p.color, scale: p.scale ?? 1, yaw: p.yaw ?? 0, h: piece(p.type).tall * (p.scale ?? 1), past, hits: hitsOf(past) });
+  });
+  const top = (b: Body) => Math.max(...b.past.slice(0, 8).map((s) => s.v));
+  // shortcut: "all" keeps the 12 fastest movers so crowds stay cheap; raise it if a crowd scene needs more
+  return all ? out.sort((a, b) => top(b) - top(a)).slice(0, 12) : out;
+}
 function pieces(cam: Cam, list: P3[]) {
+  const call = calls++;
+  if (dry) {
+    list.forEach((p, i) => dry!.set(`${call}:${i}`, { x: p.x, y: p.y ?? 0, z: p.z }));
+    return;
+  }
+  const trail = parseTrail(now.trail);
+  const worn = trail.names.length ? bodies(call, list, trail.all) : [];
+  const env = { ctx, cam, age: shotAge, accent: now.accent ?? "#c6ff3d", flash: trail.all ? 0 : 1 };
+  for (const b of worn) for (const n of trail.names) ELEMENTS[n].under?.(env, b);
   const items = list
     .map((p) => {
       const m = piece(p.type);
@@ -194,6 +246,8 @@ function pieces(cam: Cam, list: P3[]) {
     drawSoft(ctx, m, { x: s!.x, y: s!.y, size: s!.s * k, yaw: (p.yaw ?? 0) + cam.yaw, pitch: cam.pitch + (p.pitch ?? 0), roll: p.roll, color: p.color, metal: p.metal ?? 0.8 });
     ctx.restore();
   }
+  for (const b of worn) for (const n of trail.names) ELEMENTS[n].over?.(env, b);
+  for (const b of worn) for (const h of b.hits) for (const n of trail.names) ELEMENTS[n].hit?.(env, b, h);
 }
 function fog(age: number, col: string, y = 0.2) {
   for (let i = 0; i < 9; i++) {
@@ -2861,24 +2915,64 @@ Object.assign(SHOTS, LIBRARY);
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];
 
+/** Runs the shot again on a fixed grid of earlier times (so every frame and every render worker sees the same points) with
+ *  painting swallowed, and keeps where each piece stood: the paths the element trails follow. */
+function replay(own: Shot, at: number, life: number, text: string) {
+  const out: typeof replays = [];
+  const keep = { staged, plated, clock };
+  const grid = Math.floor(at / STEP - 1e-6) * STEP;
+  try {
+    ctx = sink as CanvasRenderingContext2D;
+    for (let t = grid; t > at - REACH && t >= 0; t -= STEP) {
+      dry = new Map();
+      calls = 0;
+      own(t, life, text, now);
+      out.push({ t, at: dry });
+    }
+  } catch {
+    // a shot the swallowing canvas cannot replay keeps its elements without a trail
+  } finally {
+    ctx = real;
+    dry = null;
+    ({ staged, plated, clock } = keep);
+  }
+  return out;
+}
+
 /** Paints the plan at second t and returns the frame as a JPEG data URL. */
 export function frame(plan: Plan, t: number, quality = 0.92): string {
   clock = t;
   let start = 0;
   let shot = plan.shots[plan.shots.length - 1];
+  let before: PlanShot | undefined;
   for (const s of plan.shots) {
     if (t < start + s.seconds) {
       shot = s;
       break;
     }
+    before = s;
     start += s.seconds;
   }
   if (t >= start + shot.seconds) start -= shot.seconds;
-  now = { ...plan.style, ...(plan.look ? { look: plan.look } : {}), ...shot };
-  staged = false;
-  const pace = now.speed ?? 1;
-  const age = (t - start) * pace;
-  const off = shot.offset ?? 0;
+  if (before === shot) before = undefined;
+  const merged = (s: PlanShot): PlanShot => ({ ...plan.style, ...(plan.look ? { look: plan.look } : {}), ...s });
+  /** Paints shot s at a seconds after its cut. */
+  const paint = (s: PlanShot, a: number) => {
+    now = merged(s);
+    staged = false;
+    const pace = now.speed ?? 1;
+    const off = s.offset ?? 0;
+    const own = SHOTS[s.shot];
+    shotAge = a * pace + off;
+    replays = s.shot in SHOTS && parseTrail(now.trail).names.length ? replay(own, shotAge, s.seconds * pace + off, s.text ?? "") : [];
+    calls = 0;
+    ctx.save();
+    if (own) own(a * pace + off, s.seconds * pace + off, s.text ?? "", now);
+    else paintMotion(s.shot, { ctx, main: s.text ?? "", sub: "", w: W, h: H, u: 1, accent: now.accent ?? "#c6ff3d", age: a * pace + off, life: s.seconds * pace + off });
+    ctx.restore();
+  };
+  now = merged(shot);
+  const age = (t - start) * (now.speed ?? 1);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
@@ -2888,9 +2982,10 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   const punch = 1 + 0.06 * Math.max(0, 1 - (t - start) / 0.18);
   ctx.scale(punch, punch);
   ctx.save();
-  const own = SHOTS[shot.shot];
-  if (own) own(age + off, shot.seconds * pace + off, shot.text ?? "", now);
-  else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: now.accent ?? "#c6ff3d", age: age + off, life: shot.seconds * pace + off });
+  const cams = (now.cam ?? "").split(" ").filter(Boolean);
+  if (cams.length) shoot(cams, { c, ctx, a: t - start, life: shot.seconds, beat: now.beat, draw: (a) => paint(shot, a), prev: before && (() => paint(before, before.seconds - 1 / 60)) });
+  else paint(shot, t - start);
+  now = merged(shot);
   for (const fx of (shot.fx ?? "").split(" ").filter(Boolean)) paintMotion(fx, { ctx, main: "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age, life: shot.seconds });
   ctx.restore();
   if (now.tint) {

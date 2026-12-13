@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 export const SRC = join(__dirname, "..", "..", "src");
 

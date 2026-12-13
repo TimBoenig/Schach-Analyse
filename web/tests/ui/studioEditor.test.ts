@@ -8,7 +8,7 @@ import { blankProject, reelTemplate, scene, scenePositions, START_FEN, type Stud
 import { snapLength } from "../../src/ui/studio/trackMath";
 import { loadProjects, mergeProjects, PROJECTS_KEY, saveProjects } from "../../src/ui/studio/store";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

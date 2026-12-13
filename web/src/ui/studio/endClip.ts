@@ -6,7 +6,7 @@
 // 24 variants so a feed of videos does not end the same way every time. Pure: builds scenes, tested headless.
 import { BRAND_DOMAIN } from "../../brand";
 import { fill, t } from "../../i18n";
-import { EN } from "../../i18n/en";
+import { EN } from "../../i18n/enAll";
 import { cardSeconds, PITCH_SECONDS } from "./offboard";
 import { PHONE_SECONDS } from "./phoneOutro";
 import { scene, type Scene, type StudioProject } from "./model";

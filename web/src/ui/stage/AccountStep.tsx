@@ -6,7 +6,7 @@ import { useState } from "preact/hooks";
 
 import { BRAND } from "../../brand";
 import { MIN_PASSWORD, passwordProblem, signUp, syncNow } from "../../storage/sync";
-import { useSyncStatus } from "../AccountView";
+import { useSyncStatus } from "../useSyncStatus";
 import { IconChevron } from "../icons";
 import { Stage } from "./Stage";
 import { t } from "../../i18n";
