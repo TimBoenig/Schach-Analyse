@@ -22,6 +22,8 @@ export interface PlanShot {
   who?: string;
   /** Duel shots: the piece in it ("rook", "queen" ...). */
   piece?: string;
+  /** Pawn shots: seconds per beat of the song, so landings and camera cuts fall on its beats. */
+  beat?: number;
 }
 export interface Picture {
   /** The image (scripts/video.py fills it from "file"); its flat background is cut away. */
@@ -803,8 +805,9 @@ const SHOTS: Record<string, Shot> = {
     else white((age - life + 0.6) / 0.5, "#000000");
   },
   // The hook: a small golden pawn alone at dusk, giant black pieces crash down around it from the first frame.
-  stomp: (age, _l, text) => {
+  stomp: (age, _l, text, shot) => {
     const list = [g("k", 0.4, 7.5, -1, 7), g("r", -1.6, 2.6, 0.16, 4.2), g("n", 2, 2, 0.5, 3.8), g("b", -2.5, 0.3, 0.8, 3.6), g("q", 1.5, -1.1, 1.15, 4.4), g("r", -0.9, 4.6, 1.45, 5), g("n", 3.2, 4.4, 1.7, 4.6)];
+    if (shot.beat) list.forEach((q, i) => i && (q.at = (i - 1) * shot.beat!));
     const hits = list.map((q) => age - q.at);
     ctx.save();
     shake(age, 6 + 80 * Math.max(...hits.map((t) => (t > 0 ? clamp(1 - t / 0.3) : 0))));
@@ -833,7 +836,7 @@ const SHOTS: Record<string, Shot> = {
       list.push(g((["r", "n", "b", "q"] as const)[i % 4], px(at) + (i % 2 ? 1.7 : -1.7) * (0.8 + 0.5 * rnd(i, 4)), v * at - 0.4, at, 3.4 + 1.6 * rnd(i, 5)));
     }
     const hits = list.map((q) => age - q.at);
-    const view = (Math.floor(age / 0.55) + (shot.who === "b" ? 1 : 0)) % 4;
+    const view = (Math.floor(age / (shot.beat ?? 0.55)) + (shot.who === "b" ? 1 : 0)) % 4;
     const cam = [
       () => lookAt(x * 0.5 + 0.3, 0.9, z - 3.2, x, 0.7, z + 4, lens),
       () => lookAt(x * 0.3 - 0.4, 0.35, z + 3.6, x, 1.1, z - 2, lens),
@@ -923,6 +926,53 @@ const SHOTS: Record<string, Shot> = {
     if (t < 0) speed(age, "#ffd58a", 0.6);
     vignette(0.55);
     caption(text, age, hitAt + 1.05, "#ffffff", -H * 0.3);
+  },
+  // The climb: the pawn leaps up the board, each leap higher; on every beat ("beat") a giant lands where it just stood, the camera cuts and the word slams in bigger.
+  climb: (age, _l, text, shot) => {
+    const bt = shot.beat ?? 0.44;
+    const n = Math.floor(age / bt);
+    const k = clamp((age / bt - n) / 0.75);
+    const z = 4 * (n + ease(k));
+    const y = (1.1 + 0.45 * n) * Math.sin(k * Math.PI);
+    const list: Drop[] = [];
+    for (let i = Math.max(0, n - 3); i <= n + 1; i++) list.push(g((["r", "n", "b", "q"] as const)[i % 4], i % 2 ? 0.9 : -0.9, 4 * i - 0.5, i * bt, 4 + 0.4 * i));
+    const hit = age - n * bt;
+    const cam = [
+      () => lookAt(0.7, 0.4, z - 3.6, 0, y + 1, z + 2, lens),
+      () => lookAt(-0.6, 0.25, z + 4.2, 0, y + 1.2, z - 2, lens),
+      () => lookAt(4.4, 0.4, z + 0.6, 0, y + 0.8, z - 0.4, lens),
+      () => lookAt(0.3, 0.15, z + 2.6, 0, y + 1.3, z - 1, lens),
+    ][n % 4]();
+    ctx.save();
+    shake(age, 8 + 70 * clamp(1 - hit / 0.25));
+    dusk(cam);
+    list.forEach((q) => slam(cam, q.x, q.z, age - q.at, q.scale / 4));
+    hero(cam, "p", 0, y, z, 1.2, age);
+    pieces(cam, [...list.map((q) => drop(q, age)), { type: "p", x: 0, y, z, color: GOLD, scale: 1.2, pitch: -0.4 * Math.sin(k * Math.PI), metal: 1 }]);
+    ctx.restore();
+    white(0.4 * clamp(1 - hit / 0.1), "#ffd9a8");
+    speed(age, "#ffc890", 0.5);
+    vignette(0.5);
+    ctx.save();
+    ctx.translate(0, -H * 0.27);
+    ctx.scale(1 + 0.14 * n, 1 + 0.14 * n);
+    words(text || "Up", age, n * bt, "#ffd58a", 0);
+    ctx.restore();
+  },
+  // The ending at dusk: the golden queen alone, the black king lying behind her, the camera rising round her ("line; small line; address").
+  summit: (age, _l, text) => {
+    const parts = text.split(";");
+    const a = 0.5 + age * 0.35;
+    const cam = lookAt(Math.sin(a) * 4.4, 0.4 + 0.25 * age, -Math.cos(a) * 4.4, 0, 1.5, 0, lens);
+    dusk(cam);
+    hero(cam, "q", 0, 0, 0, 2.2, age);
+    pieces(cam, [
+      { type: "k", x: 2.8, y: 0.6, z: 3.4, color: NIGHT, scale: 4.5, roll: -1.5, metal: 0.9 },
+      { type: "q", x: 0, z: 0, color: GOLD, scale: 2.2, yaw: age * 1.2, metal: 1 },
+    ]);
+    vignette(0.55);
+    words(parts.slice(0, 2).join(";"), age, -1, "#ffd58a", -H * 0.3);
+    words(parts[2] ?? "", age, 0.9, "#ffd58a", H * 0.22);
   },
   // Hook: a dark piece comes down like a comet on the white queen; on the hit the picture cuts wide and everything is thrown ("line; small line").
   smash: (age, _l, text, shot) => {
