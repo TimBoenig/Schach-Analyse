@@ -43,6 +43,7 @@ import {
   type PerfSettings,
 } from "../domain/performance";
 import { getSetting, listGames, setSetting } from "../storage/db";
+import { AUTO_IMPORT_KEYS } from "../app/players";
 import { IconBolt, IconCpu, IconDuel, IconGauge, IconTimer } from "./icons";
 import { useBulletPrefs } from "./useAnalysisPrefs";
 import { ENGINE_NAME } from "../engine/info";
@@ -313,8 +314,10 @@ function useBoolSetting(key: string, fallback: boolean): [boolean, (v: boolean) 
 
 function AutomationCard() {
   const [auto, setAuto] = useBoolSetting(AUTO_ANALYZE_KEY, true);
-  const [own, setOwn] = useBoolSetting(BACKGROUND_KEYS.own, false);
-  const [friends, setFriends] = useBoolSetting(BACKGROUND_KEYS.friends, false);
+  const [own, setOwn] = useBoolSetting(BACKGROUND_KEYS.own, true);
+  const [friends, setFriends] = useBoolSetting(BACKGROUND_KEYS.friends, true);
+  const [importOwn, setImportOwn] = useBoolSetting(AUTO_IMPORT_KEYS.own, true);
+  const [importFriends, setImportFriends] = useBoolSetting(AUTO_IMPORT_KEYS.friends, true);
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [added, setAdded] = useState<number | null>(null);
   useEffect(() => subscribeQueue(setQueue), []);
@@ -325,6 +328,12 @@ function AutomationCard() {
   return (
     <div class="card settings-card">
       <SettingsHead icon={<IconBolt />} title={t("Automatik")} sub={t("Was beim Öffnen und nach dem Import von selbst analysiert wird.")} />
+      <Toggle checked={importOwn} onChange={(v) => void setImportOwn(v)} title={t("Eigene Partien beim Öffnen laden")}>
+        {t("Beim Start holt die App die neuesten Partien deiner chess.com-Konten.")}
+      </Toggle>
+      <Toggle checked={importFriends} onChange={(v) => void setImportFriends(v)} title={t("Partien von Freunden beim Öffnen laden")}>
+        {t("Neue Partien deiner Freunde kommen von selbst dazu.")}
+      </Toggle>
       <Toggle checked={own} onChange={turn(setOwn)} title={t("Eigene Partien beim Öffnen analysieren")}>
         
         {t("Beim Start der Seite kommen alle noch nicht analysierten eigenen Partien in die Warteschlange, die neuesten zuerst.")}

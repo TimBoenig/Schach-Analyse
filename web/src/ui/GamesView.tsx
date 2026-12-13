@@ -4,15 +4,13 @@ import { autoAnalyze, cancelAll, enqueue, subscribeQueue, type QueueState } from
 import { PageHeader, ShellContext } from "./Layout";
 import { LiveDepth } from "./LiveDepth";
 import { importPgnText, type ImportResult } from "../api/import";
-import { importAccount } from "../app/accountImport";
+import { importAccount, quickImportChesscom } from "../app/accountImport";
 import { parsePgnTextDetailed } from "../domain/pgn";
 import { EXCLUDE_BOTS_KEY, extractGameTimestamp, getUserColor, hasBotOpponent, inDateFilter, isBulletGame } from "../domain/metrics";
 import { trFilter } from "../domain/i18n";
 import { PAGE_PERIODS, settleByCount } from "../domain/periods";
 import type { GameAnalysis, StoredGame } from "../domain/types";
-import { loadPlayers } from "../app/players";
-import { playerUsernames } from "../domain/players";
-import { failedMonthsNote, ownChesscomNames, quickImportMessage, type QuickImportOutcome } from "../domain/quickImport";
+import { failedMonthsNote, quickImportMessage } from "../domain/quickImport";
 import { gameExists, getSetting, listGames, onDataChanged, setSetting } from "../storage/db";
 import { storeImported } from "../storage/rows";
 import { IconPlay, IconPlus, IconStop, IconSync } from "./icons";
@@ -219,50 +217,6 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
 }
 
 const HIDE_BULLET_KEY = "games.hideBullet";
-// Two archives: early in a month the current one alone may hold only a game or two.
-const QUICK_MONTHS = 2;
-
-/**
- * One click: fetch the newest chess.com games of every own chess.com account
- * (last two monthly archives, already known ones skipped) and queue them for
- * analysis right away, newest first. Returns null when no chess.com name is
- * known yet, so the caller can open the full import dialog instead.
- */
-async function quickImportChesscom(onProgress: (label: string) => void, skipBullet: boolean): Promise<QuickImportOutcome | null> {
-  const [last, usernames, players, games] = await Promise.all([
-    getSetting<Record<string, string>>("import.lastUser", {}),
-    getSetting<string[]>("usernames", []),
-    loadPlayers(),
-    listGames(),
-  ]);
-  const names = ownChesscomNames(games, usernames, last.chesscom, players.flatMap(playerUsernames));
-  if (!names.length) return null;
-  const result: ImportResult = { found: 0, imported: 0, already_known: 0, skipped: [] };
-  const fresh: GameAnalysis[] = [];
-  const failed: string[] = [];
-  let firstError: unknown = null;
-  // Least used first: every import remembers its name, so the main account stays the dialog's default.
-  for (const name of [...names].reverse()) {
-    try {
-      const label = names.length > 1 ? (l: string) => onProgress(`${name}: ${l}`) : onProgress;
-      const part = await importAccount("chesscom", name, { months: QUICK_MONTHS, onProgress: label });
-      result.found += part.result.found;
-      result.imported += part.result.imported;
-      result.already_known += part.result.already_known;
-      result.skipped.push(...part.result.skipped);
-      if (part.result.failed_months) result.failed_months = (result.failed_months ?? 0) + part.result.failed_months;
-      fresh.push(...part.games);
-    } catch (e) {
-      firstError ??= e;
-      failed.push(e instanceof Error ? e.message : String(e));
-    }
-  }
-  if (failed.length === names.length) throw firstError;
-  const ids = fresh.filter((g) => !(skipBullet && isBulletGame(g.metadata))).map((g) => g.game_id);
-  if (ids.length) await enqueue(ids, { front: true });
-  return { names, result, queued: ids.length, failed };
-}
-
 export function GamesView({ openImport = false }: { openImport?: boolean }) {
   const [games, setGames] = useState<StoredGame[] | null>(null);
   const [usernames, setUsernames] = useState<string[]>([]);

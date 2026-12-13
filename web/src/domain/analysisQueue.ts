@@ -76,3 +76,11 @@ export function pickBackgroundGames(games: BackgroundGame[], { own, friends, ski
     .filter((g) => !g.completed && !(skipBullet && g.bullet) && ((own && g.own) || (friends && g.friend && !g.own)))
     .map((g) => g.id);
 }
+
+/**
+ * Background analysis became on by default: a device that already analysed
+ * and never touched a switch keeps it off, so only new users get the change.
+ */
+export function backgroundToKeepOff(analysedBefore: boolean, stored: Record<"own" | "friends", unknown>): ("own" | "friends")[] {
+  return analysedBefore ? (["own", "friends"] as const).filter((k) => stored[k] === undefined) : [];
+}

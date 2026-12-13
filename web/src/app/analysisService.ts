@@ -15,7 +15,7 @@ import {
   type DepthScope,
   type SpeedLog,
 } from "../domain/analysisDepth";
-import { mergeQueue, pickBackgroundGames } from "../domain/analysisQueue";
+import { backgroundToKeepOff, mergeQueue, pickBackgroundGames } from "../domain/analysisQueue";
 import { needsDeeperPass, QUICK_SETTINGS, type Pass } from "../domain/firstPass";
 import { getUserColor } from "../domain/metrics";
 import { playerUsernames } from "../domain/players/models";
@@ -40,7 +40,7 @@ import { fromStoredGame, toStoredGame } from "../storage/rows";
 
 /** Depth choice for own games or friends' games (older versions stored a bare preset name). */
 export async function loadDepthChoice(scope: DepthScope): Promise<DepthChoice> {
-  await (defaultsKept ??= keepOldDefaults().catch(() => undefined));
+  await defaultsChecked();
   return normalizeChoice(await getSetting<unknown>(DEPTH_KEYS[scope], DEFAULT_CHOICES[scope]), scope);
 }
 
@@ -221,24 +221,35 @@ const liveDepth: Record<DepthScope, AnalysisSettings> = {
 };
 let depthLoaded: Promise<void> | null = null;
 
-// Set once the faster defaults were checked on this device (see choicesToKeep).
+// Which defaults change was checked on this device: "1" = faster depth, "2" = also background analysis on.
 const DEFAULTS_CHECKED_KEY = "schach.analysis.defaults";
 
 let defaultsKept: Promise<void> | null = null;
+const defaultsChecked = () => (defaultsKept ??= keepOldDefaults().catch(() => undefined));
 
-/** First run after the faster defaults: a device that analysed before keeps the old depth. */
+/** First run after a defaults change: a device that analysed before keeps the old values. */
 async function keepOldDefaults(): Promise<void> {
+  let mark: string | null;
   try {
-    if (localStorage.getItem(DEFAULTS_CHECKED_KEY)) return;
-    localStorage.setItem(DEFAULTS_CHECKED_KEY, "1");
+    mark = localStorage.getItem(DEFAULTS_CHECKED_KEY);
+    if (mark === "2") return;
+    localStorage.setItem(DEFAULTS_CHECKED_KEY, "2");
   } catch {
     return;
   }
-  const stored = {
-    own: await getSetting<unknown>(DEPTH_KEYS.own, undefined),
-    friends: await getSetting<unknown>(DEPTH_KEYS.friends, undefined),
+  const analysedBefore = Object.keys(loadSpeedLog()).length > 0;
+  if (!mark) {
+    const stored = {
+      own: await getSetting<unknown>(DEPTH_KEYS.own, undefined),
+      friends: await getSetting<unknown>(DEPTH_KEYS.friends, undefined),
+    };
+    for (const [scope, c] of Object.entries(choicesToKeep(analysedBefore, stored))) await setSetting(DEPTH_KEYS[scope as DepthScope], c);
+  }
+  const background = {
+    own: await getSetting<unknown>(BACKGROUND_KEYS.own, undefined),
+    friends: await getSetting<unknown>(BACKGROUND_KEYS.friends, undefined),
   };
-  for (const [scope, c] of Object.entries(choicesToKeep(Object.keys(loadSpeedLog()).length > 0, stored))) await setSetting(DEPTH_KEYS[scope as DepthScope], c);
+  for (const scope of backgroundToKeepOff(analysedBefore, background)) await setSetting(BACKGROUND_KEYS[scope], false);
 }
 
 function refreshDepth(): Promise<void> {
@@ -288,7 +299,7 @@ export async function autoAnalyze(ids: string[], { quick = false }: { quick?: bo
   return true;
 }
 
-/** Setting keys: analyse all open own / friends' games in the background when the app opens (off by default). */
+/** Setting keys: analyse all open own / friends' games in the background when the app opens (on by default since 2026-12). */
 export const BACKGROUND_KEYS = { own: "analysis.background.own", friends: "analysis.background.friends" } as const;
 
 /**
@@ -297,9 +308,10 @@ export const BACKGROUND_KEYS = { own: "analysis.background.own", friends: "analy
  * Friends = players marked as friend, or all shown players when nobody is marked.
  */
 export async function backgroundAnalyze(): Promise<number> {
+  await defaultsChecked();
   const [own, friends, skipBullet] = await Promise.all([
-    getSetting<boolean>(BACKGROUND_KEYS.own, false),
-    getSetting<boolean>(BACKGROUND_KEYS.friends, false),
+    getSetting<boolean>(BACKGROUND_KEYS.own, true),
+    getSetting<boolean>(BACKGROUND_KEYS.friends, true),
     getSetting<boolean>(SKIP_BULLET_KEY, false),
   ]);
   if (!own && !friends) return 0;
