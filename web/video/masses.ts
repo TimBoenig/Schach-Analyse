@@ -3,8 +3,8 @@
 import type { PieceSymbol } from "chess.js";
 import { rnd, TAU } from "../src/ui/studio/motion/kit";
 import { ALL, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
-import { lookAt, project } from "../src/ui/studio/motion/worldFx";
-import { clamp, ctx, ease, glow, H, hero, lens, pieces, shake, sidesOf, slam, speed, stage, vignette, white, words, type P3, type Shot } from "./director";
+import { project } from "../src/ui/studio/motion/worldFx";
+import { clamp, ctx, ease, glow, H, hero, lens, lookAt, pieces, shake, sidesOf, slam, speed, stage, vignette, white, words, type P3, type Shot } from "./director";
 
 /** A piece thrown at u seconds after the hit with velocity (vx, vy, vz): it flies, lands and lies on its side. */
 function fling(p: P3, u: number, vx: number, vy: number, vz: number, spin: number): P3 {
