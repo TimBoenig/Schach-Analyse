@@ -1,16 +1,13 @@
 // Faces in the player report: the player's and opponents' chess.com pictures
-// and the portraits of the famous players, each with a plain fallback.
+// and a style piece for the famous players, each with a plain fallback.
 import { createContext } from "preact";
-import { useContext, useState } from "preact/hooks";
+import { useContext } from "preact/hooks";
 
 import { type Account, useAvatar } from "../../app/avatars";
-import { commonsPage, LEGEND_PHOTOS } from "../../domain/profile/legendPhotos";
-import { t } from "../../i18n";
+import { LEGENDS, STYLE_KEYS, type StyleKey } from "../../domain/profile/lookalike";
 
 /** The player's own account for the whole report. */
 export const MeContext = createContext<Account | null>(null);
-
-export const legendSrc = (id: string) => `${import.meta.env.BASE_URL}legends/${id}.webp`;
 
 const initial = (name: string) => (name.trim()[0] ?? "?").toUpperCase();
 
@@ -29,29 +26,21 @@ export function useMyPicture(): string | null {
   return useAvatar(useContext(MeContext));
 }
 
-/** Portrait of a famous player; a missing file falls back to the initial. */
-export function LegendFace({ id, name, size = 120, cls = "" }: { id: string; name: string; size?: number; cls?: string }) {
-  const [broken, setBroken] = useState(!LEGEND_PHOTOS[id]);
-  return (
-    <span class={`wr-face legend ${cls}${broken ? "" : " photo"}`} style={{ "--s": `${size}px` }}>
-      {broken ? initial(name) : <img src={legendSrc(id)} alt={name} decoding="async" onError={() => setBroken(true)} />}
-    </span>
-  );
+// No portraits of real players (personality rights): a piece for the style the player is known for.
+const STYLE_PIECE: Record<StyleKey, string> = { aggression: "\u265B", tactical: "\u265E", trading: "\u265C", risk: "\u265D", endgame: "\u265A" };
+
+/** The piece that stands for a famous player's strongest style axis (text form, so phones show no emoji). */
+export function legendPiece(id: string): string {
+  const axes = LEGENDS.find((l) => l.id === id)?.axes;
+  if (!axes) return "\u265A\uFE0E";
+  return STYLE_PIECE[STYLE_KEYS.reduce((a, b) => (axes[b] > axes[a] ? b : a))] + "\uFE0E";
 }
 
-export const licenseName = (l: string) => (l === "PD" ? t("gemeinfrei") : l);
-
-/** Author and licence of a portrait, as its licence asks for. */
-export function PhotoCredit({ id }: { id: string }) {
-  const p = LEGEND_PHOTOS[id];
-  if (!p) return null;
+/** A famous player as a style piece in a round badge, never a photo. */
+export function LegendFace({ id, name, size = 120, cls = "" }: { id: string; name: string; size?: number; cls?: string }) {
   return (
-    <span class="wr-credit">
-      {t("Foto: {author}", { author: p.author ?? t("unbekannt") })} ·{" "}
-      <a href={commonsPage(p.file)} target="_blank" rel="noopener" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-        {licenseName(p.license)}
-      </a>
-      {t(", Wikimedia Commons, zugeschnitten")}
+    <span class={`wr-face legend ${cls}`} style={{ "--s": `${size}px` }} role="img" aria-label={name}>
+      {legendPiece(id)}
     </span>
   );
 }

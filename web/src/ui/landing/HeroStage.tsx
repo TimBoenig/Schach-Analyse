@@ -96,7 +96,7 @@ export function HeroStage() {
             <span>{f.label}</span>
           </span>
         ) : (
-          <span class="ld-reel-chip idle">{SCENES[scene].kind === "puzzle" ? t("Aufgabe") : t("Partie")}</span>
+          <span class="ld-reel-chip idle">{SCENES[scene].kind === "puzzle" ? t("Rätsel") : t("Ganze Partie")}</span>
         )}
       </div>
       <div class="ld-reel-bar">

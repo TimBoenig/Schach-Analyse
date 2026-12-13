@@ -1,0 +1,15 @@
+{
+ "about": "Camera effects reel, 16 s, no text but the address: every shot shows other camera hits from web/video/camfx.ts (crash + flash hook, whip + shake, stutter + colour split, freeze frame, 360 orbit, split screen, speed ramp + shake, flash on the end card). Render with --music SONG --on-beats so every hit lands on a beat.",
+ "grain": true,
+ "look": "night",
+ "shots": [
+  { "shot": "smash", "piece": "queen", "cam": "crash flash", "seconds": 1.6 },
+  { "shot": "army", "piece": "king", "cam": "whip shake", "seconds": 2.1 },
+  { "shot": "standoff", "piece": "king", "hero": "queen", "cam": "stutter rgb", "seconds": 2.1 },
+  { "shot": "ripple", "piece": "king", "cam": "freeze", "seconds": 2.1 },
+  { "shot": "zerog", "piece": "king", "cam": "orbit", "seconds": 2.1 },
+  { "shot": "vortex", "piece": "king", "cam": "split", "seconds": 2.1 },
+  { "shot": "knockout", "piece": "king", "hero": "queen", "cam": "ramp shake", "seconds": 2.1 },
+  { "shot": "portal", "piece": "king", "offset": 1.9, "cam": "flash", "text": "Your move; endgameking.com", "seconds": 2.0 }
+ ]
+}
