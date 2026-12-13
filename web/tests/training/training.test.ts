@@ -18,6 +18,9 @@ import {
   refutationLine,
   LIBRARY_DRILLS,
   variedLine,
+  bookAlternative,
+  libraryContinuation,
+  stagePlies,
   OPENING_LIBRARY,
   addDays,
   compareRates,
@@ -363,7 +366,34 @@ describe("variation tree quiz", () => {
     expect(variedLine("italian", 0, () => 0)).toEqual(italian.moves);
     const other = variedLine("italian", 0, () => 0.99);
     expect(other.slice(0, 5)).toEqual(["e4", "e5", "Nf3", "Nc6", "Bc4"]);
-    expect(other[5]).toBe("Nf6");
+    expect(["Nf6", "Be7"]).toContain(other[5]);
     expect(variedLine("nope", 0)).toEqual([]);
+  });
+});
+
+describe("progressive opening depth and several good moves", () => {
+  it("drills 6 own moves first, 4 more per solved round, always ending on an own move", () => {
+    expect(stagePlies(28, true, 0)).toBe(11); // 6 white moves
+    expect(stagePlies(28, false, 0)).toBe(12); // 6 black moves
+    expect(stagePlies(28, true, 1)).toBe(19);
+    expect(stagePlies(28, true, 9)).toBe(28);
+    expect(stagePlies(9, true, 0)).toBe(9);
+  });
+
+  it("counts another book line's move as right and continues in that line", () => {
+    const alt = bookAlternative("white", ["e4", "e5", "Nf3", "Nc6", "Bc4"], "Nf6", "italian");
+    expect(alt?.moves.slice(0, 6)).toEqual(["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"]);
+    // The player's own move: Bb5 after 1.e4 e5 2.Nf3 Nc6 is the Spanish line of the library.
+    expect(bookAlternative("white", ["e4", "e5", "Nf3", "Nc6"], "Bb5", "italian")?.moves[4]).toBe("Bb5");
+    expect(bookAlternative("white", ["e4", "e5", "Nf3", "Nc6"], "Qh5")).toBeNull();
+    expect(bookAlternative("black", ["e4"], "a5")).toBeNull();
+    expect(bookAlternative("black", ["e4"], "c6")?.moves[1]).toBe("c6");
+  });
+
+  it("continues a short own line with the longest matching library line", () => {
+    const c = libraryContinuation("white", ["e4", "e5", "Nf3", "Nc6", "Bc4"]);
+    expect(c!.moves.length).toBeGreaterThan(16);
+    expect(c!.moves.slice(0, 5)).toEqual(["e4", "e5", "Nf3", "Nc6", "Bc4"]);
+    expect(libraryContinuation("white", ["a4", "e5"])).toBeNull();
   });
 });

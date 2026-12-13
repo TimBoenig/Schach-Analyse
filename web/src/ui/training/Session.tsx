@@ -231,7 +231,7 @@ export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: Trainin
       </div>
       <div class="ts-run">
         {ex.kind === "puzzle" && <PuzzleRunner key={ex.id} ex={ex} {...props} />}
-        {ex.kind === "repertoire" && <RepertoireRunner key={ex.id} ex={ex} learn={needsLearning(ex, tk.progress[ex.id])} {...props} />}
+        {ex.kind === "repertoire" && <RepertoireRunner key={ex.id} ex={ex} learn={needsLearning(ex, tk.progress[ex.id])} stage={tk.progress[ex.id]?.solved ?? 0} {...props} />}
         {ex.kind === "playout" && <PlayoutRunner key={ex.id} ex={ex} {...props} />}
       </div>
     </div>

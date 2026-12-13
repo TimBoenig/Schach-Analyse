@@ -9,7 +9,7 @@ import { Board, moveFromUci, STARTING_FEN } from "../tactics/board";
 import { ERROR_CLASSES, type GameFeatures, type MoveEvent, moveLabel, sanForUci } from "../profile/features";
 import type { ErrorMotif } from "../profile/errorMotifs";
 import { openingMain } from "../profile/openings";
-import { LIBRARY_DRILLS } from "./library";
+import { LIBRARY_DRILLS, libraryContinuation } from "./library";
 import { BASIC_ENDGAMES } from "./basics";
 import { t } from "../../i18n";
 
@@ -151,6 +151,8 @@ export interface RepertoireExercise extends Base {
   idea?: string;
   /** Strategy note of the specific library line. */
   plan?: string;
+  /** Own lines that the library continues: the ply where the book moves take over. */
+  book_from?: number;
 }
 
 export type PlayoutGoal = "mate" | "promote" | "win" | "hold";
@@ -364,14 +366,17 @@ export function repertoireDrill(color: "white" | "black", opening: string, games
   const userMoves = moves.filter((_, i) => (i % 2 === 0) === (color === "white")).length;
   if (userMoves < 3) return null;
   const scores = games.map((g) => g.score).filter((s): s is number => s !== null);
+  // Own games thin out after a few moves; where a library line starts the same way, the drill goes on with its book moves.
+  const book = correction ? null : libraryContinuation(color, moves);
   return {
+    ...(book ? { book_from: moves.length, plan: book.plan } : {}),
     id: `r:${color}:${opening}`,
     kind: "repertoire",
     category: "repertoire",
     title: opening,
     color,
     opening,
-    moves,
+    moves: book?.moves ?? moves,
     correction: correction && correction.ply < moves.length ? correction : null,
     games: games.length,
     score_pct: scores.length ? Math.round((scores.reduce((s, v) => s + v, 0) / scores.length) * 1000) / 10 : null,

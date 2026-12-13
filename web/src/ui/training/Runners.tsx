@@ -19,6 +19,9 @@ import {
   type RepertoireExercise,
   type Verdict,
   variedLine,
+  bookAlternative,
+  stagePlies,
+  STAGE_STEP,
 } from "../../domain/training";
 import type { Classification } from "../../domain/types";
 import { Board, type Arrow, type Promotion } from "../Board";
@@ -645,7 +648,10 @@ function PlayOn({ startFen, userWhite, onExit }: { startFen: string; userWhite: 
 
 const DRILL_REPLY_MS = 450;
 
-export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = false }: RunnerProps<RepertoireExercise> & { learn?: boolean }) {
+// Engine verdicts that count an off-book move as just as good: no error, the book move is still shown.
+const ALSO_GOOD = new Set(["Brilliant", "Great", "Best", "Excellent", "Book"]);
+
+export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = false, stage = 0 }: RunnerProps<RepertoireExercise> & { learn?: boolean; stage?: number }) {
   const [ply, setPly] = useState(0);
   // Learn mode: every move is shown first (like a repertoire trainer), the test round follows without help.
   const [learning, setLearning] = useState(learn);
@@ -655,17 +661,25 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
   const [playOn, setPlayOn] = useState(false);
   // Test rounds of library lines draw the opponent's replies from the variation tree; a new round draws again.
   const [round, setRound] = useState(0);
+  // Progressive depth: solved rounds unlock more moves; "Tiefer" adds a stage right away.
+  const [extra, setExtra] = useState(0);
+  // Another book line the player switched into by playing its move.
+  const [branch, setBranch] = useState<{ name: string; moves: string[] } | null>(null);
   const reported = useRef(false);
   const userWhite = ex.color === "white";
   const isUserPly = (p: number) => (p % 2 === 0) === userWhite;
 
+  const drawn = useMemo(() => {
+    const idx = Number(ex.id.split(":")[2]);
+    const varied = !learning && ex.library && Number.isInteger(idx) ? variedLine(ex.library, idx) : [];
+    return varied.length ? varied : ex.moves;
+  }, [ex.id, learning, round]);
+  const line = branch?.moves ?? drawn;
   const [positions, moves] = useMemo(() => {
     const b = new Chess();
     const out = [b.fen()];
     const sans: string[] = [];
-    const idx = Number(ex.id.split(":")[2]);
-    const varied = !learning && ex.library && Number.isInteger(idx) ? variedLine(ex.library, idx) : [];
-    for (const san of varied.length ? varied : ex.moves) {
+    for (const san of line.slice(0, stagePlies(line.length, userWhite, stage + extra))) {
       try {
         sans.push(b.move(san).san);
       } catch {
@@ -674,8 +688,12 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
       out.push(b.fen());
     }
     return [out, sans] as const;
-  }, [ex.id, learning, round]);
+  }, [line, extra]);
   const done = ply >= moves.length;
+  const full = line.length;
+  const deeper = moves.length < full;
+  // Moves new at this stage are shown once in the test round and do not count as errors.
+  const newFrom = stage + extra > 0 ? stagePlies(full, userWhite, stage + extra - 1) : learning ? 0 : full;
   const fen = positions[ply];
   const plyRef = useRef(ply);
   plyRef.current = ply;
@@ -696,6 +714,7 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
 
   const startTest = () => {
     setLearning(false);
+    setBranch(null);
     setRound((r) => r + 1);
     setPly(0);
     setErrors(0);
@@ -712,12 +731,15 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
     } catch {
       return false;
     }
-    if (san === moves[ply]) {
-      setFeedback({ ok: true, text: t("{san} – richtig.", { san }) });
+    const alt = san === moves[ply] ? null : bookAlternative(ex.color, moves.slice(0, ply), san, ex.library);
+    if (san === moves[ply] || (alt && !learning)) {
+      if (alt) setBranch(alt);
+      setFeedback({ ok: true, text: alt ? t("{san} – auch Buch: weiter mit „{name}“.", { san, name: alt.name }) : t("{san} – richtig.", { san }) });
       setMissesHere(0);
       setPly(ply + 1);
     } else {
-      if (!learning) setErrors((e) => e + 1);
+      const counts = !learning && ply < newFrom;
+      if (counts) setErrors((e) => e + 1);
       setMissesHere((m) => m + 1);
       setFeedback({ ok: false, text: learning ? t("Nicht ganz: Spiele den Zug mit dem Pfeil.") : t("{san} ist nicht der Zug aus deinem Repertoire.", { san }) });
       if (learning) return true;
@@ -727,6 +749,13 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
       const atPly = ply;
       void judgeTried(fen, m.from + m.to + (m.promotion ?? ""), b.fen()).then((v) => {
         if (!v || atPly !== plyRef.current) return;
+        if (ALSO_GOOD.has(v.classification)) {
+          // As good as the book move by the engine's verdict: no error, but the line goes on with the book move.
+          if (counts) setErrors((e) => Math.max(0, e - 1));
+          setMissesHere(2);
+          setFeedback({ ok: true, text: t("{san} ist auch gut ({classLabel}).", { san, classLabel: classLabel(v.classification) }), detail: t("Zählt nicht als Fehler. Diese Linie geht mit dem Pfeilzug weiter.") });
+          return;
+        }
         setFeedback(
           isSoundMove(v.classification)
             ? { ok: false, text: t("{san} ist spielbar ({classLabel}), aber nicht deine Linie.", { san, classLabel: classLabel(v.classification) }), detail: t("Dein Zug hier: such ihn!") }
@@ -740,7 +769,8 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
   if (playOn) return <PlayOn startFen={positions[positions.length - 1]} userWhite={userWhite} onExit={onNext} />;
 
   const expected = !done && isUserPly(ply) ? squaresOf(fen, moves[ply]) : null;
-  const arrows: Arrow[] = expected && (learning || missesHere >= 2) ? [{ ...expected, kind: learning ? "best" : "hint" }] : [];
+  const shown = learning || ply >= newFrom;
+  const arrows: Arrow[] = expected && (shown || missesHere >= 2) ? [{ ...expected, kind: shown ? "best" : "hint" }] : [];
   const last = ply > 0 ? squaresOf(positions[ply - 1], moves[ply - 1]) : null;
   const atCorrection = ex.correction && ply === ex.correction.ply && !done;
   const moveText = moves
@@ -785,6 +815,9 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
           <div class="progress" style={{ marginBottom: "10px" }}>
             <div style={{ width: `${(ply / Math.max(1, moves.length)) * 100}%` }} />
           </div>
+          <p class="small muted tnum">
+            {t("Stufe {n}: {moves} von {total} Zügen", { n: stage + extra + 1, moves: Math.ceil(moves.length / 2), total: Math.ceil(full / 2) })}
+          </p>
           {atCorrection && ex.correction && (
             <p class="note-box small">
               
@@ -797,6 +830,9 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
             </Coach>
           )}
           {missesHere >= 2 && !done && !learning && <p class="small muted">{t("Der Pfeil zeigt dir den Zug.")}</p>}
+          {!learning && !done && ply >= newFrom && <p class="small muted">{t("Neue Züge dieser Stufe: Der Pfeil zeigt sie dir einmal.")}</p>}
+          {branch && <p class="small muted">{t("Du spielst jetzt die Variante „{name}“.", { name: branch.name })}</p>}
+          {ex.book_from !== undefined && ply >= ex.book_from && !done && <p class="small muted">{t("Ab hier geht deine Linie mit Buchzügen aus der Bibliothek weiter.")}</p>}
           {done && learning && <p class="feedback-ok">{t("Linie einmal mit Hilfe durchgespielt. Jetzt aus dem Gedächtnis!")}</p>}
           {done && !learning && (
             <p class={errors === 0 ? "feedback-ok" : "feedback-bad"}>
@@ -820,6 +856,11 @@ export function RepertoireRunner({ ex, onResult, onNext, nextLabel, learn = fals
               <button class="btn" onClick={() => setPlayOn(true)}>
                 
                 {t("Weiterspielen gegen {ENGINE_NAME}", { ENGINE_NAME })}
+              </button>
+            )}
+            {done && deeper && (
+              <button class="btn" onClick={() => setExtra((x) => x + 1)}>
+                {t("Tiefer: {n} Züge mehr", { n: STAGE_STEP })}
               </button>
             )}
             {done && !learning && <NextButton onNext={onNext} label={nextLabel} />}
