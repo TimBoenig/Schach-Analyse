@@ -11,6 +11,7 @@ import { fit, rnd, TAU } from "../src/ui/studio/motion/kit";
 import { ALL, IVORY, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
 import { drawSoft } from "../src/ui/studio/motion/soft3d";
 import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
+import { MASSES } from "./masses";
 
 export interface PlanShot {
   shot: string;
@@ -2857,6 +2858,9 @@ const LIBRARY: Record<string, Shot> = {
   },
 };
 Object.assign(SHOTS, LIBRARY);
+Object.assign(SHOTS, MASSES);
+// The helpers the mass shots in masses.ts paint with.
+export { clamp, ctx, ease, glow, H, hero, lens, pieces, shake, sidesOf, slam, speed, stage, vignette, white, words, type P3, type Shot };
 
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];

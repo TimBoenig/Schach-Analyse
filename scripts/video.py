@@ -220,7 +220,7 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
                 if isinstance(v, str):
                     s[key] = v.format_map(words)
                     # a style number filled from a word ("speed": "{speed}", --set speed=1.5)
-                    if isinstance(STYLE.get(key, (None,))[0], tuple):
+                    if key in ("beat", "count") or isinstance(STYLE.get(key, (None,))[0], tuple):
                         s[key] = float(s[key])
             if s.get("who") == "alt":
                 s["who"] = "ab"[i % 2]
@@ -249,8 +249,9 @@ def catalogue() -> dict[str, str]:
     # shortcut: reads the two files by their line shape, a renamed helper there needs this pattern updated (selftest notices)
     for name, fn, _, b, c, d in re.findall(r'^  (\w+): (\w+)\("([^"]*)", "([^"]*)"(?:, "([^"]*)", "([^"]*)")?', (WEB / "src/ui/studio/motion/ids.ts").read_text(encoding="utf-8"), re.M):
         out[name] = f"{c}  [text: {d}]" if fn == "m" else b
-    for doc, name in re.findall(r"^  // (.*)\n  (\w+): \(age", (WEB / "video/director.ts").read_text(encoding="utf-8"), re.M):
-        out[name] = doc
+    for src in sorted((WEB / "video").glob("*.ts")):
+        for doc, name in re.findall(r"^  // (.*)\n  (\w+): \(age", src.read_text(encoding="utf-8"), re.M):
+            out[name] = doc
     return out
 
 
@@ -424,6 +425,7 @@ def selftest() -> None:
     src_ts = DIRECTOR.read_text(encoding="utf-8")
     assert all(f"  {k}?: " in src_ts for k in STYLE), "STYLE and PlanShot in director.ts must name the same options"
     assert build({"words": {"v": "1.5"}, "style": {"detail": 2}, "beats": [{"shot": "army", "speed": "{v}", "accent": "#ff00aa", "seconds": 1}]}, 1) == {"style": {"detail": 2}, "shots": [{"shot": "army", "speed": 1.5, "accent": "#ff00aa", "seconds": 1}]}
+    assert build({"words": {"b": "0.43"}, "beats": [{"shot": "march", "beat": "{b}", "seconds": 1}]}, 1)["shots"][0]["beat"] == 0.43
     assert story({"shots": [{"shot": "army", "seconds": 1, "speed": 1.5}]}).splitlines()[0].endswith("army        speed=1.5")
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2], [3, 4]]}}}) == []
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2]]}}}) == ['picture "a": needs "file" and "eyes" [[x, y], [x, y]]']

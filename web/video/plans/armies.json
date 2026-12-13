@@ -1,0 +1,55 @@
+{
+ "about": "Armies, 16 s, no story and almost no text: two armies crash in frame 0, then the army marches in step, a flood of pieces swallows the king, the crowd snaps through formations, pieces rain down until a giant one lands, a spiral chain topples to the king, the queen breaks through a wall; address. Only text: the address at the end. For a song set \"beat\" to 60 / BPM (march and formation step on it) and render with --music SONG --on-beats. Another world: --set look=ice|retro|space ...",
+ "shots": [
+  {
+   "shot": "clash",
+   "look": "fire",
+   "offset": 0.62,
+   "seconds": 1.9
+  },
+  {
+   "shot": "cascade",
+   "look": "fire",
+   "seconds": 2.1
+  },
+  {
+   "shot": "march",
+   "look": "fire",
+   "beat": 0.5217,
+   "seconds": 1.9
+  },
+  {
+   "shot": "avalanche",
+   "look": "fire",
+   "who": "b",
+   "seconds": 1.9
+  },
+  {
+   "shot": "rain",
+   "look": "fire",
+   "piece": "queen",
+   "seconds": 2.1
+  },
+  {
+   "shot": "formation",
+   "look": "fire",
+   "beat": 0.5217,
+   "seconds": 2.3
+  },
+  {
+   "shot": "breach",
+   "look": "fire",
+   "piece": "rook",
+   "offset": 0.3,
+   "seconds": 1.6
+  },
+  {
+   "shot": "portal",
+   "look": "fire",
+   "piece": "king",
+   "offset": 1.9,
+   "text": "; endgameking.com",
+   "seconds": 2.1
+  }
+ ]
+}
