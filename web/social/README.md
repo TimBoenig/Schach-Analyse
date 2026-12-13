@@ -8,7 +8,7 @@ Vorrang. Ein geschlossenes Issue gilt als verworfen. Texte kann man vorher direk
 
 - Formate: **Puzzle** (Lichess-Tagespuzzle, CC0, sonst das Finale einer berühmten Partie), **Fallen-Autopsie**
   (`src/ui/studio/trapLibrary.ts`), **Stilkarte** einer historischen Legende (`src/domain/profile/lookalike.ts`, nur
-  verstorbene Spieler).
+  verstorbene Spieler), **Reel** (jeden zweiten Tag eines der 3D-Promo-Videos, siehe unten).
 - Bilder: das echte Brett, Badges, Bewertungsbalken und Meter der App (`social/render.tsx`), 1080 x 1350 JPEG,
   Bewertungen von Caissa (`social/engine.ts`).
 - Kein Duplikat: Jeder Inhalt hat einen Schlüssel, und alle bisherigen Issues sind die Historie. Textvorlagen der
@@ -24,7 +24,9 @@ Vorrang. Ein geschlossenes Issue gilt als verworfen. Texte kann man vorher direk
 - Stau-Schutz: Warten 6 Entwürfe auf Prüfung, entstehen keine neuen.
 - Reichweite und Spam-Schutz: Nur jeder dritte Entwurf wirbt (Link bzw. „Link in Bio“), die anderen sind reiner
   Inhalt. Keine Köder-Sätze wie „Kommentiere JA“ oder „Markiere einen Freund“ (Meta stuft so etwas herab), 3 wechselnde
-  Hashtags statt eines festen Blocks, Instagram höchstens 1 Post am Tag.
+  Hashtags statt eines festen Blocks, Instagram höchstens 1 Bild-Post und 1 Reel am Tag.
+- Plattformen abschalten: Repo-Variable `SOCIAL_PLATFORMS_OFF` (z. B. `facebook,x`). Standard ist `facebook`, bis Meta
+  `pages_manage_posts` freigibt; danach die Variable auf `none` setzen.
 
 ## Lokal ansehen (Dry Run)
 
@@ -59,9 +61,15 @@ Optional als Variable: `X_MONTHLY_BUDGET_USD` (Standard 8). X rechnet pro Post a
 - Ein Post pro Slot, offizielle APIs, kein Umgehen von Limits, keine automatischen DMs oder Kommentare.
 - Keine Partien von Nutzern: Datenschutz.
 
-Erweiterung Kurzvideos: `startRenderer()` rendert jede Folie aus denselben Komponenten. Für Reels die Folien als
-Frames aufnehmen (Playwright-Video oder WebCodecs-Export des Studios) und in `platforms.ts` den Video-Upload je
-Plattform ergänzen.
+## Reels (Format `reel`)
+
+Jeden zweiten Tag rendert der Entwurfslauf ein 3D-Promo-Video mit `scripts/video.py make REZEPT --seed N`
+(1080 x 1920, etwa 15 s, ohne Ton, etwa eine Minute im Lauf). Die Rezepte stehen in `REELS` in `content.ts`, jeweils
+mit einer Zeile, die sagt, was das Video zeigt; dran ist das Rezept, das am längsten nicht lief, jede Runde mit neuem
+Seed (anderer Schnitt). Das Video liegt im Supabase-Bucket `social` (bis 50 MB je Datei), das Issue verlinkt es.
+Gepostet wird als Instagram-Reel (auch im Feed), Threads-Video, Bluesky-Video und Facebook-Video; X wird bei Reels
+übersprungen. Rendert ein Video nicht, entstehen die anderen Entwürfe trotzdem und der Fehler landet im
+Fehler-Issue. Abschalten: Repo-Variable `SOCIAL_REELS` auf `0`.
 
 ## Nachrichten (Format `news`)
 

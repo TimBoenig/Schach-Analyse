@@ -18,6 +18,8 @@ export interface DraftMeta {
   title: string;
   templates: string[];
   images: string[];
+  /** Reels: public URL of the video (posted instead of images). */
+  video?: string;
   alt: string[];
   /** Image indexes per platform part; the texts are read from the issue body (Tim may edit them). */
   layout: Record<Platform, { main: number[]; reply?: number[] }>;
@@ -42,7 +44,7 @@ const HELP: Record<string, string> = {
 };
 
 /** Issue body: pictures, the editable texts, and the hidden metadata block. */
-export function issueBody(d: Draft, images: string[]): string {
+export function issueBody(d: Draft, images: string[], video?: string): string {
   const meta: DraftMeta = {
     v: 1,
     key: d.key,
@@ -50,6 +52,7 @@ export function issueBody(d: Draft, images: string[]): string {
     title: d.title,
     templates: d.templates,
     images,
+    ...(video ? { video } : {}),
     alt: d.alt,
     layout: Object.fromEntries(PLATFORMS.map((pf) => [pf, { main: d.posts[pf].main.images, reply: d.posts[pf].reply?.images }])) as DraftMeta["layout"],
   };
@@ -69,7 +72,7 @@ export function issueBody(d: Draft, images: string[]): string {
     "",
     `So geht's: Texte unten bei Bedarf direkt im Issue bearbeiten. Label **${APPROVED}** setzen = wird im nächsten Zeitslot gepostet. Issue schließen = verworfen.`,
     "",
-    pics,
+    video ? `**Video:** ${video}` : pics,
     "",
     ...texts,
     d.credit ? `\n_${d.credit}_` : "",
