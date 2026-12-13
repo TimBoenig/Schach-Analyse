@@ -358,6 +358,63 @@ function arena(age: number, lit: number, power: number, lift = 0, push = 0): [nu
   return eyes;
 }
 
+// ---------------------------------------------------------------- the pawn run: one golden pawn against giants, at dusk
+
+const NIGHT: RGB = [0.1, 0.07, 0.17];
+interface Drop {
+  type: PieceSymbol;
+  x: number;
+  z: number;
+  /** The second it lands. */
+  at: number;
+  scale: number;
+}
+const g = (type: PieceSymbol, x: number, z: number, at: number, scale: number): Drop => ({ type, x, z, at, scale });
+/** A giant that falls from the sky and stands from its second on. */
+const drop = (q: Drop, age: number): P3 => ({ type: q.type, x: q.x, z: q.z, y: Math.max(0, (q.at - age) * 44), color: NIGHT, scale: q.scale, yaw: q.x, metal: 0.9 });
+/** A dusk sky with the sun on the horizon and a warm board below. */
+function dusk(cam: Cam) {
+  const hy = -Math.tan(cam.pitch) * cam.f;
+  const sky = ctx.createLinearGradient(0, hy - H, 0, hy);
+  sky.addColorStop(0, "#0d0724");
+  sky.addColorStop(0.55, "#5a2468");
+  sky.addColorStop(1, "#ff8a3c");
+  ctx.fillStyle = sky;
+  ctx.fillRect(-W, -H, W * 2, H * 2);
+  glow(0, hy, W * 0.9, "rgba(255,200,120,0.9)");
+  floor(cam, "#f2b77e", "#40204c", 11);
+}
+/** A landing at ground point (x, z), t seconds ago: a dust ring, a glow and flying chips. */
+function slam(cam: Cam, x: number, z: number, t: number, size = 1) {
+  const s = project(cam, x, 0, z);
+  if (!s || t < 0 || t > 0.7) return;
+  const k = t / 0.7;
+  const r = s.s * size * (0.6 + 3.2 * k);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = "#ffd9a8";
+  ctx.globalAlpha = 1 - k;
+  ctx.lineWidth = s.s * 0.25 * size * (1 - k) + 2;
+  ctx.beginPath();
+  ctx.ellipse(s.x, s.y, r, r * Math.max(0.14, Math.abs(Math.sin(cam.pitch))), 0, 0, TAU);
+  ctx.stroke();
+  ctx.fillStyle = "#ffe2b8";
+  const sz = s.s * 0.05 * size + 3;
+  for (let i = 0; i < 26; i++) {
+    const a = rnd(i, 21) * TAU;
+    const d = s.s * size * t * (2 + 6 * rnd(i, 22));
+    ctx.globalAlpha = clamp(1 - k * (0.8 + 0.6 * rnd(i, 23)));
+    ctx.fillRect(s.x + Math.cos(a) * d, s.y - Math.abs(Math.sin(a)) * d * 0.9 + s.s * 3 * t * t, sz, sz);
+  }
+  ctx.restore();
+  glow(s.x, s.y, s.s * size * (1 + 5 * k), "rgba(255,170,90,0.8)", 1 - k);
+}
+/** The golden light around the hero piece. */
+function hero(cam: Cam, type: PieceSymbol, x: number, y: number, z: number, scale: number, age: number) {
+  const s = project(cam, x, y + (piece(type).tall * scale) / 2, z);
+  if (s) glow(s.x, s.y, s.s * scale * (1.5 + 0.15 * Math.sin(age * 9)), "rgba(255,200,90,0.75)");
+}
+
 // ---------------------------------------------------------------- the blunder story: bright board, lime light, bold words
 
 const LIME = "#c6ff3d";
@@ -744,6 +801,128 @@ const SHOTS: Record<string, Shot> = {
     vignette(0.8);
     if (text) caption(text, age, 0.15, "#ffffff", -H * 0.37);
     else white((age - life + 0.6) / 0.5, "#000000");
+  },
+  // The hook: a small golden pawn alone at dusk, giant black pieces crash down around it from the first frame.
+  stomp: (age, _l, text) => {
+    const list = [g("k", 0.4, 7.5, -1, 7), g("r", -1.6, 2.6, 0.16, 4.2), g("n", 2, 2, 0.5, 3.8), g("b", -2.5, 0.3, 0.8, 3.6), g("q", 1.5, -1.1, 1.15, 4.4), g("r", -0.9, 4.6, 1.45, 5), g("n", 3.2, 4.4, 1.7, 4.6)];
+    const hits = list.map((q) => age - q.at);
+    ctx.save();
+    shake(age, 6 + 80 * Math.max(...hits.map((t) => (t > 0 ? clamp(1 - t / 0.3) : 0))));
+    const cam = lookAt(0.5, 0.3, -3.4 + 0.25 * age, 0, 1.5, 2, lens);
+    dusk(cam);
+    list.forEach((q, i) => slam(cam, q.x, q.z, hits[i], q.scale / 4));
+    const hop = Math.max(...hits.map((t) => (t > 0 && t < 0.3 ? Math.sin((t / 0.3) * Math.PI) * 0.3 : 0)));
+    hero(cam, "p", 0, hop, 0, 1.3, age);
+    pieces(cam, [...list.map((q) => drop(q, age)), { type: "p", x: 0, y: hop, z: 0, color: GOLD, scale: 1.3, yaw: age * 2, metal: 1 }]);
+    ctx.restore();
+    white(Math.max(...hits.map((t) => (t > 0 ? 0.35 * clamp(1 - t / 0.1) : 0))), "#ffd9a8");
+    speed(age, "#ffb070", 0.22);
+    vignette(0.55);
+    caption(text, age, 0.1, "#ffffff", -H * 0.27);
+  },
+  // The pawn sprints down the board, giants slam down a step behind it; the camera cuts between chase, front, side and top.
+  run: (age, _l, text, shot) => {
+    const v = 9;
+    const px = (t: number) => 1.2 * Math.sin(t * 5);
+    const x = px(age);
+    const z = v * age;
+    const y = 0.22 * Math.abs(Math.sin(age * 15));
+    const list: Drop[] = [];
+    for (let i = Math.max(0, Math.floor((age - 1.6) / 0.24)); i * 0.24 + 0.1 < age + 0.4; i++) {
+      const at = i * 0.24 + 0.1;
+      list.push(g((["r", "n", "b", "q"] as const)[i % 4], px(at) + (i % 2 ? 1.7 : -1.7) * (0.8 + 0.5 * rnd(i, 4)), v * at - 0.4, at, 3.4 + 1.6 * rnd(i, 5)));
+    }
+    const hits = list.map((q) => age - q.at);
+    const view = (Math.floor(age / 0.55) + (shot.who === "b" ? 1 : 0)) % 4;
+    const cam = [
+      () => lookAt(x * 0.5 + 0.3, 0.9, z - 3.2, x, 0.7, z + 4, lens),
+      () => lookAt(x * 0.3 - 0.4, 0.35, z + 3.6, x, 1.1, z - 2, lens),
+      () => lookAt(x + 4.6, 0.6, z + 0.8, x, 0.9, z - 0.3, lens),
+      () => lookAt(x * 0.4, 6.5, z - 3, x, 0, z + 1.2, lens),
+    ][view]();
+    ctx.save();
+    shake(age, 8 + 50 * Math.max(0, ...hits.map((t) => (t > 0 ? clamp(1 - t / 0.25) : 0))));
+    dusk(cam);
+    list.forEach((q, i) => slam(cam, q.x, q.z, hits[i], q.scale / 4));
+    hero(cam, "p", x, y, z, 1.2, age);
+    pieces(cam, [...list.map((q) => drop(q, age)), { type: "p", x, y, z, color: GOLD, scale: 1.2, roll: -0.3 * Math.cos(age * 5), metal: 1 }]);
+    ctx.restore();
+    speed(age, "#ffc890", view === 3 ? 0.2 : 0.5);
+    vignette(0.5);
+    caption(text, age, 0.1, "#ffffff", -H * 0.27);
+  },
+  // The last rank: the giants close in, the pawn jumps, a white flash, and a golden queen rises while the ring of giants is blown away.
+  crown: (age, life, text) => {
+    const hitAt = 0.5;
+    const t = age - hitAt;
+    const k = clamp(age / hitAt);
+    ctx.save();
+    shake(age, t > 0 ? 70 * clamp(1 - t / 0.7) : 14 * k);
+    const a = 0.6 + age * (t > 0 ? 1.3 : 0.4);
+    const cam = t < 0 ? lookAt(0.4, 4.2 - 2 * k, -3.2, 0, 0.6, 0, lens) : lookAt(Math.sin(a) * 3.6, 0.25, -Math.cos(a) * 3.6, 0, 1.6, 0, lens);
+    dusk(cam);
+    const y = t < 0 ? 1.5 * ease(k) : 0.5 + 0.7 * ease(t / (life * 0.5));
+    const s = project(cam, 0, y + 0.9, 0)!;
+    if (t > 0) {
+      slam(cam, 0, 0, t * 0.6, 2.4);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.translate(s.x, s.y);
+      ctx.rotate(age * 0.6);
+      ctx.fillStyle = "rgba(255,205,110,0.13)";
+      for (let i = 0; i < 12; i++) {
+        ctx.rotate(TAU / 12);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-s.s * 0.4, -H);
+        ctx.lineTo(s.s * 0.4, -H);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    const ring: P3[] = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const ang = (i / 7) * TAU + 0.4;
+      const r = t < 0 ? 4.6 - 1.6 * ease(k) : 3 + 16 * t;
+      return { type: (["r", "n", "b", "q", "k", "b", "n"] as const)[i], x: Math.sin(ang) * r, z: Math.cos(ang) * r, y: t > 0 ? 9 * t - 6 * t * t : 0, color: NIGHT, scale: 3.6 + rnd(i, 9), roll: t > 0 ? t * (4 + 4 * rnd(i, 8)) * (i % 2 ? 1 : -1) : 0, pitch: t > 0 ? t * 3 : 0, alpha: clamp(2.2 - t * 1.6), metal: 0.9 };
+    });
+    hero(cam, "q", 0, y, 0, t > 0 ? 2.4 : 1.2, age);
+    pieces(cam, [...ring.filter((p) => p.alpha! > 0), { type: t < 0 ? "p" : "q", x: 0, y, z: 0, color: GOLD, scale: t < 0 ? 1.2 : 2.2, yaw: age * 3, metal: 1 }]);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.3) : 0);
+    speed(age, "#ffd58a", t > 0 ? 0.35 : 0.6);
+    vignette(0.5);
+    if (t > 0) caption(text, age, hitAt + 0.25, "#ffffff", -H * 0.33);
+  },
+  // Checkmate: the golden queen shoots at the giant black king like a comet, it tips over and crashes down; the queen stands in the dust.
+  mate: (age, _l, text) => {
+    const hitAt = 0.45;
+    const t = age - hitAt;
+    const k = clamp(age / hitAt);
+    const fall = clamp(t / 1) ** 2;
+    const down = t - 1;
+    const qx = -3 + 3.6 * ease(k);
+    const qz = -1.5 + 3.3 * ease(k);
+    ctx.save();
+    shake(age, (t > 0 ? 50 * clamp(1 - t / 0.4) : 6) + (down > 0 ? 90 * clamp(1 - down / 0.6) : 0));
+    const cam = t < 0 ? lookAt(1.5, 1.2, -5.5, 0, 1.6, 3, lens) : lookAt(-1.6 + 0.3 * t, 0.3, -2.6, 1, 1.5 - 0.5 * fall, 4, lens);
+    dusk(cam);
+    if (down > 0) slam(cam, 4.6, 4.5, down * 0.7, 3.4);
+    for (let j = 1; j < 9 && t < 0; j++) {
+      const kk = ease(Math.max(0, k - j * 0.05));
+      const s = project(cam, -3 + 3.6 * kk, 1, -1.5 + 3.3 * kk);
+      if (s) glow(s.x, s.y, s.s * (1.4 - j * 0.12), "rgba(255,190,80,0.6)", 1 - j / 9);
+    }
+    hero(cam, "q", qx, 0, qz, 1.8, age);
+    pieces(cam, [
+      { type: "k", x: 1.6 + 2.6 * fall, y: -2.6 * fall, z: 4.5, color: NIGHT, scale: 7, roll: -1.5 * fall, metal: 0.9 },
+      { type: "q", x: qx, z: qz, color: GOLD, scale: 1.8, yaw: age * 2.4, metal: 1 },
+    ]);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.16) : 0);
+    white(down > 0 ? 0.5 * clamp(1 - down / 0.2) : 0, "#ffd9a8");
+    if (t < 0) speed(age, "#ffd58a", 0.6);
+    vignette(0.55);
+    caption(text, age, hitAt + 1.05, "#ffffff", -H * 0.3);
   },
   // Hook: a dark piece comes down like a comet on the white queen; on the hit the picture cuts wide and everything is thrown ("line; small line").
   smash: (age, _l, text, shot) => {
