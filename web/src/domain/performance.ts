@@ -132,3 +132,8 @@ export function perfName(choice: PerfChoice): string {
 export function perfLabel(p: PerfSettings): string {
   return (p.engines === 1 ? t("1 Engine · {hashMb} MB Hash", { hashMb: p.hashMb }) : t("{engines} Engines · {hashMb} MB Hash je Engine", { engines: p.engines, hashMb: p.hashMb }));
 }
+
+/** After a crash (often memory on phones): one engine fewer, and with one engine left half the hash (not below 16 MB). */
+export function shrinkAfterCrash(p: PerfSettings): PerfSettings {
+  return p.engines > 1 ? { engines: p.engines - 1, hashMb: p.hashMb } : { engines: 1, hashMb: Math.max(16, p.hashMb / 2) };
+}

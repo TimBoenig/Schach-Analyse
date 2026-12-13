@@ -198,6 +198,17 @@ export const adminActivity = (): Promise<StatsResult<AdminActivity>> => load<Adm
 
 export const adminFunnel = (days: number): Promise<StatsResult<AdminFunnel>> => load<AdminFunnel>({ action: "funnel", days });
 
+/** How game analyses end, per device class (SQL admin_reliability, migration 20261213_analysis_reliability.sql); counts are visitor-days. */
+export interface AdminReliability {
+  days: number;
+  /** First day an analysis start was counted (null: none yet). */
+  since: string | null;
+  /** left: closed mid-run without finishing any game that day. */
+  devices: { device: string; started: number; done: number; crashed: number; failed: number; left: number }[];
+}
+
+export const adminReliability = (days: number): Promise<StatsResult<AdminReliability>> => load<AdminReliability>({ action: "reliability", days });
+
 /** Whether the server has a key for the studio's AI editor (ANTHROPIC_API_KEY). */
 export const adminAiStatus = (): Promise<StatsResult<{ configured: boolean }>> => load<{ configured: boolean }>({ action: "ai-status" });
 

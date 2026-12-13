@@ -1,7 +1,7 @@
 // Performance presets decide how many engines run side by side.
 import { describe, expect, it } from "vitest";
 
-import { defaultPerfChoice, normalizePerfChoice, resolvePerf, type DeviceInfo } from "../../src/domain/performance";
+import { defaultPerfChoice, normalizePerfChoice, resolvePerf, shrinkAfterCrash, type DeviceInfo } from "../../src/domain/performance";
 
 const pc = (cores: number): DeviceInfo => ({ cores, mobile: false });
 
@@ -48,5 +48,13 @@ describe("performance presets", () => {
       hashMb: 128,
     });
     expect(normalizePerfChoice({ preset: "custom", engines: 0 }, pc(8))).toMatchObject({ engines: 1, hashMb: 32 });
+  });
+});
+
+describe("shrink after a crash", () => {
+  it("drops one engine first, then halves the hash down to 16 MB", () => {
+    expect(shrinkAfterCrash({ engines: 3, hashMb: 64 })).toEqual({ engines: 2, hashMb: 64 });
+    expect(shrinkAfterCrash({ engines: 1, hashMb: 32 })).toEqual({ engines: 1, hashMb: 16 });
+    expect(shrinkAfterCrash({ engines: 1, hashMb: 16 })).toEqual({ engines: 1, hashMb: 16 });
   });
 });

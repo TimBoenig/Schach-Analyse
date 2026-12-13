@@ -143,8 +143,8 @@ export const fetchStats = (env: AdminEnv, fetchImpl: typeof fetch = fetch): Prom
 /** Periods the visitor numbers can be asked for, in days. */
 export const FUNNEL_DAYS = [7, 30, 90, 365] as const;
 
-/** The SQL function admin_funnel(): anonymous visitor counts and conversion. */
-export function fetchFunnel(env: AdminEnv, days: unknown, fetchImpl: typeof fetch = fetch): Promise<StatsResult> {
+/** The SQL function admin_funnel() (visitor counts and conversion) or admin_reliability() (how analyses end) over a period. */
+export function fetchFunnel(env: AdminEnv, days: unknown, fetchImpl: typeof fetch = fetch, fn: "admin_funnel" | "admin_reliability" = "admin_funnel"): Promise<StatsResult> {
   const d = FUNNEL_DAYS.find((x) => x === days) ?? 30;
-  return callRpc(env, "admin_funnel", { p_days: d }, fetchImpl);
+  return callRpc(env, fn, { p_days: d }, fetchImpl);
 }

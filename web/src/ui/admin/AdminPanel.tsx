@@ -2,7 +2,7 @@
 // counts arrive here, never names, e-mail addresses or game contents.
 import { useCallback, useEffect, useState } from "preact/hooks";
 
-import { adminActivity, adminFunnel, adminStats, clearAdmin, hasAdminToken, type AdminActivity, type AdminFunnel, type AdminStats, type StatsResult } from "../../app/adminApi";
+import { adminActivity, adminFunnel, adminReliability, adminStats, clearAdmin, hasAdminToken, type AdminActivity, type AdminFunnel, type AdminReliability, type AdminStats, type StatsResult } from "../../app/adminApi";
 import { BarList } from "../charts";
 import { locale, t } from "../../i18n";
 import { AdminLogin } from "./AdminLogin";
@@ -264,6 +264,7 @@ function Visitors() {
             ) : (
               <p class="small faint admin-wide">{t("Genutzte Bereiche, Besuchstiefe und Geräte-Conversion erscheinen, sobald die Migration {file} eingespielt ist.", { file: "20261211_site_areas.sql" })}</p>
             )}
+            <Reliability days={days} />
             <Card wide title={t("Besucher pro Tag")} sub={t("Alle Besucher je Tag")}>
               <Bars
                 items={f.byDay.map((d) => ({ key: d.day, n: d.visitors }))}
@@ -293,6 +294,66 @@ function Visitors() {
         </>
       )}
     </section>
+  );
+}
+
+/** How in-browser analyses end per device: finished, crash caught by a fresh engine, given up, tab closed mid-run. */
+function Reliability({ days }: { days: number }) {
+  const [r, setR] = useState<AdminReliability | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setProblem(null);
+    void adminReliability(days).then((res) => {
+      if (!alive) return;
+      if (res.ok) return setR(res.stats);
+      setR(null);
+      setProblem(problemText(res, "20261213_analysis_reliability.sql"));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [days]);
+  const rows = r?.devices ?? [];
+  return (
+    <Card
+      wide
+      title={t("Zuverlässigkeit der Analyse")}
+      sub={t("Besucher, die eine Analyse gestartet haben, und wie sie endete (ein Gerät an einem Tag).") + (r?.since ? ` ${t("Gezählt seit {d}.", { d: dayLabel(r.since) })}` : "")}
+    >
+      {problem && <p class="small error">{problem}</p>}
+      {r && !rows.length && <p class="small faint">{t("Noch keine gestarteten Analysen in diesem Zeitraum.")}</p>}
+      {rows.length > 0 && (
+        <table class="admin-table small">
+          <thead>
+            <tr>
+              <th>{t("Gerät")}</th>
+              <th class="tnum">{t("Gestartet")}</th>
+              <th class="tnum">{t("Ohne Fehler")}</th>
+              <th class="tnum">{t("Fertig")}</th>
+              <th class="tnum">{t("Absturz abgefangen")}</th>
+              <th class="tnum">{t("Abgebrochen mit Fehler")}</th>
+              <th class="tnum">{t("Tab zu, nichts fertig")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((d) => (
+              <tr key={d.device}>
+                <td>{deviceName(d.device)}</td>
+                <td class="tnum">{num(d.started)}</td>
+                <td class="tnum">
+                  <strong>{pct(d.started - d.failed, d.started)} %</strong>
+                </td>
+                <td class="tnum">{pct(d.done, d.started)} %</td>
+                <td class="tnum">{pct(d.crashed, d.started)} %</td>
+                <td class="tnum">{pct(d.failed, d.started)} %</td>
+                <td class="tnum">{pct(d.left, d.started)} %</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 
