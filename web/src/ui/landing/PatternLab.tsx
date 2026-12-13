@@ -14,7 +14,7 @@ const START_AT = 8;
 const READ_MS = 4200;
 
 function verdict(n: number, pattern: ReturnType<typeof readSample>["pattern"]): { mood: Mood; text: string } {
-  if (n < MIN_GAMES) return { mood: "think", text: t("Ich lese noch. Unter {min} Partien nenne ich kein Muster, sonst setze ich dich auf eine falsche Spur.", { min: MIN_GAMES }) };
+  if (n < MIN_GAMES) return { mood: "think", text: t("Ich prüfe noch. Bei weniger als {min} Partien nenne ich kein Muster, weil es dich auf eine falsche Spur bringen könnte.", { min: MIN_GAMES }) };
   if (!pattern) return { mood: "think", text: t("Noch nichts, was sich oft genug wiederholt.") };
   if (n < SAMPLE_SIZE) return { mood: "think", text: t("Jetzt zeichnet sich etwas ab: {motif}, in {games} Partien.", { motif: pattern.motif, games: pattern.games }) };
   return { mood: "wow", text: t("Klar belegt: Die meisten Punkte verlierst du im Endspiel. {motif}, in {games} von {n} Partien. Das trainieren wir.", { motif: pattern.motif, games: pattern.games, n }) };
@@ -66,7 +66,7 @@ export function PatternLab() {
     <figure class="ld-lab" ref={root} aria-label={t("Beispiel: was viele Partien zeigen")}>
       <div class="ld-lab-head">
         <span class="ld-lab-count tnum">
-          <b>{n}</b> {t("Partien gelesen")}
+          <b>{n}</b> {t("Partien geprüft")}
         </span>
         <span class="ld-lab-count tnum">
           <b>{reading.costly}</b> {t("teure Züge")}
