@@ -118,6 +118,31 @@ export function chatIsLost(fen: string, chat: "w" | "b"): boolean {
   });
 }
 
+const WORD: Record<string, string> = { n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+
+/**
+ * Up to three real moves of this position as viewers could type them ("Nf3", "knight c3", "d4"),
+ * picked at random but the same for the same position, so the line does not flicker while the chat votes.
+ */
+export function exampleMoves(fen: string): string[] {
+  const legal = new Chess(fen).moves({ verbose: true });
+  let h = 0;
+  for (const ch of fen) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const picked = new Set<number>();
+  const out: string[] = [];
+  for (let i = 0; i < legal.length * 3 && out.length < Math.min(3, legal.length); i++) {
+    h = (h * 1103515245 + 12345) >>> 0;
+    const k = h % legal.length;
+    if (picked.has(k)) continue;
+    picked.add(k);
+    const m = legal[k];
+    // The middle example in plain words, when those words name exactly this move.
+    const plain = WORD[m.piece] ? `${WORD[m.piece]} ${m.to}` : "";
+    out.push(out.length === 1 && plain && readChatMove(plain, fen) === m.from + m.to + (m.promotion ?? "") ? plain : m.san.replace(/[+#]$/, ""));
+  }
+  return out;
+}
+
 export interface Vote {
   uci: string;
   /** When this person first named this move (ms); earlier wins a tie. */

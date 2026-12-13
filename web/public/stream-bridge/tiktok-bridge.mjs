@@ -51,8 +51,18 @@ ch.subscribe((status) => {
   console.log(joined ? `Board room ${room}: connected` : `Board room ${room}: ${status}`);
 });
 const send = (ev) => {
-  if (joined) void ch.send({ type: "broadcast", event: "ev", payload: ev });
+  if (!joined) {
+    if (ev.type === "chat") console.log(`Board room not connected: "${ev.chat.text}" from ${ev.chat.user} was not passed on.`);
+    return;
+  }
+  ch.send({ type: "broadcast", event: "ev", payload: ev })
+    .then((r) => r !== "ok" && ev.type === "chat" && console.log(`Board room: sending failed (${r}).`))
+    .catch((err) => console.log(`Board room: sending failed (${err?.message ?? err}).`));
 };
+
+// Never stop the show for one bad message or network hiccup: log it and keep reading.
+process.on("unhandledRejection", (err) => console.log(`Error (keeps running): ${err?.message ?? err}`));
+process.on("uncaughtException", (err) => console.log(`Error (keeps running): ${err?.message ?? err}`));
 
 const tiktok = new TikTokLiveConnection(name);
 let live = false;
@@ -89,6 +99,8 @@ tiktok.on(WebcastEvent.FOLLOW, (d) => {
   const n = d.user?.nickname || handle(d.user);
   if (n) send({ type: "follow", name: n });
 });
+// Connect failures are logged by connect(); this reports errors while reading a running LIVE.
+tiktok.on(ControlEvent.ERROR, (e) => live && console.log(`TikTok error: ${e?.exception?.message ?? e?.info ?? e}`));
 tiktok.on(ControlEvent.DISCONNECTED, () => {
   if (!live) return;
   live = false;

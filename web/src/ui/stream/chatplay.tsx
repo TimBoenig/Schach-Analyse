@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { listenRoom, relayAvailable, roomSender, validRoom, type RelayEvent } from "../../app/chatRelay";
 import { BRAND_DOMAIN } from "../../brand";
 import { botById } from "../../domain/bots/roster";
-import { LADDER, RESIGN, screenName, VERDICT_TEXT } from "../../domain/chatPlay";
+import { exampleMoves, LADDER, RESIGN, screenName, VERDICT_TEXT } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
 import { badgeFor, CLASS_COLOR } from "../labels";
 import { startChatGame, type ChatView } from "./chatGame";
@@ -184,7 +184,7 @@ export function ChatPlay({ query }: { query: string }) {
                 <p>Next game starts in a moment</p>
               ) : view.phase === "vote" ? (
                 view.votes.length === 0 ? (
-                  <p>e4 · Nf3 · knight f3 · most votes is played</p>
+                  <p>{[...exampleMoves(view.fen), "most votes is played"].join(" · ")}</p>
                 ) : (
                   <p class="cp-chips">
                     {view.votes.slice(0, 3).map((v, i) => (
