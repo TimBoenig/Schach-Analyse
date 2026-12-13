@@ -15,7 +15,7 @@ import { fetchNews, newsDraft, newsKey, withPhotos } from "./news";
 import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
 import { startEngine } from "./engine";
 import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
-import { APPROVED, autoTarget, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, type Issue } from "./queue";
+import { APPROVED, autoTarget, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, slotDue, type Issue } from "./queue";
 import { startRenderer } from "./render";
 
 setLangNow("en", EN);
@@ -142,6 +142,8 @@ async function draftCmd(): Promise<void> {
     await gh.ensureLabels();
     // Unreviewed drafts pile up when Tim is away: stop instead of flooding the queue.
     const waiting = all.filter((i) => i.state === "open" && !i.labels.some((l) => l.name === APPROVED || l.name === FAILED)).length;
+    // The second morning cron is a fallback for a dropped first one: one draft batch a day.
+    if (env.GITHUB_EVENT_NAME === "schedule" && all.some((i) => i.created_at.startsWith(new Date().toISOString().slice(0, 10)))) return console.log("Drafts made today already.");
     const max = num(env.SOCIAL_MAX_OPEN_DRAFTS, 6);
     if (waiting >= max) {
       console.log(`${waiting} drafts wait for review (max ${max}); no new drafts today.`);
@@ -208,12 +210,15 @@ async function postedToday(gh: GitHub, posted: Issue[], pf: Platform): Promise<b
 const SLOT_HOURS: number[][] = [[11, 17], [12, 18], [11, 17], [12, 16], [11, 18], [12, 17], [7, 16]];
 
 async function publishCmd(): Promise<void> {
-  if (env.GITHUB_EVENT_NAME === "schedule") {
-    const now = new Date();
-    if (!SLOT_HOURS[now.getUTCDay()].includes(now.getUTCHours())) return console.log("Not a posting slot today.");
-  }
   const gh = github();
   if (!gh) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY are needed");
+  const posted = await gh.issues(POSTED, "all");
+  if (env.GITHUB_EVENT_NAME === "schedule") {
+    // GitHub starts scheduled runs hours late or drops them, so a late run still posts a slot that is due.
+    const now = new Date();
+    const today = posted.filter((p) => (p.closed_at ?? "").startsWith(now.toISOString().slice(0, 10))).length;
+    if (!slotDue(SLOT_HOURS[now.getUTCDay()], now.getUTCHours(), today)) return console.log("No posting slot due.");
+  }
   const owner = (env.SOCIAL_OWNER ?? env.GITHUB_REPOSITORY_OWNER ?? "").toLowerCase();
   const only = opt("issue");
   const open = (await gh.issues(APPROVED, "open")).filter((i) => i.labels.some((l) => l.name === LABEL) && (!only || String(i.number) === only));
@@ -242,7 +247,6 @@ async function publishCmd(): Promise<void> {
   const problems = checkLimits(parsed.posts);
   if (problems.length) throw new Error(`#${target.number} breaks platform limits after editing: ${problems.join("; ")}`);
   // Never twice: the same content key posted before blocks the post.
-  const posted = await gh.issues(POSTED, "all");
   const twin = posted.find((i) => i.number !== target!.number && parseIssue(i.body ?? "")?.meta.key === parsed.meta.key);
   if (twin) throw new Error(`#${target.number} has the same content as #${twin.number}, which was posted already`);
   const done: Partial<Record<Platform, string>> = {};

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
 import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
 import { linkFacets } from "../../social/platforms";
-import { autoTarget, historyFrom, issueBody, parseIssue, type Issue } from "../../social/queue";
+import { autoTarget, historyFrom, slotDue, issueBody, parseIssue, type Issue } from "../../social/queue";
 import { allTemplates, BANNED, pickText } from "../../social/texts";
 
 const evaluate: Evaluate = async () => ({ cp: 120, mate: null });
@@ -171,5 +171,15 @@ describe("auto posting", () => {
     expect(autoTarget(newestFirst, now, 4)?.number).toBe(4);
     expect(autoTarget([issue(5, 1)], now, 4)).toBeUndefined();
     expect(autoTarget(newestFirst, now, 4, "5")).toBeUndefined();
+  });
+});
+
+describe("slotDue", () => {
+  it("posts a late slot once, never before its hour", () => {
+    expect(slotDue([7, 16], 6, 0)).toBe(false);
+    expect(slotDue([7, 16], 13, 0)).toBe(true); // 07:30 run dropped, 13:30 catches up
+    expect(slotDue([7, 16], 13, 1)).toBe(false);
+    expect(slotDue([7, 16], 22, 1)).toBe(true);
+    expect(slotDue([7, 16], 22, 2)).toBe(false);
   });
 });
