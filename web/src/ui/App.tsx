@@ -20,6 +20,7 @@ import { useRoute, navigate, type Route } from "./router";
 import { t } from "../i18n";
 import type { StoredGame } from "../domain/types";
 import { track } from "../app/siteStats";
+import { PLUS_ENABLED } from "../app/plus";
 
 
 // Every page loads on demand (see lazyView), so the front door for new visitors stays small.
@@ -233,7 +234,7 @@ export function App() {
   // skipped the front door gets it once by itself; anyone who already has
   // games (from a backup or another tab) skips both.
   useEffect(() => {
-    if (wasSeen("onboarding") || route.view === "studio" || route.view === "admin" || route.view === "stream") return;
+    if (wasSeen("onboarding") || route.view === "studio" || route.view === "admin" || route.view === "stream" || route.view === "legal") return;
     let alive = true;
     void Promise.all([getSetting<string[]>("usernames", []), listGames()])
       .then(([names, games]) => {
@@ -323,6 +324,11 @@ export function App() {
           {/* Where the sidebar shows no text, the legal links sit under every page. */}
           <footer class="page-legal faint small">
             <a href="#/rechtliches">{t("Impressum")}</a> · <a href="#/rechtliches/datenschutz">{t("Datenschutz")}</a>
+            {PLUS_ENABLED && (
+              <>
+                {" "}· <a href="#/rechtliches/kuendigen">{t("Verträge hier kündigen")}</a> · <a href="#/rechtliches/widerrufen">{t("Vertrag widerrufen")}</a>
+              </>
+            )}
           </footer>
         </main>
         <ErrorBoundary area={t("Das Menü")}>
