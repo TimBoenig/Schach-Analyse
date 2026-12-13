@@ -131,8 +131,15 @@ STYLE: dict[str, tuple] = {
     "count": ((1, 400), "library shots: how many pieces the crowd has"),
     "board": ("board", "a board event: " + ", ".join(BOARD) + " (web/video/boardfx.ts); timed by \"beat\", set by --on-beats"),
     "boardAt": ((0, 20), "seconds into the shot the board event starts"),
+    "cam": ("cams", "camera hits and hard transitions, several with spaces, e.g. cam=\"crash shake\" (see the list below)"),
 }
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+CAMFX = WEB / "video" / "camfx.ts"
+
+
+def cams() -> dict[str, str]:
+    """Every camera effect of web/video/camfx.ts with what it does."""
+    return dict(re.findall(r'^  (\w+): \[\s*"([^"]+)"', CAMFX.read_text(encoding="utf-8"), re.M))
 
 
 def style_errors(opts: dict, where: str) -> list[str]:
@@ -147,6 +154,8 @@ def style_errors(opts: dict, where: str) -> list[str]:
             errs.append(f"{where}: \"{key}\" must be one of: {', '.join(BOARD)}")
         elif kind == "colours" and not (isinstance(v, list) and len(v) == 2 and all(isinstance(c, str) and COLOUR.fullmatch(c) for c in v)):
             errs.append(f"{where}: \"{key}\" must be two colours like [\"#ffffff\", \"#202020\"]")
+        elif kind == "cams" and not (isinstance(v, str) and v.split() and set(v.split()) <= set(cams())):
+            errs.append(f"{where}: \"{key}\" must be camera effects from: {', '.join(cams())}")
     return errs
 
 
@@ -400,8 +409,9 @@ def on_beats(plan: dict, beat_map: dict, song_at: float | None = None, pins: dic
     for i in range(1, len(natural)):
         prev = max(prev + 1, round(moved(i) / beat))
         beats.append(prev)
-    # Board events without their own "beat" pulse on the song's.
-    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3), **({"beat": round(beat, 4)} if s.get("board") and "beat" not in s else {})}
+    # camera effects and board events hit on every beat of the song unless the shot sets its own beat
+    cam = "cam" in plan.get("style", {})
+    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3), **({"beat": round(beat, 4)} if (cam or "cam" in s or s.get("board")) and "beat" not in s else {})}
                              for s, a, b in zip(plan["shots"], beats, beats[1:], strict=False)]}
     return out, round(start, 3)
 
@@ -435,6 +445,10 @@ def selftest() -> None:
     assert all(f"\n  {b}: {{" in board_ts for b in BOARD), "BOARD must name the events of web/video/boardfx.ts"
     assert style_errors({"board": "quake", "boardAt": 1}, "s") == [] and style_errors({"board": "wobble"}, "s")
     assert on_beats({"shots": [{"shot": "a", "board": "quake", "seconds": 1}]}, {"bpm": 120, "first": 0})[0]["shots"][0]["beat"] == 0.5
+    assert len(cams()) >= 8 and plan_errors({"shots": [{"shot": "a", "seconds": 1, "cam": "crash shake"}]}) == []
+    assert plan_errors({"style": {"cam": "crash wobble"}, "shots": [{"shot": "a", "seconds": 1}]}) == [f'style: "cam" must be camera effects from: {", ".join(cams())}']
+    assert parse_style(["cam=whip ramp"]) == {"cam": "whip ramp"}
+    assert [s.get("beat") for s in on_beats({"shots": [{"shot": "a", "seconds": 1, "cam": "flash"}, {"shot": "b", "seconds": 1}, {"shot": "c", "seconds": 1, "cam": "rgb", "beat": 0.2}]}, {"bpm": 120, "first": 0})[0]["shots"]] == [0.5, None, 0.2]
     assert build({"words": {"v": "1.5"}, "style": {"detail": 2}, "beats": [{"shot": "army", "speed": "{v}", "accent": "#ff00aa", "seconds": 1}]}, 1) == {"style": {"detail": 2}, "shots": [{"shot": "army", "speed": 1.5, "accent": "#ff00aa", "seconds": 1}]}
     assert story({"shots": [{"shot": "army", "seconds": 1, "speed": 1.5}]}).splitlines()[0].endswith("army        speed=1.5")
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2], [3, 4]]}}}) == []
@@ -638,7 +652,10 @@ def main() -> int:
     if args.command == "options":
         print("Style options: per shot in a plan or recipe, for a whole video in its \"style\": {...}, or on the command line as --style NAME=VALUE.")
         for key, (kind, doc) in STYLE.items():
-            print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
+            print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else 'names' if kind in ('cams', 'board') else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
+        print("Camera effects (cam), on every beat when the shot has \"beat\" (--on-beats fills it in), else once at the cut:")
+        for name, doc in cams().items():
+            print(f"  {name:9} {doc}")
         print("Also per shot: look (the world, in recipes --set look=...), who (b = black is the hero), piece, hero, text, seconds, offset.")
         return 0
 
