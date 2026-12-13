@@ -136,6 +136,7 @@ export function ChatPlay({ query }: { query: string }) {
   // Layout follows TikTok's LIVE screen on a phone: the top ~270 px (profile, rankings), the
   // bottom ~700 px (comments, buttons) and ~100 px at each side (cropped on tall phones) are
   // covered, so everything viewers must read sits in the band between y 270 and 1200.
+  // Tim checked (2026-12-13) that the band from y 150 stays clear on his phone, so the HUD starts there.
   return (
     <div class="st-root cp-root">
       <div class="cp-stage" style={{ transform: `scale(${scale})`, left: `${(window.innerWidth - W * scale) / 2}px` }}>
@@ -242,6 +243,7 @@ export function ChatPlay({ query }: { query: string }) {
                   {view.result.mvp.length > 0 && (
                     <p class="cp-mvp">
                       MVP <b>{view.result.mvp[0].name}</b> <em>{view.result.mvp[0].pts} pts</em>
+                      {view.result.mvp.length > 1 && <small>{view.result.mvp.slice(1).map((l, i) => `${i + 2}. ${l.name} ${l.pts}`).join("   ")}</small>}
                     </p>
                   )}
                   <p class="cp-site">

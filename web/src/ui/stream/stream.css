@@ -1468,12 +1468,12 @@ html.stream-page #app {
 /* Scoreboard: chat left, vote clock in the middle, bot right. */
 .cp-hud {
   position: absolute;
-  top: 272px;
+  top: 150px;
   left: 110px;
   right: 110px;
-  height: 100px;
+  height: 116px;
   display: grid;
-  grid-template-columns: 1fr 112px 1fr;
+  grid-template-columns: 1fr 124px 1fr;
   gap: 12px;
   align-items: center;
 }
@@ -1481,7 +1481,7 @@ html.stream-page #app {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 100px;
+  height: 116px;
   padding: 0 20px;
   border-radius: 14px;
   background: var(--cp-panel);
@@ -1503,7 +1503,7 @@ html.stream-page #app {
 }
 .cp-side b {
   display: block;
-  font-size: 46px;
+  font-size: 52px;
   font-weight: 900;
   white-space: nowrap;
   overflow: hidden;
@@ -1555,19 +1555,19 @@ html.stream-page #app {
   justify-self: center;
   display: grid;
   place-items: center;
-  width: 108px;
-  height: 108px;
+  width: 116px;
+  height: 116px;
   border-radius: 50%;
   background: conic-gradient(var(--cp-chat) calc(var(--p) * 360deg), #262626 0);
 }
 .cp-ring b {
   display: grid;
   place-items: center;
-  width: 88px;
-  height: 88px;
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
   background: #070707;
-  font-size: 48px;
+  font-size: 52px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
@@ -1591,10 +1591,10 @@ html.stream-page #app {
 /* The call to play: a solid lime card, the first thing a viewer who swipes in reads. Line 2 is what happens now. */
 .cp-call {
   position: absolute;
-  top: 384px;
+  top: 280px;
   left: 110px;
   right: 110px;
-  height: 104px;
+  height: 124px;
   padding: 0 24px;
   display: flex;
   flex-direction: column;
@@ -1608,7 +1608,7 @@ html.stream-page #app {
 }
 .cp-call h2 {
   margin: 0;
-  font-size: 46px;
+  font-size: 54px;
   font-weight: 900;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -1622,7 +1622,7 @@ html.stream-page #app {
 }
 .cp-call p {
   margin: 0;
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
@@ -1679,10 +1679,31 @@ html.stream-page #app {
 /* The board fills the rest of the readable band (y 500 to 1204). */
 .cp-board {
   position: absolute;
-  top: 504px;
-  left: 190px;
-  width: 700px;
-  height: 700px;
+  top: 420px;
+  left: 148px;
+  width: 784px;
+  height: 784px;
+}
+/* Big coordinates: viewers playing Black kept saying c3 for c6. */
+.cp-board .board .coord {
+  z-index: 3;
+  font-size: 38px;
+  font-weight: 900;
+  /* Readable over white pieces too. */
+  -webkit-text-stroke: 1.5px #0b0d02;
+  paint-order: stroke fill;
+}
+.cp-board .board .coord.on-light {
+  color: #2c3a55;
+  -webkit-text-stroke: 0;
+}
+.cp-board .board .coord.rank {
+  left: 6px;
+  margin-top: 4px;
+}
+.cp-board .board .coord.file {
+  bottom: 4px;
+  padding-right: 7px;
 }
 .cp-board .board {
   --sq-light: #e6e9ee;
@@ -1693,7 +1714,7 @@ html.stream-page #app {
 }
 .cp-evalv {
   position: absolute;
-  left: -46px;
+  left: -38px;
   top: 0;
   bottom: 0;
   width: 26px;
@@ -1831,6 +1852,13 @@ html.stream-page #app {
 .cp-mvp b {
   color: var(--cp-chat);
 }
+.cp-mvp small {
+  display: block;
+  margin-top: 8px;
+  font-size: 26px;
+  white-space: pre;
+  opacity: 0.75;
+}
 .cp-mvp em {
   font-style: normal;
   opacity: 0.7;
@@ -1839,7 +1867,7 @@ html.stream-page #app {
 /* End-of-game numbers: four tiles that come in one after another. */
 .cp-stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 14px;
   width: 100%;
 }
@@ -1863,7 +1891,8 @@ html.stream-page #app {
 }
 .cp-stat span {
   margin-top: 6px;
-  font-size: 24px;
+  font-size: 20px;
+  text-align: center;
   color: rgba(255, 255, 255, 0.7);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -2153,7 +2182,7 @@ html.stream-page #app {
 }
 .cp-offline {
   position: absolute;
-  top: 196px;
+  top: 60px;
   right: 110px;
   padding: 8px 16px;
   border-radius: 10px;

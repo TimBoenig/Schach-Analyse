@@ -140,9 +140,23 @@ describe("gameStats", () => {
       ],
       11,
     );
-    expect(s.map((x) => x.value)).toEqual(["18", "11", "33%", "Bxf7+"]);
-    expect(s[3].label).toBe("Brilliant move");
-    expect(gameStats([{ san: "e4", cls: null, votes: 4 }], 2)[3]).toEqual({ label: "Most votes (4)", value: "e4" });
+    expect(s.map((x) => x.value)).toEqual(["-", "18", "11", "33%", "1", "Bxf7+"]);
+    expect(s[5].label).toBe("Brilliant move");
+    expect(gameStats([{ san: "e4", cls: null, votes: 4 }], 2)[5]).toEqual({ label: "Most votes (4)", value: "e4" });
+  });
+
+  it("shows the chat accuracy from the judged moves only", () => {
+    const s = gameStats(
+      [
+        { san: "e4", cls: "Best", votes: 2, acc: 100, wp: 0.5 },
+        { san: "Qh5", cls: "Mistake", votes: 2, acc: 60, wp: 0.55 },
+        { san: "a3", cls: null, votes: 1 },
+      ],
+      3,
+    );
+    expect(s[0].label).toBe("Chat accuracy");
+    expect(parseFloat(s[0].value)).toBeGreaterThan(60);
+    expect(parseFloat(s[0].value)).toBeLessThan(100);
   });
 });
 
