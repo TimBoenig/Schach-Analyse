@@ -7,8 +7,9 @@ import { goalOf, goalStatus } from "../../domain/coachProfile";
 import { findOpening, type Understood } from "../../domain/coach/chat";
 import { STARTERS, type TopicId } from "../../domain/coach/lines/chat";
 import { loreFor } from "../../domain/coach/openings";
-import { expectedPct, findPerson, people, type Person, personFacts, type Tally } from "../../domain/coach/person";
-import { TERMINATION_LABELS, trClassification, trColor, trPhase, trSpeed } from "../../domain/i18n";
+import { expectedPct, findPeople, people, type Person, personFacts, results, runs, type Tally } from "../../domain/coach/person";
+import { TERMINATION_LABELS, trClassification, trColor, trFilter, trPhase, trSpeed } from "../../domain/i18n";
+import { inDateFilter } from "../../domain/metrics/filters";
 import { withoutBots } from "../../domain/metrics/bots";
 import type { RawGame } from "../../domain/metrics/models";
 import { frequentOpponents, headToHead } from "../../domain/players/h2h";
@@ -34,6 +35,8 @@ export interface ChatData {
   previous: PlayerProfile | null;
   /** The period the profile covers, as shown on the pages ("Letzte 90 Tage"). */
   period: string;
+  /** The same period as a date filter ("Last 90 Days"). */
+  date: string;
   coach: CoachProfile;
   streak: StreakState | null;
   /** Today's training: exercises done and planned. */
@@ -71,7 +74,21 @@ export interface Reply {
   more: TopicId[];
   /** Small print: what the numbers are based on. */
   basis: string;
+  /** Questions she offers in words, tapped to ask them (asking back which person was meant). */
+  asks?: string[];
+  /** The person this answer is about, for a follow-up without the name. */
+  person?: string;
 }
+
+/** What the conversation so far says about people. */
+export interface ChatContext {
+  /** The person the answer just before was about. */
+  last: string | null;
+  /** The person named most recently in the conversation. */
+  earlier: string | null;
+}
+
+const NO_CONTEXT: ChatContext = { last: null, earlier: null };
 
 type Dict = Record<string, any>;
 /** `general` marks an answer that does not rest on the player's games. */
@@ -615,10 +632,15 @@ const resultWord = (score: number) => (score === 1 ? t("gewonnen") : score === 0
 const tallyText = (r: Tally) => t("{games} Partien, {score} der Punkte", { games: r.games, score: pc(r.score_pct) });
 const ALL_PLAYERS = (): Link => ({ label: t("Alle Gegner"), route: { view: "players", tab: "alle" } });
 
-/** One friend or opponent: the record against them, by colour and opening, the last games, and what to expect from them. */
-function person(pr: Person, d: ChatData): Part {
-  const f = personFacts(d.games, d.usernames, pr);
+/**
+ * One friend or opponent: the record against them, by colour and opening, the
+ * last games, and what to expect from them. A named colour or period narrows it.
+ */
+function person(pr: Person, d: ChatData, u: Understood): Part {
+  const games = u.period ? d.games.filter((g) => inDateFilter(g, u.period!)) : d.games;
+  const f = personFacts(games, d.usernames, pr, u.color);
   const h = f.h2h;
+  const span = u.period ? trFilter(u.period) : "";
   const last = h.recent[0];
   const [white, black] = f.colors;
   const known = f.openings.filter((o) => o.games >= 2 && o.score_pct !== null);
@@ -640,11 +662,21 @@ function person(pr: Person, d: ChatData): Part {
     theirBlack && t("Mit Schwarz antwortet {name} am häufigsten mit {opening} ({n} von {all} Partien mit Schwarz).", { name: pr.name, opening: openingLabel(theirBlack.label), n: theirBlack.games, all: f.theirs.black.reduce((sum, r) => sum + r.games, 0) }),
     (theirWhite || theirBlack) && t("Schau dir genau diese Linien vorher in deinem Eröffnungsbaum an."),
   ]);
+  // "Und mit Weiß?": that colour first, with what the person answers with the other one.
+  const mine = u.color ? (u.color === "white" ? white : black) : null;
+  const answers = u.color ? usual(u.color === "white" ? f.theirs.black : f.theirs.white) : null;
   const page: Link = pr.playerId ? { label: t("Zur Spielerseite"), route: { view: "players", playerId: pr.playerId } } : ALL_PLAYERS();
   return {
     mood: h.score_pct !== null && h.score_pct >= 50 ? "happy" : "think",
     general: true,
+    person: pr.name,
     paras: keep([
+      span && t("Zeitraum: {period}.", { period: span }),
+      mine &&
+        (mine.games
+          ? t("Mit {color} gegen {name}: {n} Partien, {score} der Punkte.", { color: trColor(u.color!), name: pr.name, n: mine.games, score: pc(mine.score_pct) })
+          : t("Mit {color} hast du gegen {name} noch nicht gespielt.", { color: trColor(u.color!), name: pr.name })),
+      mine && answers && t("{name} spielt mit {color} am häufigsten {opening} ({n} Partien).", { name: pr.name, color: trColor(u.color === "white" ? "black" : "white"), opening: openingLabel(answers.label), n: answers.games }),
       h.games
         ? t("Gegen {name} hast du {n} Partien gespielt: {wdl}. Das sind {score} der Punkte.", { name: pr.name, n: h.games, wdl: wdl(h), score: pc(h.score_pct) })
         : t("Gegen {name} habe ich auf diesem Gerät noch keine Partie von dir gefunden.", { name: pr.name }),
@@ -657,11 +689,62 @@ function person(pr: Person, d: ChatData): Part {
     tail: h.recent.length ? [t("Eure letzten Partien:"), ...h.recent.slice(0, 4).map((g) => join(`${g.date}:`, t("mit {color} {result}", { color: trColor(g.color), result: resultWord(g.score) }), g.opening && `(${openingLabel(family(g.opening))})`))] : [],
     links: keep([last && { label: t("Letzte Partie ansehen"), route: { view: "analysis", gameId: last.id } }, page]),
     more: ["rivals", "friends", "opponents"],
-    basis: t("Grundlage: alle Partien gegen {name} auf diesem Gerät, Bots nicht mitgezählt.", { name: pr.name }),
+    basis: span
+      ? t("Grundlage: deine Partien gegen {name} im Zeitraum „{period}“ auf diesem Gerät, Bots nicht mitgezählt.", { name: pr.name, period: span })
+      : t("Grundlage: alle Partien gegen {name} auf diesem Gerät, Bots nicht mitgezählt.", { name: pr.name }),
   };
 }
 
 const family = (opening: string) => opening.split(":")[0].trim();
+
+/** A short name fits several people: she asks which one, each a question to tap. */
+function whichPerson(list: Person[]): Part {
+  return {
+    mood: "think",
+    general: true,
+    paras: [t("Da passen mehrere Namen. Wen meinst du?")],
+    asks: list.map((p) => t("Wie spiele ich gegen {name}?", { name: p.name })),
+    tail: [t("Du kannst auch einfach den ganzen Namen schreiben.")],
+  };
+}
+
+function losses(d: ChatData): Part {
+  const list = results(d.games, d.usernames, d.date);
+  const lost = list.filter((r) => r.score === 0).slice(0, 5);
+  if (!list.length) return {};
+  if (!lost.length) return { mood: "wow", general: true, paras: [t("Im Zeitraum „{period}“ hast du keine Partie verloren. Stark!", { period: d.period })], more: ["runs", "form"] };
+  const who = new Map<string, number>();
+  for (const r of list.filter((x) => x.score === 0)) who.set(r.opponent, (who.get(r.opponent) ?? 0) + 1);
+  const [often, times] = [...who].sort((a, b) => b[1] - a[1])[0];
+  return {
+    mood: "think",
+    general: true,
+    paras: [t("Deine letzten Niederlagen:")],
+    points: lost.map((r) => ({ head: r.date, text: join(t("gegen {opp}{elo} mit {color}", { opp: r.opponent, elo: r.rating ? ` (${r.rating})` : "", color: trColor(r.color) }), r.opening && `(${openingLabel(r.opening)})`) })),
+    tail: keep([times >= 2 && t("Am öftesten verloren hast du gegen {name}: {n}-mal. Frag mich nach diesem Namen, dann bekommst du Tipps.", { name: often, n: times })]),
+    links: [{ label: t("Letzte Niederlage ansehen"), route: { view: "analysis", gameId: lost[0].id } }, PAGE.games()],
+    more: ["errors", "rivals", "runs"],
+    basis: t("Grundlage: {period}, {n} Partien, Bots nicht mitgezählt.", { period: d.period, n: list.length }),
+  };
+}
+
+function runsOf(d: ChatData): Part {
+  const list = results(d.games, d.usernames, d.date);
+  if (!list.length) return {};
+  const r = runs(list);
+  return {
+    mood: r.now.win && r.now.n >= 3 ? "wow" : "happy",
+    general: true,
+    paras: keep([
+      r.wins.n > 0 ? t("Deine längste Siegesserie: {n} Siege am Stück, bis zum {date}.", { n: r.wins.n, date: r.wins.until }) : t("Im Zeitraum hast du noch keine Partie gewonnen."),
+      r.losses.n > 1 && t("Die längste Pechsträhne waren {n} Niederlagen in Folge, bis zum {date}.", { n: r.losses.n, date: r.losses.until }),
+      r.now.n > 1 && (r.now.win ? t("Gerade läuft es: Deine letzten {n} Partien hast du alle gewonnen.", { n: r.now.n }) : t("Deine letzten {n} Partien hast du verloren. Eine kurze Pause oder ein paar Puzzles helfen oft mehr als die nächste Partie.", { n: r.now.n })),
+    ]),
+    links: [PAGE.games()],
+    more: ["when", "form", "losses"],
+    basis: t("Grundlage: {period}, {n} Partien, Bots nicht mitgezählt.", { period: d.period, n: list.length }),
+  };
+}
 
 function rivals(d: ChatData): Part {
   const list = frequentOpponents(withoutBots(d.games), d.usernames, [], 2);
@@ -733,9 +816,10 @@ function data(p: PlayerProfile, d: ChatData): Part {
     paras: [
       t("Ich kenne deine Partien für {names}: {n} im Zeitraum „{period}“, {a} davon mit der Engine analysiert.", { names: p.usernames.join(", "), n: p.total_games, period: d.period, a: p.analyzed_games }),
       t("Daraus lese ich Ergebnisse, Zugqualität, Eröffnungen, Fehlermuster, Bedenkzeit und Wertung. Dazu kommen deine Ziele, dein Trainingsstand, deine Serie und die Liga mit deinen Freunden."),
+      t("Einen anderen Zeitraum sagst du mir einfach, etwa „in den letzten 30 Tagen“ oder „dieses Jahr“."),
       LOCAL(),
     ],
-    links: [PAGE.games(), { label: t("Zeitraum ändern"), route: { view: "profile" } }],
+    links: [PAGE.games()],
     more: ["privacy", "overview", "help"],
   };
 }
@@ -747,15 +831,20 @@ const simple = (mood: Mood, paras: string[], more: TopicId[] = [...STARTERS], li
 /** Topics that need engine-analysed games. */
 const NEEDS_ANALYSIS: readonly TopicId[] = ["weaknesses", "strengths", "errors", "blunders", "phases", "tactics", "conversion", "style", "highlights"];
 /** Topics that need at least the player's games. */
-const NEEDS_GAMES: readonly TopicId[] = [...NEEDS_ANALYSIS, "overview", "openings", "time", "rating", "form", "lastGame", "colors", "when", "speed", "opponents", "data", "finish", "rivals"];
+const NEEDS_GAMES: readonly TopicId[] = [...NEEDS_ANALYSIS, "overview", "openings", "time", "rating", "form", "lastGame", "colors", "when", "speed", "opponents", "data", "finish", "rivals", "losses", "runs"];
 
-function answer(u: Understood, question: string, d: ChatData): Part {
+function answer(u: Understood, question: string, d: ChatData, ctx: ChatContext): Part {
   const p = d.profile;
   const topic = u.topic;
   const b = (p?.breakdowns ?? {}) as Record<string, Dict[]>;
   // A friend or opponent named by name: the question is about them, whatever else it asks.
-  const who = question ? findPerson(question, people(d.players, d.games, d.usernames)) : null;
-  if (who) return person(who, d);
+  const list = people(d.players, d.games, d.usernames);
+  const named = question ? findPeople(question, list, !topic || u.follow) : [];
+  if (named.length > 1) return whichPerson(named);
+  // No name: "und mit Weiß?" goes on with the person just answered about, "gegen ihn" with the last one named.
+  const back = (u.follow && ctx.last) || (u.back && ctx.earlier) || null;
+  const who = named[0] ?? (back ? list.find((x) => x.name === back) : undefined);
+  if (who) return person(who, d, u);
   // A named opening beats the general topic it would fall under.
   if (question && (!topic || topic === "openings" || topic === "who")) {
     const own = p?.openings ? findOpening(question, [...p.openings.white, ...p.openings.black], (o) => [o.name, openingLabel(o.name)]) : null;
@@ -809,6 +898,10 @@ function answer(u: Understood, question: string, d: ChatData): Part {
       return groups(b.opponent, t("So spielst du je nach Stärke des Gegners:"), ["rating", "conversion", "liga"]);
     case "rivals":
       return rivals(d);
+    case "losses":
+      return losses(d);
+    case "runs":
+      return runsOf(d);
     case "friends":
       return friends(d);
     case "finish":
@@ -841,8 +934,8 @@ function answer(u: Understood, question: string, d: ChatData): Part {
 }
 
 /** Lucena's answer to an understood question (`question` is the text as typed, "" for a tapped chip). */
-export function reply(u: Understood, question: string, d: ChatData): Reply {
-  const part = answer(u, question, d);
+export function reply(u: Understood, question: string, d: ChatData, ctx: ChatContext = NO_CONTEXT): Reply {
+  const part = answer(u, question, d, ctx);
   const p = d.profile;
   const withData = !part.general && Boolean(p?.total_games) && (Boolean(u.topic && NEEDS_GAMES.includes(u.topic)) || Boolean(part.points?.length && u.topic !== "help"));
   if (!part.paras?.length && !part.points?.length) {
@@ -865,5 +958,7 @@ export function reply(u: Understood, question: string, d: ChatData): Reply {
     links: part.links ?? [],
     more: [...new Set([...u.others, ...(part.more ?? [])])].filter((m) => m !== u.topic).slice(0, 4),
     basis: part.basis ?? (withData && p ? t("Grundlage: {period}, {n} Partien, {a} davon analysiert.", { period: d.period, n: p.total_games, a: p.analyzed_games }) : ""),
+    ...(part.asks?.length ? { asks: part.asks } : {}),
+    ...(part.person ? { person: part.person } : {}),
   };
 }

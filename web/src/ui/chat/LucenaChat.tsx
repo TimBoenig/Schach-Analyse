@@ -19,7 +19,7 @@ import { useStreak } from "../streak/useStreak";
 import { loadTodayTraining } from "../training/useTraining";
 import { useNarrow } from "../useNarrow";
 import { useProfile } from "../useProfile";
-import { type ChatData, type Link, reply, type Reply } from "./answers";
+import { type ChatContext, type ChatData, type Link, reply, type Reply } from "./answers";
 import { type ChatMessage as Message, loadChat, saveChat } from "./store";
 
 // Read once per page from this device; closing the chat or reloading keeps the conversation.
@@ -29,12 +29,20 @@ const chat = () => (saved ??= loadChat());
 const askText = (id: TopicId) => TOPICS.find((tp) => tp.id === id)!.ask[lang() === "en" ? 1 : 0];
 
 const QUESTION_MAX = 300;
+
+const replies = (m: Message[]): Reply[] => m.flatMap((x) => (x.from === "lucena" ? [x.reply] : [])).reverse();
+const lastReply = (m: Message[]): Reply | undefined => replies(m)[0];
+
+/** Who the conversation was about: the answer just before, and the last person named at all. */
+function context(m: Message[]): ChatContext {
+  return { last: lastReply(m)?.person ?? null, earlier: replies(m).find((r) => r.person)?.person ?? null };
+}
 const NO_PLAYERS: TrackedPlayer[] = [];
 const NO_NAMES: string[] = [];
 
 /** Everything Lucena may look at, read from this device. */
-function useChatData(): { data: ChatData; loading: boolean } {
-  const { profile, comparison, games, usernames, loading, filters } = useProfile({ page: "profile", compare: true });
+function useChatData(): { data: ChatData; loading: boolean; setPeriod: (date: string) => void } {
+  const { profile, comparison, games, usernames, loading, filters, setFilters } = useProfile({ page: "chat", compare: true });
   const coach = useCoachProfile();
   const streak = useStreak();
   const [today, setToday] = useState<ChatData["today"]>(null);
@@ -52,6 +60,7 @@ function useChatData(): { data: ChatData; loading: boolean } {
       current: comparison?.current ?? profile,
       previous: comparison?.previous ?? null,
       period: trFilter(filters.date),
+      date: filters.date,
       coach,
       streak,
       today,
@@ -62,15 +71,24 @@ function useChatData(): { data: ChatData; loading: boolean } {
     }),
     [coach, profile, comparison, filters.date, streak, today, liga.friends, liga.week, games, usernames, players],
   );
-  return { data, loading: loading || usernames === null };
+  return { data, loading: loading || usernames === null, setPeriod: (date) => setFilters({ ...filters, date }) };
 }
 
-function Answer({ reply: r, onAsk, onLink }: { reply: Reply; onAsk: (id: TopicId) => void; onLink: (l: Link) => void }) {
+function Answer({ reply: r, onAsk, onAskText, onLink }: { reply: Reply; onAsk: (id: TopicId) => void; onAskText: (q: string) => void; onLink: (l: Link) => void }) {
   return (
     <div class="chat-msg lucena">
       {r.paras.map((p, i) => (
         <p key={i}>{p}</p>
       ))}
+      {r.asks && r.asks.length > 0 && (
+        <div class="chat-chips">
+          {r.asks.map((q) => (
+            <button key={q} class="chip" onClick={() => onAskText(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
       {r.points.length > 0 && (
         <ul class="chat-points">
           {r.points.map((p, i) => (
@@ -108,7 +126,7 @@ function Answer({ reply: r, onAsk, onLink }: { reply: Reply; onAsk: (id: TopicId
 }
 
 export function LucenaChat({ onClose }: { onClose: () => void }) {
-  const { data, loading } = useChatData();
+  const { data, loading, setPeriod } = useChatData();
   const narrow = useNarrow();
   const [messages, setMessages] = useState<Message[]>(chat().messages);
   // The question being answered: she waits for the games to be read, then "thinks" for a moment.
@@ -127,7 +145,7 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
     if (!pending || loading) return;
     const tk = window.setTimeout(() => {
       chat().lastTopic = pending.u.topic ?? chat().lastTopic;
-      setMessages((m) => [...m, { from: "lucena", reply: reply(pending.u, pending.question, dataRef.current) }]);
+      setMessages((m) => [...m, { from: "lucena", reply: reply(pending.u, pending.question, dataRef.current, context(m)) }]);
       setPending(null);
     }, 350);
     return () => window.clearTimeout(tk);
@@ -144,16 +162,19 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
 
   const ask = (question: string, u: Understood) => {
     if (pending) return;
+    // A named period becomes the chat's period, also for the questions after it; a person's record is filtered instead.
+    if (u.period && u.period !== data.date && !u.back && !(u.follow && lastReply(messages)?.person)) setPeriod(u.period);
     setMessages((m) => [...m, { from: "me", text: question }]);
     setPending({ u, question: u.topic && askText(u.topic) === question ? "" : question });
   };
-  const askTopic = (id: TopicId) => ask(askText(id), { topic: id, others: [], color: null, phase: null });
+  const askTopic = (id: TopicId) => ask(askText(id), { topic: id, others: [], color: null, phase: null, period: null, follow: false, back: false });
+  const askFree = (q: string) => ask(q, understand(q, chat().lastTopic));
   const submit = (e: Event) => {
     e.preventDefault();
     const q = text.trim();
     if (!q) return;
     setText("");
-    ask(q, understand(q, chat().lastTopic));
+    askFree(q);
   };
   const follow = (l: Link) => {
     if (l.show) {
@@ -212,7 +233,7 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
               {m.text}
             </div>
           ) : (
-            <Answer key={i} reply={m.reply} onAsk={askTopic} onLink={follow} />
+            <Answer key={i} reply={m.reply} onAsk={askTopic} onAskText={askFree} onLink={follow} />
           ),
         )}
         {pending && (

@@ -2,7 +2,7 @@
 // lines/chat.ts, German and English, typos forgiven), which colour or phase it
 // names, and which of the player's openings. No AI and no network: the
 // question never leaves the browser.
-import { OPENING_FILLER, SLOT_WORDS, type TopicId, TOPICS } from "./lines/chat";
+import { OPENING_FILLER, PERIOD_WORDS, PERSON_BACK, SLOT_WORDS, type TopicId, TOPICS } from "./lines/chat";
 
 /** Lower case, umlauts spelled out, accents and punctuation gone: "Schwächen?" -> "schwaechen". */
 export function normalize(s: string): string {
@@ -19,7 +19,7 @@ export function normalize(s: string): string {
 }
 
 /** At most one letter changed, added or left out; never the first ("Wetter" is not "better"). */
-function near(a: string, b: string): boolean {
+export function near(a: string, b: string): boolean {
   if (a === b) return true;
   if (Math.abs(a.length - b.length) > 1 || a[0] !== b[0]) return false;
   let i = 0;
@@ -68,6 +68,44 @@ export interface Understood {
   others: TopicId[];
   color: "white" | "black" | null;
   phase: "opening" | "middlegame" | "endgame" | null;
+  /** The period the question names, as a date filter ("Last 30 Days"), null when it names none. */
+  period: string | null;
+  /** No topic word, only a colour or a period: the question continues the answer before ("und mit Weiß?"). */
+  follow: boolean;
+  /** Points back to the person named before ("gegen ihn"). */
+  back: boolean;
+}
+
+const BACK = PERSON_BACK.map(word);
+const ALL_TIME = PERIOD_WORDS.all.map(word);
+const UNITS: Record<string, number> = Object.fromEntries(Object.entries(PERIOD_WORDS.units).map(([k, v]) => [normalize(k), v]));
+const NUMBERS: Record<string, number> = Object.fromEntries(Object.entries(PERIOD_WORDS.numbers).map(([k, v]) => [normalize(k), v]));
+const LAST = new Set<string>(PERIOD_WORDS.last.map(normalize));
+const THIS = new Set<string>(PERIOD_WORDS.this.map(normalize));
+const SINGULAR = new Set<string>(PERIOD_WORDS.singular);
+const TODAY = new Set<string>(PERIOD_WORDS.today.map(normalize));
+// The app's periods, shortest first: a named span is widened to the next one that covers it.
+const SPANS: [number, string][] = [[1, "Last 24 Hours"], [7, "Last 7 Days"], [14, "Last 14 Days"], [30, "Last 30 Days"], [90, "Last 90 Days"], [180, "Last 180 Days"], [365, "Last 365 Days"]];
+const span = (days: number) => SPANS.find(([d]) => days <= d)?.[1] ?? "All Time";
+
+/** "in den letzten 3 Monaten" -> "Last 90 Days", "dieses Jahr" -> "This Year", "heute" -> "Last 24 Hours". */
+export function periodOf(question: string): string | null {
+  const text = normalize(question);
+  const tokens = text.split(" ").filter(Boolean);
+  if (ALL_TIME.some((w) => hits(w, text, tokens))) return "All Time";
+  for (let i = 0; i < tokens.length; i++) {
+    if (TODAY.has(tokens[i])) return span(1);
+    const last = LAST.has(tokens[i]);
+    if (!last && !THIS.has(tokens[i])) continue;
+    let j = i + 1;
+    const n = /^\d+$/.test(tokens[j] ?? "") ? Number(tokens[j]) : NUMBERS[tokens[j]];
+    if (n) j++;
+    const unit = UNITS[tokens[j]];
+    if (unit === undefined || (!n && !SINGULAR.has(tokens[j]))) continue;
+    if (unit === 0) return !last ? "This Year" : span(365 * (n || 1));
+    return span(unit * (n || 1));
+  }
+  return null;
 }
 
 /**
@@ -91,13 +129,17 @@ export function understand(question: string, last: TopicId | null = null): Under
     .filter((r) => r.score >= MIN_SCORE)
     .sort((a, b) => b.score - a.score || a.order - b.order);
   let topic = ranked[0]?.id ?? null;
+  const period = periodOf(question);
+  const follow = !topic && Boolean(white || black || period);
   // Only a colour was named: the question continues the last answer where that has colours.
   if (!topic && (white || black)) topic = last === "openings" ? "openings" : "colors";
+  // Only a period: the same question again, for that period.
+  if (!topic && period) topic = last ?? "overview";
   // "Wie spiele ich mit Schwarz?" asks about the colour, not for the whole picture.
   if (topic === "overview" && color) topic = "colors";
   // A weakness in a named phase ("Endspielschwäche") is a question about that phase.
   if (topic === "weaknesses" && (phase === "middlegame" || phase === "endgame")) topic = "phases";
-  return { topic, others: ranked.slice(1, 3).map((r) => r.id), color, phase };
+  return { topic, others: ranked.slice(1, 3).map((r) => r.id), color, phase, period, follow, back: has(BACK) };
 }
 
 const FILLER = new Set(OPENING_FILLER.map(normalize));
