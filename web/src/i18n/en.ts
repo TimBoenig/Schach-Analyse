@@ -9643,4 +9643,13 @@ export const EN: Record<string, string> = {
   "Ab hier geht deine Linie mit Buchzügen aus der Bibliothek weiter.": "From here your line continues with book moves from the library.",
   "Stufe {n}: {moves} von {total} Zügen": "Stage {n}: {moves} of {total} moves",
   "Tiefer: {n} Züge mehr": "Deeper: {n} more moves",
+  "„{label}“ üben": "Practise “{label}”",
+  "Tagestraining starten": "Start today's training",
+  "Häufigster Fehler: {label}": "Most common mistake: {label}",
+  "Das war {n} von {total} schweren Fehlern.": "That was {n} of {total} serious mistakes.",
+  "Dein Plan aus {n}": "Your plan from {n}",
+  "Für belastbare Schwächen brauche ich mehr analysierte Partien, bisher sind es {n}. Sobald es reicht, stehen sie auf der Startseite unter „Deine Baustellen“.": "To name weaknesses I can stand behind I need more analysed games; so far there are {n}. Once there are enough, they appear on the start page under “Your construction sites”.",
+  "Hier setzt du am besten an.": "This is where to start.",
+  "Das sind deine zwei größten Baustellen.": "These are your two biggest construction sites.",
+  "Das sind deine drei größten Baustellen.": "These are your three biggest construction sites.",
 };
