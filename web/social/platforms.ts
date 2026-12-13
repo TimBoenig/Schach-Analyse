@@ -129,7 +129,10 @@ async function threadsContainer(token: string, text: string, imgs: Outgoing["ima
   if (imgs.length === 1) return (await graphPost<{ id: string }>(THREADS_API, "/me/threads", { ...base, media_type: "IMAGE", image_url: imgs[0].url, alt_text: imgs[0].alt, text }, "Threads image")).id;
   const children: string[] = [];
   for (const img of imgs) {
-    children.push((await graphPost<{ id: string }>(THREADS_API, "/me/threads", { access_token: token, media_type: "IMAGE", image_url: img.url, alt_text: img.alt, is_carousel_item: "true" }, "Threads carousel item")).id);
+    const id = (await graphPost<{ id: string }>(THREADS_API, "/me/threads", { access_token: token, media_type: "IMAGE", image_url: img.url, alt_text: img.alt, is_carousel_item: "true" }, "Threads carousel item")).id;
+    // A child still processing is "invalid" to the carousel (HTTP 400, subcode 4279004 on 2026-12-13).
+    await waitFinished(THREADS_API, id, token, "status", "Threads carousel item");
+    children.push(id);
   }
   return (await graphPost<{ id: string }>(THREADS_API, "/me/threads", { ...base, media_type: "CAROUSEL", children: children.join(","), text }, "Threads carousel")).id;
 }

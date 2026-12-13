@@ -1,0 +1,52 @@
+{
+ "about": "Chess in the stadium, 16 s story told from the end: under the floodlights one pawn knocks a giant king into the stands (hook), then how it came to that: the king walks out of the tunnel, the crowd does the wave for him, the stand-off, the hit again from the board, the pawn on the podium with the address. The same story plays in any world with --set look=fire|ice|space ...",
+ "shots": [
+  {
+   "shot": "knockout",
+   "look": "stadium",
+   "piece": "king",
+   "hero": "pawn",
+   "text": "80,000 people; saw this move",
+   "seconds": 2.4
+  },
+  {
+   "shot": "walkout",
+   "look": "stadium",
+   "piece": "king",
+   "who": "b",
+   "text": "10 moves earlier; he walked in a king",
+   "seconds": 2.6
+  },
+  {
+   "shot": "wave",
+   "look": "stadium",
+   "piece": "king",
+   "who": "b",
+   "text": "Everybody; loved him",
+   "seconds": 2.4
+  },
+  {
+   "shot": "standoff",
+   "look": "stadium",
+   "piece": "pawn",
+   "hero": "king",
+   "text": "Then one pawn; stepped up",
+   "seconds": 2.2
+  },
+  {
+   "shot": "ripple",
+   "look": "stadium",
+   "piece": "pawn",
+   "text": "One move; silence",
+   "seconds": 2.0
+  },
+  {
+   "shot": "trophy",
+   "look": "stadium",
+   "piece": "pawn",
+   "hero": "king",
+   "text": "Find the move they miss; endgameking.com",
+   "seconds": 4.4
+  }
+ ]
+}

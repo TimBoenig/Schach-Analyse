@@ -15,6 +15,11 @@ import type { PlayColor, PlayedMove } from "../../domain/play/types";
 import type { Classification } from "../../domain/types";
 
 const KEY = "schach.chatplay";
+/**
+ * Engine for chat verdicts: the vote window leaves time for a deeper search, and five lines put
+ * most voted moves in the same search as the best one, so an equal move is never judged by noise.
+ */
+const JUDGE = { depth: 16, movetimeMs: 2500, multiPv: 5 };
 /** Extra time once when nobody voted, before the engine plays for the chat. */
 const EXTEND_MS = 10_000;
 /** Time from the chat's move to the bot's answer. */
@@ -217,7 +222,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     extended = false;
     deadline = Date.now() + opts.windowMs;
     // Searched while the chat votes: the same lines judge the chat's move afterwards.
-    void positionLines(chess.fen(), 3);
+    void positionLines(chess.fen(), JUDGE.multiPv, JUDGE);
     emit();
   };
 
@@ -262,7 +267,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     const played = history[history.length - 1];
     const ply = history.length - 1;
     const tok = token;
-    void judgeTried(played.fenBefore, played.uci, played.fenAfter, 3).then((m) => {
+    void judgeTried(played.fenBefore, played.uci, played.fenAfter, JUDGE.multiPv, JUDGE).then((m) => {
       if (tok !== token || !m?.classification) return;
       verdict = { ply, cls: m.classification, san };
       stat.cls = m.classification;
@@ -375,7 +380,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
         const fenBefore = chess.fen();
         const after = new Chess(fenBefore);
         after.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-        void judgeTried(fenBefore, uci, after.fen(), 3).then((m) => {
+        void judgeTried(fenBefore, uci, after.fen(), JUDGE.multiPv, JUDGE).then((m) => {
           if (cls === roundCls && m?.classification) cls.set(uci, m.classification);
         }).catch(() => undefined);
       }
