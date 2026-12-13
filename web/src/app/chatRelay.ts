@@ -21,13 +21,39 @@ export const relayAvailable = (): boolean => Boolean(url && key);
 export const relayAddress = (): { url: string; key: string } | null => (url && key ? { url, key } : null);
 
 export const validRoom = (v: string): boolean => /^[a-z0-9-]{4,32}$/.test(v);
-export const newRoom = (): string => `egk-${Math.random().toString(36).slice(2, 8)}`;
+// Unguessable: whoever knows the code can send votes into the room.
+export const newRoom = (): string => `egk-${[...crypto.getRandomValues(new Uint8Array(10))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("")}`;
+
+const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? v.slice(0, max) : null);
+
+/** Anyone with the room code can broadcast: keep only well-formed events, with capped text. */
+export function readRelayEvent(p: unknown): RelayEvent | null {
+  if (!p || typeof p !== "object") return null;
+  const e = p as { type?: unknown; chat?: { user?: unknown; name?: unknown; text?: unknown }; total?: unknown; name?: unknown; on?: unknown };
+  if (e.type === "chat" && e.chat && typeof e.chat === "object") {
+    const user = str(e.chat.user, 64);
+    const text = str(e.chat.text, 300);
+    if (!user || !text) return null;
+    const name = str(e.chat.name, 64);
+    return { type: "chat", chat: name ? { user, name, text } : { user, text } };
+  }
+  if (e.type === "likes") return typeof e.total === "number" && Number.isFinite(e.total) && e.total >= 0 ? { type: "likes", total: Math.floor(e.total) } : null;
+  if (e.type === "follow") {
+    const name = str(e.name, 64);
+    return name ? { type: "follow", name } : null;
+  }
+  if (e.type === "bridge") return typeof e.on === "boolean" ? { type: "bridge", on: e.on } : null;
+  return null;
+}
 
 async function open(room: string, onEvent: (e: RelayEvent) => void, onStatus: (ok: boolean) => void): Promise<{ ch: RealtimeChannel; close: () => void }> {
   const { createClient } = await import("@supabase/supabase-js");
   const sb = createClient(url!, key!, { auth: { persistSession: false, autoRefreshToken: false } });
   const ch = sb.channel(`chatplay:${room}`, { config: { broadcast: { self: false } } });
-  ch.on("broadcast", { event: "ev" }, ({ payload }) => onEvent(payload as RelayEvent));
+  ch.on("broadcast", { event: "ev" }, ({ payload }) => {
+    const e = readRelayEvent(payload);
+    if (e) onEvent(e);
+  });
   // supabase-js rejoins by itself after a dropped connection; the status only drives the "reconnecting" hint.
   ch.subscribe((status) => onStatus(status === "SUBSCRIBED"));
   return { ch, close: () => void sb.removeChannel(ch) };
