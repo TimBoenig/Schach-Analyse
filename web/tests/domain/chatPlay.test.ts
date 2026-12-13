@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 
-import { award, gameStats, castVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
+import { award, gameStats, castVote, isMuted, noteVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 // After 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6: White can castle short, the c4 bishop can take on f7.
@@ -193,5 +193,32 @@ describe("exampleMoves", () => {
       for (const e of ex) expect(readChatMove(e, fen)).not.toBeNull();
       expect(exampleMoves(fen)).toEqual(ex);
     }
+  });
+});
+
+describe("troll filter", () => {
+  it("mutes only after three more bad votes than sound ones", () => {
+    const st = new Map<string, number>();
+    noteVote(st, "troll", true);
+    noteVote(st, "troll", true);
+    expect(isMuted(st, "troll")).toBe(false);
+    noteVote(st, "troll", true);
+    expect(isMuted(st, "troll")).toBe(true);
+  });
+
+  it("keeps an honest viewer who slips now and then", () => {
+    const st = new Map<string, number>();
+    for (const bad of [true, false, true, false, true, true, false, false, true]) noteVote(st, "fan", bad);
+    expect(isMuted(st, "fan")).toBe(false);
+    expect(isMuted(st, "never_voted")).toBe(false);
+  });
+
+  it("counts a repeated move from one person once", () => {
+    const v = new Map<string, Vote>();
+    castVote(v, "a", "e2e4", 1);
+    castVote(v, "a", "e2e4", 2);
+    castVote(v, "a", "e2e4", 3);
+    castVote(v, "b", "d2d4", 4);
+    expect(tally(v).map((t) => [t.uci, t.count])).toEqual([["e2e4", 1], ["d2d4", 1]]);
   });
 });

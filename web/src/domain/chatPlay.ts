@@ -157,6 +157,21 @@ export function castVote(votes: Map<string, Vote>, user: string, uci: string, at
   votes.set(user, { uci, at });
 }
 
+/** Troll filter: votes for a move the engine calls a blunder or mistake count as strikes. */
+export const MUTE_STRIKES = 3;
+
+/** A blunder vote adds a strike, a sound vote takes one back, so honest viewers who slip once or twice stay in. */
+export function noteVote(strikes: Map<string, number>, user: string, blunder: boolean): void {
+  const n = Math.max(0, (strikes.get(user) ?? 0) + (blunder ? 1 : -1));
+  if (n) strikes.set(user, n);
+  else strikes.delete(user);
+}
+
+/** Muted once a viewer has three strikes more than sound votes in this game; a new game starts everyone fresh. */
+export function isMuted(strikes: Map<string, number>, user: string): boolean {
+  return (strikes.get(user) ?? 0) >= MUTE_STRIKES;
+}
+
 export interface Tally {
   uci: string;
   count: number;
