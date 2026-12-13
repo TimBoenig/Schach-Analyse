@@ -7,7 +7,12 @@ import { goalOf, goalStatus } from "../../domain/coachProfile";
 import { findOpening, type Understood } from "../../domain/coach/chat";
 import { STARTERS, type TopicId } from "../../domain/coach/lines/chat";
 import { loreFor } from "../../domain/coach/openings";
-import { trClassification, trColor, trPhase, trSpeed } from "../../domain/i18n";
+import { expectedPct, findPerson, people, type Person, personFacts, type Tally } from "../../domain/coach/person";
+import { TERMINATION_LABELS, trClassification, trColor, trPhase, trSpeed } from "../../domain/i18n";
+import { withoutBots } from "../../domain/metrics/bots";
+import type { RawGame } from "../../domain/metrics/models";
+import { frequentOpponents, headToHead } from "../../domain/players/h2h";
+import { playerUsernames, type TrackedPlayer } from "../../domain/players/models";
 import { comparePeriods, focusNotes, type PlayerProfile, sourceName } from "../../domain/profile";
 import { OPENINGS_DE, openingLabel, type OpeningStat } from "../../domain/profile/openings";
 import type { ScoreBucket } from "../../domain/profile/insights";
@@ -35,6 +40,12 @@ export interface ChatData {
   today: { done: number; planned: number } | null;
   /** This week's league standing, as the league page words it. */
   liga: { title: string; sub: string } | null;
+  /** Every game on this device (the player's, friends' and opponents'), for questions about people. */
+  games: RawGame[];
+  /** The player's own account names. */
+  usernames: string[];
+  /** Friends and opponents the player follows. */
+  players: TrackedPlayer[];
 }
 
 export interface Point {
@@ -64,7 +75,7 @@ export interface Reply {
 
 type Dict = Record<string, any>;
 /** `general` marks an answer that does not rest on the player's games. */
-type Part = Partial<Omit<Reply, "basis">> & { general?: boolean };
+type Part = Partial<Reply> & { general?: boolean };
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const n1 = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
@@ -597,7 +608,123 @@ function streak(d: ChatData): Part {
   };
 }
 
-const LOCAL = () => t("Ich rechne alles hier in deinem Browser aus. Deine Fragen und meine Antworten werden nirgendwohin gesendet und nicht gespeichert, es steckt kein fremder KI-Dienst dahinter.");
+// ---------- people ----------
+
+const MIN_PERSON_GAMES = 3;
+const resultWord = (score: number) => (score === 1 ? t("gewonnen") : score === 0 ? t("verloren") : t("remis gespielt"));
+const tallyText = (r: Tally) => t("{games} Partien, {score} der Punkte", { games: r.games, score: pc(r.score_pct) });
+const ALL_PLAYERS = (): Link => ({ label: t("Alle Gegner"), route: { view: "players", tab: "alle" } });
+
+/** One friend or opponent: the record against them, by colour and opening, the last games, and what to expect from them. */
+function person(pr: Person, d: ChatData): Part {
+  const f = personFacts(d.games, d.usernames, pr);
+  const h = f.h2h;
+  const last = h.recent[0];
+  const [white, black] = f.colors;
+  const known = f.openings.filter((o) => o.games >= 2 && o.score_pct !== null);
+  const best = [...known].sort((a, b) => (b.score_pct as number) - (a.score_pct as number))[0];
+  const worst = [...known].sort((a, b) => (a.score_pct as number) - (b.score_pct as number))[0];
+  const exp = last?.rating_a && last.rating_b ? expectedPct(last.rating_a, last.rating_b) : null;
+  const usual = (list: Tally[]) => list[0] && list[0].games >= 2 && list[0];
+  const theirWhite = usual(f.theirs.white);
+  const theirBlack = usual(f.theirs.black);
+  const tips = keep<string>([
+    white.games && black.games && Math.abs((white.score_pct ?? 0) - (black.score_pct ?? 0)) >= 25 && white.games + black.games >= MIN_PERSON_GAMES
+      ? (white.score_pct ?? 0) > (black.score_pct ?? 0)
+        ? t("Mit Weiß läuft es gegen {name} deutlich besser als mit Schwarz.", { name: pr.name })
+        : t("Mit Schwarz läuft es gegen {name} deutlich besser als mit Weiß.", { name: pr.name })
+      : "",
+    best && (best.score_pct as number) >= 60 && t("„{opening}“ liegt dir gegen {name}: {score} aus {n} Partien. Bleib dabei.", { opening: openingLabel(best.label), name: pr.name, score: pc(best.score_pct), n: best.games }),
+    worst && worst !== best && (worst.score_pct as number) <= 40 && t("In „{opening}“ holst du gegen {name} nur {score} aus {n} Partien. Da lohnt sich Vorbereitung.", { opening: openingLabel(worst.label), name: pr.name, score: pc(worst.score_pct), n: worst.games }),
+    theirWhite && t("Mit Weiß spielt {name} am häufigsten {opening} ({n} von {all} Partien mit Weiß).", { name: pr.name, opening: openingLabel(theirWhite.label), n: theirWhite.games, all: f.theirs.white.reduce((sum, r) => sum + r.games, 0) }),
+    theirBlack && t("Mit Schwarz antwortet {name} am häufigsten mit {opening} ({n} von {all} Partien mit Schwarz).", { name: pr.name, opening: openingLabel(theirBlack.label), n: theirBlack.games, all: f.theirs.black.reduce((sum, r) => sum + r.games, 0) }),
+    (theirWhite || theirBlack) && t("Schau dir genau diese Linien vorher in deinem Eröffnungsbaum an."),
+  ]);
+  const page: Link = pr.playerId ? { label: t("Zur Spielerseite"), route: { view: "players", playerId: pr.playerId } } : ALL_PLAYERS();
+  return {
+    mood: h.score_pct !== null && h.score_pct >= 50 ? "happy" : "think",
+    general: true,
+    paras: keep([
+      h.games
+        ? t("Gegen {name} hast du {n} Partien gespielt: {wdl}. Das sind {score} der Punkte.", { name: pr.name, n: h.games, wdl: wdl(h), score: pc(h.score_pct) })
+        : t("Gegen {name} habe ich auf diesem Gerät noch keine Partie von dir gefunden.", { name: pr.name }),
+      white.games > 0 && black.games > 0 && t("Mit Weiß holst du {w} der Punkte ({nw} Partien), mit Schwarz {b} ({nb}).", { w: pc(white.score_pct), nw: white.games, b: pc(black.score_pct), nb: black.games }),
+      exp !== null && t("Bei der letzten Partie hattest du {me}, {name} {them}. Nach Wertung wären für dich {exp} der Punkte zu erwarten.", { me: last.rating_a!, name: pr.name, them: last.rating_b!, exp: pc(exp) }),
+      h.games > 0 && h.games < MIN_PERSON_GAMES && t("Bei so wenigen Partien ist das nur ein erster Eindruck."),
+      tips.length > 0 && t("Meine Tipps gegen {name}:", { name: pr.name }),
+    ]),
+    points: tips.map((text) => ({ text })),
+    tail: h.recent.length ? [t("Eure letzten Partien:"), ...h.recent.slice(0, 4).map((g) => join(`${g.date}:`, t("mit {color} {result}", { color: trColor(g.color), result: resultWord(g.score) }), g.opening && `(${openingLabel(family(g.opening))})`))] : [],
+    links: keep([last && { label: t("Letzte Partie ansehen"), route: { view: "analysis", gameId: last.id } }, page]),
+    more: ["rivals", "friends", "opponents"],
+    basis: t("Grundlage: alle Partien gegen {name} auf diesem Gerät, Bots nicht mitgezählt.", { name: pr.name }),
+  };
+}
+
+const family = (opening: string) => opening.split(":")[0].trim();
+
+function rivals(d: ChatData): Part {
+  const list = frequentOpponents(withoutBots(d.games), d.usernames, [], 2);
+  if (!list.length) return {};
+  const steady = list.filter((o) => o.games >= MIN_PERSON_GAMES && o.score_pct !== null);
+  const nemesis = [...steady].sort((a, b) => (a.score_pct as number) - (b.score_pct as number))[0];
+  const favourite = [...steady].sort((a, b) => (b.score_pct as number) - (a.score_pct as number))[0];
+  const top = list[0];
+  return {
+    mood: "happy",
+    general: true,
+    paras: keep([
+      t("Am häufigsten spielst du gegen {name}: {n} Partien, {score} der Punkte.", { name: top.username, n: top.games, score: pc(top.score_pct) }),
+      nemesis && (nemesis.score_pct as number) < 40 && t("Dein Angstgegner ist {name}: nur {score} aus {n} Partien.", { name: nemesis.username, score: pc(nemesis.score_pct), n: nemesis.games }),
+      favourite && favourite !== nemesis && (favourite.score_pct as number) > 60 && t("Am liebsten triffst du auf {name}: {score} aus {n} Partien.", { name: favourite.username, score: pc(favourite.score_pct), n: favourite.games }),
+    ]),
+    points: list.slice(0, 6).map((o) => ({ head: o.username, text: t("{games} Partien, {score} der Punkte", { games: o.games, score: pc(o.score_pct) }) })),
+    tail: [t("Frag mich nach einem Namen, zum Beispiel: „Wie spiele ich gegen {name}?“", { name: top.username })],
+    links: [ALL_PLAYERS()],
+    more: ["friends", "opponents", "liga"],
+    basis: t("Grundlage: alle Partien auf diesem Gerät, Bots nicht mitgezählt."),
+  };
+}
+
+function friends(d: ChatData): Part {
+  const list = d.players.filter((p) => p.friend && !p.hidden);
+  const players: Link = { label: t("Zur Liga"), route: { view: "players" } };
+  if (!list.length) return { mood: "happy", general: true, paras: [t("Du hast noch keine Freunde hinzugefügt. Auf der Spielerseite trägst du sie mit ihrem Namen bei Chess.com oder Lichess ein, dann vergleiche ich euch.")], links: [players] };
+  const rows = list.map((p) => ({ p, h: headToHead(withoutBots(d.games), d.usernames, playerUsernames(p)) })).sort((a, b) => b.h.games - a.h.games);
+  const played = rows.filter((r) => r.h.games > 0);
+  return {
+    mood: "happy",
+    general: true,
+    paras: [played.length ? t("Deine direkten Duelle mit deinen Freunden, wer am öftesten gegen dich spielt zuerst:") : t("Gegen deine Freunde hast du noch keine Partie gespielt. Fordere doch mal jemanden heraus!")],
+    points: rows.map(({ p, h }) => ({ head: p.name, text: h.games ? join(`${tallyText({ label: "", games: h.games, score_pct: h.score_pct })}.`, wdl(h)) : t("noch keine Partie gegeneinander") })),
+    tail: keep([d.liga && t("Diese Woche in der Liga: {title}.", { title: d.liga.title }), played[0] && t("Frag mich nach einem Namen, dann bekommst du Tipps gegen diese Person.")]),
+    links: [players],
+    more: ["liga", "rivals", "opponents"],
+  };
+}
+
+function finish(p: PlayerProfile): Part {
+  const st = p.statistics as Dict;
+  const sorted = (c: Dict | undefined) => Object.entries((c ?? {}) as Record<string, number>).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const label = (k: string) => TERMINATION_LABELS[k] ?? k;
+  const list = (rows: [string, number][]) => rows.map(([k, n]) => `${label(k)} ${n}`).join(", ");
+  const [win, loss, draw] = [sorted(st.win_term_counts), sorted(st.loss_term_counts), sorted(st.draw_term_counts)];
+  if (!win.length && !loss.length && !draw.length) return {};
+  const lossAll = loss.reduce((s, [, n]) => s + n, 0);
+  const onTime = loss.find(([k]) => k === "Time")?.[1] ?? 0;
+  return {
+    mood: "happy",
+    paras: [t("So enden deine Partien:")],
+    points: keep([win.length > 0 && { head: t("Siege durch"), text: list(win) }, loss.length > 0 && { head: t("Niederlagen durch"), text: list(loss) }, draw.length > 0 && { head: t("Remis durch"), text: list(draw) }]),
+    tail: keep([
+      lossAll >= 5 && onTime / lossAll >= 0.25 && t("{share} deiner Niederlagen kommen durch die Uhr. Da verschenkst du Punkte, die du am Brett vielleicht schon hattest.", { share: pc((onTime / lossAll) * 100) }),
+    ]),
+    links: [PAGE.stats()],
+    more: ["time", "conversion", "speed"],
+  };
+}
+
+const LOCAL = () => t("Ich rechne alles hier in deinem Browser aus. Deine Fragen und meine Antworten werden nirgendwohin gesendet, es steckt kein fremder KI-Dienst dahinter. Unser Gespräch bleibt nur auf diesem Gerät gespeichert, bis du es löschst.");
 
 function data(p: PlayerProfile, d: ChatData): Part {
   return {
@@ -620,12 +747,15 @@ const simple = (mood: Mood, paras: string[], more: TopicId[] = [...STARTERS], li
 /** Topics that need engine-analysed games. */
 const NEEDS_ANALYSIS: readonly TopicId[] = ["weaknesses", "strengths", "errors", "blunders", "phases", "tactics", "conversion", "style", "highlights"];
 /** Topics that need at least the player's games. */
-const NEEDS_GAMES: readonly TopicId[] = [...NEEDS_ANALYSIS, "overview", "openings", "time", "rating", "form", "lastGame", "colors", "when", "speed", "opponents", "data"];
+const NEEDS_GAMES: readonly TopicId[] = [...NEEDS_ANALYSIS, "overview", "openings", "time", "rating", "form", "lastGame", "colors", "when", "speed", "opponents", "data", "finish", "rivals"];
 
 function answer(u: Understood, question: string, d: ChatData): Part {
   const p = d.profile;
   const topic = u.topic;
   const b = (p?.breakdowns ?? {}) as Record<string, Dict[]>;
+  // A friend or opponent named by name: the question is about them, whatever else it asks.
+  const who = question ? findPerson(question, people(d.players, d.games, d.usernames)) : null;
+  if (who) return person(who, d);
   // A named opening beats the general topic it would fall under.
   if (question && (!topic || topic === "openings" || topic === "who")) {
     const own = p?.openings ? findOpening(question, [...p.openings.white, ...p.openings.black], (o) => [o.name, openingLabel(o.name)]) : null;
@@ -677,6 +807,12 @@ function answer(u: Understood, question: string, d: ChatData): Part {
       return groups(b.speed, t("So läuft es in den Bedenkzeiten:"), ["time", "rating", "when"]);
     case "opponents":
       return groups(b.opponent, t("So spielst du je nach Stärke des Gegners:"), ["rating", "conversion", "liga"]);
+    case "rivals":
+      return rivals(d);
+    case "friends":
+      return friends(d);
+    case "finish":
+      return finish(p!);
     case "tactics":
       return tactics(p!);
     case "conversion":
@@ -694,7 +830,7 @@ function answer(u: Understood, question: string, d: ChatData): Part {
     case "tour":
       return simple("happy", [t("Gern. Im Rundgang zeige ich dir jeden Bereich in ein paar Schritten. Und auf jeder Seite erkläre ich dir über „Erklären“ genau diese Seite.")], ["help"], [{ label: t("Rundgang starten"), show: { kind: "tour" } }]);
     case "help":
-      return simple("happy", [t("Frag mich alles über dein Schach, in deinen eigenen Worten. Ich antworte aus deinen Partien: Stärken und Schwächen, Fehlermuster, Eröffnungen (auch einzelne, etwa „Wie läuft mein Sizilianisch?“), Partiephasen, Bedenkzeit, Wertung, Form, Spielstil, Training, Ziele, Liga und deine letzte Partie."), t("Ein paar Beispiele zum Antippen:")], ["overview", "weaknesses", "errors", "openings", "form", "training", "lastGame", "when"]);
+      return simple("happy", [t("Frag mich alles über dein Schach, in deinen eigenen Worten. Ich antworte aus deinen Partien: Stärken und Schwächen, Fehlermuster, Eröffnungen (auch einzelne, etwa „Wie läuft mein Sizilianisch?“), Partiephasen, Bedenkzeit, Wertung, Form, Spielstil, Training, Ziele, Liga und deine letzte Partie."), t("Ich kenne auch deine Gegner und Freunde: Frag mit dem Namen, etwa „Wie spiele ich gegen Max?“, dann bekommst du eure Bilanz, die letzten Partien und Tipps."), t("Ein paar Beispiele zum Antippen:")], ["overview", "weaknesses", "errors", "openings", "form", "training", "rivals", "finish"]);
     case "who":
       return simple("happy", [t("Ich bin Lucena, deine Trainerin bei {BRAND}. Benannt bin ich nach Luis Ramírez de Lucena, der um 1497 eines der ersten gedruckten Schachbücher schrieb.", { BRAND }), t("Ich bin ein Programm, kein Mensch: Ich lese deine analysierten Partien und erkläre dir, was die Zahlen bedeuten.")], ["help", "privacy"]);
     case "thanks":
@@ -728,6 +864,6 @@ export function reply(u: Understood, question: string, d: ChatData): Reply {
     tail: part.tail ?? [],
     links: part.links ?? [],
     more: [...new Set([...u.others, ...(part.more ?? [])])].filter((m) => m !== u.topic).slice(0, 4),
-    basis: withData && p ? t("Grundlage: {period}, {n} Partien, {a} davon analysiert.", { period: d.period, n: p.total_games, a: p.analyzed_games }) : "",
+    basis: part.basis ?? (withData && p ? t("Grundlage: {period}, {n} Partien, {a} davon analysiert.", { period: d.period, n: p.total_games, a: p.analyzed_games }) : ""),
   };
 }

@@ -28,6 +28,9 @@ export type TopicId =
   | "when"
   | "speed"
   | "opponents"
+  | "rivals"
+  | "friends"
+  | "finish"
   | "streak"
   | "data"
   | "privacy"
@@ -108,6 +111,11 @@ export const TOPICS: readonly Topic[] = [
     words: ["ziel", "ziele", "zielen", "vorgenommen", "goal", "goals", "target*"],
   },
   {
+    id: "friends",
+    ask: ["Wie stehe ich gegen meine Freunde?", "How do I do against my friends?"],
+    words: ["gegen meine freunde", "gegen freunde", "gegen meinen freund", "bilanz gegen", "direkter vergleich", "direkte duelle", "against my friends", "against friends", "head to head", "head-to-head"],
+  },
+  {
     id: "liga",
     ask: ["Wo stehe ich in der Liga?", "Where do I stand in the league?"],
     words: ["liga", "rangliste", "tabelle", "platz", "freund*", "rivale*", "league", "ranking", "table", "friend*", "rival*", "leaderboard", "wochenwertung"],
@@ -146,6 +154,16 @@ export const TOPICS: readonly Topic[] = [
     id: "speed",
     ask: ["Welche Bedenkzeit liegt mir am besten?", "Which time control suits me best?"],
     words: ["blitz", "rapid", "bullet", "schnellschach", "zeitkontrolle*", "format*", "time control*", "classical", "daily", "welche bedenkzeit"],
+  },
+  {
+    id: "rivals",
+    ask: ["Wer sind meine häufigsten Gegner?", "Who are my most frequent opponents?"],
+    words: ["häufigsten gegner", "häufigste gegner", "gegen wen", "angstgegner*", "lieblingsgegner*", "wer schlägt mich", "wen schlage ich", "most frequent opponent*", "who do i play", "against whom", "nemesis", "who beats me", "favourite opponent*", "favorite opponent*"],
+  },
+  {
+    id: "finish",
+    ask: ["Wie enden meine Partien?", "How do my games end?"],
+    words: ["wie enden", "enden meine", "matt", "schachmatt", "mattsetzen", "aufgegeben", "aufgeben", "gebe ich auf", "zeitüberschreitung", "wie gewinne ich", "wie verliere ich", "how do my games end", "games end", "checkmate*", "mate", "resign*", "how do i win", "how do i lose"],
   },
   {
     id: "opponents",

@@ -1,6 +1,6 @@
 // The chat with Lucena: tap a question or type one in your own words, and she
 // answers from the player's own data (see answers.ts). The conversation lives
-// in memory only and is gone with the page.
+// on this device (store.ts) until the player clears it.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { understand, type Understood } from "../../domain/coach/chat";
@@ -10,7 +10,7 @@ import type { TrackedPlayer } from "../../domain/players";
 import { loadPlayers } from "../../app/players";
 import { lang, t } from "../../i18n";
 import { COACH_NAME, CoachAvatar } from "../Coach";
-import { IconArrow, IconClose } from "../icons";
+import { IconArrow, IconClose, IconTrash } from "../icons";
 import { standing, useLiga } from "../players/Liga";
 import { navigate } from "../router";
 import { useCoachProfile } from "../stage/coachStore";
@@ -20,12 +20,11 @@ import { loadTodayTraining } from "../training/useTraining";
 import { useNarrow } from "../useNarrow";
 import { useProfile } from "../useProfile";
 import { type ChatData, type Link, reply, type Reply } from "./answers";
+import { type ChatMessage as Message, loadChat, saveChat } from "./store";
 
-type Message = { from: "me"; text: string } | { from: "lucena"; reply: Reply };
-
-// Kept while the page lives, so closing the chat does not throw the conversation away.
-let history: Message[] = [];
-let lastTopic: TopicId | null = null;
+// Read once per page from this device; closing the chat or reloading keeps the conversation.
+let saved: { messages: Message[]; lastTopic: TopicId | null } | null = null;
+const chat = () => (saved ??= loadChat());
 
 const askText = (id: TopicId) => TOPICS.find((tp) => tp.id === id)!.ask[lang() === "en" ? 1 : 0];
 
@@ -57,8 +56,11 @@ function useChatData(): { data: ChatData; loading: boolean } {
       streak,
       today,
       liga: liga.friends.length ? standing(liga.week) : null,
+      games,
+      usernames: usernames ?? NO_NAMES,
+      players,
     }),
-    [coach, profile, comparison, filters.date, streak, today, liga.friends, liga.week],
+    [coach, profile, comparison, filters.date, streak, today, liga.friends, liga.week, games, usernames, players],
   );
   return { data, loading: loading || usernames === null };
 }
@@ -108,7 +110,7 @@ function Answer({ reply: r, onAsk, onLink }: { reply: Reply; onAsk: (id: TopicId
 export function LucenaChat({ onClose }: { onClose: () => void }) {
   const { data, loading } = useChatData();
   const narrow = useNarrow();
-  const [messages, setMessages] = useState<Message[]>(history);
+  const [messages, setMessages] = useState<Message[]>(chat().messages);
   // The question being answered: she waits for the games to be read, then "thinks" for a moment.
   const [pending, setPending] = useState<{ u: Understood; question: string } | null>(null);
   const [text, setText] = useState("");
@@ -118,12 +120,13 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
   dataRef.current = data;
 
   useEffect(() => {
-    history = messages;
+    chat().messages = messages;
+    saveChat(chat());
   }, [messages]);
   useEffect(() => {
     if (!pending || loading) return;
     const tk = window.setTimeout(() => {
-      lastTopic = pending.u.topic ?? lastTopic;
+      chat().lastTopic = pending.u.topic ?? chat().lastTopic;
       setMessages((m) => [...m, { from: "lucena", reply: reply(pending.u, pending.question, dataRef.current) }]);
       setPending(null);
     }, 350);
@@ -150,7 +153,7 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
     const q = text.trim();
     if (!q) return;
     setText("");
-    ask(q, understand(q, lastTopic));
+    ask(q, understand(q, chat().lastTopic));
   };
   const follow = (l: Link) => {
     if (l.show) {
@@ -160,6 +163,11 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
       if (narrow) onClose();
       navigate(l.route);
     }
+  };
+  const clear = () => {
+    if (pending) return;
+    chat().lastTopic = null;
+    setMessages([]);
   };
   const lastMe = messages.reduce((at, m, i) => (m.from === "me" ? i : at), -1);
   const mood = pending ? "think" : ([...messages].reverse().find((m) => m.from === "lucena") as { reply: Reply } | undefined)?.reply.mood ?? "happy";
@@ -172,6 +180,11 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
           <b>{COACH_NAME}</b>
           <span>{t("Fragen zu deinem Schach")}</span>
         </div>
+        {messages.length > 0 && (
+          <button class="btn ghost icon small" onClick={clear} aria-label={t("Neues Gespräch")} title={t("Neues Gespräch")}>
+            <IconTrash />
+          </button>
+        )}
         <button class="btn ghost icon small" onClick={onClose} aria-label={t("Schließen")} title={t("Schließen")}>
           <IconClose />
         </button>
