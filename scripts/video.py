@@ -28,6 +28,8 @@ PLAN is a plan's name ("graveyard") or a path to a .json file. A plan is
   {"grain": true, "drone": true, "shots": [{"shot": "graveyard", "text": "king; Here lies; your rating", "seconds": 3.4}, ...]}
 where "shot" is a studio motion style (gallery 3D worlds, story cards, screen effects ...) or "lasers"/"shield", and
 "offset" (seconds) starts a shot later in its animation. `list` prints every shot name.
+--cues SONG.song.json (from scripts/song.py SONG --lyrics TEXT) puts the cuts on the beat and starts every shot with
+"sing": "up" on the beat where that word is sung.
 --music lays a song under the video (cut to length, faded in and out, loudness for TikTok); --drone (or "drone": true in
 the plan) adds a dark synth drone with a hit on every cut. Both together mix the drone quieter under the song.
 Needs Node with Playwright and ffmpeg. Starts the web dev server itself when none answers at --base.
@@ -301,19 +303,47 @@ def audio_args(length: float, music: str | None, drone: bool, cut_times: list[fl
 RATE = 22050
 
 
-def on_beats(plan: dict, beat_map: dict, song_at: float = 0) -> tuple[dict, float]:
+def on_beats(plan: dict, beat_map: dict, song_at: float | None = None, pins: dict | None = None) -> tuple[dict, float]:
     """Puts every cut of the plan on a beat of the song. Shots keep their order and get whole beats (at least one each).
-    The video starts on the first beat at or after `song_at` seconds of the song; returns the plan and that song second."""
+    The video starts on the first beat at or after `song_at` seconds of the song; returns the plan and that song second.
+    `pins` {shot index: song second} makes those shots start on the beat nearest that second (a sung word); the shots
+    between pins are stretched or squeezed to fit. Without song_at, the first pinned shot decides where the song starts."""
     beat = 60 / beat_map["bpm"]
+    pins = pins or {}
+    natural = [0.0]
+    for s in plan["shots"]:
+        natural.append(natural[-1] + s["seconds"])
+    if song_at is None:
+        i0 = min(pins, default=None)
+        song_at = 0 if i0 is None else max(0, beat_map["first"] + math.floor((pins[i0] - natural[i0] - beat_map["first"]) / beat + 0.5) * beat)
     k0 = max(0, math.ceil((song_at - beat_map["first"]) / beat - 1e-9))
     start = beat_map["first"] + k0 * beat
-    beats, prev, t = [0], 0, 0.0
-    for s in plan["shots"]:
-        t += s["seconds"]
-        prev = max(prev + 1, round(t / beat))
+    anchors = sorted({0: 0.0, **{i: pins[i] - start for i in pins}}.items())
+
+    def moved(i: int) -> float:
+        """Where shot boundary i goes in video seconds: between anchors on a straight line, after the last one shifted."""
+        (ia, ya), (ib, yb) = next(((a, b) for a, b in zip(anchors, anchors[1:], strict=False) if a[0] <= i <= b[0]), (anchors[-1], (None, None)))
+        if ib is None or natural[ib] == natural[ia]:
+            return ya + natural[i] - natural[ia]
+        return ya + (natural[i] - natural[ia]) * (yb - ya) / (natural[ib] - natural[ia])
+
+    beats, prev = [0], 0
+    for i in range(1, len(natural)):
+        prev = max(prev + 1, round(moved(i) / beat))
         beats.append(prev)
     out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3)} for s, a, b in zip(plan["shots"], beats, beats[1:], strict=False)]}
     return out, round(start, 3)
+
+
+def sung_at(lines: list[dict], sing: str, after: float = -1) -> float | None:
+    """Song second of the first time `sing` (a word or words, from a cue file of scripts/song.py) is sung after `after`."""
+    want = re.findall(r"[\w']+", sing.lower())
+    for ln in lines:
+        words = [(w["t"], re.sub(r"[^\w']", "", w["w"].lower())) for w in ln.get("words", []) if w.get("t") is not None]
+        for j in range(len(words) - len(want) + 1):
+            if [w for _, w in words[j:j + len(want)]] == want and words[j][0] > after:
+                return words[j][0]
+    return None
 
 
 def selftest() -> None:
@@ -341,6 +371,15 @@ def selftest() -> None:
     assert [s["seconds"] for s in synced["shots"]] == [0.5, 1.0, 1.0] and start == 0.2
     assert [s["seconds"] for s in on_beats({"shots": [{"shot": "a", "seconds": 0.3}, {"shot": "b", "seconds": 0.3}]}, beat_map)[0]["shots"]] == [0.5, 0.5]
     assert on_beats({"shots": [{"shot": "a", "seconds": 1}]}, beat_map, 0.3)[1] == 0.7
+    # a pinned shot starts on the sung word: "up" at song 6.2 s, shot c pinned, natural start 1.7 s -> song starts at 4.7 s
+    three = {"shots": [{"shot": "a", "seconds": 0.7}, {"shot": "b", "seconds": 1.0}, {"shot": "c", "seconds": 0.8}]}
+    cues = [{"words": [{"w": "go", "t": 5.9}, {"w": "Up,", "t": 6.2}, {"w": "up", "t": 6.7}]}]
+    assert sung_at(cues, "up") == 6.2 and sung_at(cues, "up", 6.2) == 6.7 and sung_at(cues, "go up") == 5.9 and sung_at(cues, "down") is None
+    pinned, start = on_beats(three, beat_map, None, {2: 6.2})
+    assert start == 4.7 and abs(start + sum(s["seconds"] for s in pinned["shots"][:2]) - 6.2) < 1e-9
+    pinned, start = on_beats(three, beat_map, 0, {2: 3.7})  # song from 0.2 s: c must start at 3.5 s, a and b stretch to fill
+    assert start == 0.2 and [s["seconds"] for s in pinned["shots"]] == [1.5, 2.0, 1.0]
+    assert on_beats(three, beat_map, None, {})[0] == on_beats(three, beat_map)[0] == synced
     assert "-ss" in audio_args(3.5, "song.mp3", False, [], music_start=1.25) and "-ss" not in audio_args(3.5, "song.mp3", False, [])
     a = audio_args(3.5, "song.mp3", True, [2])
     assert a[:2] == ["-i", "song.mp3"] and "amix=inputs=2" in a[a.index("-filter_complex") + 1]
@@ -445,7 +484,8 @@ def main() -> int:
     ap.add_argument("--music", help="song under the video (mp3, wav, m4a ...)")
     ap.add_argument("--drone", action="store_true", help="dark drone with hits on the cuts")
     ap.add_argument("--on-beats", action="store_true", help="with --music: every cut lands on a beat of the song")
-    ap.add_argument("--song-at", type=float, default=0, metavar="S", help="with --on-beats: the video starts at this song second or later")
+    ap.add_argument("--song-at", type=float, metavar="S", help="with --on-beats: the video starts at this song second or later")
+    ap.add_argument("--cues", metavar="F.json", help="with --music: cue file of scripts/song.py; implies --on-beats, shots with \"sing\": \"up\" start on that word")
     ap.add_argument("--workers", type=int, default=max(1, min(4, (os.cpu_count() or 2) - 1)))
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--from", dest="start", type=float, default=0, help="render only from this second (preview)")
@@ -558,11 +598,25 @@ def main() -> int:
     server = start_server(args.base)
     try:
         music_start = 0.0
-        if args.on_beats:
+        if args.on_beats or args.cues:
             if not args.music:
-                sys.exit("--on-beats needs --music SONG")
-            beat_map = song_beats(args.music, args.base)
-            plan, music_start = on_beats(plan, beat_map, args.song_at)
+                sys.exit("--on-beats and --cues need --music SONG")
+            pins: dict[int, float] = {}
+            if args.cues:
+                beat_map = json.loads(Path(args.cues).read_text(encoding="utf-8"))
+                after = -1.0
+                for i, s in enumerate(plan["shots"]):
+                    if s.get("sing"):
+                        t = sung_at(beat_map.get("lines", []), s["sing"], after)
+                        if t is None:
+                            sys.exit(f"shot {i + 1}: \"{s['sing']}\" is not sung (after {after:.2f} s) in the lines of {args.cues}; run song.py --lyrics")
+                        pins[i], after = t, t
+                        print(f"  shot {i + 1} ({s['shot']}) starts on \"{s['sing']}\" at song second {t:.2f}")
+            else:
+                beat_map = song_beats(args.music, args.base)
+                if any(s.get("sing") for s in plan["shots"]):
+                    print('Shots with "sing" are only placed on the word with --cues (python scripts/song.py SONG --lyrics ...).')
+            plan, music_start = on_beats(plan, beat_map, args.song_at, pins)
             print(f"On the beat: {beat_map['bpm']:.1f} BPM, the video starts at song second {music_start:.2f}, every cut is on a beat ({len(plan['shots'])} shots, {cuts(plan)[-1]:.2f} s).")
         length = cuts(plan)[-1]
         bad = plan_errors(plan, set(json.loads(node({"base": args.base, "names": True}))))
