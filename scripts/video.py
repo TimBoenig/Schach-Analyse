@@ -152,7 +152,7 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
         pool = rng.sample(opts, len(opts))
         for i in range(rng.randint(*take) if isinstance(take, list) else take):
             s = dict(pool[i % len(pool)])
-            for key in ("text", "piece"):
+            for key in ("text", "piece", "hero", "look"):
                 if isinstance(s.get(key), list):
                     s[key] = rng.choice(s[key])
                 if key in s:
@@ -172,7 +172,7 @@ def story(plan: dict) -> str:
     """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
     t, lines = 0.0, []
     for s in plan["shots"]:
-        extra = " ".join(str(s[k]) for k in ("who", "piece", "text") if s.get(k))
+        extra = " ".join(str(s[k]) for k in ("who", "piece", "hero", "look", "text") if s.get(k))
         lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
         t += s["seconds"]
     return "\n".join(lines + [f"{t:5.1f} s  end"])
@@ -359,6 +359,7 @@ def selftest() -> None:
     assert [s.get("who") for s in made["shots"]][1:3] == ["a", "b"] and made["shots"][-1]["text"] == "rook wins"
     assert abs(cuts(made)[-1] - 10) < 0.5 and abs(cuts(build(rec, 7, 20))[-1] - 20) < 0.5
     assert build(rec, 7, words={"x": "queen"})["shots"][-1]["piece"] == "queen"
+    assert build({"words": {"w": "ice"}, "beats": [{"shot": "hero", "look": "{w}", "hero": ["pawn"], "seconds": 1}]}, 1)["shots"][0] == {"shot": "hero", "look": "ice", "hero": "pawn", "seconds": 1}
     # building blocks, shot copy and the text report work on the real director
     src = DIRECTOR.read_text(encoding="utf-8")
     calls = api(src)
@@ -457,6 +458,9 @@ def main() -> int:
     ap.add_argument("--like", help="newshot: the shot to copy")
     ap.add_argument("--who", help="try: a or b")
     ap.add_argument("--piece", help="try: the piece (rook, queen ...)")
+    ap.add_argument("--hero", help="try: the second piece of a library shot")
+    ap.add_argument("--look", help="try: the world of a library shot (night, dusk, ice, fire, neon, mono)")
+    ap.add_argument("--count", type=int, help="try: how many pieces a library shot's crowd has")
     ap.add_argument("--text", help="try: the shot's text")
     ap.add_argument("--frames", type=int, default=4, help="try: how many frames to report")
     ap.add_argument("--selftest", action="store_true")
@@ -485,7 +489,7 @@ def main() -> int:
         if not args.plan:
             sys.exit("Which shot? See `video.py shots`.")
         secs = args.seconds or 2.0
-        shot = {"shot": args.plan, "seconds": secs, **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("text", args.text)) if v}}
+        shot = {"shot": args.plan, "seconds": secs, **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("hero", args.hero), ("look", args.look), ("count", args.count), ("text", args.text)) if v}}
         n = max(1, args.frames)
         times = [round(0.1 + i * (secs - 0.15) / max(1, n - 1), 3) for i in range(n)]
         server = start_server(args.base)

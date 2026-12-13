@@ -1,0 +1,57 @@
+{
+ "about": "The pawn and the king, 16 s story told from the end: a giant king bursts (hook), then how it came to that: the boss before the light, one pawn against an army, the stand-off, the promotion in the light, the queen clears the board, the address. Set the world with --set look=fire|dusk|ice|neon|mono|night.",
+ "shots": [
+  {
+   "shot": "shatter",
+   "look": "fire",
+   "piece": "king",
+   "hero": "pawn",
+   "text": "This king lost; to one pawn",
+   "seconds": 2.0
+  },
+  {
+   "shot": "eclipse",
+   "look": "fire",
+   "piece": "king",
+   "hero": "pawn",
+   "text": "20 moves earlier; he was nothing",
+   "seconds": 2.2
+  },
+  {
+   "shot": "army",
+   "look": "fire",
+   "piece": "pawn",
+   "text": "They sent; everyone",
+   "seconds": 1.8
+  },
+  {
+   "shot": "standoff",
+   "look": "fire",
+   "piece": "pawn",
+   "hero": "king",
+   "text": "One square left",
+   "seconds": 2.4
+  },
+  {
+   "shot": "portal",
+   "look": "fire",
+   "piece": "queen",
+   "text": "Promoted",
+   "seconds": 1.7
+  },
+  {
+   "shot": "ripple",
+   "look": "fire",
+   "piece": "queen",
+   "text": "Then it was; her board",
+   "seconds": 2.3
+  },
+  {
+   "shot": "ascend",
+   "piece": "queen",
+   "offset": 1.4,
+   "text": "Find your winning move; endgameking.com",
+   "seconds": 3.6
+  }
+ ]
+}
