@@ -1,0 +1,13 @@
+{
+  "about": "Chess in the stadium, 16 s story told from the end: under the floodlights one pawn knocks a giant king into the stands (hook), then how it came to that: the king walks out of the tunnel, the crowd does the wave for him, the stand-off, the hit again from the board, the pawn on the podium with the address. The same story plays in any world with --set look=fire|ice|space ...",
+  "seconds": 16,
+  "words": { "site": "endgameking.com", "look": "stadium" },
+  "beats": [
+    { "shot": "knockout", "look": "{look}", "piece": "king", "hero": "pawn", "text": ["80,000 people; saw this move", "One pawn; emptied the stadium"], "seconds": 2.4 },
+    { "shot": "walkout", "look": "{look}", "piece": "king", "who": "b", "text": ["10 moves earlier; he walked in a king", "10 moves earlier; the favourite"], "seconds": 2.6 },
+    { "shot": "wave", "look": "{look}", "piece": "king", "who": "b", "text": ["The crowd; came for him", "Everybody; loved him"], "seconds": 2.4 },
+    { "shot": "standoff", "look": "{look}", "piece": "pawn", "hero": "king", "text": ["Nobody watched; the pawn", "Then one pawn; stepped up"], "seconds": 2.2 },
+    { "shot": "ripple", "look": "{look}", "piece": "pawn", "text": ["One move; silence", "One move; game over"], "seconds": 2 },
+    { "shot": "trophy", "look": "{look}", "piece": "pawn", "hero": "king", "text": ["Find the move they miss; {site}", "Your games hide moves like this; {site}"], "seconds": 4.4 }
+  ]
+}

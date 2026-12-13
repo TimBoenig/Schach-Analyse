@@ -24,7 +24,7 @@ export interface PlanShot {
   piece?: string;
   /** Pawn shots: seconds per beat of the song, so landings and camera cuts fall on its beats. */
   beat?: number;
-  /** Library shots: the world they play in: "night" (default), "dusk", "ice", "fire", "neon", "mono", or a painted world: "space", "xmas", "jungle". A plan's own "look" is the default for all its shots. */
+  /** Library shots: the world they play in: "night" (default), "dusk", "ice", "fire", "neon", "mono", or a painted world: "space", "xmas", "jungle", "stadium". A plan's own "look" is the default for all its shots. */
   look?: string;
   /** Library shots: the second piece in the shot (the small one in front, or the one opposite). */
   hero?: string;
@@ -1356,6 +1356,52 @@ function fir(x: number, base: number, tall: number, seed: number) {
   ctx.fillRect(x - tall * 0.03, base - tall * 0.13, tall * 0.06, tall * 0.13);
 }
 const WORLDS: Record<string, Look> = {
+  // A night stadium: three tiers of crowd with camera flashes, a roof edge and floodlight masts with light cones; the board is mowed grass.
+  stadium: {
+    sky: null, floor: ["#2f9a4a", "#1d6e33"], sun: "rgba(255,255,255,0.3)", accent: "#ffe27a", ground: "#0c3a1b",
+    back: (cam, hy) => {
+      const px = -cam.yaw * 900;
+      const g = ctx.createLinearGradient(0, hy - H, 0, hy);
+      g.addColorStop(0, "#01030a");
+      g.addColorStop(1, "#0d1c3d");
+      ctx.fillStyle = g;
+      ctx.fillRect(-W, -H, W * 2, H * 2);
+      for (let t = 2; t >= 0; t--) {
+        const tier = ctx.createLinearGradient(0, hy - t * 190 - 185, 0, hy - t * 190);
+        tier.addColorStop(0, "#1c2540");
+        tier.addColorStop(1, "#0a0e1a");
+        ctx.fillStyle = tier;
+        ctx.fillRect(-W, hy - t * 190 - 185, W * 2, 185);
+      }
+      for (let i = 0; i < 900; i++) {
+        ctx.fillStyle = ["#e8ecf5", "#c6ff3d", "#ff5a4d", "#5ab4ff", "#ffe27a", "#8a93a8"][i % 6];
+        ctx.fillRect(wrap(rnd(i, 71) * W * 1.8 + px * 0.6), hy - 14 - rnd(i, 72) * 545 - 5 * Math.abs(Math.sin(clock * 7 + i)), 9, 9);
+      }
+      const f = Math.floor(clock * 12);
+      for (let i = 0; i < 7; i++) glow(wrap(rnd(i, f + 81) * W * 1.8), hy - 20 - rnd(i, f + 82) * 540, 25 + 45 * rnd(i, f + 83), "rgba(255,255,255,0.9)");
+      ctx.fillStyle = "#05070d";
+      ctx.fillRect(-W, hy - 640, W * 2, 70);
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillRect(-W, hy - 574, W * 2, 5);
+      for (const mx of [-760, -260, 260, 760]) {
+        const x = wrap(mx + px * 0.6);
+        const y = hy - 760;
+        ctx.fillStyle = "#05070d";
+        ctx.fillRect(x - 9, y, 18, 130);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = "rgba(255,255,235,0.06)";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 330 - mx * 0.25, hy + 260);
+        ctx.lineTo(x + 330 - mx * 0.25, hy + 260);
+        ctx.fill();
+        ctx.restore();
+        for (let i = 0; i < 12; i++) glow(x - 60 + (i % 4) * 40, y - 30 + Math.floor(i / 4) * 30, 22, "rgba(255,255,240,1)");
+        glow(x, y, 300, "rgba(255,255,230,0.5)");
+      }
+    },
+  },
   // Deep space: a nebula, turning stars, a ringed planet and a moon; the board is a plate floating in it.
   space: {
     sky: null, floor: ["#dfe8ff", "#1a1f44"], sun: "rgba(120,150,255,0.25)", accent: "#8fd0ff", ground: "none",
@@ -1584,6 +1630,22 @@ function stage(cam: Cam, shot: PlanShot): Look {
 }
 /** The hero's and the other side's colour. */
 const sidesOf = (shot: PlanShot): [RGB, RGB] => (shot.who === "b" ? [BLACK, IVORY] : [IVORY, BLACK]);
+
+/** A box in the world for a camera in front of it at x = ex: top, the side it shows, front. */
+function box(cam: Cam, ex: number, x0: number, x1: number, y1: number, z0: number, z1: number, face: string, top: string) {
+  const quad = (pts: [number, number, number][], col: string) => {
+    const q = pts.map((p) => project(cam, ...p));
+    if (q.some((p) => !p)) return;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    for (const p of q) ctx.lineTo(p!.x, p!.y);
+    ctx.fill();
+  };
+  quad([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], top);
+  const sx = ex < x0 ? x0 : ex > x1 ? x1 : null;
+  if (sx !== null) quad([[sx, 0, z0], [sx, 0, z1], [sx, y1, z1], [sx, y1, z0]], top);
+  quad([[x0, 0, z0], [x1, 0, z0], [x1, y1, z0], [x0, y1, z0]], face);
+}
 
 const LIBRARY: Record<string, Shot> = {
   // A giant piece shakes, glows from inside and bursts into a cloud of small pieces; hard cut wide on the burst, the small hero stands in front.
@@ -1901,6 +1963,130 @@ const LIBRARY: Record<string, Shot> = {
     if (t > 0 && t < 0.5) speed(age, l.accent, 0.5);
     vignette(t < 0 ? 0.85 : 0.55);
     words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // The walk-out: from the dark players' tunnel the hero walks toward the bright arch, past a lane of the other side; hard cut with a flash to the front, low, the floodlights behind it.
+  walkout: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const out = life * 0.5;
+    const t = age - out;
+    const z = age * 2.2;
+    const cam = t < 0 ? lookAt(0.25, 0.9, z - 2.7, 0, 1.3, z + 6, lens) : lookAt(Math.sin(t * 0.7) * 1.3, 0.35, z + 3.3, 0, 1.5, z, lens);
+    ctx.save();
+    shake(age, 5 + 5 * Math.abs(Math.sin(age * 9)));
+    const l = stage(cam, shot);
+    hero(cam, "k", 0, 0, z, 1.4, age);
+    const lane: P3[] = [];
+    for (let i = 0; i < Math.max(1, Math.round((shot.count ?? 16) / 2)); i++) for (const sd of [-1, 1]) lane.push({ type: ALL[1 + (i % 5)], x: sd * 1.7, y: 0.25 * clamp(1 - Math.abs(2 + i * 1.5 - z)) , z: 2 + i * 1.5, color: theirs, scale: 1.1, yaw: -sd * Math.PI / 2, metal: 0.9 });
+    pieces(cam, [...lane, { type: pieceOf(shot.piece ?? "king"), x: 0, y: 0.06 * Math.abs(Math.sin(age * 10)), z, color: mine, scale: 1.4, yaw: t < 0 ? 0 : Math.PI, metal: 1 }]);
+    ctx.restore();
+    if (t < 0) {
+      // The tunnel: black around an arch that grows as the hero nears the pitch.
+      const w = W * (0.27 + 0.45 * (age / out) ** 2);
+      const top = H * (0.02 - 0.3 * (age / out) ** 2);
+      ctx.fillStyle = "#020203";
+      ctx.beginPath();
+      ctx.rect(-W, -H, W * 2, H * 2);
+      ctx.moveTo(-w, H);
+      ctx.lineTo(-w, top);
+      ctx.arc(0, top, w, Math.PI, 0);
+      ctx.lineTo(w, H);
+      ctx.fill("evenodd");
+      glow(0, top, w * 1.6, rgba(l.accent, 0.25));
+    }
+    white(t > 0 ? clamp(1 - t / 0.2) : 0);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // The knock-out: the small hero charges a giant on the pitch; on the hit, hard cut wide and the giant flies spinning into the stands.
+  knockout: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const hit = Math.min(0.45, life * 0.25);
+    const t = age - hit;
+    const hz = -3 + 5 * clamp(age / hit) ** 2;
+    const u = Math.max(0, t);
+    const [tx, ty, tz] = [1.2 * u, Math.max(0, 9 * u - 3.4 * u * u), 3.3 + 9 * u];
+    const cam = t < 0 ? lookAt(0.7, 0.5, hz - 2.2, 0, 1.7, 3.3, lens) : lookAt(-5.4, 0.9, -3.2, tx * 0.6, 1.2 + ty * 0.55, 2 + (tz - 3.3) * 0.5, lens);
+    ctx.save();
+    shake(age, t < 0 ? 12 : 110 * clamp(1 - t / 0.5));
+    const l = stage(cam, shot);
+    if (t > 0) for (let i = 0; i < 3; i++) slam(cam, 0, 2.6, t * 0.7 - i * 0.1, 2 + i);
+    hero(cam, "k", 0, 0, hz, 1.2, age);
+    const far = project(cam, tx, ty + 2, tz);
+    if (far && t > 0) glow(far.x, far.y, far.s * 3, rgba(l.accent, 0.8), clamp(1.4 - t));
+    pieces(cam, [
+      { type: pieceOf(shot.piece ?? "king"), x: tx, y: ty, z: tz, color: theirs, scale: 2.8, roll: u * 7, pitch: u * 4, metal: 1 },
+      { type: pieceOf(shot.hero ?? "pawn"), x: 0, z: hz, color: mine, scale: 1.2, pitch: t < 0 ? 0.3 : 0, metal: 1 },
+    ]);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.2) : 0);
+    if (t < 0) speed(age, l.accent, 0.7);
+    vignette(0.55);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // The wave: a stand full of pieces on rising steps, a wave runs through them and the camera rides along with it; cut to the hero on the pitch from low behind, the stand towering over it.
+  wave: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const rows = Math.max(2, Math.min(6, Math.round((shot.count ?? 68) / 17)));
+    const close = age > life * 0.55;
+    const wx = ((age * 9) % 22) - 11;
+    const ex = close ? 0.9 : wx * 0.45;
+    const cam = close ? lookAt(ex, 0.3, -2.7, 0, 2, 4, lens) : lookAt(ex, 2.6, -4.6, wx * 0.6, 2.2, 7, lens);
+    ctx.save();
+    shake(age, 5);
+    const l = stage(cam, shot);
+    for (let r = rows - 1; r >= 0; r--) box(cam, ex, -10.5, 10.5, (r + 1) * 0.8, 5.35 + r * 1.3, 6.65 + r * 1.3, "#10162a", "#27314f");
+    hero(cam, "k", 0, 0, 0.5, 1.3, age);
+    const crowd: P3[] = [];
+    for (let r = 0; r < rows; r++) for (let c = -8; c <= 8; c++) {
+      const lift = clamp(1 - Math.abs(c - wx) / 2.4);
+      crowd.push({ type: ALL[(r * 2 + c + 16) % 6], x: c * 1.15, y: (r + 1) * 0.8 + 0.9 * lift * lift, z: 6 + r * 1.3, color: (r + c) & 1 ? theirs : mine, scale: 0.95, yaw: Math.PI, pitch: -0.2 * lift, metal: 0.9 });
+    }
+    pieces(cam, [...crowd, { type: pieceOf(shot.piece ?? "king"), x: 0, z: 0.5, color: mine, scale: 1.3, metal: 1 }]);
+    ctx.restore();
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.36);
+  },
+  // The trophy: the hero on the winner's step, the beaten piece lying before it, spotlights cross on it and confetti rains while the camera rises around the podium.
+  trophy: (age, _l, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const a = -0.55 + age * 0.3;
+    const ex = Math.sin(a) * 4.3;
+    const cam = lookAt(ex, 0.5 + 0.45 * age, -Math.cos(a) * 4.3, 0, 2.3, 0, lens);
+    ctx.save();
+    shake(age, 4);
+    const l = stage(cam, shot);
+    for (const [x0, x1, h] of [[-2.7, -0.9, 0.9], [0.9, 2.7, 0.6], [-0.9, 0.9, 1.4]]) box(cam, ex, x0, x1, h, -0.9, 0.9, "#2a3350", "#5a678f");
+    hero(cam, "k", 0, 1.4, 0, 1.9, age);
+    const head = project(cam, 0, 2.6, 0);
+    if (head) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = rgba(l.accent, 0.16);
+      for (const sd of [-1, 1]) {
+        const sway = Math.sin(age * 1.7 + sd) * 90;
+        ctx.beginPath();
+        ctx.moveTo(sd * W * 0.5, -H * 0.5);
+        ctx.lineTo(head.x + sway - 170, head.y + 330);
+        ctx.lineTo(head.x + sway + 170, head.y + 330);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    pieces(cam, [
+      { type: pieceOf(shot.hero ?? "king"), x: -1.6, y: 0.35, z: -2.1, color: theirs, scale: 1.2, roll: Math.PI / 2, yaw: 0.5, metal: 0.9 },
+      { type: pieceOf(shot.piece ?? "pawn"), x: 0, y: 1.4, z: 0, color: mine, scale: 1.9, yaw: age * 0.8, metal: 1 },
+    ]);
+    ctx.restore();
+    for (let i = 0; i < (shot.count ?? 110); i++) {
+      ctx.save();
+      ctx.translate((rnd(i, 91) - 0.5) * W + 40 * Math.sin(age * 2 + i), (((rnd(i, 92) + age * (0.18 + 0.3 * rnd(i, 93))) % 1) - 0.5) * H);
+      ctx.rotate(age * (2 + 5 * rnd(i, 94)) + i);
+      ctx.fillStyle = [l.accent, "#ffffff", "#ff5a4d", "#5ab4ff"][i % 4];
+      ctx.fillRect(-11, -6, 22, 12 * Math.abs(Math.cos(age * 6 + i)) + 2);
+      ctx.restore();
+    }
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.36);
   },
 };
 Object.assign(SHOTS, LIBRARY);
