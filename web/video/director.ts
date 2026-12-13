@@ -435,7 +435,7 @@ const SHOTS: Record<string, Shot> = {
     vignette(0.7);
     caption(text, age, back ? turn : Infinity, "#ffd166", -H * 0.32);
   },
-  // Close on one giant in the dark; the eyes ignite after a third of the shot.
+  // Close on one giant in the dark, eyes burning; a third into the shot it flares at the camera.
   face: (age, life, _t, shot) => {
     bg();
     const who = shot.who ?? "a";
@@ -443,7 +443,7 @@ const SHOTS: Record<string, Shot> = {
     const on = clamp(t / 0.15);
     ctx.save();
     shake(age, 30 * on * clamp(1 - t / 0.7));
-    giant(who, 0, -H * 0.06, W * (1.15 + (0.12 * age) / life + 0.3 * on), 0.45 + 0.45 * on, on, age);
+    giant(who, 0, -H * 0.06, W * (1.15 + (0.12 * age) / life + 0.3 * on), 0.45 + 0.45 * on, 1, age);
     ctx.restore();
     speed(age, glowOf(who), 0.6 * on);
     white(0.5 * on * clamp(1 - t / 0.2), glowOf(who));
@@ -451,7 +451,7 @@ const SHOTS: Record<string, Shot> = {
   },
   // Both giants over the board, seen from between the pieces.
   arena: (age) => {
-    arena(age, 0.55, clamp((age - 0.5) / 0.3), 0, age * 0.12);
+    arena(age, 0.55, 1, 0, age * 0.12);
     vignette(0.6);
   },
   // A move: the player's eyes in a band on top, the piece slams onto the board below.
@@ -645,13 +645,14 @@ const SHOTS: Record<string, Shot> = {
     speed(age, "#ffffff", 0.45);
     white(clamp(1 - (age % 0.2) / 0.06) * 0.5);
   },
-  // Silence: the piece alone in a ray of light, embers, two pairs of eyes blink in the dark, then black.
-  aftermath: (age, life, _t, shot) => {
+  // Silence: the piece alone in a ray of light, embers, two pairs of eyes in the dark. With a text ("line; small line") it
+  // stays under the piece, otherwise the shot fades to black.
+  aftermath: (age, life, text, shot) => {
     bg();
     const cam = lookAt(0, 0.8, -4.4 + age * 0.15, 0, 0.9, 0, lens);
     const hy = -Math.tan(cam.pitch) * cam.f;
     ["a", "b"].forEach((who, i) => {
-      const p = clamp(Math.sin((age - life * 0.4) * 4 - i * 0.8) * 3) * (age > life * 0.4 ? 1 : 0);
+      const p = 0.85 + 0.15 * rnd(Math.floor(age * 20), i);
       for (const sd of [-1, 1]) glow((i ? 1 : -1) * W * 0.27 + sd * W * 0.045, hy - H * 0.2, W * 0.07 * p, glowOf(who), p);
     });
     floor(cam, ...BOARD, 7);
@@ -683,7 +684,8 @@ const SHOTS: Record<string, Shot> = {
     ]);
     glow(s.x, s.y - s.s, s.s * 2.4, "rgba(255,200,90,0.35)");
     vignette(0.8);
-    white((age - life + 0.6) / 0.5, "#000000");
+    if (text) caption(text, age, 0.15, "#ffffff", -H * 0.37);
+    else white((age - life + 0.6) / 0.5, "#000000");
   },
 };
 
