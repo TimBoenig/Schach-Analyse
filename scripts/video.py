@@ -20,6 +20,8 @@ that many of the options in random order. In a beat's shot, "text"/"piece" may b
 
 Usage: python scripts/video.py list                      plans with length, shots and cut times
        python scripts/video.py check PLAN                checks a plan: known shots, lengths, total
+The storyboard ends with a "warning:" line for every house rule of a viral video the plan breaks (hook in the first
+shot, pace, length, no emojis, endgameking.com in the last shot); the rules are in docs/viral-video-regeln.md.
        python scripts/video.py sheet PLAN [--out F.jpg]  contact sheet: start, middle and end of every shot
        python scripts/video.py render PLAN [--out F.mp4] [--music SONG.mp3] [--drone] [--workers 4]
                                                          [--from S] [--to S] [--fps 30]
@@ -170,6 +172,23 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
     return {**{key: v for key, v in recipe.items() if key not in ("beats", "words", "seconds")}, "shots": shots}
 
 
+def rule_warnings(plan: dict) -> list[str]:
+    """Where a plan breaks the house rules for a viral video (docs/viral-video-regeln.md). Warnings, never errors."""
+    shots = plan["shots"]
+    first, total = shots[0], sum(s["seconds"] for s in shots)
+    out = []
+    if not first.get("text") or first["seconds"] > 3:
+        out.append("rule 1 (hook): the first shot needs a caption from frame 0 and at most 3 s")
+    if total > 35:
+        out.append(f"rule 3 (length): {total:.0f} s is over 35 s")
+    out += [f"rule 2 (pace): shot {i} holds {s['seconds']} s, over 5 s" for i, s in enumerate(shots, 1) if s["seconds"] > 5]
+    if any(ord(c) >= 0x2600 for s in shots for c in s.get("text", "")):
+        out.append("rule 5 (text): no emojis or symbols in video text")
+    if "endgameking.com" not in shots[-1].get("text", ""):
+        out.append("rule 6 (address): the last shot must show endgameking.com")
+    return out
+
+
 def story(plan: dict) -> str:
     """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
     t, lines = 0.0, []
@@ -177,7 +196,7 @@ def story(plan: dict) -> str:
         extra = " ".join(str(s[k]) for k in ("who", "piece", "hero", "look", "text") if s.get(k))
         lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
         t += s["seconds"]
-    return "\n".join(lines + [f"{t:5.1f} s  end"])
+    return "\n".join(lines + [f"{t:5.1f} s  end"] + [f"warning: {w}" for w in rule_warnings(plan)])
 
 
 def catalogue() -> dict[str, str]:
@@ -411,7 +430,9 @@ def selftest() -> None:
     rep = report([(0.1, dark), (0.5, half), (0.9, half)])
     assert rep[0].startswith(" 0.10 s  bright   0%") and rep[1] == "    |" + " " * 18 + "|"
     assert "warning: 0.10 s is black" in rep and "warning: 0.90 s barely moves" in rep and "motion  50%" in rep[17]
-    assert story(plan).splitlines() == ["  0.0 s   2.0  graveyard   x", "  2.0 s   1.5  kingsign", "  3.5 s  end"]
+    assert story(plan).splitlines() == ["  0.0 s   2.0  graveyard   x", "  2.0 s   1.5  kingsign", "  3.5 s  end", "warning: rule 6 (address): the last shot must show endgameking.com"]
+    assert rule_warnings({"shots": [{"shot": "a", "text": "You hung your queen", "seconds": 2}, {"shot": "b", "text": "Find it free; endgameking.com", "seconds": 3}]}) == []
+    assert [w.split(" (")[0] for w in rule_warnings({"shots": [{"shot": "a", "seconds": 6}, {"shot": "b", "text": "wow \U0001f525", "seconds": 30}]})] == ["rule 1", "rule 3", "rule 2", "rule 2", "rule 5", "rule 6"]
     for p in sorted(RECIPES.glob("*.json")):
         for seed in range(20):
             assert plan_errors(build(json.loads(p.read_text(encoding="utf-8")), seed), set(names)) == [], (p.name, seed)
