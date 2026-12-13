@@ -16,11 +16,11 @@ interface Setup {
 function load(): Setup {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? "") as Setup;
-    if (validRoom(s.room)) return { room: s.room, tiktok: s.tiktok ?? "", secs: s.secs || 20 };
+    if (validRoom(s.room)) return { room: s.room, tiktok: s.tiktok ?? "", secs: s.secs || 30 };
   } catch {
     // first visit
   }
-  return { room: newRoom(), tiktok: "", secs: 20 };
+  return { room: newRoom(), tiktok: "", secs: 30 };
 }
 
 function Line({ label, text, open }: { label: string; text: string; open?: boolean }) {
@@ -63,7 +63,7 @@ export function ChatPlaySetup() {
     }
   }, [s]);
   const origin = location.origin;
-  const q = `?room=${s.room}${s.secs !== 20 ? `&secs=${s.secs}` : ""}`;
+  const q = `?room=${s.room}${s.secs !== 30 ? `&secs=${s.secs}` : ""}`;
   const board = `${origin}/#/stream/chatplay${q}`;
   const input = `${origin}/#/stream/chatplay-input?room=${s.room}`;
   const relay = relayAddress();
@@ -85,7 +85,7 @@ export function ChatPlaySetup() {
         </label>
         <label class="field">
           <span>{t("Sekunden zum Abstimmen")}</span>
-          <input type="number" min={8} max={90} value={s.secs} onInput={(e) => setS({ ...s, secs: Math.min(90, Math.max(8, Math.round(Number(e.currentTarget.value) || 20))) })} />
+          <input type="number" min={8} max={90} value={s.secs} onInput={(e) => setS({ ...s, secs: Math.min(90, Math.max(8, Math.round(Number(e.currentTarget.value) || 30))) })} />
         </label>
         <label class="field">
           <span>{t("Raum-Code (verbindet Brett, Chat-Leser und Eingabe)")}</span>
