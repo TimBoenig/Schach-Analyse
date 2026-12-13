@@ -202,8 +202,10 @@ interface Face {
 const FACES: Record<string, Face> = {};
 const GLOW: Record<string, string> = { a: "#ff281e", b: "#5cff4a" };
 const glowOf = (who: string) => GLOW[who] ?? GLOW.a;
-const RED: RGB = [0.5, 0.1, 0.12];
-const army = (who: string): RGB => (who === "b" ? IVORY : RED);
+// A normal board: white and black squares, side a plays white, side b black.
+const BOARD: [string, string] = ["#cfc9bc", "#131316"];
+const BLACK: RGB = [0.13, 0.13, 0.16];
+const army = (who: string): RGB => (who === "b" ? BLACK : IVORY);
 const tmp = document.createElement("canvas");
 
 /** Loads the plan's pictures and cuts their background away (everything like the corner colour, reached from the edges). */
@@ -337,7 +339,7 @@ function arena(age: number, lit: number, power: number, lift = 0, push = 0): [nu
   const cam = lookAt(0, 0.45, -2.8 + push, 0, 1.7, 5, lens);
   const hy = -Math.tan(cam.pitch) * cam.f;
   const eyes = ["a", "b"].map((who, i) => giant(who, (i ? 1 : -1) * W * 0.25, hy - H * 0.36, W * 0.62, lit, power, age + i));
-  floor(cam, "#1d1626", "#0b080f");
+  floor(cam, ...BOARD);
   fog(age, "#8a7bd0", hy / H - 0.12);
   pieces(
     cam,
@@ -349,7 +351,7 @@ function arena(age: number, lit: number, power: number, lift = 0, push = 0): [nu
         y: lift * (0.3 + 1.8 * rnd(i, sd + 5)),
         roll: lift * Math.sin(age * 3 + i) * 0.9,
         pitch: lift * Math.cos(age * 2 + i) * 0.7,
-        color: sd < 0 ? RED : IVORY,
+        color: army(sd < 0 ? "a" : "b"),
       })),
     ),
   );
@@ -462,7 +464,7 @@ const SHOTS: Record<string, Shot> = {
     ctx.translate(0, H * 0.14);
     shake(age, t > 0 ? 46 * clamp(1 - t / 0.3) : 0);
     const cam = lookAt(1.7 * sd, 0.5, -2.7, 0, 0.7, 0, lens);
-    floor(cam, "#1d1626", "#0b080f");
+    floor(cam, ...BOARD);
     pieces(cam, [
       { type: "p", x: -1.4 * sd, z: 1.6, color: army(who === "b" ? "a" : "b") },
       { type: "n", x: 1.6 * sd, z: 2.4, color: army(who === "b" ? "a" : "b") },
@@ -537,7 +539,7 @@ const SHOTS: Record<string, Shot> = {
     const cam = lookAt(Math.sin(age * 1.1) * 2.7, 0.25, -Math.cos(age * 1.1) * 2.7, 0, 1.5, 0, lens);
     const hy = -Math.tan(cam.pitch) * cam.f;
     giant(shot.who ?? "a", 0, hy - H * 0.42, W * 0.95, 0.3, 1, age);
-    floor(cam, "#1d1626", "#0b080f");
+    floor(cam, ...BOARD);
     const y = 1.3 * ease(age / (life * 0.7));
     const s = project(cam, 0, y + 0.8, 0)!;
     ctx.save();
@@ -555,7 +557,7 @@ const SHOTS: Record<string, Shot> = {
     }
     ctx.restore();
     glow(s.x, s.y, s.s * 3.2, "rgba(255,200,90,0.7)");
-    pieces(cam, [{ type: pieceOf(shot.piece ?? "rook"), x: 0, y, z: 0, color: GOLD, scale: 1.7, yaw: age * 1.6, metal: 1 }]);
+    pieces(cam, [{ type: pieceOf(shot.piece ?? "rook"), x: 0, y, z: 0, color: IVORY, scale: 1.7, yaw: age * 1.6, metal: 1 }]);
     speed(age, "#ffd58a", 0.25);
     vignette(0.6);
   },
@@ -573,13 +575,13 @@ const SHOTS: Record<string, Shot> = {
     const hy = -Math.tan(cam.pitch) * cam.f;
     const other = (shot.who ?? "a") === "b" ? "a" : "b";
     giant(other, W * 0.18, hy - H * 0.36, W * 0.8, 0.3 + 0.5 * clamp(t / 0.2), clamp(t / 0.2), age);
-    floor(cam, "#1d1626", "#0b080f");
+    floor(cam, ...BOARD);
     const list: P3[] = ALL.concat("p").map((type, i) => {
       const x = 2.6 + (rnd(i, 1) - 0.5) * 2.6;
       const z = 4.4 + (rnd(i, 2) - 0.3) * 2.4;
       return t < 0 ? { type, x, z, color: army(other) } : { type, x: x + (rnd(i, 3) - 0.3) * 7 * t, y: 5 * t - 4 * t * t, z: z + 3 * t, color: [1, 0.6 - 0.3 * clamp(t), 0.3], roll: t * 8, pitch: t * 6, alpha: clamp(1.8 - t) };
     });
-    if (t < 0.25) list.push({ type: pieceOf(shot.piece ?? "rook"), x: rx, y: ry, z: rz, color: GOLD, scale: 1.5, roll: -k * 5, metal: 1, alpha: clamp(1 - t / 0.25) });
+    if (t < 0.25) list.push({ type: pieceOf(shot.piece ?? "rook"), x: rx, y: ry, z: rz, color: IVORY, scale: 1.5, roll: -k * 5, metal: 1, alpha: clamp(1 - t / 0.25) });
     for (let j = 1; j < 10 && t < 0; j++) {
       const s = project(cam, ...at(Math.max(0, k - j * 0.035)));
       if (s) glow(s.x, s.y, s.s * (1.3 - j * 0.1), "rgba(255,190,80,0.5)", 1 - j / 10);
@@ -628,7 +630,7 @@ const SHOTS: Record<string, Shot> = {
     const cam = lookAt(0, 1, -4, 0, 1.5, 0, lens);
     pieces(
       cam,
-      Array.from({ length: 16 }, (_, i): P3 => ({ type: ALL[i % 6], x: (rnd(i, 2) - 0.5) * 7, y: -1.5 + 6 * ((age * 0.9 + rnd(i, 1)) % 1), z: rnd(i, 3) * 4 - 1, roll: age * 6 + i, pitch: age * 4 + i, color: i % 2 ? IVORY : RED, scale: 0.8 + rnd(i, 5) })),
+      Array.from({ length: 16 }, (_, i): P3 => ({ type: ALL[i % 6], x: (rnd(i, 2) - 0.5) * 7, y: -1.5 + 6 * ((age * 0.9 + rnd(i, 1)) % 1), z: rnd(i, 3) * 4 - 1, roll: age * 6 + i, pitch: age * 4 + i, color: i % 2 ? IVORY : BLACK, scale: 0.8 + rnd(i, 5) })),
     );
     for (let j = 0; j < 3; j++) {
       const a = rnd(n, 10 + j) * TAU;
@@ -652,7 +654,7 @@ const SHOTS: Record<string, Shot> = {
       const p = clamp(Math.sin((age - life * 0.4) * 4 - i * 0.8) * 3) * (age > life * 0.4 ? 1 : 0);
       for (const sd of [-1, 1]) glow((i ? 1 : -1) * W * 0.27 + sd * W * 0.045, hy - H * 0.2, W * 0.07 * p, glowOf(who), p);
     });
-    floor(cam, "#17121d", "#09070c", 7);
+    floor(cam, ...BOARD, 7);
     const s = project(cam, 0, 0, 0)!;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -674,10 +676,10 @@ const SHOTS: Record<string, Shot> = {
     }
     ctx.restore();
     pieces(cam, [
-      { type: "p", x: -1.9, y: 0.25, z: 1.2, color: RED, roll: 1.5 },
+      { type: "p", x: -1.9, y: 0.25, z: 1.2, color: BLACK, roll: 1.5 },
       { type: "b", x: 2.1, y: 0.3, z: 1.8, color: IVORY, roll: -1.45 },
       { type: "n", x: -1.2, y: 0.3, z: 3, color: IVORY, roll: 1.5, yaw: 1 },
-      { type: pieceOf(shot.piece ?? "rook"), x: 0, z: 0, color: GOLD, scale: 1.5, metal: 1 },
+      { type: pieceOf(shot.piece ?? "rook"), x: 0, z: 0, color: IVORY, scale: 1.5, metal: 1 },
     ]);
     glow(s.x, s.y - s.s, s.s * 2.4, "rgba(255,200,90,0.35)");
     vignette(0.8);
