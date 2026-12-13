@@ -29,3 +29,18 @@ Jeder Seed ist ein anderer Schnitt (Hook aus drei Varianten, 2 bis 4 Blicke, 3 b
 | 4-hunt | König steht, "10 on 1" | schwächste Hook: die erste Sekunde ist ruhig |
 
 Die Einschätzung ist meine Vermutung aus Standbildern, nicht gemessen. Entscheidend sind die TikTok-Zahlen (Anteil nach 3 s).
+
+## Schlag- und Duell-Szenen
+
+Sechs Szenen für jedes Video, in jeder Welt (`look`), mit `who: "b"` für vertauschte Farben. `piece` schlägt, `hero` wird geschlagen:
+
+| Szene | Was passiert |
+|---|---|
+| takedown | Sprung im hohen Bogen, die andere Figur fliegt flach weg |
+| phantom | Durchzug als Lichtstreifen, kurze Stille, dann zerplatzt die andere |
+| uppercut | Schlag von unten, die große Figur fliegt hoch und zerschellt beim Aufprall |
+| zap | Lichtstrahl, die andere hebt ab und zerfällt nach oben wie Asche |
+| bowl | Turm rammt eine Reihe Figuren um wie Kegel (`count`) |
+| brawl | Duell: umkreisen, drei Zusammenstöße, beim letzten fliegt die andere weg (`beat` legt sie auf den Takt) |
+
+Ein ganzes Kampf-Video: `python scripts/video.py make fight --seed N --set look=xmas --music sound.mp3 --on-beats --song-at 9.7`. In andere Pläne oder Rezepte einfach als Shot eintragen.

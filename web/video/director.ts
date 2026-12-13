@@ -2858,6 +2858,206 @@ const LIBRARY: Record<string, Shot> = {
 };
 Object.assign(SHOTS, LIBRARY);
 
+// ---------------------------------------------------------------- captures and duels: `piece` takes, `hero` is taken (any look, `who: "b"` swaps colours)
+
+/** Chips of the taken piece: `n` small pieces thrown from (x, y, z), t seconds ago; `up` lifts them like ash instead of throwing them down. */
+function debris(list: P3[], x: number, y: number, z: number, t: number, n: number, seed: number, color: P3["color"], force = 2.6, up = 0) {
+  if (t < 0) return;
+  for (let c = 0; c < n; c++) {
+    const a = rnd(c, seed) * TAU;
+    const v = force * (0.4 + rnd(c, seed + 1));
+    const py = y + (2 + 5 * rnd(c, seed + 2)) * t + (up - 6) * t * t * (up ? -0.15 : 1);
+    if (py < 0 && t > 1.2) continue;
+    list.push({ type: ALL[c % 6], x: x + Math.cos(a) * v * t, y: Math.max(0, py), z: z + Math.sin(a) * v * t, color, scale: 0.22 + 0.3 * rnd(c, seed + 3), roll: t * (4 + 8 * rnd(c, seed + 4)), pitch: t * 5 + c, metal: 1, alpha: up ? clamp(1.4 - t) : 1 });
+  }
+}
+
+const CAPTURES: Record<string, Shot> = {
+  // Takedown: the piece leaps in a high arc onto the other and knocks it flat; hard cut low to the side on the hit, the taken piece slides away on its side.
+  takedown: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const hit = Math.min(0.75, life * 0.4);
+    const t = age - hit;
+    const k = clamp(age / hit);
+    const [ax, ay, az] = [0.8 * (1 - k), 2.6 * Math.sin(k * Math.PI) + 0.1, -1.5 + 3.5 * ease(k)];
+    const u = Math.max(0, t);
+    const slide = 1.8 * (1 - Math.exp(-u * 4));
+    const cam = t < 0 ? lookAt(3.6, 1.2, az - 1.4, ax, 1 + ay * 0.5, az + 1, lens) : lookAt(3.3 + 0.4 * u, 0.5, 1.1, -0.4, 0.8, 2.9, lens);
+    ctx.save();
+    shake(age, t < 0 ? 6 : 95 * clamp(1 - u / 0.5));
+    const l = stage(cam, shot);
+    if (t >= 0) { slam(cam, 0, 2.5, u, 2); slam(cam, 0, 2.5, u - 0.12, 3); }
+    const list: P3[] = [
+      { type: pieceOf(shot.hero ?? "queen"), x: -slide, z: 2.5 + slide * 0.6, color: theirs, scale: 1.3, roll: t < 0 ? 0 : -1 * Math.min(Math.PI / 2, u * 12), yaw: u * 0.8, metal: 1 },
+      { type: pieceOf(shot.piece ?? "knight"), x: ax, y: t < 0 ? ay : 0, z: t < 0 ? az : 2, color: mine, scale: 1.3, yaw: Math.PI, pitch: t < 0 ? -0.4 * Math.sin(k * Math.PI) : 0, metal: 1 },
+    ];
+    debris(list, 0, 0.8, 2.5, t, 10, 501, theirs, 2.2);
+    hero(cam, "k", t < 0 ? ax : 0, t < 0 ? ay : 0, t < 0 ? az : 2, 1.3, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.12) : 0);
+    if (t < 0) speed(age, l.accent, 0.35 + 0.4 * k);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Phantom cut: the piece dashes straight through the other in a streak of light and stops behind it with its back turned; a still moment, then the other bursts. Three hard cuts.
+  phantom: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const dash = Math.min(0.5, life * 0.25);
+    const pop = dash + Math.min(0.55, life * 0.25);
+    const k = clamp((age - dash + 0.12) / 0.12);
+    const az = -2 + 7.5 * k;
+    const t = age - pop;
+    const cam = age < dash ? lookAt(4.2, 0.8, 1.2 + 0.4 * age, 0, 0.9, 1.6, lens) : t < 0 ? lookAt(0.5, 0.55, 7.4, 0, 1.1, 2.5, lens) : lookAt(-4.6, 1.3, 1.5, 0, 1.1, 3, lens);
+    ctx.save();
+    shake(age, t < 0 ? (age < dash ? 5 : 2) : 110 * clamp(1 - t / 0.5));
+    const l = stage(cam, shot);
+    if (k > 0) line3(cam, [0, 0.9, -2], [0, 0.9, az], l.accent, 10 * clamp(1.6 - (age - dash) * 2), 1);
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "bishop"), x: 0, z: az, color: mine, scale: 1.3, yaw: Math.PI, metal: 1 }];
+    if (t < 0) list.push({ type: pieceOf(shot.hero ?? "rook"), x: 0.02 * Math.sin(age * 70) * (age > dash ? 1 : 0), z: 2.5, color: theirs, scale: 1.3, metal: 1 });
+    debris(list, 0, 0.9, 2.5, t, 24, 517, theirs, 3.2);
+    hero(cam, "k", 0, 0, az, 1.3, age);
+    if (t >= 0) slam(cam, 0, 2.5, t, 2.5);
+    pieces(cam, list);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.18) : age > dash - 0.12 && age < dash ? 0.5 : 0);
+    if (age < dash) speed(age, l.accent, 0.6);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Uppercut: the small piece charges and hits the big one from below; it flies high up spinning, the camera following it from the side, and it crashes back down in pieces.
+  uppercut: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const hit = Math.min(0.45, life * 0.25);
+    const t = age - hit;
+    const u = Math.max(0, t);
+    const land = Math.max(0.9, (life - hit) * 0.8);
+    const g = (2 * 4.5) / (land / 2) ** 2;
+    const ty = u < land ? Math.max(0, g * (land / 2) * u - (g / 2) * u * u) : 0;
+    const az = -2 + 4.3 * clamp(age / hit) ** 2;
+    const cam = t < 0 ? lookAt(2.2, 0.5, az - 1.6, 0, 1.2, 2.5, lens) : u < land ? lookAt(6.2, 1, -0.4, 0, 1.2 + ty * 0.75, 2.5, lens) : lookAt(3.8, 1.6, -1.8, 0, 0.8, 2.5, lens);
+    const down = u >= land ? u - land : -1;
+    ctx.save();
+    shake(age, t < 0 ? 8 : down >= 0 ? 100 * clamp(1 - down / 0.5) : 70 * clamp(1 - u / 0.3));
+    const l = stage(cam, shot);
+    if (t >= 0 && t < 0.7) slam(cam, 0, 2.5, t, 1.5);
+    if (down >= 0) slam(cam, 0, 2.5, down, 3);
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "pawn"), x: 0, y: t >= 0 && u < 0.35 ? 0.9 * Math.sin((u / 0.35) * Math.PI) : 0, z: az, color: mine, scale: 1.2, yaw: Math.PI, metal: 1 }];
+    if (down < 0) list.push({ type: pieceOf(shot.hero ?? "king"), x: 0, y: ty, z: 2.5, color: theirs, scale: 1.5, roll: u * 9, yaw: u * 5, metal: 1 });
+    debris(list, 0, 0.6, 2.5, down, 30, 533, theirs, 3.4);
+    hero(cam, "k", 0, 0, az, 1.2, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(t > 0 && t < 0.1 ? 0.8 : down >= 0 ? clamp(1 - down / 0.18) : 0);
+    if (t >= 0 && u < land) speed(age, l.accent, 0.45);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Zap: the piece charges a light, a beam hits the other, which lifts, glows and dissolves upward like ash. Cut from over the shoulder to the target to wide.
+  zap: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const fire = Math.min(0.5, life * 0.28);
+    const t = age - fire;
+    const u = Math.max(0, t);
+    const melt = clamp((u - 0.4) / 0.9);
+    const cam = t < 0 ? lookAt(0.9, 1.7, -2, 0, 1.1, 3, lens) : u < 0.45 ? lookAt(1.2, 1, 5.2, 0, 1.2 + u, 3, lens) : lookAt(5, 1.6, 1.5, 0, 2, 1.6, lens);
+    ctx.save();
+    shake(age, t < 0 ? 4 + 20 * (age / fire) : 60 * clamp(1 - u / 0.6) + 6);
+    const l = stage(cam, shot);
+    const tall = piece(pieceOf(shot.piece ?? "queen")).tall * 1.3;
+    const src = project(cam, 0, tall * 0.85, 0);
+    if (src) glow(src.x, src.y, src.s * (t < 0 ? 1 + 2 * (age / fire) : 2.5), rgba(l.accent, 0.95));
+    if (t >= 0 && u < 0.9) line3(cam, [0, tall * 0.85, 0], [0, 1.1 + u * 1.2, 3], l.accent, 18 * clamp(1 - u / 0.9) + 4, clamp(u / 0.06));
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "queen"), x: 0, z: 0, color: mine, scale: 1.3, yaw: Math.PI, metal: 1 }];
+    if (melt < 1) list.push({ type: pieceOf(shot.hero ?? "knight"), x: 0, y: 1.6 * ease(clamp(u / 0.4)), z: 3, color: theirs, scale: 1.3 * (1 - 0.3 * melt), yaw: u * 3, alpha: 1 - melt, metal: 1 });
+    debris(list, 0, 1.8, 3, u - 0.4, 36, 549, theirs, 0.9, 2);
+    const tgt = project(cam, 0, 2.3, 3);
+    if (tgt && t >= 0) glow(tgt.x, tgt.y, tgt.s * (2 + 3 * melt), rgba(l.accent, 0.8), 1 - melt * 0.7);
+    pieces(cam, list);
+    ctx.restore();
+    white(t >= 0 ? clamp(1 - u / 0.12) * 0.8 : 0);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Bowling: the piece (a rook by default) rams down a line of the other side's pieces, each one it hits flies away spinning; cut from the line's end to above.
+  bowl: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const n = Math.max(2, Math.min(8, shot.count ?? 5));
+    const go = Math.min(0.35, life * 0.15);
+    const az = -1.5 + Math.max(0, age - go) * 9;
+    const top = age > go + (n * 1.2 * 0.5) / 9;
+    const cam = top ? lookAt(2.6, 3.4, az - 2.8, 0, 0.3, az + 1.2, lens) : lookAt(3.2, 0.9, Math.min(az, 1) - 2.6, 0, 0.8, Math.min(az, 1) + 2.4, lens);
+    ctx.save();
+    const hits = Array.from({ length: n }, (_, i) => age - go - (1.5 + 1 + i * 1.2) / 9);
+    const since = Math.min(...hits.map((h) => (h >= 0 ? h : 9)));
+    shake(age, 8 + 70 * clamp(1 - since / 0.25));
+    const l = stage(cam, shot);
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "rook"), x: 0, z: az, color: mine, scale: 1.3, yaw: Math.PI, metal: 1 }];
+    for (let i = 0; i < n; i++) {
+      const u = hits[i];
+      const z = 1 + i * 1.2;
+      const sd = i % 2 ? 1 : -1;
+      if (u >= 0) slam(cam, 0, z, u, 1.2);
+      list.push(u < 0
+        ? { type: pieceOf(shot.hero ?? "pawn"), x: 0, z, color: theirs, scale: 1.1, metal: 1 }
+        : { type: pieceOf(shot.hero ?? "pawn"), x: sd * 6 * u, y: Math.max(0, 6 * u - 5 * u * u), z: z + 3 * u, color: theirs, scale: 1.1, roll: sd * u * 12, pitch: u * 6, metal: 1 });
+    }
+    hero(cam, "k", 0, 0, az, 1.3, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(since < 9 ? clamp(1 - since / 0.08) * 0.5 : 0);
+    speed(age, l.accent, age > go ? 0.5 : 0.1);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Duel: the two pieces circle each other, then clash three times in the middle with a flash and sparks, the camera cutting on every clash; on the last clash the other flies off spinning. `beat` puts the clashes on the song's beat.
+  brawl: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const b = shot.beat ?? life * 0.16;
+    const circle = Math.max(0.3, life - 6.5 * b);
+    const clash = [0, 1, 2].map((i) => circle + b * (0.5 + 2 * i));
+    const last = clash[2];
+    // Before the clashes they circle; each clash: rush in over half a beat, bounce back over the next.
+    let ang = 0.4 + Math.min(age, circle) * 1.8, gap = 2;
+    for (const c of clash) {
+      const k = age - (c - b / 2);
+      if (k >= 0 && k < b / 2) gap = 2 - 1.7 * ease(k / (b / 2));
+      else if (k >= b / 2 && c !== last) gap = Math.min(2, 0.3 + 1.7 * clamp((k - b / 2) / (b * 0.8)));
+    }
+    const u = age - last;
+    if (u >= 0) gap = 0.3;
+    const [ax, az] = [Math.sin(ang) * gap, Math.cos(ang) * gap];
+    const fly = Math.max(0, u);
+    const [vx, vy, vz] = u < 0 ? [-ax, 0, -az] : [-Math.sin(ang) * (0.3 + 7 * fly), Math.max(0, 7 * fly - 4 * fly * fly), -Math.cos(ang) * (0.3 + 7 * fly)];
+    const cut = clash.filter((c) => age >= c).length;
+    const cam = [
+      () => lookAt(Math.sin(ang + 1.6) * 4.6, 1.1, Math.cos(ang + 1.6) * 4.6, 0, 0.9, 0, lens),
+      () => lookAt(Math.sin(ang) * 3.2 + 0.6, 0.45, Math.cos(ang) * 3.2, -ax * 0.3, 1.2, -az * 0.3, lens),
+      () => lookAt(0.8, 6, -1.2, 0, 0, 0, lens),
+      () => lookAt(Math.sin(ang - 1.3) * 5.4, 1, Math.cos(ang - 1.3) * 5.4, vx * 0.5, 1 + vy * 0.5, vz * 0.5, lens),
+    ][cut]();
+    const since = Math.min(...clash.map((c) => (age >= c ? age - c : 9)));
+    ctx.save();
+    shake(age, 6 + (cut === 3 ? 110 : 70) * clamp(1 - since / 0.3));
+    const l = stage(cam, shot);
+    const list: P3[] = [
+      { type: pieceOf(shot.piece ?? "knight"), x: ax, z: az, color: mine, scale: 1.3, yaw: Math.atan2(-ax, -az), pitch: gap < 0.6 ? -0.25 : 0, metal: 1 },
+      { type: pieceOf(shot.hero ?? "bishop"), x: vx, y: vy, z: vz, color: theirs, scale: 1.3, yaw: Math.atan2(ax, az) + fly * 8, roll: fly * 7, pitch: gap < 0.6 && u < 0 ? -0.25 : fly * 3, metal: 1 },
+    ];
+    clash.forEach((c, i) => debris(list, 0, 1, 0, age - c, i === 2 ? 20 : 8, 571 + i * 13, i === 2 ? theirs : mine, 2));
+    const mid = project(cam, 0, 1.1, 0);
+    if (mid && since < 0.35) glow(mid.x, mid.y, mid.s * (3 + 10 * since), rgba(l.accent, 0.95), 1 - since / 0.35);
+    hero(cam, "k", ax, 0, az, 1.3, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(since < 9 ? clamp(1 - since / (cut === 3 ? 0.2 : 0.09)) * (cut === 3 ? 1 : 0.6) : 0);
+    if (gap < 1.9 && since > 0.2) speed(age, l.accent, 0.4);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+};
+Object.assign(SHOTS, CAPTURES);
+
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];
 
