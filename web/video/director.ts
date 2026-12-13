@@ -1575,7 +1575,89 @@ const WORLDS: Record<string, Look> = {
       frond(W * 0.62, -H * 0.5, 330, Math.PI - 0.45, "#031409", -sway);
     },
   },
+  // Deep sea: light falling from the surface far above, drifting specks, swaying kelp on the seabed, a teal board on dark sand, bubbles rising in front.
+  deep: {
+    sky: null, floor: ["#8fe3d6", "#0b3f5c"], sun: "rgba(90,200,255,0.3)", accent: "#7ff0ff", ground: "#03202f",
+    back: (cam, hy) => {
+      const px = -cam.yaw * 900;
+      const g = ctx.createLinearGradient(0, hy - H * 1.5, 0, hy);
+      g.addColorStop(0, "#bff6ff");
+      g.addColorStop(0.25, "#1c9fd0");
+      g.addColorStop(0.7, "#06406e");
+      g.addColorStop(1, "#021a33");
+      ctx.fillStyle = g;
+      ctx.fillRect(-W, -H, W * 2, H * 2);
+      // The sun through the surface, and its rays swaying down through the water.
+      const sx = wrap(-120 + px * 0.2);
+      const sy = hy - H * 1.25;
+      glow(sx, sy, 900, "rgba(210,250,255,0.9)");
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = "rgba(170,240,255,0.075)";
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI / 2 + (i - 4) * 0.17 + 0.05 * Math.sin(clock * 0.7 + i * 1.9);
+        const w = 60 + 90 * rnd(i, 131);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(a) * H * 2.4 - w, sy + Math.sin(a) * H * 2.4);
+        ctx.lineTo(sx + Math.cos(a) * H * 2.4 + w, sy + Math.sin(a) * H * 2.4);
+        ctx.fill();
+      }
+      for (let i = 0; i < 60; i++) glow(wrap((rnd(i, 132) - 0.5) * W * 1.8 + px * 0.5 + 30 * Math.sin(clock * 0.5 + i)), hy - 1500 * rnd(i, 133) + 20 * Math.cos(clock * 0.6 + i * 3), 7, "#c9f7ff", 0.25 + 0.5 * rnd(i, 134));
+      ctx.restore();
+      // Rocks and kelp along the seabed.
+      ctx.fillStyle = "#031a2b";
+      ctx.beginPath();
+      ctx.moveTo(-W, hy + 4);
+      for (let x = -W; x <= W; x += 40) ctx.lineTo(x, hy - 130 * (0.5 + 0.5 * Math.sin((x - px * 0.6) * 0.006) * Math.cos((x - px * 0.6) * 0.0023 + 2)));
+      ctx.lineTo(W, hy + 4);
+      ctx.fill();
+      ctx.lineCap = "round";
+      for (let i = 0; i < 22; i++) {
+        const x = wrap((i - 11) * 100 + 60 * rnd(i, 135) + px * 0.8);
+        const tall = 240 + 520 * rnd(i, 136);
+        const sway = 90 * Math.sin(clock * 1.1 + i * 1.3);
+        ctx.strokeStyle = i % 2 ? "#0a4a4a" : "#06323d";
+        ctx.lineWidth = 16 + 16 * rnd(i, 137);
+        ctx.beginPath();
+        ctx.moveTo(x, hy + 6);
+        ctx.bezierCurveTo(x - sway * 0.6, hy - tall * 0.35, x + sway, hy - tall * 0.7, x + sway * 0.4, hy - tall);
+        ctx.stroke();
+      }
+    },
+    front: () => {
+      ctx.strokeStyle = "#e4fbff";
+      for (let i = 0; i < 46; i++) {
+        const near = rnd(i, 141);
+        const y = H / 2 - ((rnd(i, 142) + clock * (0.1 + 0.25 * near)) % 1) * H * 1.1;
+        const r = 4 + 20 * near * near;
+        ctx.globalAlpha = 0.25 + 0.5 * near;
+        ctx.lineWidth = 2 + r * 0.14;
+        ctx.beginPath();
+        ctx.arc((rnd(i, 143) - 0.5) * W * 1.1 + Math.sin(clock * 2 + i) * 26 * near, y, r, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    },
+  },
 };
+/** Bubbles rising from world point (x, y, z): n of them, each climbing 4 squares and fading, spread sideways by `spread`. */
+function bubbles(cam: Cam, x: number, y: number, z: number, n: number, age: number, spread: number) {
+  ctx.save();
+  ctx.strokeStyle = "#e4fbff";
+  for (let i = 0; i < n; i++) {
+    const u = (age * (0.5 + 0.5 * rnd(i, 145)) + rnd(i, 146)) % 1;
+    const s = project(cam, x + (rnd(i, 147) - 0.5) * spread * (0.4 + u) + 0.08 * Math.sin(age * 5 + i), y + 4 * u, z + (rnd(i, 148) - 0.5) * spread * (0.4 + u));
+    if (!s) continue;
+    const r = s.s * (0.03 + 0.07 * rnd(i, 149));
+    ctx.globalAlpha = 0.85 * (1 - u);
+    ctx.lineWidth = Math.max(1.5, r * 0.22);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 /** The board as a plate of 16 x 16 squares floating free, with a lit edge. */
 function plate(cam: Cam, a: string, b: string, edge: string) {
   for (let x = -8; x < 8; x++) for (let z = -6; z < 10; z++) {
@@ -2087,6 +2169,117 @@ const LIBRARY: Record<string, Shot> = {
     }
     vignette(0.6);
     words(text, age, -1, l.accent, -H * 0.36);
+  },
+  // Sinking: seen from the seabed looking up at the light, the piece tumbles down through its own bubbles past wrecked pieces; it lands in a cloud of silt, cut wide.
+  sink: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const land = Math.min(1.4, life * 0.6);
+    const t = age - land;
+    const k = clamp(age / land);
+    const y = 5.5 * (1 - k) ** 1.4;
+    const cam = t < 0 ? lookAt(0.9 - 0.4 * age, 0.25, -2.6, 0, y * 0.75 + 0.9, 0, lens) : lookAt(2.8 + 0.4 * t, 1.5, -4.8, 0, 0.8, 0.6, lens);
+    ctx.save();
+    shake(age, t > 0 ? 90 * clamp(1 - t / 0.5) : 5);
+    const l = stage(cam, shot);
+    const n = shot.count ?? 6;
+    const wreck: P3[] = Array.from({ length: n }, (_, i): P3 => {
+      const a = ((i + 0.5) / n - 0.5) * 2.4; // only beyond the hero, never against the lens
+      const r = 3 + 2.2 * rnd(i, 151);
+      return { type: ALL[i % 5], x: Math.sin(a) * r, y: 0.12, z: 1 + Math.cos(a) * r, color: theirs, scale: 1.1, yaw: i * 1.7, roll: 0.5 + 0.9 * rnd(i, 152), metal: 0.5 };
+    });
+    slam(cam, 0, 0, t, 2);
+    const type = pieceOf(shot.piece ?? "king");
+    hero(cam, type, 0, y, 0, 1.5, age);
+    pieces(cam, [...wreck, { type, x: 0, y, z: 0, color: mine, scale: 1.5, yaw: age * 1.3, roll: (1 - k) * (0.9 + 0.5 * Math.sin(age * 2.4)), pitch: (1 - k) * 0.7 * Math.cos(age * 1.9), metal: 1 }]);
+    bubbles(cam, 0, y + 1.2, 0, t < 0 ? 26 : 12, age, 0.9);
+    if (t > 0) {
+      const s = project(cam, 0, 0.3, 0);
+      if (s) glow(s.x, s.y, s.s * (1.5 + 5 * t), "rgba(190,170,130,0.55)", clamp(1 - t / 1.2));
+    }
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.12) : 0);
+    vignette(0.6);
+    words(text, age, -1, l.accent, t < 0 ? H * 0.3 : -H * 0.3);
+  },
+  // The shadow: the small hero on the seabed, the camera low and looking up; a giant piece glides across the light like a ship and the water goes dark, then its eyes open.
+  lurk: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const k = clamp(age / (life * 0.7));
+    const cam = lookAt(0.7, 0.22, -3.4 + 0.3 * age, 0, 2.3, 1.2, lens);
+    ctx.save();
+    shake(age, 4 + 22 * k * k);
+    const l = stage(cam, shot);
+    const gx = -7 + 6.4 * ease(k);
+    hero(cam, "k", 0, 0, 0, 1.2, age);
+    pieces(cam, [
+      { type: pieceOf(shot.hero ?? "queen"), x: gx, y: 3.4 + 0.15 * Math.sin(age * 1.5), z: 2.6, color: theirs.map((c) => c * 0.35) as RGB, scale: 4.6, yaw: age * 0.2, roll: -1.25, metal: 0.2 },
+      { type: pieceOf(shot.piece ?? "king"), x: 0, z: 0, color: mine, scale: 1.2, yaw: Math.PI, metal: 1 },
+    ]);
+    bubbles(cam, gx - 2.5, 5.2, 2.6, 18, age, 2.4);
+    white(0.5 * k, "#00060f");
+    const e = project(cam, gx + 1.9, 5.5, 2.6);
+    const open = clamp((k - 0.75) / 0.1) * (Math.sin(age * 5) > -0.9 ? 1 : 0.1);
+    if (e) for (const sd of [-1, 1]) {
+      glow(e.x + sd * e.s * 0.32, e.y, e.s * 0.5, "rgba(255,50,25,1)", open);
+      glow(e.x + sd * e.s * 0.32, e.y, e.s * 0.14, "rgba(255,240,200,1)", open);
+    }
+    ctx.restore();
+    vignette(0.6 + 0.25 * k);
+    words(text, age, -1, l.accent, H * 0.3);
+  },
+  // The shoal: small pieces circle the floating hero like a school of fish, tighter and faster, the camera under them looking up; then they burst apart in all directions, cut wide.
+  shoal: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const burst = life * 0.62;
+    const t = age - burst;
+    const k = clamp(age / burst);
+    const n = shot.count ?? 30;
+    const cam = t < 0 ? lookAt(1.2 * Math.sin(age * 0.6), 0.3, -2.6, 0, 2.1, 0.6, lens) : lookAt(3.4, 2.4, -5.6, 0, 1.4, 0.6, lens);
+    ctx.save();
+    shake(age, t > 0 ? 80 * clamp(1 - t / 0.45) : 3 + 14 * k * k);
+    const l = stage(cam, shot);
+    const fish: P3[] = Array.from({ length: n }, (_, i): P3 => {
+      const dir = i % 2 ? 1 : -1;
+      const a = i * 2.4 + dir * age * (1.2 + 2.6 * k);
+      const r = 3 - 1.5 * ease(k) + 0.7 * rnd(i, 161) + (t > 0 ? 26 * t * (0.6 + rnd(i, 162)) : 0);
+      const y = 0.9 + 2.6 * rnd(i, 163) + 0.25 * Math.sin(age * 2 + i) + (t > 0 ? 6 * t * (rnd(i, 164) - 0.3) : 0);
+      return { type: ALL[i % 5], x: Math.sin(a) * r, y, z: 0.6 + Math.cos(a) * r, color: theirs, scale: 0.6 + 0.3 * rnd(i, 165), yaw: a + dir * 1.57, roll: dir * 1.2, metal: 1 };
+    });
+    const hy = 1.5 + 0.15 * Math.sin(age * 1.8);
+    const type = pieceOf(shot.piece ?? "king");
+    hero(cam, type, 0, hy, 0.6, 1.4 + (t > 0 ? 1.5 * clamp(1 - t / 0.5) : k), age);
+    pieces(cam, [...fish, { type, x: 0, y: hy, z: 0.6, color: mine, scale: 1.4, yaw: age * 0.9, roll: 0.15 * Math.sin(age * 1.3), metal: 1 }]);
+    bubbles(cam, 0, hy + 1.2, 0.6, t > 0 ? 30 : 8, age, t > 0 ? 4 : 0.8);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.15) : 0);
+    if (t > 0 && t < 0.4) speed(age, l.accent, 0.6);
+    vignette(0.55);
+    words(text, age, -1, l.accent, H * 0.3);
+  },
+  // The rise: the hero shoots up from the seabed toward the light, bubbles streaming behind it, the camera chasing from below while the others sink past; it breaks the surface into white.
+  rise: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const k = clamp(age / life);
+    const y = 0.4 + 16 * k * k;
+    const cam = lookAt(1.1 * Math.sin(age * 0.9), Math.max(0.25, y - 1.3), -3.8, 0, y + 0.9, 0, lens);
+    ctx.save();
+    shake(age, 6 + 30 * k);
+    const l = stage(cam, shot);
+    const n = shot.count ?? 7;
+    const sinking: P3[] = Array.from({ length: n }, (_, i): P3 => {
+      const a = (i / n) * TAU + 0.4;
+      const r = 1.9 + 1.6 * rnd(i, 171);
+      return { type: ALL[1 + (i % 5)], x: Math.sin(a) * r, y: y + 5 + 5 * rnd(i, 172) - (12 + 6 * rnd(i, 173)) * age, z: 0.8 + Math.cos(a) * r, color: theirs, scale: 1, roll: age * (1 + rnd(i, 174)) + i, pitch: age * 0.8 + i, metal: 0.6 };
+    });
+    const type = pieceOf(shot.piece ?? "king");
+    bubbles(cam, 0, y - 3.6, 0, 34, age * 2, 0.7);
+    hero(cam, type, 0, y, 0, 1.5 + k, age);
+    pieces(cam, [...sinking, { type, x: 0, y, z: 0, color: mine, scale: 1.5, yaw: age * 3, metal: 1 }]);
+    ctx.restore();
+    speed(age, l.accent, 0.25 + 0.5 * k);
+    white(clamp((k - 0.8) / 0.18));
+    vignette(0.5);
+    words(text, age, -1, l.accent, H * 0.3);
   },
 };
 Object.assign(SHOTS, LIBRARY);

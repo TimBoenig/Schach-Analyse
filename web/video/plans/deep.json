@@ -1,0 +1,57 @@
+{
+ "about": "The deep, 16 s story: a king sinks to the seabed among wrecked pieces (hook), their queen's shadow glides over the light, the shoal closes in, one move throws them all, he shoots back up to the surface, the queen bursts, the address.",
+ "shots": [
+  {
+   "shot": "sink",
+   "look": "deep",
+   "piece": "king",
+   "text": "Down a queen; and still sinking",
+   "seconds": 2.4
+  },
+  {
+   "shot": "lurk",
+   "look": "deep",
+   "piece": "king",
+   "hero": "queen",
+   "text": "Their queen; was right above him",
+   "seconds": 2.2
+  },
+  {
+   "shot": "shoal",
+   "look": "deep",
+   "piece": "king",
+   "text": "They all came; to finish it",
+   "seconds": 2.4
+  },
+  {
+   "shot": "ripple",
+   "look": "deep",
+   "piece": "king",
+   "text": "He found; one move",
+   "seconds": 2.0
+  },
+  {
+   "shot": "rise",
+   "look": "deep",
+   "piece": "king",
+   "text": "And he came back up",
+   "seconds": 2.2
+  },
+  {
+   "shot": "shatter",
+   "look": "deep",
+   "piece": "queen",
+   "hero": "king",
+   "text": "She; went under",
+   "seconds": 1.8
+  },
+  {
+   "shot": "portal",
+   "look": "deep",
+   "piece": "king",
+   "offset": 1.9,
+   "text": "Never drown in a lost game; endgameking.com",
+   "seconds": 3.2
+  }
+ ]
+}
