@@ -58,14 +58,25 @@ describe("SEO basics", () => {
     expect(JSON.parse(read("vercel.json")).cleanUrls).toBe(true);
     const config = read("vite.config.ts");
     for (const loc of [...read("public/sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).slice(1)) {
-      expect(config).toContain(loc.slice(SITE_URL.length + 1));
+      const path = loc.slice(SITE_URL.length + 1);
+      expect(path.startsWith("opening/") ? config.includes("opening\\/[a-z-]+") : config.includes(path)).toBe(true);
     }
   });
 
-  it("links every landing page from the crawlable start page", () => {
+  it("links every landing page from the crawlable start page (opening pages via the openings hub)", () => {
+    const hub = read("public/chess-openings.html");
     for (const loc of [...read("public/sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).slice(1)) {
-      expect(html).toContain(`href="${loc.slice(SITE_URL.length)}"`);
+      const href = `href="${loc.slice(SITE_URL.length)}"`;
+      expect(loc.includes("/opening/") ? hub : html).toContain(href);
     }
+  });
+
+  it("builds the opening pages from the book, with a board and the start form", () => {
+    const page = read("public/opening/italian-game.html");
+    expect(page).toContain("<svg");
+    expect(page).toContain('class="line">1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5');
+    expect(page).toContain('action="/" method="get"');
+    expect(read("public/opening/legal-trap.html")).toContain("<strong>5...Bxd1?</strong>");
   });
 
   it("keeps the 404 page out of the index", () => {
