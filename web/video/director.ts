@@ -1,6 +1,8 @@
 // Video director for scripts/video.py (not part of the app). A video is a JSON plan (video/plans/*.json): shots of fixed
 // length with hard cuts between them. A shot is any studio motion style (the main text in "a; b; c" parts) or one of the
 // shots below. The duel shots play two giants "a" and "b": 3D pieces, or the plan's own pictures. The page paints one frame per call, so the same plan always gives the same frames.
+import handLeftUrl from "./assets/hand-left.png";
+import handRightUrl from "./assets/hand-right.png";
 import { Chess, type Move, type PieceSymbol } from "chess.js";
 
 import { analyzeBeats } from "../src/ui/studio/beatDetect";
@@ -346,6 +348,7 @@ const tmp = document.createElement("canvas");
 
 /** Loads the plan's pictures and cuts their background away (everything like the corner colour, reached from the edges). */
 export async function prepare(plan: Plan): Promise<void> {
+  await Promise.all(handPics.map((im) => im.decode()));
   for (const [who, pic] of Object.entries(plan.pictures ?? {})) {
     const im = new Image();
     im.src = pic.src;
@@ -2854,126 +2857,26 @@ function box(cam: Cam, ex: number, x0: number, x1: number, y1: number, z0: numbe
   quad([[x0, 0, z0], [x1, 0, z0], [x1, y1, z0], [x0, y1, z0]], face);
 }
 
-// One painted arm and hand reaching sideways, fingertip of the stretched index finger at (tipX, tipY): side from the sign of tipX
-// (negative = the left hand, pointing right). `lean` turns the arm (positive lifts it), `limp` picks the pose: 0 = the giver's hand
-// (index straight, the others loosely below), 1 = the receiver's hand hanging limp (after the Creation of Adam).
-function hand(tipX: number, tipY: number, lean: number, limp: number, age: number) {
-  const art = handArt(limp);
+// The two hands of the Creation of Adam (Michelangelo, public domain), cut out of a picture of the fresco: upscaled 4x, arms running on
+// past the picture's edge and fading out. The left one points right, the right one points left; tips at (tipX, tipY) on the canvas.
+const HAND_TIPS = { left: [1452, 204], right: [30, 144] };
+const handPics = [handLeftUrl, handRightUrl].map((src) => {
+  const im = new Image();
+  im.src = src;
+  return im;
+});
+const HAND_S = 0.8;
+function hand(tipX: number, tipY: number, lean: number, _limp: number, age: number) {
+  const left = tipX < 0;
+  const [px, py] = left ? HAND_TIPS.left : HAND_TIPS.right;
   ctx.save();
   ctx.translate(tipX, tipY);
-  ctx.rotate((tipX < 0 ? -lean : lean) + Math.sin(age * 1.3 + tipX) * 0.012);
-  ctx.scale(tipX < 0 ? 1 : -1, 1);
-  ctx.drawImage(art, -HAND_X, -HAND_Y);
+  ctx.rotate(Math.sin(age * 1.3 + tipX) * 0.012 + lean * 0.25);
+  ctx.scale(HAND_S, HAND_S);
+  ctx.drawImage(handPics[left ? 0 : 1], -px, -py);
   ctx.restore();
   // The badge's light on the fingertip.
   glow(tipX, tipY, 46, "rgba(120,255,240,0.35)");
-}
-
-// Hand pictures are painted once into their own canvas: the soft shading uses blur filters, far too slow to run every frame.
-type Limb = [number, number, number][];
-const HAND_S = 1.5;
-const HAND_X = 1520;
-const HAND_Y = 260;
-const handArts = new Map<number, HTMLCanvasElement>();
-function handArt(limp: number): HTMLCanvasElement {
-  const done = handArts.get(limp);
-  if (done) return done;
-  const l = limp;
-  // Points in local units (fingertip at 0, 0, pointing +x), [x, y, width]; the pose blends from giver (0) to receiver (1).
-  const mix = (a: Limb, b: Limb): Limb => a.map((p, i) => [p[0] + (b[i][0] - p[0]) * l, p[1] + (b[i][1] - p[1]) * l, p[2]]);
-  const thumb = mix([[-262, 30, 34], [-218, 58, 30], [-178, 70, 26], [-150, 72, 22]], [[-258, 12, 34], [-212, 32, 30], [-172, 40, 26], [-144, 38, 22]]);
-  const pinky = mix([[-196, 36, 24], [-156, 52, 21], [-130, 64, 18], [-116, 74, 16]], [[-196, 8, 24], [-164, 36, 21], [-148, 58, 18], [-142, 78, 16]]);
-  const ring = mix([[-186, 24, 28], [-136, 40, 25], [-100, 56, 22], [-82, 68, 19]], [[-186, -6, 28], [-148, 24, 25], [-126, 52, 22], [-118, 76, 19]]);
-  const middle = mix([[-176, 10, 30], [-120, 22, 27], [-76, 36, 24], [-48, 48, 21]], [[-176, -20, 30], [-134, 8, 27], [-104, 38, 24], [-92, 64, 21]]);
-  const index = mix([[-166, -8, 30], [-106, -4, 27], [-56, -1, 24], [-8, 0, 21]], [[-166, -40, 30], [-110, -28, 27], [-60, -12, 24], [-8, 0, 21]]);
-  const back = mix([[-300, 4, 118], [-246, 8, 108], [-196, 12, 94]], [[-300, -18, 118], [-246, -20, 108], [-196, -22, 94]]);
-  const arm: Limb = [[-1000, -40, 168], [-760, -32, 150], [-520, -20, 130], [-330, -2, 108], [-300, 4, 104]];
-  const c = document.createElement("canvas");
-  c.width = 1560;
-  c.height = 520;
-  const o = c.getContext("2d")!;
-  const layer = document.createElement("canvas");
-  layer.width = c.width;
-  layer.height = c.height;
-  const g = layer.getContext("2d")!;
-  // Strokes a chain of limbs, widths blended along each part, lifted by `up` times the width (negative = down).
-  const chain = (t: CanvasRenderingContext2D, limbs: Limb[], col: string, k: number, up: number, plus = 0) => {
-    t.strokeStyle = col;
-    t.lineCap = "round";
-    t.lineJoin = "round";
-    for (const m of limbs)
-      for (let i = 1; i < m.length; i++)
-        for (let s = 0; s < 6; s++) {
-          const at = (j: number, u: number) => m[i - 1][j] + (m[i][j] - m[i - 1][j]) * u;
-          const [a, b] = [s / 6, (s + 1) / 6];
-          const w = at(2, (a + b) / 2);
-          t.lineWidth = Math.max(1, w * k + plus);
-          t.beginPath();
-          t.moveTo(at(0, a), at(1, a) - up * w);
-          t.lineTo(at(0, b), at(1, b) - up * w);
-          t.stroke();
-        }
-  };
-  o.translate(HAND_X, HAND_Y);
-  o.scale(HAND_S, HAND_S);
-  const paint = (limbs: Limb[], dim: number) => {
-    // Shadow the part throws on what lies behind it, then a thin contour, as the fresco draws it.
-    o.save();
-    o.filter = "blur(6px)";
-    o.globalAlpha = 0.45;
-    o.translate(3, 6);
-    chain(o, limbs, "#140a06", 1, 0);
-    o.restore();
-    o.save();
-    o.filter = "blur(1px)";
-    chain(o, limbs, "#3b2216", 1, 0, 4);
-    o.restore();
-    // The part itself on its own layer: skin, then light and shade painted only inside it (source-atop), all soft.
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, layer.width, layer.height);
-    g.translate(HAND_X, HAND_Y);
-    g.scale(HAND_S, HAND_S);
-    g.filter = "none";
-    g.globalCompositeOperation = "source-over";
-    g.globalAlpha = 1;
-    chain(g, limbs, dim ? "#a06a4a" : "#b9805c", 1, 0);
-    g.globalCompositeOperation = "source-atop";
-    for (const [col, k, up, a, blur] of [
-      ["#4a2a1c", 0.7, -0.34, 0.85, 9],
-      ["#d9a27a", 0.62, 0.12, 0.9, 10],
-      ["#f2cfa8", 0.34, 0.26, 0.75, 7],
-      ["#fff1de", 0.12, 0.33, 0.55, 3],
-    ] as [string, number, number, number, number][]) {
-      g.filter = `blur(${blur}px)`;
-      g.globalAlpha = a * (dim ? 0.8 : 1);
-      chain(g, limbs, col, k, up);
-    }
-    // A warm bounce of light on the lower edge keeps the shadow side from going flat.
-    g.filter = "blur(4px)";
-    g.globalAlpha = 0.3;
-    chain(g, limbs, "#c98a62", 0.1, -0.44);
-    o.save();
-    o.setTransform(1, 0, 0, 1, 0, 0);
-    o.drawImage(layer, 0, 0);
-    o.restore();
-  };
-  for (const part of [thumb, pinky, ring, middle]) paint([part], 1);
-  paint([arm, back, index], 0);
-  // Nail and the two creases of the index finger.
-  o.filter = "blur(0.6px)";
-  o.strokeStyle = "rgba(70,36,22,0.5)";
-  o.lineWidth = 2;
-  for (const j of [1, 2]) {
-    o.beginPath();
-    o.arc(index[j][0], index[j][1], 10, -2.2, -1.0);
-    o.stroke();
-  }
-  o.fillStyle = "rgba(255,226,206,0.55)";
-  o.beginPath();
-  o.ellipse(-15, -6, 12, 5.5, -0.12, 0, TAU);
-  o.fill();
-  handArts.set(limp, c);
-  return c;
 }
 
 // The app's Brilliant badge (assets/_generator/badges.py: teal disc, darker rim, two white "!") as a thick coin turning about its
