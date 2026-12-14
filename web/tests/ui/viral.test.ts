@@ -11,7 +11,7 @@ import { isKnightJump, knightPath } from "../../src/ui/studio/reel";
 import { compile, frameAt, PORTRAIT_AT, PORTRAIT_T } from "../../src/ui/studio/timeline";
 import { captionChunks, captionWords, chunkAt, versusSides } from "../../src/ui/studio/viral";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 
