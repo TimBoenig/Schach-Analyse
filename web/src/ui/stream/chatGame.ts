@@ -7,7 +7,7 @@ import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
 import { calculateMoveAccuracy } from "../../domain/math";
-import { award, castVote, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { addMoves, award, castVote, giftBoost, VOTE_WEIGHT, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { addChatMove, addGame, addPoints, noteLikes, noteViewer, readBoard, regulars, streamLeader, streamTop, weekTop } from "../../domain/chatBoard";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
@@ -36,6 +36,9 @@ const TIP_MS = 7_000;
 const MAX_PLIES = 300;
 // Distinct voted moves judged per round for the troll filter; more would hold up the engine.
 const JUDGE_CAP = 6;
+// Caps on gift boosts, in chat moves, so one big gifter cannot own the stream.
+const VOTES_CAP = 30;
+const SIGHT_CAP = 15;
 
 export type Phase = "vote" | "bot" | "over";
 
@@ -74,6 +77,8 @@ export interface ChatView {
   leaders: Leader[];
   /** A short pop-up line while it shows, else null. */
   tip: string | null;
+  /** Gift boosts: screen names whose vote counts 3x, and the engine view (best moves, chat moves left). */
+  boosts: { voters: string[]; sight: { by: string; left: number; moves: { uci: string; san: string }[] } | null };
   /** Viewers with the most points this stream and this week (kept in localStorage, `BOARD_KEY`). */
   stream: Leader[];
   week: Leader[];
@@ -116,7 +121,7 @@ export interface ChatGameOptions {
   onChange: (v: ChatView) => void;
 }
 
-export function startChatGame(opts: ChatGameOptions): { chat: (user: string, name: string, text: string) => void; likes: (total: number) => void; fen: () => string; reset: () => void; stop: () => void } {
+export function startChatGame(opts: ChatGameOptions): { chat: (user: string, name: string, text: string) => void; gift: (user: string, name: string, diamonds: number) => void; likes: (total: number) => void; fen: () => string; reset: () => void; stop: () => void } {
   let saved = load();
   let chess = new Chess();
   let history: PlayedMove[] = [];
@@ -147,6 +152,12 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   };
   let tip: string | null = null;
   let tips = 0;
+  // Gift boosts (chat moves left), kept across games: a gift bought moves, not one game.
+  // shortcut: in memory only, a page reload mid-stream drops running boosts; persist them if reloads happen live.
+  const boosted = new Map<string, number>();
+  let sight: { by: string; left: number } | null = null;
+  let sightMoves: { uci: string; san: string }[] = [];
+  const weight = (u: string) => (boosted.has(u) ? VOTE_WEIGHT : 1);
   let say: string | null = null;
   let hero: Hero | null = null;
   let chatWp: number | null = null;
@@ -177,7 +188,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       phase,
       left: phase === "vote" ? Math.max(0, deadline - Date.now()) : 0,
       windowMs: extended ? EXTEND_MS : opts.windowMs,
-      votes: tally(votes),
+      votes: tally(votes, weight),
       voters: votes.size,
       chatColor: chatColor(),
       level: saved.level,
@@ -191,11 +202,31 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       result,
       leaders: ranking(gamePts, names, 5),
       tip,
+      boosts: { voters: [...boosted.keys()].map((u) => screenName(names.get(u) ?? u) ?? "").filter(Boolean).slice(0, 3), sight: sight && { ...sight, moves: sightMoves } },
       stream: streamTop(board, 5),
       week: weekTop(board, 5),
       regulars: regulars(board, 5),
       newLeader,
     });
+  };
+
+  // The engine's top 3 for the vote that runs now; the same search judges the chat's move later.
+  const loadSight = () => {
+    const fen = chess.fen();
+    void positionLines(fen, JUDGE.multiPv, JUDGE).then((lines) => {
+      if (fen !== chess.fen() || phase !== "vote" || !sight) return;
+      sightMoves = lines
+        .slice(0, 3)
+        .filter((l) => l.pv[0])
+        .map((l) => ({ uci: l.pv[0], san: new Chess(fen).move({ from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4), promotion: l.pv[0][4] }).san }));
+      emit();
+    });
+  };
+  // Boosts run down by one per chat move.
+  const spendBoosts = () => {
+    for (const [u, n] of boosted) n > 1 ? boosted.set(u, n - 1) : boosted.delete(u);
+    sight = sight && sight.left > 1 ? { ...sight, left: sight.left - 1 } : null;
+    sightMoves = [];
   };
 
   const play = (uci: string, by: "me" | "opp") => {
@@ -248,13 +279,15 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     roundCls = new Map();
     extended = false;
     deadline = Date.now() + opts.windowMs;
+    sightMoves = [];
     // Searched while the chat votes: the same lines judge the chat's move afterwards.
-    void positionLines(chess.fen(), JUDGE.multiPv, JUDGE);
+    if (sight) loadSight();
+    else void positionLines(chess.fen(), JUDGE.multiPv, JUDGE);
     emit();
   };
 
   const closeVote = async () => {
-    const t = tally(votes);
+    const t = tally(votes, weight);
     if (!t.length && !extended) {
       extended = true;
       deadline = Date.now() + EXTEND_MS;
@@ -288,9 +321,10 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       uci = lines[0]?.pv[0] && legal.some((m) => uciOf(m) === lines[0].pv[0]) ? lines[0].pv[0] : uciOf(legal[Math.floor(Math.random() * legal.length)]);
     }
     const san = play(uci, "me");
+    spendBoosts();
     addChatMove(board);
     saveBoard();
-    const stat: ChatMoveStat = { san, cls: null, votes: t.reduce((n, x) => n + x.count, 0) };
+    const stat: ChatMoveStat = { san, cls: null, votes: votes.size };
     chatMoves.push(stat);
     for (const u of votes.keys()) gameVoters.add(u);
     const played = history[history.length - 1];
@@ -417,6 +451,18 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
         void judgeTried(fenBefore, uci, after.fen(), JUDGE.multiPv, JUDGE).then((m) => {
           if (cls === roundCls && m?.classification) cls.set(uci, m.classification);
         }).catch(() => undefined);
+      }
+      emit();
+    },
+    /** A gift: the sender's vote counts 3x, big ones show everyone the engine's best moves. Never changes a cast vote. */
+    gift(user, name, diamonds) {
+      const b = giftBoost(diamonds);
+      names.set(user, name);
+      boosted.set(user, addMoves(boosted.get(user) ?? 0, b.votes, VOTES_CAP));
+      if (b.sight) {
+        const fresh = !sight;
+        sight = { by: screenName(name) ?? "a viewer", left: addMoves(sight?.left ?? 0, b.sight, SIGHT_CAP) };
+        if (fresh && phase === "vote") loadSight();
       }
       emit();
     },

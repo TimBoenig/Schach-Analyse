@@ -1,5 +1,6 @@
 // EndGameKing "Chat vs Bot": reads the chat of a TikTok LIVE and passes it to
-// the board page through the room code shown on endgameking.com/#/stream.
+// the board page through the room code shown on endgameking.com/#/stream,
+// together with likes, follows and gifts (gifts set off an effect on the board).
 // Run: node tiktok-bridge.mjs <tiktok-name> <room> <supabase-url> <key>
 // Lines typed into this window go to the board as votes from "host".
 //
@@ -23,6 +24,25 @@ export function readLikes(d) {
   return Number.isFinite(total) && total > 0 ? total : null;
 }
 
+// Gifts (2.x: d.gift.{name,diamondCount,type}; 1.x: d.giftDetails.{giftName,diamondCount,giftType}).
+// A combo gift (type 1, e.g. Rose) sends one message per tap while the streak runs, with a growing
+// repeatCount, and a last one with repeatEnd set: only that last one counts. Other gifts come once.
+// Returns null while a streak still runs, for old messages TikTok replays after a reconnect, or junk.
+export function readGift(d, now = Date.now()) {
+  const g = d?.gift ?? d?.giftDetails ?? {};
+  const combo = Number(g.type ?? g.giftType) === 1;
+  if (combo && !Number(d?.repeatEnd)) return null;
+  let t = Number(d?.common?.createTime);
+  if (t > 0 && t < 1e12) t *= 1000;
+  if (t > 0 && now - t > 60_000) return null;
+  const user = handle(d?.user);
+  const count = Math.max(1, Math.floor(Number(d?.repeatCount) || 1));
+  const each = Number(g.diamondCount);
+  if (!user || !(each > 0)) return null;
+  const id = String(d?.common?.msgId || `${user}:${d?.groupId ?? ""}:${d?.giftId ?? g.id ?? ""}:${count}`);
+  return { id, user, name: d.user.nickname || user, gift: String(g.name || g.giftName || "Gift").slice(0, 40), count, diamonds: each * count };
+}
+
 if (process.argv[2] === "--selftest") {
   const { deepStrictEqual: eq } = await import("node:assert");
   eq(readChat({ content: "e4", user: { displayId: "max_1", nickname: "Max", id: "7" } }), { user: "max_1", name: "Max", text: "e4" });
@@ -32,6 +52,13 @@ if (process.argv[2] === "--selftest") {
   eq(readLikes({ total: "42" }), 42);
   eq(readLikes({ totalLikeCount: 5 }), 5);
   eq(readLikes({ total: "" }), null);
+  const rose = (end, n) => ({ common: { msgId: `m${n}` }, user: { displayId: "anna", nickname: "Anna" }, repeatCount: n, repeatEnd: end, gift: { name: "Rose", diamondCount: 1, type: 1 } });
+  eq(readGift(rose(0, 3)), null);
+  eq(readGift(rose(1, 5)), { id: "m5", user: "anna", name: "Anna", gift: "Rose", count: 5, diamonds: 5 });
+  eq(readGift({ common: { msgId: "u1", createTime: "1700000000000" }, user: { displayId: "b" }, repeatCount: 1, repeatEnd: 0, gift: { name: "Universe", diamondCount: 44999, type: 2 } }, 1700000005000), { id: "u1", user: "b", name: "b", gift: "Universe", count: 1, diamonds: 44999 });
+  eq(readGift({ common: { msgId: "old", createTime: "1700000000" }, user: { displayId: "b" }, gift: { name: "Lion", diamondCount: 29999, type: 2 } }, 1700000000000 + 120_000), null);
+  eq(readGift({ user: { uniqueId: "c" }, giftId: 5655, repeatCount: 2, repeatEnd: true, giftDetails: { giftName: "Rose", diamondCount: 1, giftType: 1 } }), { id: "c::5655:2", user: "c", name: "c", gift: "Rose", count: 2, diamonds: 2 });
+  eq(readGift({ user: { displayId: "d" }, gift: { name: "X" } }), null);
   console.log("selftest ok");
   process.exit(0);
 }
@@ -98,6 +125,15 @@ tiktok.on(WebcastEvent.CHAT, (d) => {
 tiktok.on(WebcastEvent.LIKE, (d) => {
   const total = readLikes(d);
   if (total !== null) send({ type: "likes", total });
+});
+const giftsSeen = new Set();
+tiktok.on(WebcastEvent.GIFT, (d) => {
+  const g = readGift(d);
+  if (!g || giftsSeen.has(g.id)) return;
+  giftsSeen.add(g.id);
+  if (giftsSeen.size > 5000) giftsSeen.clear();
+  console.log(`Gift ${g.name}: ${g.count}x ${g.gift} (${g.diamonds} diamonds)`);
+  send({ type: "gift", ...g });
 });
 tiktok.on(WebcastEvent.FOLLOW, (d) => {
   const n = d.user?.nickname || handle(d.user);

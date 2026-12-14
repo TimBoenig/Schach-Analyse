@@ -9,16 +9,20 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { listenRoom, relayAvailable, roomSender, validRoom, type RelayEvent } from "../../app/chatRelay";
 import { BRAND_DOMAIN } from "../../brand";
 import { botById } from "../../domain/bots/roster";
-import { exampleMoves, LADDER, RESIGN, screenName, VERDICT_TEXT } from "../../domain/chatPlay";
+import { boostText, exampleMoves, firstGift, giftTier, LADDER, queueGift, RESIGN, screenName, VERDICT_TEXT, type Gift } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
 import { badgeFor, CLASS_COLOR } from "../labels";
 import { startChatGame, type ChatView } from "./chatGame";
+import { playSfx } from "./chatSound";
 import { useChatVoice } from "./chatVoice";
 import { logoSrc } from "./parts";
 
 const PIECE_FILE = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" } as const;
 /** How long the round intro covers the stage. */
 const INTRO_MS = 3600;
+// How long each gift tier holds the screen; gifts play one after another.
+const GIFT_MS = [0, 2500, 3000, 4000, 6500];
+const GIFT_SFX = [null, "pop", "good", "leader", "win"] as const;
 const W = 1080;
 const H = 1920;
 /** Like goals in order; reaching one shows the evaluation bar for the rest of the stream. */
@@ -70,6 +74,9 @@ export function ChatPlay({ query }: { query: string }) {
   const [follow, setFollow] = useState<{ name: string; id: number } | null>(null);
   const [evalOn, setEvalOn] = useState(false);
   const [intro, setIntro] = useState<number | null>(null);
+  const [gifts, setGifts] = useState<Gift[]>([]);
+  const seenGifts = useRef(new Set<string>());
+  const giftsPlayed = useRef(0);
   const [crown, setCrown] = useState<{ name: string; id: number } | null>(null);
   const [page, setPage] = useState(0);
   const game = useRef<ReturnType<typeof startChatGame> | null>(null);
@@ -88,10 +95,17 @@ export function ChatPlay({ query }: { query: string }) {
       else if (e.type === "follow") {
         const name = screenName(String(e.name));
         if (name) setFollow({ name, id: Date.now() });
+      } else if (e.type === "gift") {
+        const name = screenName(e.name);
+        if (!name || !firstGift(seenGifts.current, e.id)) return;
+        // The boost: this viewer's votes weigh more (cast votes stay as they are), big gifts show the best moves.
+        g.gift(e.user, name, e.diamonds);
+        const { type: _t, ...gift } = e;
+        setGifts((q) => queueGift(q, { ...gift, name, gift: screenName(e.gift) ?? "Gift" }));
       } else if (e.type === "bridge") setBridge({ on: Boolean(e.on), at: Date.now() });
     };
     const stopRoom = cfg.room ? listenRoom(cfg.room, onEvent, setOnline) : () => undefined;
-    const stopDemo = cfg.demo ? startDemoChat(g) : () => undefined;
+    const stopDemo = cfg.demo ? startDemoChat(g, onEvent) : () => undefined;
     // Ctrl+Shift+R starts the ladder from the first bot again (for the streamer, not the viewers).
     const onKey = (ev: KeyboardEvent) => {
       if (ev.ctrlKey && ev.shiftKey && ev.key.toLowerCase() === "r") {
@@ -114,6 +128,16 @@ export function ChatPlay({ query }: { query: string }) {
     return () => window.clearTimeout(id);
   }, [follow]);
 
+  const gift = gifts[0];
+  useEffect(() => {
+    if (!gift) return;
+    giftsPlayed.current++;
+    const sfx = GIFT_SFX[giftTier(gift.diamonds)];
+    if (sfx) playSfx(sfx);
+    const id = window.setTimeout(() => setGifts((q) => q.slice(1)), GIFT_MS[giftTier(gift.diamonds)]);
+    return () => window.clearTimeout(id);
+  }, [gift]);
+  const tier = gift ? giftTier(gift.diamonds) : 0;
   useEffect(() => {
     const id = window.setInterval(() => setPage((p) => p + 1), BOARD_PAGE_MS);
     return () => window.clearInterval(id);
@@ -133,7 +157,12 @@ export function ChatPlay({ query }: { query: string }) {
 
   // The board shows from the chat's side.
   const flip = view?.chatColor === "black";
-  const arrows: Arrow[] = view && view.phase === "vote" ? view.votes.filter((v) => v.uci !== RESIGN).slice(0, 3).map((v, i) => ({ from: v.uci.slice(0, 2), to: v.uci.slice(2, 4), kind: (["best", "hint", "engine2"] as const)[i] })) : [];
+  const sight = view?.phase === "vote" ? view.boosts.sight : null;
+  // A gifted engine view replaces the vote arrows with the engine's top 3.
+  const arrows: Arrow[] = sight?.moves.length
+    ? sight.moves.map((m, i) => ({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), kind: (["best", "engine2", "hint"] as const)[i] }))
+    : view && view.phase === "vote"
+      ? view.votes.filter((v) => v.uci !== RESIGN).slice(0, 3).map((v, i) => ({ from: v.uci.slice(0, 2), to: v.uci.slice(2, 4), kind: (["best", "hint", "engine2"] as const)[i] })) : [];
   // The bridge on the PC reports every 10 s; silence or "not connected to TikTok" shows a hint for the streamer.
   // The verdict badge sits on the chat's move until the bot answers; the stamp plays once per chat move.
   const verdict = view?.verdict && view.verdict.ply >= view.sans.length - 2 ? view.verdict : null;
@@ -228,7 +257,8 @@ export function ChatPlay({ query }: { query: string }) {
               )}
             </section>
 
-            <div class="cp-board">
+            {/* Two equal shake animations, swapped per gift, so back-to-back gifts shake again. */}
+            <div class="cp-board" style={tier >= 2 ? { animation: `cp-shake-${giftsPlayed.current % 2} ${tier === 2 ? 0.5 : 0.8}s ease-out ${tier === 4 ? 3 : 1}` } : undefined}>
               {evalOn && view.chatWp !== null && !view.result && (
                 <div class="cp-evalv" aria-hidden="true">
                   <i style={{ height: `${Math.round(view.chatWp * 100)}%` }} />
@@ -287,7 +317,16 @@ export function ChatPlay({ query }: { query: string }) {
               const tb = tables[page % tables.length];
               return (
                 <div class="cp-lb" key={tb.title}>
-                  <span class="cp-lb-title">{tb.title}</span>
+                  <span class="cp-lb-title">
+                    {tb.title}
+                    {view.boosts.sight ? (
+                      <em class="cp-boost sight">
+                        Best moves shown: {view.boosts.sight.left} more, from {view.boosts.sight.by}
+                      </em>
+                    ) : (
+                      view.boosts.voters.length > 0 && <em class="cp-boost">3x vote: {view.boosts.voters.join(", ")}</em>
+                    )}
+                  </span>
                   {[0, 1, 2, 3, 4].map((i) => {
                     const l = tb.rows[i];
                     return (
@@ -325,6 +364,31 @@ export function ChatPlay({ query }: { query: string }) {
                   <i>2</i>
                   <i>1</i>
                   <i>GO!</i>
+                </div>
+              </div>
+            )}
+
+            {gift && (
+              <div class={`cp-gift t${tier}`} key={gift.id} aria-hidden="true">
+                {tier >= 3 && <div class="cp-gift-flash" />}
+                {tier === 4 &&
+                  Array.from({ length: 28 }, (_, i) => (
+                    <i
+                      key={i}
+                      class="cp-gift-rain"
+                      style={{
+                        left: `${(i * 37) % 100}%`,
+                        animationDelay: `${((i * 7) % 20) / 10}s`,
+                        backgroundImage: `url(/pieces/${i % 2 ? "white" : "black"}-${Object.values(PIECE_FILE)[i % 6]}.svg)`,
+                      }}
+                    />
+                  ))}
+                <div class="cp-gift-card">
+                  <span>
+                    <b>{gift.name}</b> sent {gift.count > 1 ? `${gift.count}x ` : ""}
+                    {gift.gift}
+                  </span>
+                  <small>{boostText(gift.diamonds)}</small>
                 </div>
               </div>
             )}
@@ -369,8 +433,11 @@ export function ChatPlay({ query }: { query: string }) {
 const DEMO_NAMES = ["knightrider", "pawnstorm", "queenie", "rookie_42", "castle_king", "blitzfan", "endgamer", "e4_enjoyer", "gambit_guy", "tactics_tom", "chesslover", "mate_in_2"];
 
 /** Fake chat for the preview: a dozen viewers vote, mostly for the first of three candidate moves. */
-function startDemoChat(g: { chat: (user: string, name: string, text: string) => void; fen: () => string }): () => void {
+const DEMO_GIFTS: [string, number][] = [["Rose", 1], ["Doughnut", 30], ["Corgi", 299], ["Universe", 44999]];
+
+function startDemoChat(g: { chat: (user: string, name: string, text: string) => void; fen: () => string }, onEvent: (e: RelayEvent) => void): () => void {
   let fen = "";
+  let tick = 0;
   let picks: string[] = [];
   const id = window.setInterval(() => {
     if (g.fen() !== fen) {
@@ -383,6 +450,11 @@ function startDemoChat(g: { chat: (user: string, name: string, text: string) => 
     if (!picks.length) return;
     const n = Math.floor(Math.random() * DEMO_NAMES.length);
     g.chat(`demo${n}`, DEMO_NAMES[n], picks[Math.floor(Math.random() * Math.random() * picks.length)]);
+    // Every ~11 s a demo gift, cycling through the four tiers.
+    if (++tick % 12 === 0) {
+      const [gift, diamonds] = DEMO_GIFTS[(tick / 12) % DEMO_GIFTS.length];
+      onEvent({ type: "gift", id: `demo-${tick}`, user: `demo${n}`, name: DEMO_NAMES[n], gift, count: 1, diamonds });
+    }
   }, 900);
   return () => window.clearInterval(id);
 }
