@@ -616,3 +616,64 @@ button.liga-row:hover,
     animation: none;
   }
 }
+
+/* Light theme: the own lane and tug in the dark accent green (the CTA is black
+   there and read as a grey bar), gold and the flame dark enough for white cards. */
+.liga-lane.tone-me,
+.liga-tug .tone-me,
+.liga-chart .tone-me,
+.liga-legend .tone-me {
+  --tone: var(--accent);
+}
+:root[data-theme="light"] {
+  --liga-gold: #b08400;
+  --liga-flame: #c2620f;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --liga-gold: #b08400;
+    --liga-flame: #c2620f;
+  }
+}
+.liga-flame {
+  color: var(--liga-flame, #ff9a3d);
+}
+.liga-crown,
+.liga-stars .on {
+  color: var(--liga-gold, #f2c94c);
+}
+
+/* Someone passed the user since the last look. */
+.card.liga-passed {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  border-left: 3px solid var(--loss);
+}
+.liga-passed .liga-name {
+  flex: 1;
+}
+.liga-few {
+  margin: 8px 0 0;
+}
+
+/* The dot on the league's icon: someone passed the user. */
+.side-status.liga-dot {
+  background: var(--loss);
+  animation: none;
+}
+
+/* The league notice can hold a long name: it wraps instead of pushing its buttons off screen. */
+.update-notice.liga-notice {
+  width: max-content;
+  border-radius: 20px;
+}
+.liga-notice .update-notice-text {
+  min-width: 0;
+  white-space: normal;
+}
+.liga-notice .update-notice-go {
+  flex: none;
+}

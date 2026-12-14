@@ -1,13 +1,15 @@
 // The league: this week's table among friends, the season and what happened.
 // The landing page of the players area and the card on the start page.
 import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
+import { readMark, seenLiga } from "../../app/ligaNews";
 import { type Account, pictureAccount } from "../../app/avatars";
 import { statsFormat } from "../../domain/analysisDepth";
 import { trFilter } from "../../domain/i18n";
 import { PAGE_PERIODS } from "../../domain/periods";
 import {
+  aheadOf,
   comparisonPeriod,
   directRecord,
   DUEL_FACTOR,
@@ -21,6 +23,8 @@ import {
   ligaTable,
   ligaTicker,
   type Medals,
+  neighbours,
+  passedBy,
   perfectWeeks,
   playerStrength,
   playerUsernames,
@@ -45,8 +49,9 @@ import {
 } from "../../domain/players";
 import type { StoredGame } from "../../domain/types";
 import { locale, t } from "../../i18n";
-import { IconCheck, IconCrown, IconFlame, IconStar, IconSwords } from "../icons";
+import { IconCheck, IconCrown, IconFlame, IconPlus, IconStar, IconSwords } from "../icons";
 import { Hero, HeroStat, WdlBar } from "../kit";
+import { ShellContext } from "../Layout";
 import { navigate } from "../router";
 import { useBulletPrefs } from "../useAnalysisPrefs";
 import { Avatar, plural, RefreshAll, toneOf } from "./common";
@@ -55,6 +60,10 @@ import { WeekWrap } from "./LigaWrap";
 
 // The ticker is for a glance: the newest events only.
 const TICKER_MAX = 8;
+/** How often an open league page reads the clock again. */
+const CLOCK_MS = 5 * 60 * 1000;
+/** Below this many friends the page asks for more: a race of two is soon decided. */
+const FEW_FRIENDS = 3;
 
 /** Liga-Punkte are whole numbers, e.g. "42". */
 export const pts = (x: number) => String(Math.round(x));
@@ -78,8 +87,13 @@ export function useLiga(players: TrackedPlayer[], games: StoredGame[], me: strin
     () => ligaPlayers([{ id: "ich", name: t("Du"), is_me: true, usernames: me }, ...friends.map((p) => ({ id: p.id, name: p.name, is_me: false, usernames: playerUsernames(p) }))], games),
     [friends, games, me],
   );
-  // The clock is read when the games change: a page left open over Sunday midnight moves on with the next game.
-  const now = useMemo(() => Date.now() / 1000, [league]);
+  // The clock is read when the games change and every few minutes, so a page kept open moves into the new week.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((x) => x + 1), CLOCK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  const now = useMemo(() => Date.now() / 1000, [league, tick]);
   const week = useMemo(() => ligaTable(league, weekStartOf(now), weekEndOf(now)), [league, now]);
   const honors = useMemo((): Honors => ({ ...ligaMedals(league, now), flames: new Map(league.map((p) => [p.id, playStreak(p, now)])) }), [league, now]);
   const mePic = useMemo(() => myAccount(games, me), [games, me]);
@@ -95,18 +109,17 @@ export interface Honors {
 
 /** Where the user stands in a table: the headline and the gaps to the neighbours. */
 export function standing(rows: LigaRow[]): { title: string; sub: string } {
-  const mine = rows.find((r) => r.is_me);
   const placed = rows.filter((r) => r.rank !== null);
+  const { mine, above, below, level } = neighbours(rows);
   if (!mine || mine.rank === null) {
     return { title: t("Deine erste Partie bringt dich ins Rennen"), sub: placed[0] ? t("{name} führt mit {points} Punkten.", { name: placed[0].name, points: pts(placed[0].points) }) : t("Bisher hat noch niemand gespielt.") };
   }
-  const i = placed.indexOf(mine);
-  const above = placed[i - 1];
-  const below = placed[i + 1];
   return {
     title: t("Platz {rank} von {n}", { rank: mine.rank, n: placed.length }),
     sub: [
-      above ? t("{gap} Punkte hinter {name}", { gap: pts(above.points - mine.points), name: above.name }) : below ? t("Du führst") : t("Bisher hast nur du gespielt"),
+      above ? t("{gap} Punkte hinter {name}", { gap: pts(above.points - mine.points), name: above.name }) : "",
+      level.length ? t("gleichauf mit {name}", { name: level.map((r) => r.name).join(", ") }) : "",
+      !above && !level.length ? (below ? t("Du führst") : t("Bisher hast nur du gespielt")) : "",
       below ? t("{gap} vor {name}", { gap: pts(mine.points - below.points), name: below.name }) : "",
     ]
       .filter(Boolean)
@@ -315,18 +328,23 @@ function gameReason(g: LigaGame): string {
 
 /** The one thing to do next: the gap to the player ahead and what closes it. */
 function nextStep(week: LigaRow[], me: LigaPlayer | undefined, now: number): string {
-  const placed = week.filter((r) => r.rank !== null);
-  const mine = placed.find((r) => r.is_me);
+  const { mine, above, below, level } = neighbours(week);
   if (!mine || !me) return t("Jeder Sieg bringt Punkte, eine Niederlage kostet nichts.");
-  const i = placed.indexOf(mine);
-  const above = placed[i - 1];
-  const below = placed[i + 1];
+  if (!above && level.length) return t("Gleichauf an der Spitze mit {name}. Der nächste Sieg bringt dich allein nach vorn.", { name: level[0].name });
   if (!above) return below ? t("Du führst mit {gap} Punkten vor {name}. Jeder Sieg baut den Vorsprung aus.", { gap: pts(mine.points - below.points), name: below.name }) : t("Du bist als Erster im Rennen. Leg vor, bevor die anderen spielen.");
   const gap = above.points - mine.points;
   const gain = winGain(me, now);
   if (!gain) return t("Noch {gap} Punkte bis {name}. Deine {n} besten Partien stehen: Jetzt zählen nur noch Siege gegen Stärkere.", { gap: pts(gap), name: above.name, n: WEEK_BEST });
   const wins = Math.ceil((gap + 1) / gain);
   return wins === 1 ? t("Noch {gap} Punkte bis {name}. Ein Sieg gegen einen Gleichstarken reicht.", { gap: pts(gap), name: above.name }) : t("Noch {gap} Punkte bis {name}. {n} Siege gegen Gleichstarke bringen dich vorbei.", { gap: pts(gap), name: above.name, n: wins });
+}
+
+/** The line the invite link travels with: where the user stands makes the challenge. */
+function invitePitch(week: LigaRow[]): string {
+  const { mine, above } = neighbours(week);
+  if (!mine || mine.rank === null) return t("Komm in meine Schach-Liga: jeder Sieg bringt Punkte, Niederlagen kosten nichts.");
+  if (mine.rank === 1) return t("Ich führe unsere Schach-Liga mit {points} Punkten. Hol mich ein:", { points: pts(mine.points) });
+  return t("Ich bin Platz {rank} in unserer Schach-Liga, {gap} Punkte hinter {name}. Komm dazu:", { rank: mine.rank, gap: pts((above?.points ?? mine.points) - mine.points), name: above?.name ?? "" });
 }
 
 const VISIT_KEY = "schach.liga.visit";
@@ -448,8 +466,19 @@ function WeekChart({ league, players, now }: { league: LigaPlayer[]; players: Tr
 
 type View = "week" | "season" | "strength";
 
-export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[] }) {
+export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer[]; games: StoredGame[]; me: string[]; onAdd: () => void }) {
   const { friends, league, now, week, honors, mePic } = useLiga(players, games, me);
+  // Who passed the user since their last look, worked out each time the page comes on screen; then this look is the new mark.
+  const { active } = useContext(ShellContext);
+  const [passed, setPassed] = useState<LigaRow[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    const mark = readMark();
+    const thisWeek = weekStartOf(now);
+    setPassed(mark && mark.week === thisWeek ? passedBy(week, mark.ahead) : []);
+    seenLiga({ week: thisWeek, ahead: aheadOf(week) });
+    // Only a new visit (or a new week) asks again; points coming in while the page is open show in the table itself.
+  }, [active, weekStartOf(now)]);
   const [view, setView] = useState<View>("week");
   const [rules, setRules] = useState(() => !stored(RULES_KEY));
   // The visit before this one: what came after it is news. This visit is noted once the page stands.
@@ -519,6 +548,19 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
         <Podium rows={week} players={players} mePic={mePic} honors={honors} />
       </Hero>
 
+      {passed.length > 0 && mine && (
+        <section class="card tile span-12 liga-passed" role="status">
+          <Avatar name={passed[0].name} tone={toneOf(players, passed[0].id)} size="md" pic={picOf(passed[0].id)} />
+          <span class="liga-name">
+            <strong>{passed.length === 1 ? t("{name} hat dich überholt", { name: passed[0].name }) : t("{name} und {n} weitere haben dich überholt", { name: passed[0].name, n: passed.length - 1 })}</strong>
+            <span class="muted small">{t("Dir fehlen {gap} Punkte. Hol sie dir zurück.", { gap: pts(passed[passed.length - 1].points - mine.points) })}</span>
+          </span>
+          <button class="btn small" onClick={() => setPassed([])}>
+            {t("Ok")}
+          </button>
+        </section>
+      )}
+
       {rules && (
         <Rules
           onClose={() => {
@@ -574,9 +616,13 @@ export function LigaPage({ players, games, me }: { players: TrackedPlayer[]; gam
               {t("So geht's")}
             </button>
           )}
-          <InviteButton players={players} games={games} me={me} />
+          <button class="btn small" onClick={onAdd}>
+            <IconPlus /> {t("Freund hinzufügen")}
+          </button>
+          <InviteButton players={players} games={games} me={me} pitch={invitePitch(week)} />
           <RefreshAll players={friends} label={t("Jetzt aktualisieren")} />
         </div>
+        {friends.length < FEW_FRIENDS && <p class="faint small liga-few">{t("Zu zweit ist das Rennen schnell entschieden. Lade noch ein paar Freunde ein, dann wird es eng.")}</p>}
       </section>
 
       <div class="span-5 liga-side">

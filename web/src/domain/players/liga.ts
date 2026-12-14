@@ -11,9 +11,11 @@
 //
 // The rules are the same for everyone and ignore personal settings (two people
 // with the same games and league see the same table): games with a clock against
-// humans, standard chess, no Bullet. Weeks run Monday to Sunday and seasons are
+// humans, standard chess, no Bullet and no Daily (a correspondence game runs
+// for weeks, so it cannot race in one). Weeks run Monday to Sunday and seasons are
 // calendar months, both in the device's local time.
 
+import { platformGameKey } from "../gameKey";
 import { isBotGame } from "../metrics/bots";
 import { filterGames } from "../metrics/filters";
 import { outcomeFor, type RawGame } from "../metrics/models";
@@ -37,6 +39,8 @@ export const LEVEL_DAYS = 90;
 export const STREAK_MIN = 3;
 
 const DAY_S = 86400;
+/** The header the Chess.com import adds to unrated games (api/import.ts). */
+const UNRATED = /\[Rated "false"\]/;
 
 export interface LigaGame {
   id: string;
@@ -112,6 +116,8 @@ export function seasonOf(at: number): { from: number; to: number } {
 /** Every league game of one player, oldest first, each with its points. `friends`: the other members' usernames in lower case. */
 export function ligaGames(games: RawGame[], usernames: string[], friends: ReadonlySet<string> = new Set()): LigaGame[] {
   const rows: (LigaGame & { opp: number; own: number | null })[] = [];
+  // The same platform game can be stored twice (imported once by each player, or synced from another device): it counts once.
+  const seen = new Set<string>();
   for (const [g, color] of filterGames(games, usernames)) {
     const outcome = outcomeFor(g.result, color);
     const at = parseFinishedAt(g);
@@ -120,10 +126,13 @@ export function ligaGames(games: RawGame[], usernames: string[], friends: Readon
     const speed = speedOf(g);
     const source = String(g.source || "file").toLowerCase();
     const opponent = String((color === "white" ? g.black : g.white) ?? "");
-    // shortcut: only Lichess names casual games (in the event); Chess.com's PGN does not say, so its
-    // unrated games count. Upgrade when the import keeps the API's `rated` flag.
-    if (!outcome || at === null || !(rating > 0) || isBotGame(g, color) || /casual/i.test(String(g.event ?? ""))) continue;
-    if (!hasRatingPool(speed) || /bullet|chess960|other/i.test(speed)) continue;
+    // Lichess names casual games in the event; the Chess.com import marks them with a Rated "false" header
+    // (games imported before that mark came in still count).
+    if (!outcome || at === null || !(rating > 0) || isBotGame(g, color) || /casual/i.test(String(g.event ?? "")) || UNRATED.test(String(g.pgn ?? ""))) continue;
+    if (!hasRatingPool(speed) || /bullet|chess960|other|daily/i.test(speed)) continue;
+    const key = platformGameKey({ source: String(g.source ?? ""), pgn: String(g.pgn ?? "") }) ?? String(g.id ?? "");
+    if (key && seen.has(key)) continue;
+    seen.add(key);
     rows.push({
       id: String(g.id ?? ""),
       at,
@@ -190,6 +199,36 @@ export function ligaTable(players: LigaPlayer[], from: number, to: number): Liga
   });
   return rows;
 }
+
+/**
+ * The user's neighbours in a table: the closest player with more points, the
+ * closest with fewer, and those level on points. Rows that share a place are
+ * listed in no meaningful order, so "ahead" goes by points, not by position.
+ */
+export function neighbours(rows: LigaRow[]): { mine: LigaRow | undefined; above: LigaRow | undefined; below: LigaRow | undefined; level: LigaRow[] } {
+  const placed = rows.filter((r) => r.rank !== null);
+  const mine = placed.find((r) => r.is_me);
+  if (!mine) return { mine, above: undefined, below: undefined, level: [] };
+  return {
+    mine,
+    above: placed.filter((r) => r.points > mine.points).at(-1),
+    below: placed.find((r) => r.points < mine.points),
+    level: placed.filter((r) => r !== mine && r.points === mine.points),
+  };
+}
+
+/** Who is ahead of the user now and was not in `before` (the ids ahead at the last look): they passed the user. */
+export function passedBy(rows: LigaRow[], before: readonly string[]): LigaRow[] {
+  const mine = rows.find((r) => r.is_me);
+  if (!mine || mine.rank === null) return [];
+  return rows.filter((r) => r.rank !== null && r.points > mine.points && !before.includes(r.id));
+}
+
+/** The ids ahead of the user in a table: what passedBy compares against next time. */
+export const aheadOf = (rows: LigaRow[]): string[] => {
+  const mine = rows.find((r) => r.is_me);
+  return mine && mine.rank !== null ? rows.filter((r) => r.rank !== null && r.points > mine.points).map((r) => r.id) : [];
+};
 
 // ---------- ticker ----------
 
