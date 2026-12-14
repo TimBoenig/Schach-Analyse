@@ -5,14 +5,15 @@
 //   npm run social -- refresh          renew the Threads token, check the Instagram token
 //   npm run social -- meta-setup --user-token <token>   one-time: print Instagram page token + account id
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { EN } from "../src/i18n/enAll";
 import { setLangNow } from "../src/i18n";
 import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
 import { fetchNews, newsDraft, newsKey, withPhotos } from "./news";
-import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, PLATFORMS, puzzleDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
+import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, nextReel, PLATFORMS, puzzleDraft, reelDraft, trapDraft, type Draft, type History, type LichessPuzzle, type Platform } from "./content";
 import { startEngine } from "./engine";
 import { checkInstagram, enabledPlatforms, metaSetup, publish, refreshThreadsToken, type Outgoing } from "./platforms";
 import { APPROVED, autoTarget, FAILED, GitHub, historyFrom, issueBody, LABEL, parseIssue, parsePosted, POSTED, postedMarker, slotDue, type Issue } from "./queue";
@@ -76,6 +77,11 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
     const lichess = await easyPuzzle(taken());
     const source = lichess ? lichessSource(lichess) : TRAP_LIBRARY.filter((l) => l.kind === "classic" && l.key).map(classicSource).find((s) => !taken().has(s.key) && s.solution.length <= 5);
     if (source) drafts.push(await puzzleDraft(source, engine.evaluate, recent(), promo()));
+    // Every other day a reel: one of the 3D promo videos, rendered in this run (SOCIAL_REELS=0 switches them off).
+    if (count >= 2 && env.SOCIAL_REELS !== "0" && !history.formats.slice(0, 2).includes("reel")) {
+      const r = nextReel({ ...history, keys: taken() });
+      drafts.push(reelDraft(r.recipe, r.seed, recent()));
+    }
     // Slot 2: current chess news when there is something fresh, at most every third draft.
     if (count >= 2 && !history.formats.slice(0, 3).includes("news")) {
       const news = (await fetchNews()).filter((i) => !taken().has(newsKey(i)));
@@ -96,32 +102,48 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
     engine.stop();
   }
   for (const d of drafts) {
-    const problems = checkLimits(d.posts);
+    const problems = checkLimits(d.posts, !!d.video);
     if (problems.length) throw new Error(`${d.key} breaks platform limits: ${problems.join("; ")}`);
   }
   return drafts;
 }
 
-/** Public URL of a picture in the Supabase bucket "social" (created on first use, public read). */
-async function upload(path: string, bytes: Buffer): Promise<string> {
+// Videos need more than the 5 MB the bucket first allowed for pictures; 50 MB is Supabase's free-plan cap.
+const BUCKET = { public: true, allowed_mime_types: ["image/jpeg", "video/mp4"], file_size_limit: 50_000_000 };
+
+/** Public URL of a picture or video in the Supabase bucket "social" (created on first use, public read). */
+async function upload(path: string, bytes: Buffer, type = "image/jpeg"): Promise<string> {
   const base = env.SUPABASE_URL!.replace(/\/$/, "");
   const auth = { Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: env.SUPABASE_SERVICE_ROLE_KEY! };
-  const put = () => fetch(`${base}/storage/v1/object/social/${path}`, { method: "POST", headers: { ...auth, "Content-Type": "image/jpeg", "x-upsert": "true" }, body: new Uint8Array(bytes) });
+  const json = { ...auth, "Content-Type": "application/json" };
+  const put = () => fetch(`${base}/storage/v1/object/social/${path}`, { method: "POST", headers: { ...auth, "Content-Type": type, "x-upsert": "true" }, body: new Uint8Array(bytes) });
   let res = await put();
-  if (res.status === 400 || res.status === 404) {
-    const made = await fetch(`${base}/storage/v1/bucket`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ id: "social", name: "social", public: true, allowed_mime_types: ["image/jpeg"], file_size_limit: 5_000_000 }) });
-    if (!made.ok && made.status !== 409) throw new Error(`Supabase bucket: HTTP ${made.status} ${await made.text()}`);
+  if (res.status === 400 || res.status === 404 || res.status === 413 || res.status === 415) {
+    // Missing bucket, or one made by older runs (pictures only, 5 MB): create it, else widen it.
+    const made = await fetch(`${base}/storage/v1/bucket`, { method: "POST", headers: json, body: JSON.stringify({ id: "social", name: "social", ...BUCKET }) });
+    if (made.status === 409 || made.status === 400) {
+      const widened = await fetch(`${base}/storage/v1/bucket/social`, { method: "PUT", headers: json, body: JSON.stringify(BUCKET) });
+      if (!widened.ok) throw new Error(`Supabase bucket update: HTTP ${widened.status} ${await widened.text()}`);
+    } else if (!made.ok) throw new Error(`Supabase bucket: HTTP ${made.status} ${await made.text()}`);
     res = await put();
   }
   if (!res.ok) throw new Error(`Supabase upload ${path}: HTTP ${res.status} ${await res.text()}`);
   return `${base}/storage/v1/object/public/social/${path}`;
 }
 
+/** Renders a reel with the repo's video script (needs Python, ffmpeg and Playwright; about a minute). */
+function renderReel(recipe: string, seed: number): Buffer {
+  const out = join(mkdtempSync(join(tmpdir(), "egk-reel-")), `${recipe}-${seed}.mp4`);
+  const run = spawnSync(process.platform === "win32" ? "python" : "python3", [join(__dirname, "..", "..", "scripts", "video.py"), "make", recipe, "--seed", String(seed), "--out", out], { cwd: join(__dirname, ".."), stdio: "inherit", timeout: 15 * 60_000 });
+  if (run.status !== 0) throw new Error(`reel ${recipe} (seed ${seed}) did not render (exit ${run.status ?? run.signal})`);
+  return readFileSync(out);
+}
+
 function previewHtml(drafts: { draft: Draft; files: string[] }[]): string {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const block = ({ draft, files }: { draft: Draft; files: string[] }) => `
     <section><h2>${esc(draft.title)} <small>${draft.format} · ${esc(draft.key)}</small></h2>
-    <div class="pics">${files.map((f) => `<img src="${f}">`).join("")}</div>
+    <div class="pics">${draft.video ? files.map((f) => `<video src="${f}" controls></video>`).join("") : files.map((f) => `<img src="${f}">`).join("")}</div>
     ${PLATFORMS.map((pf) => {
       const p = draft.posts[pf];
       const part = (label: string, x?: { text: string; images: number[] }) => (x ? `<h4>${label} <small>${x.images.length ? `Folien ${x.images.map((i) => i + 1).join(", ")}` : "ohne Bild"}</small></h4><pre>${esc(x.text)}</pre>` : "");
@@ -129,7 +151,7 @@ function previewHtml(drafts: { draft: Draft; files: string[] }[]): string {
     }).join("")}</section>`;
   return `<!doctype html><meta charset="utf-8"><title>Social dry run</title><style>
     body{font:15px system-ui;background:#0a0c11;color:#f1f3f8;margin:32px} small{color:#8f98aa;font-weight:400}
-    .pics{display:flex;gap:12px;overflow-x:auto}.pics img{height:420px;border-radius:12px}
+    .pics{display:flex;gap:12px;overflow-x:auto}.pics img,.pics video{height:420px;border-radius:12px}
     section{margin-bottom:56px}.pf{display:inline-block;vertical-align:top;width:340px;margin:16px 16px 0 0}
     pre{white-space:pre-wrap;background:#12151c;padding:12px;border-radius:10px;font:14px system-ui}</style>
     <h1>Social dry run</h1><p>Nichts wurde gepostet. So würden die Entwürfe als Issue aussehen.</p>${drafts.map(block).join("")}`;
@@ -157,9 +179,25 @@ async function draftCmd(): Promise<void> {
   const stamp = new Date().toISOString().slice(0, 10);
   const outDir = opt("out") ?? join(__dirname, "out", stamp);
   const done: { draft: Draft; files: string[] }[] = [];
+  const failed: string[] = [];
   try {
     for (const d of drafts) {
       const slug = d.key.replace(/[^a-z0-9]+/gi, "-");
+      let video: string | undefined;
+      if (d.video) {
+        // A reel that does not render must not cost the day's other drafts: it is reported at the end.
+        try {
+          const bytes = renderReel(d.video.recipe, d.video.seed);
+          if (dry) {
+            mkdirSync(outDir, { recursive: true });
+            writeFileSync(join(outDir, `${slug}.mp4`), bytes);
+            video = `${slug}.mp4`;
+          } else video = await upload(`${stamp}/${slug}-${Date.now()}.mp4`, bytes, "video/mp4");
+        } catch (e) {
+          failed.push(`${d.key}: ${(e as Error).message}`);
+          continue;
+        }
+      }
       const images: string[] = [];
       for (const [i, s] of d.slides.entries()) {
         const bytes = await renderer.render(s);
@@ -172,9 +210,9 @@ async function draftCmd(): Promise<void> {
           images.push(await upload(`${stamp}/${slug}-${Date.now()}-${i + 1}.jpg`, bytes));
         }
       }
-      done.push({ draft: d, files: images });
+      done.push({ draft: d, files: video ? [video] : images });
       if (gh) {
-        const issue = await gh.call<Issue>("POST", "/issues", { title: `Social: ${d.title}`, body: issueBody(d, images), labels: [LABEL], assignees: [env.SOCIAL_OWNER ?? env.GITHUB_REPOSITORY_OWNER].filter(Boolean) });
+        const issue = await gh.call<Issue>("POST", "/issues", { title: `Social: ${d.title}`, body: issueBody(d, images, video), labels: [LABEL], assignees: [env.SOCIAL_OWNER ?? env.GITHUB_REPOSITORY_OWNER].filter(Boolean) });
         console.log(`draft ${d.key}: ${issue.html_url}`);
       }
     }
@@ -186,6 +224,7 @@ async function draftCmd(): Promise<void> {
     writeFileSync(join(outDir, "drafts.json"), JSON.stringify(done.map((x) => ({ ...x.draft, files: x.files })), null, 2));
     console.log(`dry run: ${done.length} drafts in ${outDir} (open index.html)`);
   }
+  if (failed.length) throw new Error(`Entwurf nicht erstellt: ${failed.join(" | ")}`);
 }
 
 // ---------------------------------------------------------------- publish ----
@@ -200,9 +239,10 @@ async function xSpendThisMonth(gh: GitHub, posted: Issue[]): Promise<number> {
   return n * num(env.X_COST_PER_POST_USD, 0.25);
 }
 
-async function postedToday(gh: GitHub, posted: Issue[], pf: Platform): Promise<boolean> {
+/** Posted to `pf` today, counting reels and picture posts apart (Instagram shows them in different places). */
+async function postedToday(gh: GitHub, posted: Issue[], pf: Platform, reel: boolean): Promise<boolean> {
   const day = new Date().toISOString().slice(0, 10);
-  for (const i of posted.filter((p) => (p.closed_at ?? "").startsWith(day))) {
+  for (const i of posted.filter((p) => (p.closed_at ?? "").startsWith(day) && (parseIssue(p.body ?? "")?.meta.format === "reel") === reel)) {
     if ((await gh.comments(i.number)).some((c) => parsePosted(c.body)[pf])) return true;
   }
   return false;
@@ -246,7 +286,7 @@ async function publishCmd(): Promise<void> {
   }
   const parsed = parseIssue(target.body ?? "");
   if (!parsed) throw new Error(`#${target.number} has no draft data`);
-  const problems = checkLimits(parsed.posts);
+  const problems = checkLimits(parsed.posts, !!parsed.meta.video);
   if (problems.length) throw new Error(`#${target.number} breaks platform limits after editing: ${problems.join("; ")}`);
   // Never twice: the same content key posted before blocks the post.
   const twin = posted.find((i) => i.number !== target!.number && parseIssue(i.body ?? "")?.meta.key === parsed.meta.key);
@@ -263,12 +303,28 @@ async function publishCmd(): Promise<void> {
       return new Uint8Array(await r.arrayBuffer());
     },
   }));
+  const videoUrl = parsed.meta.video;
+  const video = videoUrl
+    ? {
+        url: videoUrl,
+        alt: parsed.meta.alt[0] ?? "",
+        bytes: async () => {
+          const r = await fetch(videoUrl);
+          if (!r.ok) throw new Error(`video ${videoUrl}: HTTP ${r.status}`);
+          return new Uint8Array(await r.arrayBuffer());
+        },
+      }
+    : undefined;
   const errors: string[] = [];
   for (const pf of enabledPlatforms(env)) {
     if (done[pf] || !parsed.posts[pf]) continue;
-    if (pf === "instagram" && (await postedToday(gh, posted, "instagram"))) {
-      // One feed post a day is plenty for a small account; more reads as spam to Instagram.
-      console.log("Instagram skipped: already posted today.");
+    if (video && pf === "x") {
+      console.log("X skipped: video upload to X is not built (X is paid per post and not set up).");
+      continue;
+    }
+    if (pf === "instagram" && (await postedToday(gh, posted, "instagram", !!video))) {
+      // One feed post and one reel a day is plenty for a small account; more reads as spam to Instagram.
+      console.log(`Instagram skipped: already posted a ${video ? "reel" : "feed post"} today.`);
       continue;
     }
     if (pf === "x") {
@@ -280,7 +336,7 @@ async function publishCmd(): Promise<void> {
       }
     }
     try {
-      const out: Outgoing = { post: parsed.posts[pf], images };
+      const out: Outgoing = { post: parsed.posts[pf], images, video };
       const res = await publish(pf, env, out, dry);
       done[pf] = res.url;
       console.log(`${pf}: ${res.url}`);

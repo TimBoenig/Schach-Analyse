@@ -1,7 +1,7 @@
 // Video director for scripts/video.py (not part of the app). A video is a JSON plan (video/plans/*.json): shots of fixed
 // length with hard cuts between them. A shot is any studio motion style (the main text in "a; b; c" parts) or one of the
 // shots below. The duel shots play two giants "a" and "b": 3D pieces, or the plan's own pictures. The page paints one frame per call, so the same plan always gives the same frames.
-import type { PieceSymbol } from "chess.js";
+import { Chess, type Move, type PieceSymbol } from "chess.js";
 
 import { analyzeBeats } from "../src/ui/studio/beatDetect";
 import { rgba } from "../src/ui/studio/draw2d";
@@ -35,6 +35,10 @@ export interface PlanShot {
   hero?: string;
   /** Library shots: how many pieces the crowd has. */
   count?: number;
+  /** Shot game: a real game as SAN moves from the start ("e4 e5 Nf3 ..."). */
+  pgn?: string;
+  /** Shot game: the plies it plays, [from, to) counted from the start; negative numbers count from the end ([-1] = the last move). */
+  play?: number[];
   /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
   fx?: string;
   /** Shot "enter": how the piece arrives: "meteor", "inferno", "smoke", "teleport", "lightning", "rift", "assemble", "titan" (see web/video/arrivals.ts). */
@@ -1879,6 +1883,124 @@ function cones(hy: number, up: number, n: number, col: string, a: number) {
   }
   ctx.restore();
 }
+/** A soft cloud of smoke or mist (painted normally, not as light). */
+function puff(x: number, y: number, r: number, col: string, a: number) {
+  if (r <= 0 || a <= 0) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(col, a));
+  g.addColorStop(1, rgba(col, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+/** Smoke rising from (x, y): n puffs climbing `rise` pixels, growing and fading. */
+function smoke(x: number, y: number, n: number, rise: number, col: string, a: number, seed: number) {
+  for (let i = 0; i < n; i++) {
+    const u = (clock * 0.25 + i / n + rnd(seed, 271)) % 1;
+    puff(x + 60 * u * Math.sin(clock * 0.8 + i * 2 + seed), y - rise * u, 20 + rise * 0.22 * u, col, a * (1 - u) * clamp(u * 6));
+  }
+}
+/** Paints `paint` lying flat on the ground at world (x, z), in world units (1 = one square). False when out of sight. */
+function onGround(cam: Cam, x: number, z: number, paint: () => void) {
+  const p = project(cam, x, 0, z);
+  const a = project(cam, x + 1, 0, z);
+  const b = project(cam, x, 0, z + 1);
+  // Right under the lens the flat approximation tears: leave those out.
+  if (!p || !a || !b || p.d < 1.5) return false;
+  ctx.save();
+  ctx.transform(a.x - p.x, a.y - p.y, b.x - p.x, b.y - p.y, p.x, p.y);
+  paint();
+  ctx.restore();
+  return true;
+}
+/** Things scattered over the ground around the camera that stay put in the world while it moves: (index, x, z) for each. */
+function scatter(cam: Cam, n: number, salt: number, each: (i: number, x: number, z: number) => void) {
+  const m = (v: number) => ((v % 16) + 16) % 16;
+  for (let i = 0; i < n; i++) each(i, cam.x - 8 + m(rnd(i, salt) * 16 - cam.x + 8), cam.z - 8 + m(rnd(i + 977, salt * 3 + 7) * 16 - cam.z + 8));
+}
+/** Santa's sleigh with four reindeer, as a dark shape (x = front, facing right). */
+function sleigh(x: number, y: number, k: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = "#081129";
+  ctx.strokeStyle = "#081129";
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i++) {
+    const dx = -i * 46;
+    const hop = 6 * Math.sin(clock * 9 + i);
+    ctx.beginPath();
+    ctx.ellipse(dx, hop, 20, 8, -0.1, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(dx + 16, hop - 4);
+    ctx.lineTo(dx + 26, hop - 18);
+    ctx.lineTo(dx + 22, hop - 26);
+    ctx.moveTo(dx + 24, hop - 20);
+    ctx.lineTo(dx + 32, hop - 28);
+    for (const lg of [-12, 12]) {
+      ctx.moveTo(dx + lg, hop + 4);
+      ctx.lineTo(dx + lg + 8 * Math.sin(clock * 12 + i + lg), hop + 20);
+    }
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-150, 0);
+  ctx.lineTo(-200, 8);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-200, -6);
+  ctx.lineTo(-270, -6);
+  ctx.lineTo(-282, -34);
+  ctx.lineTo(-262, -30);
+  ctx.lineTo(-252, 6);
+  ctx.lineTo(-200, 10);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-290, 18);
+  ctx.quadraticCurveTo(-240, 26, -190, 14);
+  ctx.stroke();
+  ctx.restore();
+  glow(x + 34 * k, y - 22 * k, 26 * k, "#ff3b3b", 0.6 + 0.4 * Math.sin(clock * 6));
+}
+/** A stepped jungle temple with a lit door and two torches. */
+function temple(x: number, base: number, wide: number) {
+  for (let s = 0; s < 5; s++) {
+    const w = wide * (1 - s * 0.17);
+    const h = wide * 0.13;
+    ctx.fillStyle = s % 2 ? "#0c3220" : "#103a25";
+    ctx.fillRect(x - w / 2, base - h * (s + 1), w, h + 1);
+    ctx.fillStyle = "rgba(120,190,90,0.35)";
+    ctx.fillRect(x - w / 2, base - h * (s + 1), w, 5);
+  }
+  const top = base - wide * 0.13 * 5;
+  ctx.fillStyle = "#092818";
+  ctx.fillRect(x - wide * 0.12, top - wide * 0.16, wide * 0.24, wide * 0.16);
+  const fl = 0.75 + 0.25 * Math.sin(clock * 11) * Math.sin(clock * 7.3);
+  ctx.fillStyle = `rgba(255,190,90,${0.7 * fl})`;
+  ctx.fillRect(x - wide * 0.05, top - wide * 0.12, wide * 0.1, wide * 0.12);
+  for (const sd of [-1, 1]) glow(x + sd * wide * 0.2, top - wide * 0.05, wide * 0.18 * fl, "rgba(255,160,60,0.9)");
+  glow(x, top - wide * 0.06, wide * 0.4, "rgba(255,190,90,0.35)", fl);
+}
+/** A palm tree as a dark shape on the horizon. */
+function palm(x: number, base: number, tall: number, lean: number, col: string) {
+  const tx = x + lean * tall;
+  const ty = base - tall;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = tall * 0.045;
+  ctx.beginPath();
+  ctx.moveTo(x, base);
+  ctx.quadraticCurveTo(x + lean * tall * 0.2, base - tall * 0.6, tx, ty);
+  ctx.stroke();
+  const sway = 0.06 * Math.sin(clock * 1.4 + x);
+  for (let i = 0; i < 8; i++) {
+    const a = -Math.PI / 2 + (i - 3.5) * 0.42 + sway;
+    const len = tall * (0.26 + 0.06 * Math.cos(i * 2.3));
+    leaf(tx, ty, len, a, len * 0.12, col);
+    const ex = tx + Math.cos(a) * len * 0.95;
+    const ey = ty + Math.sin(a) * len * 0.95;
+    leaf(ex, ey, len * 0.8, a + Math.sign(Math.cos(a) || 1) * 0.9, len * 0.1, col);
+  }
+}
 /** What stands and moves behind the board of each world, on top of its own backdrop. */
 const ALIVE: Record<string, (px: number, hy: number) => void> = {
   night: (px, hy) => {
@@ -1968,9 +2090,95 @@ const ALIVE: Record<string, (px: number, hy: number) => void> = {
     ctx.restore();
     glow(x, y, 26, "#ffffff");
   },
-  xmas: (_px, hy) => aurora(hy, ["#5cffc8", "#b48cff"]),
-  // Two schools of fish cross the light.
+  // Northern lights, a cabin with lit windows and chimney smoke on the hill, Santa's sleigh across the moon every 8 s.
+  xmas: (px, hy) => {
+    aurora(hy, ["#5cffc8", "#b48cff"]);
+    const u = (clock % 8) / 4;
+    if (u < 1) sleigh(wrap(-250 + px * 0.25) - W * 0.75 + u * W * 1.5, hy - 1050 + 80 * Math.sin(u * Math.PI * 2), 1.3);
+    const x = wrap(200 + px * 0.65);
+    const b = hy + 4;
+    smoke(x + 70, b - 300, 6, 380, "#c9d8ee", 0.35, 1);
+    ctx.fillStyle = "#3a2216";
+    ctx.fillRect(x - 140, b - 170, 280, 170);
+    ctx.fillRect(x + 50, b - 300, 40, 90);
+    ctx.fillStyle = "#eef4fb";
+    ctx.beginPath();
+    ctx.moveTo(x - 175, b - 160);
+    ctx.lineTo(x, b - 290);
+    ctx.lineTo(x + 175, b - 160);
+    ctx.fill();
+    const lit = 0.8 + 0.2 * Math.sin(clock * 4) * Math.sin(clock * 2.3);
+    ctx.fillStyle = `rgba(255,205,120,${lit})`;
+    ctx.fillRect(x - 105, b - 125, 60, 55);
+    ctx.fillRect(x + 45, b - 125, 60, 55);
+    ctx.fillStyle = "#2a160c";
+    ctx.fillRect(x - 20, b - 110, 40, 110);
+    for (const wx of [-75, 75]) glow(x + wx, b - 98, 120, "rgba(255,190,100,0.55)", lit);
+    for (let i = 0; i < 12; i++) glow(x - 165 + i * 30, b - 162, 13, ["#ff3b3b", "#ffd76a", "#5ad1ff", "#7dff7a"][i % 4], 0.4 + 0.6 * Math.abs(Math.sin(clock * 3 + i)));
+  },
+  // A waterfall down a cliff, a temple with torches, mist along the ground and a flock of birds every 6 s.
+  jungle: (px, hy) => {
+    const wx = wrap(-360 + px * 0.5);
+    ctx.fillStyle = "#0a2a18";
+    ctx.beginPath();
+    ctx.moveTo(wx - 260, hy + 4);
+    ctx.lineTo(wx - 200, hy - 880);
+    ctx.lineTo(wx - 70, hy - 920);
+    ctx.lineTo(wx + 80, hy - 900);
+    ctx.lineTo(wx + 230, hy - 860);
+    ctx.lineTo(wx + 280, hy + 4);
+    ctx.fill();
+    const fall = ctx.createLinearGradient(0, hy - 900, 0, hy);
+    fall.addColorStop(0, "rgba(200,245,255,0.15)");
+    fall.addColorStop(0.4, "rgba(200,245,255,0.55)");
+    fall.addColorStop(1, "rgba(235,255,255,0.8)");
+    ctx.fillStyle = fall;
+    ctx.fillRect(wx - 60, hy - 905, 120, 905);
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    for (let i = 0; i < 16; i++) {
+      const y = hy - 905 + ((rnd(i, 281) + clock * 0.9) % 1) * 905;
+      ctx.fillRect(wx - 55 + 110 * rnd(i, 282), y, 6 + 8 * rnd(i, 283), 80 + 120 * rnd(i, 284));
+    }
+    for (let i = 0; i < 5; i++) glow(wx - 120 + i * 60, hy - 30 - 30 * Math.sin(clock * 2 + i), 150, "rgba(230,255,255,0.45)");
+    temple(wrap(330 + px * 0.45), hy + 4, 420);
+    ctx.save();
+    ctx.translate(0, hy - 40);
+    ctx.scale(1, 0.12);
+    for (let i = 0; i < 5; i++) glow(wrap((i - 2) * 420 + px * 0.6 + clock * 25), 0, 520, "rgba(220,255,200,0.35)");
+    ctx.restore();
+    const u = (clock % 6) / 3;
+    if (u < 1) {
+      ctx.strokeStyle = "#04140a";
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 9; i++) {
+        const bx = -W * 0.7 + u * W * 1.4 - (i % 3) * 50 - Math.floor(i / 3) * 30;
+        const by = hy - 1050 + Math.floor(i / 3) * 40 + (i % 3) * 25 - 160 * u;
+        const flap = 12 * Math.sin(clock * 14 + i);
+        ctx.beginPath();
+        ctx.moveTo(bx - 18, by - flap);
+        ctx.quadraticCurveTo(bx - 8, by - 4, bx, by);
+        ctx.quadraticCurveTo(bx + 8, by - 4, bx + 18, by - flap);
+        ctx.stroke();
+      }
+    }
+  },
+  // Two schools of fish cross the light, a sunken ship lies on the seabed, glowing jellyfish drift up, a manta glides over every 9 s.
   deep: (px, hy) => {
+    const mu = (clock % 9) / 4.5;
+    if (mu < 1) {
+      const mx = W * 0.8 - mu * W * 1.6;
+      const my = hy - 1150 + 120 * mu;
+      const fl = 60 * Math.sin(clock * 3);
+      ctx.fillStyle = "rgba(2,16,28,0.8)";
+      ctx.beginPath();
+      ctx.moveTo(mx - 90, my);
+      ctx.quadraticCurveTo(mx, my - 120 - fl, mx + 90, my);
+      ctx.quadraticCurveTo(mx + 30, my + 30, mx + 230, my + 20);
+      ctx.lineTo(mx - 90, my);
+      ctx.quadraticCurveTo(mx, my + 120 + fl, mx + 90, my);
+      ctx.fill();
+      ctx.fillRect(mx + 80, my - 3, 200, 6);
+    }
     for (let i = 0; i < 26; i++) {
       const dir = i % 2 ? 1 : -1;
       const x = wrap((rnd(i, 261) * 0.5 + (i % 2) * 0.9) * W + dir * clock * (70 + 40 * rnd(i, 262)) + px * 0.4);
@@ -1979,8 +2187,140 @@ const ALIVE: Record<string, (px: number, hy: number) => void> = {
       leaf(x - (dir * len) / 2, y, len * dir, 0, len * 0.3, "rgba(2,18,30,0.75)");
       leaf(x - dir * len * 0.75, y, len * 0.4 * dir, 0, len * 0.3, "rgba(2,18,30,0.75)");
     }
+    const sx = wrap(380 + px * 0.55);
+    ctx.save();
+    ctx.translate(sx, hy - 40);
+    ctx.rotate(-0.12);
+    ctx.fillStyle = "#07304a";
+    ctx.beginPath();
+    ctx.moveTo(-330, -120);
+    ctx.lineTo(300, -150);
+    ctx.lineTo(240, 30);
+    ctx.lineTo(-260, 40);
+    ctx.fill();
+    ctx.fillRect(-60, -520, 16, 400);
+    ctx.fillRect(140, -420, 14, 290);
+    ctx.fillRect(-200, -430, 300, 10);
+    for (let i = 0; i < 5; i++) glow(-200 + i * 95, -60, 16, "rgba(255,220,140,0.9)", 0.35 + 0.35 * Math.sin(clock * 1.5 + i * 2));
+    ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 7; i++) {
+      const u = (clock * 0.04 + rnd(i, 291)) % 1;
+      const x = wrap((rnd(i, 292) - 0.5) * W * 1.8 + px * 0.45 + 40 * Math.sin(clock * 0.5 + i));
+      const y = hy - 100 - 1300 * u;
+      const r = 28 + 34 * rnd(i, 293);
+      const pulse = 1 + 0.18 * Math.sin(clock * 3 + i * 2);
+      const col = i % 2 ? "#ff7ad9" : "#7ff0ff";
+      glow(x, y, r * 3, rgba(col, 0.35));
+      ctx.fillStyle = rgba(col, 0.5);
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * pulse, r * 0.75 / pulse, 0, Math.PI, TAU);
+      ctx.fill();
+      ctx.strokeStyle = rgba(col, 0.45);
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 5; k++) {
+        const tx = x - r * 0.8 + (k * r * 1.6) / 4;
+        ctx.beginPath();
+        ctx.moveTo(tx, y);
+        ctx.quadraticCurveTo(tx + 14 * Math.sin(clock * 3 + k + i), y + r * 1.4, tx + 8 * Math.sin(clock * 2 + k), y + r * 2.6);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   },
-  stadium: (_px, hy) => cones(hy, 640, 6, "#fffbe0", 0.045),
+  // Search lights, a big screen over the roof, flares with smoke and waving flags in the stands, an LED board along the pitch.
+  stadium: (px, hy) => {
+    cones(hy, 640, 6, "#fffbe0", 0.045);
+    const jx = wrap(px * 0.6);
+    const jy = hy - 900;
+    ctx.fillStyle = "#05070d";
+    ctx.fillRect(jx - 230, jy - 20, 460, 270);
+    ctx.fillRect(jx - 8, jy + 250, 16, 60);
+    const scr = ctx.createLinearGradient(0, jy, 0, jy + 230);
+    scr.addColorStop(0, "#10203f");
+    scr.addColorStop(1, "#050a18");
+    ctx.fillStyle = scr;
+    ctx.fillRect(jx - 210, jy, 420, 230);
+    ctx.fillStyle = "#ffe27a";
+    ctx.font = `900 150px "Geist", "Segoe UI", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = 0.75 + 0.25 * Math.sin(clock * 5);
+    ctx.fillText("1 : 0", jx, jy + 120);
+    ctx.globalAlpha = 1;
+    glow(jx, jy + 115, 330, "rgba(255,226,122,0.25)");
+    for (let i = 0; i < 4; i++) {
+      const fx = wrap((i - 1.5) * 470 + 130 * rnd(i, 301) + px * 0.6);
+      const fy = hy - 120 - 330 * rnd(i, 302);
+      smoke(fx, fy, 5, 300, i % 2 ? "#ff8a7a" : "#c8ccd8", 0.3, i + 3);
+      glow(fx, fy, 70 + 25 * Math.sin(clock * 17 + i), "rgba(255,60,40,0.95)");
+      glow(fx, fy, 200, "rgba(255,80,50,0.4)");
+    }
+    for (let i = 0; i < 6; i++) {
+      const fx = wrap((i - 2.5) * 330 + px * 0.6);
+      const fy = hy - 200 - 300 * rnd(i, 311);
+      const cols = [["#ffe27a", "#1d3f8a"], ["#ffffff", "#c8102e"], ["#c6ff3d", "#0c0c0c"]][i % 3];
+      ctx.fillStyle = "#c8ccd8";
+      ctx.fillRect(fx - 2, fy, 4, 130);
+      for (let s = 0; s < 2; s++) {
+        ctx.fillStyle = cols[s];
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k++) {
+          const wv = 10 * Math.sin(clock * 6 + k * 0.8 + i);
+          ctx.lineTo(fx + k * 14, fy + s * 32 + wv);
+        }
+        for (let k = 8; k >= 0; k--) {
+          const wv = 10 * Math.sin(clock * 6 + k * 0.8 + i);
+          ctx.lineTo(fx + k * 14, fy + (s + 1) * 32 + wv);
+        }
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = "#020306";
+    ctx.fillRect(-W, hy - 46, W * 2, 46);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 18; k++) {
+      const x = wrap(k * 120 - clock * 260 + px * 0.9);
+      ctx.fillStyle = k % 3 ? "rgba(198,255,61,0.75)" : "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.moveTo(x, hy - 40);
+      ctx.lineTo(x + 40, hy - 40);
+      ctx.lineTo(x + 70, hy - 23);
+      ctx.lineTo(x + 40, hy - 6);
+      ctx.lineTo(x, hy - 6);
+      ctx.lineTo(x + 30, hy - 23);
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+  // A neon city between the mountains (a gap round the sun), palms on the sides.
+  retro: (px, hy) => {
+    const sx = wrap(px * 0.3);
+    for (let i = 0; i < 40; i++) {
+      const x = wrap((i - 20) * 46 + px * 0.8);
+      const gap = clamp(Math.abs(x - sx) / 420 - 0.5);
+      if (gap <= 0) continue;
+      const tall = (60 + 240 * rnd(i, 321) ** 2) * gap;
+      ctx.fillStyle = "#0b0222";
+      ctx.fillRect(x, hy - tall, 42, tall + 2);
+      ctx.fillStyle = i % 3 ? "#ff4fd8" : "#3df2ff";
+      ctx.fillRect(x, hy - tall, 42, 3);
+      for (let j = 0; j < tall / 26 - 1; j++) {
+        ctx.globalAlpha = rnd(i * 31 + j, 322 + Math.floor(clock * 0.7 + rnd(i, 323))) > 0.6 ? 0.8 : 0.08;
+        ctx.fillRect(x + 8, hy - tall + 12 + j * 26, 8, 10);
+        ctx.fillRect(x + 26, hy - tall + 12 + j * 26, 8, 10);
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const [ox, lean] of [[-480, 0.18], [-390, -0.06], [450, -0.2], [540, 0.06]] as const) {
+      const x = wrap(ox + px * 0.9);
+      const tall = 300 + 140 * rnd(ox, 324);
+      glow(x + lean * tall, hy - tall, 260, "rgba(255,60,170,0.35)");
+      palm(x, hy + 4, tall, lean, "#0a0118");
+    }
+  },
 };
 /** What floats in the air of each world: colour, climb in squares per second (negative falls), how many, and whether it blinks. */
 const AIR: Record<string, [string, number, number, boolean]> = {
@@ -1994,6 +2334,61 @@ const AIR: Record<string, [string, number, number, boolean]> = {
   jungle: ["#d8ff6a", 0.08, 45, true],
   deep: ["#c8f4ff", -0.1, 60, false],
   stadium: ["#fff6c8", -0.25, 50, false],
+  xmas: ["#fff1c8", -0.4, 45, true],
+  retro: ["#ff6ad5", 0.25, 40, true],
+};
+/** What lies on the ground of a world, over the board: sparkles in the snow, sun spots and leaves, light from the waves, the sun's reflection. */
+const GROUND: Record<string, (cam: Cam, hy: number) => void> = {
+  xmas: (cam) => scatter(cam, 110, 331, (i, x, z) => {
+    const s = project(cam, x, 0, z);
+    const on = Math.abs(Math.sin(clock * (2 + 2 * rnd(i, 333)) + i)) ** 6;
+    if (!s || on < 0.05) return;
+    const r = Math.min(40, s.s * 0.16) * on;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(s.x - r, s.y - 1.5, r * 2, 3);
+    ctx.fillRect(s.x - 1.5, s.y - r, 3, r * 2);
+    glow(s.x, s.y, r * 1.6, "rgba(255,250,220,0.8)");
+  }),
+  jungle: (cam) => {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    scatter(cam, 18, 341, (i, x, z) => onGround(cam, x, z, () => glow(0, 0, 0.6 + 0.5 * rnd(i, 343), "rgba(255,245,160,0.4)", 0.6 + 0.4 * Math.sin(clock * 0.9 + i))));
+    ctx.restore();
+    scatter(cam, 90, 345, (i, x, z) => onGround(cam, x, z, () => leaf(0, 0, 0.45 + 0.3 * rnd(i, 347), rnd(i, 348) * TAU, 0.14, ["#2e4a12", "#c9a227", "#1c3a10", "#b8642a"][i % 4])));
+  },
+  // Light from the waves above: a wobbling net over the sand.
+  deep: (cam) => {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(190,250,255,0.16)";
+    ctx.lineWidth = 4;
+    const cx = Math.floor(cam.x);
+    const cz = Math.floor(cam.z);
+    for (const along of [true, false]) for (let d = -9; d <= 9; d++) {
+      ctx.beginPath();
+      let pen = false;
+      for (let k = -9; k <= 9; k += 0.5) {
+        const w = 0.22 * Math.sin(k * 2.1 + clock * 1.6 + d * 1.7) + 0.12 * Math.sin(k * 4.3 - clock * 2.2 + d);
+        const p = along ? project(cam, cx + d * 0.7 + w, 0, cz + k) : project(cam, cx + k, 0, cz + d * 0.7 + w);
+        if (p) pen ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+        pen = !!p;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+  // The striped sun mirrored on the floor as a glowing streak.
+  retro: (cam, hy) => {
+    if (hy >= H / 2) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-W, hy, W * 2, H);
+    ctx.clip();
+    ctx.translate(wrap(-cam.yaw * 900 * 0.3), hy);
+    ctx.scale(0.35, 1.6);
+    glow(0, 0, 600, "rgba(255,80,170,0.45)");
+    ctx.restore();
+  },
 };
 /** Dust, snow, embers or fireflies around the camera, wherever it flies. */
 function motes(cam: Cam, [col, vy, n, blink]: [string, number, number, boolean], dense: number) {
@@ -2091,6 +2486,7 @@ function stage(cam: Cam, shot: PlanShot): Look {
       ctx.restore();
     }
   }
+  if (dense && !plated) GROUND[name]?.(cam, hy);
   const air = dense ? AIR[name] : undefined;
   if (l.grid) grid(cam, l.grid);
   front = air || l.front ? () => {
@@ -2922,6 +3318,75 @@ const LIBRARY: Record<string, Shot> = {
     white(clamp((k - 0.8) / 0.18));
     vignette(0.5);
     words(text, age, -1, l.accent, H * 0.3);
+  },
+  // A real game ("pgn", "play"): each move a hard cut close on the piece as it lands, captures thrown off the board, then a cut out wide; a mate topples the king.
+  game: (age, life, text, shot) => {
+    const line = (shot.pgn ?? "e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#").replace(/\d+\.+/g, " ").trim().split(/\s+/);
+    const at = (i: number) => (i < 0 ? line.length + i : i);
+    const p = shot.play ?? [-1];
+    const a = at(p[0]);
+    const b = p.length > 1 ? (p[1] === 0 ? line.length : at(p[1])) : a + 1;
+    const n = Math.max(1, b - a);
+    const dt = life / n;
+    const i = Math.min(n - 1, Math.floor(age / dt));
+    const u = age - i * dt;
+    const g = new Chess();
+    for (let j = 0; j < a + i; j++) g.move(line[j]);
+    const mv: Move = g.move(line[a + i]);
+    const sq = (s: string): [number, number] => [s.charCodeAt(0) - 97.5 - 3, +s[1] - 4.5];
+    const [fx, fz] = sq(mv.from);
+    const [tx, tz] = sq(mv.to);
+    const mate = mv.san.endsWith("#");
+    const land = Math.min(0.22, dt * 0.3);
+    const k = clamp(u / land);
+    const t = u - land;
+    // Cut in close while it moves, cut out wide after the landing; a mate stays close on the king.
+    const out = !mate && u > dt * 0.6;
+    const side = (a + i) % 2 ? -1 : 1;
+    const kSq = sq(g.board().flat().find((q) => q?.type === "k" && q.color === g.turn())!.square);
+    const cam = mate && t > 0.35 ? lookAt(kSq[0] + 2.2, 1.6, kSq[1] - 2.4 * side, kSq[0], 0.4, kSq[1], lens)
+      : out ? (i % 2 ? lookAt(-7, 8.5, -7 * side, 0, 0, 0, lens) : lookAt(0, 10.5, -8.5 * side, 0, 0, 0.6 * side, lens))
+      : [
+        () => lookAt(tx + 2.4, 1.7, tz - 2.2 * side, (fx + tx) / 2, 0.4, (fz + tz) / 2, lens),
+        () => lookAt(tx - 2.6, 1.9, tz - 1.8 * side, tx, 0.4, tz, lens),
+        () => lookAt(tx + 0.9, 4.2, tz - 2.8 * side, tx, 0, tz + 0.4 * side, lens),
+      ][(a + i) % 3]();
+    ctx.save();
+    shake(age, t > 0 ? (mv.captured || mate ? 70 : 30) * clamp(1 - t / 0.35) : 6);
+    const l = stage(cam, shot);
+    for (const [p0, p1] of [[[-4, 0, -4], [4, 0, -4]], [[4, 0, -4], [4, 0, 4]], [[4, 0, 4], [-4, 0, 4]], [[-4, 0, 4], [-4, 0, -4]]] as [number, number, number][][]) line3(cam, p0, p1, l.accent, 5, 1);
+    if (mv.san.includes("+") || mate) square(cam, kSq[0] - 0.5, kSq[1] - 0.5, "#ff3b2e", 0.5 + 0.25 * Math.sin(age * 14));
+    square(cam, fx - 0.5, fz - 0.5, l.accent, 0.25);
+    square(cam, tx - 0.5, tz - 0.5, l.accent, 0.45);
+    if (t > 0) slam(cam, tx, tz, t, mv.captured || mate ? 1.3 : 0.7);
+    const yaw = (c: string) => (c === "w" ? Math.PI : 0);
+    const list: P3[] = [];
+    // The board after the move, minus the pieces that are still flying.
+    for (const q of g.board().flat()) {
+      if (!q || q.square === mv.to) continue;
+      const [x, z] = sq(q.square);
+      const fallen = mate && q.type === "k" && q.color === g.turn();
+      const f = fallen ? ease(clamp((t - 0.45) / 0.5)) : 0;
+      list.push({ type: q.type, x, z, color: q.color === "w" ? IVORY : BLACK, yaw: yaw(q.color), roll: f * 1.45 * side, y: f * 0.25, metal: fallen ? 1 : 0.5 });
+    }
+    if (mv.captured) {
+      const [cx, cz] = mv.flags.includes("e") ? [tx, fz] : [tx, tz];
+      const ft = Math.max(0, t);
+      const dx = Math.sign(tx - fx || 1);
+      list.push({ type: mv.captured, x: cx + dx * 3.5 * ft, y: 5 * ft - 6 * ft * ft, z: cz + side * 2 * ft, color: mv.color === "w" ? BLACK : IVORY, roll: ft * 9, pitch: ft * 6, alpha: clamp(1.6 - ft * 2) });
+    }
+    const jump = Math.sin(k * Math.PI) * (mv.piece === "n" ? 1.2 : 0.7);
+    const mx = fx + (tx - fx) * ease(k);
+    const mz = fz + (tz - fz) * ease(k);
+    if (mate || mv.captured) hero(cam, mv.promotion ?? mv.piece, mx, jump, mz, 1, age);
+    list.push({ type: mv.promotion ?? mv.piece, x: mx, y: jump, z: mz, color: mv.color === "w" ? IVORY : BLACK, yaw: yaw(mv.color), metal: 1 });
+    pieces(cam, list);
+    ctx.restore();
+    if (u < land) speed(age, l.accent, 0.5);
+    white(t > 0 && (mv.captured || mate) ? clamp(1 - t / 0.16) : 0);
+    if (mate) white(0.18 * clamp((t - 0.45) * 3) * (0.6 + 0.4 * Math.sin(age * 16)), "#ff2010");
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
   },
 };
 Object.assign(SHOTS, LIBRARY);

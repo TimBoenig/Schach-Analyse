@@ -145,6 +145,16 @@ const POOLS: Record<Format, Pool> = {
     ],
     bspitch: ["Find out from your own games: {url}", "Your own style card, from your real games: {url}"],
   },
+  // Reels: {line} says what the video shows (REELS in content.ts); the video itself ends on the address.
+  reel: {
+    x: ["{line}", "{line}\n\nHas a game of yours ever turned like this?", "A short chess story. {line}"],
+    threads: ["{line}", "{line}\n\nHas a game of yours ever turned like this?", "A short chess story. {line}"],
+    instagram: ["{line}", "{line}\n\nHas a game of yours ever turned like this?", "A short chess story. {line}"],
+    bluesky: ["{line}", "A short chess story. {line}"],
+    reply: ["We find the turning points of your own games, for free: {url}", "Every blunder in your games, found in seconds: {url}"],
+    igpitch: ["Every blunder in your own games, found for free: endgameking.com, link in bio.", "EndGameKing checks all your games for free. Link in bio."],
+    bspitch: ["Your own blunders, found for free: {url}", "We check all your games for free: {url}"],
+  },
 };
 
 /** Hashtags rotate (a fixed block on every post reads as spam); 3 per post, #chess always first. */
@@ -153,6 +163,7 @@ export const HASHTAGS: Record<Format, string[]> = {
   trap: ["chesstrap", "chessblunder", "chessopenings", "chesstraps", "chesstips", "openingtrap"],
   news: ["chessnews", "chesscommunity", "chesstournament", "fide"],
   legend: ["chesslegends", "chesshistory", "chessplayer", "chessgreats"],
+  reel: ["chessreels", "chessanimation", "chessblunder", "chesstok", "chessgame"],
 };
 
 /** Phrases that read as machine-made or spammy; tests keep every template clean of them. */

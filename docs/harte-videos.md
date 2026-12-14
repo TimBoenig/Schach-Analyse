@@ -30,6 +30,14 @@ Jeder Seed ist ein anderer Schnitt (Hook aus drei Varianten, 2 bis 4 Blicke, 3 b
 
 Die Einschätzung ist meine Vermutung aus Standbildern, nicht gemessen. Entscheidend sind die TikTok-Zahlen (Anteil nach 3 s).
 
+## Berühmte Partien (Rezept `classic`, Shot `game`)
+
+Eine echte Partie ohne Text: Matt zuerst (Drop auf Bild 0), dann die letzten Züge je ein Beat mit hartem Schnitt nah auf jeden Zug, die entscheidenden Opfer auf zwei Beats, das Matt mit kippendem König, die Adresse.
+
+    python scripts/video.py make classic --seed N --set "pgn=e4 e5 ..." --set piece=bishop --music sound.mp3 --on-beats --song-at 9.7 --out ORDNER/name.mp4
+
+`pgn` sind SAN-Züge ab Grundstellung und müssen mit Matt enden; `piece` ist die mattsetzende Figur fürs Ende. Bei Tims `duel/sound.mp3` `--song-at 9.7` angeben: mit 9.76 rundet das Raster auf den nächsten Beat (10.28 s), der Bass setzt aber bei 9.76 s ein.
+
 ## Schlag- und Duell-Szenen
 
 Sechs Szenen für jedes Video, in jeder Welt (`look`), mit `who: "b"` für vertauschte Farben. `piece` schlägt, `hero` wird geschlagen:
