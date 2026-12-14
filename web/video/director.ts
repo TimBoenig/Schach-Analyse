@@ -2939,6 +2939,15 @@ function coin(x: number, y: number, R: number, yaw: number, power: number) {
 }
 
 const LIBRARY: Record<string, Shot> = {
+  // The plain version: a fixed wide picture, the two hands from the left and right edges and the Brilliant coin turning in the middle.
+  // No zoom, no cuts, no shake, no captions.
+  spinhands: (age) => {
+    ctx.fillStyle = "#120d0b";
+    ctx.fillRect(-W / 2, -H / 2, W, H);
+    hand(-300, 0, 0, 1, 0);
+    hand(300, 0, 0, 0, 0);
+    coin(0, 0, 78, age * 2.4, 1);
+  },
   // Two painted hands reach for each other from left and right (after Michelangelo's Creation of Adam, public domain) and the app's
   // Brilliant badge spins as a coin between the fingertips; at 8 s they touch it and it flares. Hard cuts by `offset`: 0 badge close,
   // 2 wide, 4.2 right hand, 6 left hand, 7.6 the touch, 9.4 badge hero, 12 wide end card ("line; small line", y by phase).
