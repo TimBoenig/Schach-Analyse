@@ -6,7 +6,11 @@ import { findOpening, normalize, understand } from "../../src/domain/coach/chat"
 import { STARTERS, TOPICS } from "../../src/domain/coach/lines/chat";
 import { EMPTY_COACH_PROFILE } from "../../src/domain/coachProfile";
 import type { PlayerProfile } from "../../src/domain/profile";
+import { findPerson, people, personFacts } from "../../src/domain/coach/person";
+import type { RawGame } from "../../src/domain/metrics/models";
+import type { TrackedPlayer } from "../../src/domain/players";
 import { type ChatData, reply } from "../../src/ui/chat/answers";
+import { CHAT_MAX, parseChat } from "../../src/ui/chat/store";
 
 describe("understand", () => {
   it("finds every topic from its own question, in both languages", () => {
@@ -102,7 +106,7 @@ const profile = (over: Partial<PlayerProfile> = {}): PlayerProfile => ({
 
 const data = (over: Partial<ChatData> = {}): ChatData => {
   const p = "profile" in over ? over.profile! : profile();
-  return { name: "Tim", profile: p, current: p, previous: null, period: "Letzte 90 Tage", coach: EMPTY_COACH_PROFILE, streak: null, today: null, liga: null, ...over };
+  return { name: "Tim", profile: p, current: p, previous: null, period: "Letzte 90 Tage", coach: EMPTY_COACH_PROFILE, streak: null, today: null, liga: null, games: [], usernames: ["tim"], players: [], ...over };
 };
 const ask = (q: string, d = data()) => reply(understand(q), q, d);
 const textOf = (r: ReturnType<typeof reply>) => [...r.paras, ...r.points.map((p) => `${p.head ?? ""} ${p.text}`)].join(" ");
@@ -149,5 +153,86 @@ describe("reply", () => {
       const r = reply({ topic: tp.id, others: [], color: null, phase: null }, "", data());
       expect([tp.id, r.paras.length > 0]).toEqual([tp.id, true]);
     }
+  });
+});
+
+// ---------- people and the kept conversation ----------
+
+let id = 0;
+const game = (white: string, black: string, result: string, opening = "Sicilian Defense: Najdorf Variation", date = "2026.12.01"): RawGame =>
+  ({ id: `g${++id}`, white, black, result, opening, date, white_elo: white === "tim" ? 1500 : 1600, black_elo: black === "tim" ? 1500 : 1600, source: "lichess", speed_category: "Blitz" }) as unknown as RawGame;
+const games: RawGame[] = [
+  game("tim", "MaxPower", "1-0", "Italian Game: Giuoco Piano", "2026.12.05"),
+  game("tim", "MaxPower", "1-0", "Italian Game", "2026.12.04"),
+  game("MaxPower", "tim", "1-0", "Sicilian Defense: Najdorf Variation", "2026.12.03"),
+  game("MaxPower", "tim", "1-0", "Sicilian Defense", "2026.12.02"),
+  game("MaxPower", "someone", "1-0", "Ruy Lopez", "2026.11.20"),
+  game("tim", "blitz", "0-1"),
+  game("tim", "blitz", "0-1"),
+];
+const friend: TrackedPlayer = { id: "anna", name: "Anna", accounts: [{ source: "lichess", username: "anna_k" }], friend: true, hidden: false, added_at: 0, imported_at: null };
+
+describe("people", () => {
+  const list = people([friend], games, ["tim"]);
+
+  it("finds a friend by name and an opponent by full username", () => {
+    expect(findPerson("Wie spiele ich gegen Anna?", list)?.playerId).toBe("anna");
+    expect(findPerson("how do I do against maxpower", list)?.name).toBe("MaxPower");
+    expect(findPerson("Wie spiele ich gegen Max?", list)).toBeNull();
+  });
+
+  it("never takes a word Lucena listens for as a name", () => {
+    expect(findPerson("Wie läuft mein Blitz?", list)).toBeNull();
+  });
+
+  it("counts the record by colour and opening, and what the person plays", () => {
+    const f = personFacts(games, ["tim"], findPerson("maxpower", list)!);
+    expect(f.h2h).toMatchObject({ games: 4, wins: 2, losses: 2 });
+    expect(f.colors.map((c) => [c.label, c.games, c.score_pct])).toEqual([["white", 2, 100], ["black", 2, 0]]);
+    expect(f.openings.map((o) => [o.label, o.score_pct])).toEqual([["Italian Game", 100], ["Sicilian Defense", 0]]);
+    expect(f.theirs.white[0]).toMatchObject({ label: "Sicilian Defense", games: 2 });
+  });
+
+  it("answers a question about a person with record, tips and last games", () => {
+    const r = ask("Wie spiele ich gegen MaxPower?", data({ games, players: [friend] }));
+    const text = [textOf(r), ...r.tail].join(" ");
+    expect(text).toContain("Gegen MaxPower hast du 4 Partien gespielt");
+    expect(text).toContain("Mit Weiß läuft es gegen MaxPower deutlich besser");
+    expect(text).toContain("Mit Weiß spielt MaxPower am häufigsten Sizilianische Verteidigung");
+    expect(text).toContain("2026.12.05");
+    expect(r.links[0].route).toEqual({ view: "analysis", gameId: "g1" });
+    expect(r.basis).toContain("MaxPower");
+  });
+
+  it("lists frequent opponents without bots and the duels with friends", () => {
+    const d = data({ games, players: [friend] });
+    expect(textOf(ask("Wer sind meine häufigsten Gegner?", d))).toContain("Am häufigsten spielst du gegen MaxPower");
+    expect(textOf(ask("Wie stehe ich gegen meine Freunde?", d))).toContain("Anna noch keine Partie gegeneinander");
+  });
+
+  it("tells how the games end", () => {
+    const d = data({ profile: profile({ statistics: { win_term_counts: { Checkmate: 3, Time: 1 }, loss_term_counts: { Time: 4, Resignation: 2 } } }) });
+    const r = ask("Wie enden meine Partien?", d);
+    expect(textOf(r)).toContain("Schachmatt 3");
+    expect(r.tail.join(" ")).toContain("67 % deiner Niederlagen kommen durch die Uhr");
+  });
+});
+
+describe("kept conversation", () => {
+  const answer = reply({ topic: "hello", others: [], color: null, phase: null }, "", data());
+
+  it("reads back what was saved and keeps the last messages", () => {
+    const messages = Array.from({ length: CHAT_MAX + 6 }, (_, i) => (i % 2 ? { from: "lucena", reply: answer } : { from: "me", text: `q${i}` }));
+    const back = parseChat(JSON.stringify({ messages, lastTopic: "rating" }));
+    expect(back.messages).toHaveLength(CHAT_MAX);
+    expect(back.messages.at(-1)).toEqual({ from: "lucena", reply: answer });
+    expect(back.lastTopic).toBe("rating");
+  });
+
+  it("drops broken or outdated entries instead of crashing", () => {
+    expect(parseChat("{oops")).toEqual({ messages: [], lastTopic: null });
+    const back = parseChat(JSON.stringify({ messages: [{ from: "lucena", reply: { paras: "x" } }, { from: "lucena", reply: { ...answer, more: ["gone", "rating"] } }], lastTopic: "gone" }));
+    expect(back.messages).toEqual([{ from: "lucena", reply: { ...answer, more: ["rating"] } }]);
+    expect(back.lastTopic).toBeNull();
   });
 });
