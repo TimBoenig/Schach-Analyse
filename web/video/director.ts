@@ -16,6 +16,7 @@ import { shoot, view } from "./camfx";
 import { ELEMENTS, hitsOf, parseTrail, REACH, STEP, withSpeed, type Body } from "./elements";
 
 import { arrivalShots } from "./arrivals";
+import { MASSES } from "./masses";
 
 import { mateShots } from "./mates";
 
@@ -3928,6 +3929,9 @@ const CAPTURES: Record<string, Shot> = {
   },
 };
 Object.assign(SHOTS, CAPTURES);
+Object.assign(SHOTS, MASSES);
+// The helpers the mass shots in masses.ts paint with.
+export { clamp, ctx, ease, glow, H, hero, lens, lookAt, pieces, shake, sidesOf, slam, speed, stage, vignette, white, words };
 
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];

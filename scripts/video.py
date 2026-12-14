@@ -241,7 +241,7 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
                 if isinstance(v, str):
                     s[key] = v.format_map(words)
                     # a style number filled from a word ("speed": "{speed}", --set speed=1.5)
-                    if isinstance(STYLE.get(key, (None,))[0], tuple):
+                    if key in ("beat", "count") or isinstance(STYLE.get(key, (None,))[0], tuple):
                         s[key] = float(s[key])
             if s.get("who") == "alt":
                 s["who"] = "ab"[i % 2]
@@ -270,8 +270,8 @@ def catalogue() -> dict[str, str]:
     # shortcut: reads the two files by their line shape, a renamed helper there needs this pattern updated (selftest notices)
     for name, fn, _, b, c, d in re.findall(r'^  (\w+): (\w+)\("([^"]*)", "([^"]*)"(?:, "([^"]*)", "([^"]*)")?', (WEB / "src/ui/studio/motion/ids.ts").read_text(encoding="utf-8"), re.M):
         out[name] = f"{c}  [text: {d}]" if fn == "m" else b
-    for src in ("director.ts", "arrivals.ts"):
-        for doc, name in re.findall(r"^ {2,4}// (.*)\n {2,4}(\w+): \(age", (WEB / "video" / src).read_text(encoding="utf-8"), re.M):
+    for src in sorted((WEB / "video").glob("*.ts")):
+        for doc, name in re.findall(r"^ {2,4}// (.*)\n {2,4}(\w+): \(age", src.read_text(encoding="utf-8"), re.M):
             out[name] = doc
     out.update({f"kingfall mate={name}": doc for name, doc in mates().items()})
     return out
@@ -472,6 +472,7 @@ def selftest() -> None:
     assert parse_style(["cam=whip ramp"]) == {"cam": "whip ramp"}
     assert [s.get("beat") for s in on_beats({"shots": [{"shot": "a", "seconds": 1, "cam": "flash"}, {"shot": "b", "seconds": 1}, {"shot": "c", "seconds": 1, "cam": "rgb", "beat": 0.2}]}, {"bpm": 120, "first": 0})[0]["shots"]] == [0.5, None, 0.2]
     assert build({"words": {"v": "1.5"}, "style": {"detail": 2}, "beats": [{"shot": "army", "speed": "{v}", "accent": "#ff00aa", "seconds": 1}]}, 1) == {"style": {"detail": 2}, "shots": [{"shot": "army", "speed": 1.5, "accent": "#ff00aa", "seconds": 1}]}
+    assert build({"words": {"b": "0.43"}, "beats": [{"shot": "march", "beat": "{b}", "seconds": 1}]}, 1)["shots"][0]["beat"] == 0.43
     assert story({"shots": [{"shot": "army", "seconds": 1, "speed": 1.5}]}).splitlines()[0].endswith("army        speed=1.5")
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2], [3, 4]]}}}) == []
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2]]}}}) == ['picture "a": needs "file" and "eyes" [[x, y], [x, y]]']
