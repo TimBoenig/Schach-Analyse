@@ -3,19 +3,19 @@
   "grain": true,
   "drone": true,
   "seconds": 29,
-  "words": { "brand": "EndGameKing", "site": "endgameking.com", "line": "Find the blunders that haunt you" },
+  "words": {"brand": "EndGameKing", "site": "endgameking.com", "line": "Find the blunders that haunt you"},
   "beats": [
-    { "pick": [
-      { "shot": "graveyard", "text": ["king; Here lies; your rating", "queen; Here lies; your winning position"], "seconds": 3.4 },
-      { "shot": "introhaunt", "text": ["king; They saw it", "queen; It is still there"], "seconds": 3.2 }
+    {"act": "hook", "pick": [
+      {"shot": "graveyard", "text": ["king; Here lies; your rating", "queen; Here lies; your winning position"], "seconds": 3.4},
+      {"shot": "introhaunt", "text": ["king; They saw it", "queen; It is still there"], "seconds": 3.2}
     ] },
-    { "take": [2, 3], "pick": [
-      { "shot": "ghostrise", "text": ["pawn; One blunder; came back", "queen; She came back; for your king"], "seconds": 3.2 },
-      { "shot": "abyss", "text": ["queen; It pulls you; deeper", "rook; No way back"], "seconds": 2.6 },
-      { "shot": "haunted", "text": ["king; He never resigned", "king; He remembers; every move"], "seconds": 3.2 }
+    {"act": "build", "take": [2, 3], "pick": [
+      {"shot": "ghostrise", "text": ["pawn; One blunder; came back", "queen; She came back; for your king"], "seconds": 3.2},
+      {"shot": "abyss", "text": ["queen; It pulls you; deeper", "rook; No way back"], "seconds": 2.6},
+      {"shot": "haunted", "text": ["king; He never resigned", "king; He remembers; every move"], "seconds": 3.2}
     ] },
-    { "shot": "lasers", "text": ["Every mistake; gets punished", "Your blunders; are watching"], "seconds": 4.2 },
-    { "shot": "shield", "text": ["Unless you find it first", "Find them first"], "seconds": 2.6 },
-    { "shot": "kingsign", "text": "{brand}; {line}; {site}; night", "seconds": 5.5 }
+    {"act": "peak", "shot": "lasers", "text": ["Every mistake; gets punished", "Your blunders; are watching"], "seconds": 4.2},
+    {"act": "peak", "shot": "shield", "text": ["Unless you find it first", "Find them first"], "seconds": 2.6},
+    {"act": "end", "shot": "kingsign", "text": "{brand}; {line}; {site}; night", "seconds": 5.5}
   ]
 }

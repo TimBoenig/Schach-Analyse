@@ -3,13 +3,13 @@
   "grain": true,
   "drone": true,
   "seconds": 21,
-  "words": { "brand": "EndGameKing", "site": "endgameking.com", "line": "Find the winning move in your own games" },
+  "words": {"brand": "EndGameKing", "site": "endgameking.com", "line": "Find the winning move in your own games"},
   "beats": [
-    { "shot": "stomp", "text": ["Everyone wants; this pawn dead", "15 giants; 1 pawn", "This pawn; should be dead"], "seconds": 2.2 },
-    { "shot": "run", "who": "a", "seconds": [2.75, 3.3] },
-    { "shot": "run", "who": "b", "offset": 3.3, "text": ["One square left", "Do not blink"], "seconds": 2.2 },
-    { "shot": "crown", "text": ["Promoted", "New queen; who is running now"], "seconds": 2.6 },
-    { "shot": "mate", "text": ["Checkmate; one move changed everything", "Checkmate; the pawn did that"], "seconds": 3.6 },
-    { "shot": "kingsign", "text": "{brand}; {line}; {site}; night", "seconds": 5 }
+    {"act": "hook", "shot": "stomp", "text": ["Everyone wants; this pawn dead", "15 giants; 1 pawn"], "seconds": 2.2},
+    {"act": "build", "shot": "run", "who": "a", "seconds": [2.75, 3.3]},
+    {"act": "build", "shot": "run", "who": "b", "offset": 3.3, "text": ["One square left", "Do not blink"], "seconds": 2.2},
+    {"act": "peak", "shot": "crown", "text": ["Promoted", "New queen; who is running now"], "seconds": 2.6},
+    {"act": "peak", "shot": "mate", "text": ["Checkmate; one move changed everything", "Checkmate; the pawn did that"], "seconds": 3.6},
+    {"act": "end", "shot": "kingsign", "text": "{brand}; {line}; {site}; night", "seconds": 5}
   ]
 }

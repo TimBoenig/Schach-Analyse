@@ -1,17 +1,17 @@
 {
-  "about": "Armies, 16 s, no story and almost no text: two armies crash in frame 0, then the army marches in step, a flood of pieces swallows the king, the crowd snaps through formations, pieces rain down until a giant one lands, a spiral chain topples to the king, the queen breaks through a wall; address. Only text: the address at the end. For a song set \"beat\" to 60 / BPM (march and formation step on it) and render with --music SONG --on-beats. Another world: --set look=ice|retro|space ...",
+  "about": "Armies, 16 s, no story and almost no text, one war from first clash to the fallen king: two armies crash in frame 0 (hook), then one side gathers (formation, march), floods the hero (avalanche) and a giant lands (rain), each bigger than the last; the queen breaks through their wall and the chain topples to their king (peak); address. Only text: the address at the end. For a song set \"beat\" to 60 / BPM (march and formation step on it) and render with --music SONG --on-beats. Another world: --set look=ice|retro|space ...",
   "seconds": 16,
-  "words": { "site": "endgameking.com", "look": "fire", "beat": "0.43" },
+  "words": {"site": "endgameking.com", "look": "fire", "beat": "0.43"},
   "beats": [
-    { "shot": "clash", "look": "{look}", "offset": 0.62, "seconds": 2.2 },
-    { "pick": [
-      { "shot": "march", "look": "{look}", "beat": "{beat}", "seconds": 2.2 },
-      { "shot": "avalanche", "look": "{look}", "who": "b", "seconds": 2.2 },
-      { "shot": "formation", "look": "{look}", "beat": "{beat}", "seconds": 2.6 },
-      { "shot": "rain", "look": "{look}", "piece": ["king", "queen", "rook"], "seconds": 2.4 },
-      { "shot": "cascade", "look": "{look}", "seconds": 2.4 }
-    ], "take": 5 },
-    { "shot": "breach", "look": "{look}", "piece": ["queen", "rook"], "offset": 0.3, "seconds": 1.8 },
-    { "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": "; {site}", "seconds": 2.4 }
+    {"act": "hook", "shot": "clash", "look": "{look}", "offset": 0.62, "seconds": 2.2},
+    {"act": "build", "take": [3, 4], "pick": [
+      {"shot": "formation", "look": "{look}", "beat": "{beat}", "seconds": 2.6},
+      {"shot": "march", "look": "{look}", "beat": "{beat}", "seconds": 2.2},
+      {"shot": "avalanche", "look": "{look}", "who": "b", "seconds": 2.2},
+      {"shot": "rain", "look": "{look}", "piece": ["king", "queen", "rook"], "seconds": 2.4}
+    ] },
+    {"act": "peak", "shot": "breach", "look": "{look}", "piece": ["queen", "rook"], "offset": 0.3, "seconds": 1.8},
+    {"act": "peak", "shot": "cascade", "look": "{look}", "seconds": 2.4},
+    {"act": "end", "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": "; {site}", "seconds": 2.4}
   ]
 }

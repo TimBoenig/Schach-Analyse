@@ -2957,6 +2957,67 @@ const LIBRARY: Record<string, Shot> = {
     vignette(0.7);
     words(text, age, -1, l.accent, -H * 0.36);
   },
+  // Rewind, the bridge after a hook told from the end: the burst of shatter runs backwards, the shards fly home into the giant and the camera pulls back to the start, with tape lines and a rewind sign.
+  rewind: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const k = clamp(age / life);
+    const t = 1.4 * (1 - ease(k / 0.85)); // shatter's time after the burst, running back to 0
+    const big = pieceOf(shot.piece ?? "king");
+    const cam = lookAt(2.2 - 1.5 * ease(k), 1.1 - 0.8 * ease(k), -4.6 + 2.2 * ease(k), 0, 2.4, 2.6, lens);
+    ctx.save();
+    shake(age, 4 + 14 * Math.abs(Math.sin(age * 31)));
+    const l = stage(cam, shot);
+    const core = project(cam, 0, 2.6, 3);
+    if (core) glow(core.x, core.y, core.s * (4 + 10 * t), rgba(l.accent, 0.9), 0.3 + 0.4 * clamp(1 - t));
+    const bits: P3[] = t <= 0.02 ? [{ type: big, x: 0, z: 3, color: theirs, scale: 5.2, yaw: 0.4, metal: 1 }] : Array.from({ length: shot.count ?? 70 }, (_, i): P3 => {
+      const a = rnd(i, 31) * TAU;
+      const v = 0.8 + 3.2 * rnd(i, 32);
+      const up = 1 + 6 * rnd(i, 33);
+      return { type: ALL[i % 6], x: Math.cos(a) * (0.5 + v * t), y: Math.max(0, 5 * rnd(i, 34) + up * t - 5 * t * t), z: 3 + Math.sin(a) * (0.5 + v * t), color: theirs, scale: 0.5 + 0.7 * rnd(i, 35), roll: t * (3 + 6 * rnd(i, 36)), pitch: t * 4 + i, metal: 1 };
+    });
+    pieces(cam, [...bits, { type: pieceOf(shot.hero ?? "pawn"), x: 0, z: 0, color: mine, scale: 1.2, metal: 1 }]);
+    ctx.restore();
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    for (let y = -H / 2 + ((age * 900) % 8); y < H / 2; y += 8) ctx.fillRect(-W / 2, y, W, 3);
+    const bar = ((age * 1.7) % 1.2) * H - H * 0.6;
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fillRect(-W / 2, bar, W, 46);
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    for (const dx of [0, 46]) {
+      ctx.beginPath();
+      ctx.moveTo(-W * 0.38 + dx, -H * 0.36);
+      ctx.lineTo(-W * 0.38 + dx + 44, -H * 0.36 - 30);
+      ctx.lineTo(-W * 0.38 + dx + 44, -H * 0.36 + 30);
+      ctx.fill();
+    }
+    speed(age, l.accent, 0.25);
+    vignette(0.65);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Hush, the calm before the peak: everything stops, the camera creeps in on the hero in the dark, the giant behind it breathes, its eyes light up on two heartbeats; the last moment whips away.
+  hush: (age, life, text, shot) => {
+    const [mine] = sidesOf(shot);
+    const k = clamp(age / life);
+    const beat = Math.max(Math.exp(-(((k - 0.3) / 0.05) ** 2)), Math.exp(-(((k - 0.6) / 0.05) ** 2)));
+    const whip = clamp((k - 0.86) / 0.14);
+    const cam = lookAt(0.55 - 0.3 * k + 3 * whip * whip, 0.35 + 0.1 * beat, -2.8 + 1.2 * ease(k), 0, 1.7 + 1.2 * whip, 3, lens * (1 + 0.04 * beat));
+    ctx.save();
+    shake(age, 2 + 10 * beat);
+    const l = stage(cam, shot);
+    white(0.3 * (1 - beat), "#000000");
+    const eyes = [-0.55, 0.55].map((dx) => project(cam, dx * 0.7, 4.9 + 0.15 * Math.sin(age * 2.2), 5.2));
+    pieces(cam, [
+      { type: pieceOf(shot.hero ?? "queen"), x: 0, y: 0.15 * Math.sin(age * 2.2), z: 6, color: [0.015, 0.015, 0.02], scale: 6.5, metal: 0 },
+      { type: pieceOf(shot.piece ?? "king"), x: 0, z: 0, color: mine, scale: 1.3, metal: 1 },
+    ]);
+    for (const e of eyes) if (e) glow(e.x, e.y, Math.max(18, e.s * 0.35), "rgba(255,45,30,1)", 0.25 + 0.75 * beat);
+    const me = project(cam, 0, 0.8, 0);
+    if (me) glow(me.x, me.y, me.s * 1.6, rgba(l.accent, 0.5), 0.2 + 0.5 * beat);
+    ctx.restore();
+    if (whip > 0) speed(age, l.accent, whip);
+    vignette(0.85 - 0.2 * beat);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
   // Two pieces face each other; the cuts jump between them, closer every time, then both charge and the picture goes white.
   standoff: (age, life, text, shot) => {
     const [mine, theirs] = sidesOf(shot);
