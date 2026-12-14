@@ -79,6 +79,8 @@ export default defineConfig({
         // The search pages of opening/ are for visitors from Google, not for the offline app.
         globIgnores: ["opening/**", "chess-openings.html"],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+        // The studio's speech recognition (27 MB runtime + its chunk, ui/studio/autoCaptions.ts) is fetched by the studio only, never pre-cached.
+        globIgnores: ["**/ort-wasm*", "**/transformers.web-*"],
         navigateFallback: "/index.html",
         // The static SEO pages (public/*.html, see scripts/build-seo-pages.mjs) are real pages, not app routes.
         navigateFallbackDenylist: [/^\/api\//, /^\/(schachanalyse|schachpartien-analysieren|chess-com-analyse|lichess-analyse|schach-training|schach-eroeffnungen-analyse|ueber-endgameking|free-chess-game-review|partieanalyse-ohne-limit|chess-openings|opening\/[a-z-]+)$/],

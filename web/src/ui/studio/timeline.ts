@@ -7,6 +7,7 @@ import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
 import {
   HITSTOP,
   isOffBoard,
+  isStageCard,
   powerOf,
   displaySan,
   spellNotation,
@@ -374,6 +375,9 @@ const MOVE = 0.85;
  */
 export const REEL_BEAT = 2 / 3;
 const GAP = 0.3;
+/** Seconds the first card's reveal is skipped by: longer than every card's text and button animations. */
+/** Seconds the first card's reveal is skipped by: longer than every card's text and button animations. */
+export const FIRST_CARD_AGE = 2.5;
 const CARD_FADE = 0.45;
 
 const WHOOSH_SEAMS = new Set(["whip", "slide", "zoom"]);
@@ -1098,7 +1102,9 @@ export function frameAt(timeline: Timeline, project: StudioProject, tk: number):
     text: { text: textNow, age: time - textStart, alpha: textAlpha, dur: textDur, run: textRun },
     label: s.label,
     pill,
-    card: { kind: s.card, age: local, alpha: s.card === "none" ? 0 : Math.min(cardIn, cardOut) },
+    // The first text card starts fully drawn (its reveal already over): the opening frame is the cover a feed shows, never empty.
+    // Stage cards (versus, off-board) keep their motion: there the animation is the hook.
+    card: { kind: s.card, age: prev || isStageCard(s.card) ? local : local + FIRST_CARD_AGE, alpha: s.card === "none" ? 0 : Math.min(cardIn, cardOut) },
     countdown,
     mood: s.mood,
     progress: timeline.total ? Math.min(1, Math.max(0, tk) / timeline.total) : 0,
