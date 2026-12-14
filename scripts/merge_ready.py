@@ -40,8 +40,6 @@ def reason_to_skip(pr: dict) -> str | None:
         return f"DB-Migration ({', '.join(migs)}) braucht Tims Freigabe"
     if pr["mergeable"] is False:
         return "Merge-Konflikt mit master"
-    if pr["mergeable"] is None:
-        return "GitHub hat Mergebarkeit noch nicht berechnet"
     fail = [c for c in pr["fail"] if c not in IGNORED_CHECKS]
     if fail:
         return f"Checks rot: {', '.join(fail)}"
@@ -66,7 +64,8 @@ def selftest() -> None:
     assert reason_to_skip({**base, "draft": True}) == "Draft"
     assert "DB-Migration" in reason_to_skip({**base, "files": ["web/supabase/migrations/x.sql"]})
     assert "Konflikt" in reason_to_skip({**base, "mergeable": False})
-    assert "noch nicht" in reason_to_skip({**base, "mergeable": None})
+    # GitHub sometimes leaves mergeable null for long; the local merge on master still catches conflicts
+    assert reason_to_skip({**base, "mergeable": None}) is None
     assert reason_to_skip({**base, "fail": ["Vercel"], "pending": ["Vercel"]}) is None
     assert "rot" in reason_to_skip({**base, "fail": ["Vercel", "macos-latest · Python 3.11"]})
     assert "laufen" in reason_to_skip({**base, "pending": ["lint"]})
