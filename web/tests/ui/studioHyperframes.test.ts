@@ -11,7 +11,7 @@ import { compile } from "../../src/ui/studio/timeline";
 import { autoTransitions, TRANSITION_DUR, transitionAt, transitionOf, windowOf, withTransition } from "../../src/ui/studio/transitions";
 import { applyAllFixes, applyFix, checkVideo, readSeconds } from "../../src/ui/studio/videoCheck";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

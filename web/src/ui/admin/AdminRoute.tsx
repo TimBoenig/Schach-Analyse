@@ -8,11 +8,12 @@ import { adminVerify, hasAdminToken } from "../../app/adminApi";
 import { navigate, type AdminSection } from "../router";
 import { AdminLogin } from "./AdminLogin";
 import "./admin.css";
-import { t } from "../../i18n";
+import { loadStudioDict, t } from "../../i18n";
 
 type Shell = FunctionComponent<{ section: AdminSection }>;
 let chunk: Promise<Shell> | null = null;
-const load = () => (chunk ??= Promise.all([import("./AdminShell"), import("./shell.css"), import("./social/social.css")]).then(([m]) => m.AdminShell));
+// English texts of this area come first: its modules build label tables with t() when they load.
+const load = () => (chunk ??= loadStudioDict().then(() => Promise.all([import("./AdminShell"), import("./shell.css"), import("./social/social.css")]).then(([m]) => m.AdminShell)));
 
 export function AdminRoute({ section: asked }: { section?: AdminSection }) {
   const section: AdminSection = asked ?? "usage";

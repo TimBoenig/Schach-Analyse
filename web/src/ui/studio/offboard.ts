@@ -20,7 +20,7 @@
 //               drawn from a fixed shape, it stands for "a game", it is not any real game's data.
 import { backOut, clamp01, easeOut, fitLine, fitText, roundRect, SANS, tokens, type Token } from "./draw2d";
 import { lang, t, tr } from "../../i18n";
-import { EN } from "../../i18n/en";
+import { EN } from "../../i18n/enAll";
 import type { Scene, StudioProject } from "./model";
 import type { Frame } from "./timeline";
 

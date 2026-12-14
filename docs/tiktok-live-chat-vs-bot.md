@@ -73,6 +73,14 @@ Deine Szene „Chat vs Bot“ gibt es schon (Leinwand und Ausgabe 1080 x 1920, 3
    Erst dann darf die Seite Ton abspielen (sonst steht unten „Click the board once…“).
 4. Lautstärke: Musik leiser mit `&music=20` am Ende der URL, aus mit `&music=0`.
    Stimme aus: `&voice=0`, Geräusche aus: `&sfx=0`.
+5. **Endszene:** neue Szene „Ende“ mit einer Browser-Quelle
+   `https://endgameking.com/#/stream/chatplay-end`, 1080 x 1920. Sie sagt „LIVE ENDS NOW“,
+   bittet ums Folgen und wechselt alle 7 s zwischen den Zahlen dieses Streams (Spieler,
+   Chat-Züge, Partien, Bilanz, Likes, Dauer), den besten Spielern heute und der Woche und
+   einer Karte für endgameking.com. Die Zahlen kommen aus dem Speicher des Browsers, in dem
+   das Brett läuft: in OBS teilen sich alle Browser-Quellen diesen Speicher, im Handy nur,
+   wenn beide Seiten im selben Browser offen sind. Vorschau mit Beispielzahlen:
+   `#/stream/chatplay-end?demo=1`.
 
 ## 5. Stream zu TikTok
 
@@ -107,7 +115,8 @@ im Hochformat einfügen.
    Vor dem LIVE steht dort „not connected … Next try in 15 s“. Das ist normal, er
    verbindet sich, sobald das LIVE läuft.
 3. Stream-Schlüssel prüfen, in OBS **Streamen starten**.
-4. Ende: in OBS Stream beenden, PowerShell-Fenster mit Strg+C schließen.
+4. Ende: in OBS auf die Szene **„Ende“** wechseln, sie 30 bis 60 s laufen lassen, dann
+   Stream beenden und das PowerShell-Fenster mit Strg+C schließen.
 
 **Leiter von vorn:** Brett anklicken und **Strg+Umschalt+R**. Partie und Stufe bleiben
 sonst gespeichert, auch nach einem Neuladen.

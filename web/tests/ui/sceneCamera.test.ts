@@ -5,7 +5,7 @@ import { FORMAT_SIZE, reelTemplate, normalizeProject, type StudioProject } from 
 import { reelCamera } from "../../src/ui/studio/reel";
 import { compile, frameAt } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

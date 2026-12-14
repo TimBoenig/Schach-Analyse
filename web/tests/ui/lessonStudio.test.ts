@@ -12,7 +12,7 @@ import { parsePgnGames } from "../../src/ui/studio/pgnGame";
 import { compile, frameAt, STUDIO_CHUNK } from "../../src/ui/studio/timeline";
 import { dragCaption, dragOverlay, peaks, rulerStep, sceneAt, stackRows, timecode } from "../../src/ui/studio/trackMath";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 
