@@ -2959,7 +2959,7 @@ const LIBRARY: Record<string, Shot> = {
     ctx.fillStyle = sky;
     ctx.fillRect(-W / 2, -H / 2, W, H);
     ctx.save();
-    shake(age, hit > 0 ? 70 * clamp(1 - hit / 0.7) : from === 0 ? 30 * clamp(1 - age / 0.4) : 3);
+    shake(age, hit > 0 ? 70 * clamp(1 - hit / 0.7) : 0);
     ctx.scale(z, z);
     ctx.translate(-cx, -cy);
     const power = 0.55 + 0.45 * clamp(age / touch) + (hit > 0 ? 0.8 * clamp(1 - hit / 1.5) : 0);
@@ -2968,10 +2968,12 @@ const LIBRARY: Record<string, Shot> = {
     const R = 78;
     // The arms cross the picture on a diagonal: the left one from below, the right one from above.
     ctx.rotate(-0.42);
-    const gap = R + 14 + 170 * (1 - ease(clamp(age / touch)));
-    const bob = Math.sin(age * 1.7) * 6;
-    hand(-gap, 12, -0.28, 1, age);
-    hand(gap, -10, 0.2, 0, age);
+    // Calm drift: the hands float a little toward and away from each other, slowly, and the arms sway; the touch still closes the gap.
+    const drift = 34 * Math.sin(age * 0.9) * (1 - ease(clamp((age - touch + 1) / 1)));
+    const gap = R + 14 + 170 * (1 - ease(clamp(age / touch))) + drift;
+    const bob = Math.sin(age * 0.8) * 3;
+    hand(-gap, 12 + bob, -0.28 + 0.03 * Math.sin(age * 0.7), 1, age);
+    hand(gap, -10 - bob, 0.2 - 0.03 * Math.sin(age * 0.7), 0, age);
     // Little arcs jump the gap as the fingers come close.
     if (age > 5 && hit < 0.4) {
       ctx.save();
