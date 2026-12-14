@@ -1,6 +1,6 @@
 // The chat with Lucena: tap a question or type one in your own words, and she
 // answers from the player's own data (see answers.ts). The conversation lives
-// in memory only and is gone with the page.
+// on this device (store.ts) until the player clears it.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { understand, type Understood } from "../../domain/coach/chat";
@@ -10,7 +10,7 @@ import type { TrackedPlayer } from "../../domain/players";
 import { loadPlayers } from "../../app/players";
 import { lang, t } from "../../i18n";
 import { COACH_NAME, CoachAvatar } from "../Coach";
-import { IconArrow, IconClose } from "../icons";
+import { IconArrow, IconClose, IconTrash } from "../icons";
 import { standing, useLiga } from "../players/Liga";
 import { navigate } from "../router";
 import { useCoachProfile } from "../stage/coachStore";
@@ -19,23 +19,30 @@ import { useStreak } from "../streak/useStreak";
 import { loadTodayTraining } from "../training/useTraining";
 import { useNarrow } from "../useNarrow";
 import { useProfile } from "../useProfile";
-import { type ChatData, type Link, reply, type Reply } from "./answers";
+import { type ChatContext, type ChatData, type Link, reply, type Reply } from "./answers";
+import { type ChatMessage as Message, loadChat, saveChat } from "./store";
 
-type Message = { from: "me"; text: string } | { from: "lucena"; reply: Reply };
-
-// Kept while the page lives, so closing the chat does not throw the conversation away.
-let history: Message[] = [];
-let lastTopic: TopicId | null = null;
+// Read once per page from this device; closing the chat or reloading keeps the conversation.
+let saved: { messages: Message[]; lastTopic: TopicId | null } | null = null;
+const chat = () => (saved ??= loadChat());
 
 const askText = (id: TopicId) => TOPICS.find((tp) => tp.id === id)!.ask[lang() === "en" ? 1 : 0];
 
 const QUESTION_MAX = 300;
+
+const replies = (m: Message[]): Reply[] => m.flatMap((x) => (x.from === "lucena" ? [x.reply] : [])).reverse();
+const lastReply = (m: Message[]): Reply | undefined => replies(m)[0];
+
+/** Who the conversation was about: the answer just before, and the last person named at all. */
+function context(m: Message[]): ChatContext {
+  return { last: lastReply(m)?.person ?? null, earlier: replies(m).find((r) => r.person)?.person ?? null };
+}
 const NO_PLAYERS: TrackedPlayer[] = [];
 const NO_NAMES: string[] = [];
 
 /** Everything Lucena may look at, read from this device. */
-function useChatData(): { data: ChatData; loading: boolean } {
-  const { profile, comparison, games, usernames, loading, filters } = useProfile({ page: "profile", compare: true });
+function useChatData(): { data: ChatData; loading: boolean; setPeriod: (date: string) => void } {
+  const { profile, comparison, games, usernames, loading, filters, setFilters } = useProfile({ page: "chat", compare: true });
   const coach = useCoachProfile();
   const streak = useStreak();
   const [today, setToday] = useState<ChatData["today"]>(null);
@@ -53,22 +60,35 @@ function useChatData(): { data: ChatData; loading: boolean } {
       current: comparison?.current ?? profile,
       previous: comparison?.previous ?? null,
       period: trFilter(filters.date),
+      date: filters.date,
       coach,
       streak,
       today,
       liga: liga.friends.length ? standing(liga.week) : null,
+      games,
+      usernames: usernames ?? NO_NAMES,
+      players,
     }),
-    [coach, profile, comparison, filters.date, streak, today, liga.friends, liga.week],
+    [coach, profile, comparison, filters.date, streak, today, liga.friends, liga.week, games, usernames, players],
   );
-  return { data, loading: loading || usernames === null };
+  return { data, loading: loading || usernames === null, setPeriod: (date) => setFilters({ ...filters, date }) };
 }
 
-function Answer({ reply: r, onAsk, onLink }: { reply: Reply; onAsk: (id: TopicId) => void; onLink: (l: Link) => void }) {
+function Answer({ reply: r, onAsk, onAskText, onLink }: { reply: Reply; onAsk: (id: TopicId) => void; onAskText: (q: string) => void; onLink: (l: Link) => void }) {
   return (
     <div class="chat-msg lucena">
       {r.paras.map((p, i) => (
         <p key={i}>{p}</p>
       ))}
+      {r.asks && r.asks.length > 0 && (
+        <div class="chat-chips">
+          {r.asks.map((q) => (
+            <button key={q} class="chip" onClick={() => onAskText(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
       {r.points.length > 0 && (
         <ul class="chat-points">
           {r.points.map((p, i) => (
@@ -106,9 +126,9 @@ function Answer({ reply: r, onAsk, onLink }: { reply: Reply; onAsk: (id: TopicId
 }
 
 export function LucenaChat({ onClose }: { onClose: () => void }) {
-  const { data, loading } = useChatData();
+  const { data, loading, setPeriod } = useChatData();
   const narrow = useNarrow();
-  const [messages, setMessages] = useState<Message[]>(history);
+  const [messages, setMessages] = useState<Message[]>(chat().messages);
   // The question being answered: she waits for the games to be read, then "thinks" for a moment.
   const [pending, setPending] = useState<{ u: Understood; question: string } | null>(null);
   const [text, setText] = useState("");
@@ -118,13 +138,14 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
   dataRef.current = data;
 
   useEffect(() => {
-    history = messages;
+    chat().messages = messages;
+    saveChat(chat());
   }, [messages]);
   useEffect(() => {
     if (!pending || loading) return;
     const tk = window.setTimeout(() => {
-      lastTopic = pending.u.topic ?? lastTopic;
-      setMessages((m) => [...m, { from: "lucena", reply: reply(pending.u, pending.question, dataRef.current) }]);
+      chat().lastTopic = pending.u.topic ?? chat().lastTopic;
+      setMessages((m) => [...m, { from: "lucena", reply: reply(pending.u, pending.question, dataRef.current, context(m)) }]);
       setPending(null);
     }, 350);
     return () => window.clearTimeout(tk);
@@ -141,16 +162,19 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
 
   const ask = (question: string, u: Understood) => {
     if (pending) return;
+    // A named period becomes the chat's period, also for the questions after it; a person's record is filtered instead.
+    if (u.period && u.period !== data.date && !u.back && !(u.follow && lastReply(messages)?.person)) setPeriod(u.period);
     setMessages((m) => [...m, { from: "me", text: question }]);
     setPending({ u, question: u.topic && askText(u.topic) === question ? "" : question });
   };
-  const askTopic = (id: TopicId) => ask(askText(id), { topic: id, others: [], color: null, phase: null });
+  const askTopic = (id: TopicId) => ask(askText(id), { topic: id, others: [], color: null, phase: null, period: null, follow: false, back: false });
+  const askFree = (q: string) => ask(q, understand(q, chat().lastTopic));
   const submit = (e: Event) => {
     e.preventDefault();
     const q = text.trim();
     if (!q) return;
     setText("");
-    ask(q, understand(q, lastTopic));
+    askFree(q);
   };
   const follow = (l: Link) => {
     if (l.show) {
@@ -160,6 +184,11 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
       if (narrow) onClose();
       navigate(l.route);
     }
+  };
+  const clear = () => {
+    if (pending) return;
+    chat().lastTopic = null;
+    setMessages([]);
   };
   const lastMe = messages.reduce((at, m, i) => (m.from === "me" ? i : at), -1);
   const mood = pending ? "think" : ([...messages].reverse().find((m) => m.from === "lucena") as { reply: Reply } | undefined)?.reply.mood ?? "happy";
@@ -172,6 +201,11 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
           <b>{COACH_NAME}</b>
           <span>{t("Fragen zu deinem Schach")}</span>
         </div>
+        {messages.length > 0 && (
+          <button class="btn ghost icon small" onClick={clear} aria-label={t("Neues Gespräch")} title={t("Neues Gespräch")}>
+            <IconTrash />
+          </button>
+        )}
         <button class="btn ghost icon small" onClick={onClose} aria-label={t("Schließen")} title={t("Schließen")}>
           <IconClose />
         </button>
@@ -199,7 +233,7 @@ export function LucenaChat({ onClose }: { onClose: () => void }) {
               {m.text}
             </div>
           ) : (
-            <Answer key={i} reply={m.reply} onAsk={askTopic} onLink={follow} />
+            <Answer key={i} reply={m.reply} onAsk={askTopic} onAskText={askFree} onLink={follow} />
           ),
         )}
         {pending && (

@@ -1,8 +1,9 @@
 // The player's winning chance through one game: above the middle line the
 // game leans their way, below it the opponent's. Key moments sit on the line
 // as dots in their move colour; the turning point gets a ring and a label.
-// The chart is a picture: touching it never moves the game, the thin cursor
-// line only shows which half move the board is on.
+// Only the moment dots answer a tap (they jump to that move): sliding over the
+// line never moves the game, scrubbing skipped moves and fought with scrolling.
+// The thin cursor line shows which half move the board is on.
 import type { KeyMoment, WinPoint } from "../../domain/profile";
 import { useWidth } from "../charts";
 import { CLASS_COLOR } from "../labels";
@@ -17,6 +18,7 @@ export function WinChart({
   turning = null,
   cursor,
   height = 170,
+  onPick,
 }: {
   points: WinPoint[];
   /** Half moves of the whole game, so the x axis is the same as the move list. */
@@ -26,6 +28,8 @@ export function WinChart({
   /** The half move shown on the board, drawn as a thin line. */
   cursor?: number;
   height?: number;
+  /** Tapped moment dot: the board goes to the position after that move. */
+  onPick?: (stop: number) => void;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>(400);
   if (points.length < 2 || plies < 1) return <div class="wc wc-empty" ref={ref} />;
@@ -76,8 +80,20 @@ export function WinChart({
           const cy = y(k.wp_after);
           const isTurn = turning?.ply_index === k.ply_index;
           return (
-            <g key={k.ply_index} class={`wc-moment${k.by_user ? " own" : ""}`}>
+            <g
+              key={k.ply_index}
+              class={`wc-moment${k.by_user ? " own" : ""}${onPick ? " pick" : ""}`}
+              {...(onPick && {
+                role: "button",
+                tabIndex: 0,
+                "aria-label": t("Zum Zug {move} springen", { move: k.move_label }),
+                onClick: () => onPick(k.ply_index + 1),
+                onKeyDown: (e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(k.ply_index + 1)),
+              })}
+            >
               <title>{`${k.move_label}: ${Math.round(k.wp_before * 100)} → ${Math.round(k.wp_after * 100)} %`}</title>
+              {/* A finger-sized target around the small dot. */}
+              {onPick && <circle class="wc-hit" cx={cx} cy={cy} r={16} />}
               {isTurn && <circle class="wc-turn" cx={cx} cy={cy} r={9} />}
               <circle cx={cx} cy={cy} r={k.by_user ? 5 : 4} fill={k.by_user ? (CLASS_COLOR[k.classification] ?? "var(--text-2)") : "var(--surface)"} stroke={CLASS_COLOR[k.classification] ?? "var(--text-3)"} />
             </g>

@@ -6,6 +6,7 @@ import { isMotion, MOTION, MOTION_STYLES, type MotionStyle } from "./motion/ids"
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { captionsFromScenes, captionsFromSpeech, insertCaption, parseSrt, shiftCaptions, toSrt } from "./captions";
+import { captionsFromWords, transcribe } from "./autoCaptions";
 import { FILE_PREFIX } from "../../brand";
 import { gameSubtitle, gameTitle } from "./gameVideo";
 import {
@@ -31,7 +32,7 @@ import { download } from "./record";
 import { Field, Section, Seg, Slider, Toggle } from "./studioUi";
 import { isLesson, type Timeline } from "./timeline";
 import { applyTaps } from "./voiceSync";
-import { dec, t } from "../../i18n";
+import { dec, lang, t } from "../../i18n";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0").replace(".", dec())}`;
 
@@ -236,6 +237,8 @@ export function LayersPanel(p: {
   onAddMedia?: (files: File[]) => void;
   onAddText: (style: TextStyle) => void;
   onRemoveOverlay: (o: Overlay) => void;
+  /** The own voice (or the sound clips) as one 16 kHz signal for automatic subtitles; null when the video has no sound of its own. */
+  voiceSignal?: (() => Promise<Float32Array>) | null;
 }) {
   const { project, timeline, time } = p;
   const v = project.video;
@@ -258,6 +261,28 @@ export function LayersPanel(p: {
     if (!list.length) return window.alert?.(t("In der Datei stehen keine lesbaren Untertitel (SRT oder VTT)."));
     p.onProject((x) => ({ ...x, captions: list, video: { ...x.video, subtitles: "track" } }));
   };
+  const [asrLang, setAsrLang] = useState<"de" | "en">(project.lang ?? (lang() === "en" ? "en" : "de"));
+  const [asrNote, setAsrNote] = useState("");
+  const [asrBusy, setAsrBusy] = useState(false);
+  const recognise = async () => {
+    if (!p.voiceSignal || asrBusy) return;
+    if (caps.length && !window.confirm?.(t("Die eigene Untertitel-Spur wird ersetzt. Weiter?"))) return;
+    setAsrBusy(true);
+    setAsrNote(t("Bereite die Aufnahme vor …"));
+    try {
+      const words = await transcribe(await p.voiceSignal(), asrLang, (phase, share) =>
+        setAsrNote(phase === "load" ? t("Lade die Spracherkennung (einmalig etwa 80 MB) … {n} %", { n: Math.round(share * 100) }) : t("Höre zu … {n} %", { n: Math.round(share * 100) })),
+      );
+      if (!words.length) return setAsrNote(t("In der Aufnahme ist keine Sprache zu hören."));
+      const list = captionsFromWords(words, short);
+      p.onProject((x) => ({ ...x, captions: list, video: { ...x.video, subtitles: "track" } }));
+      setAsrNote(t("{n} Zeilen erkannt. Prüf sie kurz: Namen und Züge verhört die Erkennung manchmal.", { n: list.length }));
+    } catch {
+      setAsrNote(t("Die Spracherkennung ließ sich nicht laden. Prüf die Verbindung und versuch es noch einmal."));
+    } finally {
+      setAsrBusy(false);
+    }
+  };
   const saveSrt = () => {
     const list = v.subtitles === "track" ? caps : captionsFromScenes(timeline, short);
     download(new Blob([toSrt(list)], { type: "application/x-subrip" }), `${FILE_PREFIX}-${project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "video"}.srt`);
@@ -273,6 +298,15 @@ export function LayersPanel(p: {
       <Section id="layers-subs" defaultOpen title={t("Untertitel")} summary={v.subtitles === "track" ? t("Eigene Spur · {n} Zeilen", { n: caps.length }) : v.subtitles === "off" ? t("Aus") : t("Aus den Szenentexten")}>
         <Field label={t("Quelle")} hint={v.subtitles === "track" ? t("Eigene Zeiten, unabhängig von den Szenen: passt zu frei gesprochenem Text.") : v.subtitles === "off" ? t("Keine Untertitel im Video. Karten behalten ihren eigenen Text.") : t("Jede Szene zeigt ihren Untertitel aus dem Tab Szene.")}>
           <Seg value={v.subtitles} options={[["scenes", t("Szenentexte")], ["track", t("Eigene Spur")], ["off", t("Aus")]]} onChange={(subtitles) => p.onVideo({ subtitles })} />
+        </Field>
+        <Field label={t("Automatisch aus deiner Stimme")} hint={p.voiceSignal ? t("Die Erkennung läuft in deinem Browser: kostenlos, die Aufnahme verlässt das Gerät nicht.") : t("Nimm zuerst im Tab Ton deine Stimme auf oder lege eine Tondatei in die Zeitleiste.")}>
+          <div class="game-row wrap">
+            <Seg value={asrLang} options={[["de", t("Deutsch")], ["en", t("Englisch")]]} onChange={setAsrLang} />
+            <button class="btn primary" disabled={!p.voiceSignal || asrBusy} onClick={() => void recognise()}>
+              {asrBusy ? t("Erkenne …") : t("Untertitel erkennen")}
+            </button>
+          </div>
+          {asrNote && <p class="studio-hint" role="status">{asrNote}</p>}
         </Field>
         <div class="game-row wrap">
           <button class="btn ghost" onClick={() => fill("speech")}>

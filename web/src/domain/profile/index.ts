@@ -20,8 +20,8 @@ export { type PlanItem, type PlanTrain, skillCategory, weaknessPlan } from "./we
 export { classifyErrorMotif, ERROR_MOTIFS, type ErrorMotif, MOTIF_TRAINING } from "./errorMotifs";
 export { buildMoveTally, HIGHLIGHT_CLASSES, SERIOUS_CLASSES, sumOf, TALLY_CLASSES, TOP_CLASSES, totalOf } from "./moves";
 export type { ClassTally, Counts, MoveHighlight, MoveTally, TallyBlock, TallyClass, TallyFinding, TallyGame } from "./moves";
-export { ownStanding, parseGrade, reportMoments, sameSpeedAccuracies, winCurve } from "./reportCard";
-export type { Grade, Standing, WinPoint } from "./reportCard";
+export { gameSummary, ownErrors, ownStanding, parseGrade, reportMoments, sameSpeedAccuracies, trainingPaths, winCurve } from "./reportCard";
+export type { Grade, Standing, TrainingPath, WinPoint } from "./reportCard";
 export { errorExtremes, KIND_GROUPS, kindRows, lastMonths, MIN_TREND_MOVES, monthlyQuality, phaseQuality, spanQuality, tallySummary } from "./moveKinds";
 export type { ErrorBucket, ErrorExtreme, KindGroup, KindRow, MonthQuality, PhaseQuality, SpanQuality, TallySummary } from "./moveKinds";
 export { buildOpeningInsights, movesText, openingLabel, openingMain, openingParts } from "./openings";

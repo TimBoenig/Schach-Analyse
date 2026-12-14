@@ -1134,7 +1134,7 @@ export function PlayersView({ playerId, tab, invite }: { playerId?: string; tab?
       ) : tab === "alle" ? (
         <PlayerList players={players} games={games} me={me} />
       ) : rankedFriends(players).length ? (
-        <LigaPage players={players} games={games} me={me} />
+        <LigaPage players={players} games={games} me={me} onAdd={() => setAdding(null)} />
       ) : (
         <LigaStart players={players} games={games} me={me} onAdd={setAdding} />
       )}

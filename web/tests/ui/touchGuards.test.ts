@@ -16,13 +16,15 @@ describe("touch behaviour of the game page", () => {
     expect(read("src/main.tsx")).toContain("blockZoom()");
   });
 
-  it("the winning-chance charts are pictures: no tap or drag moves the game", () => {
+  it("the winning-chance charts cannot be scrubbed: only the report's moment dots take a tap", () => {
     const win = read("src/ui/report/WinChart.tsx");
     const analysis = read("src/ui/AnalysisView.tsx");
     const evalGraph = analysis.slice(analysis.indexOf("function EvalGraph("), analysis.indexOf("\n}\n", analysis.indexOf("function EvalGraph(")));
-    for (const src of [win, evalGraph]) {
-      expect(src).not.toMatch(/onPointer(Down|Move|Up)|setPointerCapture|onPick|onClick/);
-    }
+    for (const src of [win, evalGraph]) expect(src).not.toMatch(/onPointer(Down|Move|Up)|onTouch|setPointerCapture|onMouseMove/);
+    expect(evalGraph).not.toMatch(/onPick|onClick/);
+    // One click handler in WinChart, on the dot of a key moment (a discrete jump, no sliding over the line).
+    expect(win.match(/onClick/g)).toHaveLength(1);
+    expect(win.slice(win.indexOf("onClick") - 600, win.indexOf("onClick"))).toContain("wc-moment");
   });
 });
 
