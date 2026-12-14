@@ -2944,9 +2944,12 @@ const LIBRARY: Record<string, Shot> = {
   spinhands: (age) => {
     ctx.fillStyle = "#120d0b";
     ctx.fillRect(-W / 2, -H / 2, W, H);
-    hand(-300, 0, 0, 1, 0);
-    hand(300, 0, 0, 0, 0);
-    coin(0, 0, 78, age * 2.4, 1);
+    // The pictures at the screenshot's scale (one screenshot pixel = 1.87 canvas pixels; the cut pictures are 4x). The arms run off the
+    // screen edges, the fingertips stay about 330 canvas pixels apart, and the coin (radius 100) fills most of the gap.
+    const k = 1.87 / 4;
+    ctx.drawImage(handPics[0], -839, 41 - 204 * k, 1472 * k, 288 * k);
+    ctx.drawImage(handPics[1], 153, 5 - 144 * k, 1464 * k, 328 * k);
+    coin(0, 0, 100, age * 2.4, 1);
   },
   // Two painted hands reach for each other from left and right (after Michelangelo's Creation of Adam, public domain) and the app's
   // Brilliant badge spins as a coin between the fingertips; at 8 s they touch it and it flares. Hard cuts by `offset`: 0 badge close,
