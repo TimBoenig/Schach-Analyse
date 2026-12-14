@@ -15,6 +15,8 @@ import { lookAt as aim, project, type Cam } from "../src/ui/studio/motion/worldF
 import { shoot, view } from "./camfx";
 import { ELEMENTS, hitsOf, parseTrail, REACH, STEP, withSpeed, type Body } from "./elements";
 
+import { arrivalShots } from "./arrivals";
+
 export interface PlanShot {
   shot: string;
   text?: string;
@@ -35,6 +37,10 @@ export interface PlanShot {
   count?: number;
   /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
   fx?: string;
+  /** Shot "enter": how the piece arrives: "meteor", "inferno", "smoke", "teleport", "lightning", "rift", "assemble", "titan" (see web/video/arrivals.ts). */
+  enter?: string;
+  /** Shot "promote": how the pawn changes: "pillar", "burst", "spin", "forge", "ascend", "titan". */
+  promote?: string;
   /** Camera hits and hard transitions (web/video/camfx.ts): "crash", "whip", "ramp", "shake", "freeze", "orbit", "split", "flash", "stutter", "rgb", several separated by spaces. With "beat" they hit on every beat, else once at the cut. */
   cam?: string;
   /** Element effects on the moving hero (the last piece the shot paints): "fire", "lightning", "ice", "aura", "smoke", "sparks", "laser", "shock", "void", "gold"; several separated by spaces, "all" puts them on every piece that moves (web/video/elements.ts). */
@@ -167,7 +173,7 @@ function floor(cam: Cam, a: string, b: string, reach = 9, base = "#020204") {
   }
   ctx.globalAlpha = 1;
 }
-interface P3 {
+export interface P3 {
   type: PieceSymbol;
   x: number;
   y?: number;
@@ -592,7 +598,7 @@ function line3(cam: Cam, p0: [number, number, number], p1: [number, number, numb
   glow(b.x, b.y, wide * 5, col, 0.9);
 }
 
-type Shot = (age: number, life: number, text: string, shot: PlanShot) => void;
+export type Shot = (age: number, life: number, text: string, shot: PlanShot) => void;
 
 const SHOTS: Record<string, Shot> = {
   // A dark king with red eyes burns the white pieces one by one; whatever is hit is thrown.
@@ -1385,7 +1391,7 @@ const SHOTS: Record<string, Shot> = {
 // Every one takes text ("line; small line", on screen from the first frame), `look` (the world), `who` ("b" swaps white and
 // black), `piece`, and where it has a second piece or a crowd, `hero` and `count`.
 
-interface Look {
+export interface Look {
   sky: [string, string, string] | null;
   floor: [string, string];
   /** The light on the horizon. */
@@ -2911,6 +2917,7 @@ const LIBRARY: Record<string, Shot> = {
   },
 };
 Object.assign(SHOTS, LIBRARY);
+Object.assign(SHOTS, arrivalShots({ ctx, W, H, lens, lookAt, stage, pieces, glow, slam, words, white, speed, shake, vignette, fog, line3, sidesOf }));
 
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];
