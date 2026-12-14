@@ -195,6 +195,9 @@
 
 .an-page.phone .side-panel {
   gap: 8px;
+  /* The swipe strip of the moments is wider than the screen; without a cap it stretched the whole sheet sideways. */
+  width: 100%;
+  max-width: 100%;
 }
 .an-page.phone .opening-line {
   padding: 6px 10px;
@@ -584,10 +587,27 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
-.pr-card-best {
-  color: var(--text);
-  font-size: 12.5px;
-  font-weight: 650;
+.pr-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pr-card .rp-better {
+  align-self: flex-start;
+  margin: 4px 0 0;
+  background: color-mix(in srgb, var(--tone) 14%, var(--surface));
+}
+.pr-sum .rp-summary {
+  font-size: 13.5px;
 }
 .pr-end .fd-list {
   margin: 0 0 8px;

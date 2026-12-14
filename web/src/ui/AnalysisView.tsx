@@ -540,6 +540,16 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
       el.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
   };
+  // "Hier hättest du …": the position before the move, with the engine's line played out as a side line.
+  const showBetter = (plyIndex: number) => {
+    const m = game?.moves[plyIndex];
+    const pv = m?.pv?.length ? m.pv : m?.multi_pvs[0]?.pv?.length ? m.multi_pvs[0].pv : m?.best_move ? [m.best_move] : [];
+    if (!m || !pv.length) return;
+    const line = extendLine(startLine(plyIndex, m.fen_before), pv[0], pv.slice(1, 12));
+    if (!line.ucis.length) return;
+    jumpTo(plyIndex);
+    setExplore(line);
+  };
   const jumpError = (d: 1 | -1) => {
     const target = d === 1 ? errorPlies.find((p) => p + 1 > idx) : [...errorPlies].reverse().find((p) => p + 1 < idx);
     if (target !== undefined) goTo(target + 1);
@@ -977,6 +987,11 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
                         {tj("Besser war: {x}", { x: <strong>{move.multi_pvs[0].pv_san.split(" ").slice(0, 6).join(" ").replace(/\s+\d+\.$/, "")}</strong> })}
                       </div>
                     )}
+                    {move.best_move && move.best_move !== move.uci && ERROR_CLASSES.has(move.classification) && (
+                      <button class="btn small an-better" onClick={() => showBetter(i - 1)}>
+                        <IconPlay /> {t("Besseren Zug auf dem Brett zeigen")}
+                      </button>
+                    )}
                   </div>
                 </div>
                 <EngineLines fen={gameFen} lines={gameLines} max={engine.live ? 3 : 2} head={<>{engineHead(gameLines, liveGame.busy)}{threatInfo}</>} onPlay={playLine} />
@@ -1245,9 +1260,11 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
                   names={{ me: nameOf(userColor ?? "white"), opp: nameOf(userColor === "black" ? "white" : "black") }}
                   speed={row.speed_category}
                   standing={standing}
-                  idx={explore ? explore.base : i}
+                  // In a side line the report points at the game move it replaces, so the better move keeps its moment.
+                  idx={explore ? explore.base + 1 : i}
                   onJump={jumpTo}
                   onPeek={goTo}
+                  onBetter={showBetter}
                   details={reportDetails}
                   part={sheetPart}
                   onPart={setSheetPart}
@@ -1309,8 +1326,9 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
               names={{ me: nameOf(userColor ?? "white"), opp: nameOf(userColor === "black" ? "white" : "black") }}
               speed={row.speed_category}
               standing={standing}
-              idx={explore ? explore.base : i}
+              idx={explore ? explore.base + 1 : i}
               onJump={jumpTo}
+              onBetter={showBetter}
               details={reportDetails}
             />
           )}

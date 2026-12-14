@@ -1,15 +1,17 @@
-// The report of one game beside the board: the grade with what it rests on,
-// the game as one line of winning chance, the moments that decided it, the
-// three phases and what to take away. Lucena tells the same story in full
+// The report of one game beside the board: the grade with the game in three
+// sentences, the game as one line of winning chance (its moment dots jump to
+// the move), the moments that decided it with the better move to play out on
+// the board, where to practise next, the three phases and what to take away. Lucena tells the same story in full
 // screen from the button on top.
 import type { ComponentChildren } from "preact";
 
 import { trSpeed } from "../../domain/i18n";
-import { type GameReview, parseGrade, reportMoments, type Standing, winCurve } from "../../domain/profile";
+import { type GameReview, gameSummary, ownErrors, parseGrade, reportMoments, type Standing, trainingPaths, type TrainingPath, winCurve } from "../../domain/profile";
 import type { MoveData } from "../../domain/types";
 import { COACH_NAME, CoachAvatar } from "../Coach";
 import { IconChevron, IconPlay } from "../icons";
 import { badgeFor, CLASS_COLOR, classLabel } from "../labels";
+import { MOTIF_LABELS } from "../moves/motifs";
 import { navigate } from "../router";
 import { openStage } from "../stage/store";
 import { Level } from "../viz/Bars";
@@ -28,10 +30,7 @@ export function gradeTone(value: number | null): string {
   return "bad";
 }
 
-/** Errors of the player that can become exercises: the button to practise them only shows when there are some. */
-export function ownErrors(review: GameReview): number {
-  return (review.move_counts.Mistake ?? 0) + (review.move_counts.Blunder ?? 0) + (review.move_counts.Miss ?? 0);
-}
+export { ownErrors };
 
 export function practiseGame(gameId: string): void {
   navigate({ view: "training", tab: "uebungen", category: `partie-${gameId}` });
@@ -78,7 +77,19 @@ export function PhaseRows({ review }: { review: GameReview }) {
   );
 }
 
-export function MomentRow({ k, onPick, active }: { k: GameReview["key_moments"][number]; onPick?: () => void; active?: boolean }) {
+/** Whether a moment has a better move worth playing out on the board: the player's own costly moves. */
+export const hasBetter = (k: GameReview["key_moments"][number]): boolean => k.by_user && !!k.best_move_san && k.wp_after < k.wp_before;
+
+export function BetterButton({ san, onClick }: { san: string; onClick: () => void }) {
+  return (
+    <button class="rp-better" onClick={onClick}>
+      <IconPlay />
+      <span>{t("Hier hättest du {san} spielen können", { san })}</span>
+    </button>
+  );
+}
+
+export function MomentRow({ k, onPick, active, onBetter }: { k: GameReview["key_moments"][number]; onPick?: () => void; active?: boolean; onBetter?: () => void }) {
   const badge = badgeFor(k.classification as never);
   const up = k.wp_after >= k.wp_before;
   const body = (
@@ -95,13 +106,67 @@ export function MomentRow({ k, onPick, active }: { k: GameReview["key_moments"][
       </span>
     </>
   );
-  return onPick ? (
+  const row = onPick ? (
     <button class={`rp-moment${k.by_user ? " own" : ""}${active ? " on" : ""}`} onClick={onPick}>
       {body}
     </button>
   ) : (
     <div class={`rp-moment${k.by_user ? " own" : ""}`}>{body}</div>
   );
+  return onBetter && hasBetter(k) ? (
+    <div class="rp-moment-wrap">
+      {row}
+      <BetterButton san={k.best_move_san} onClick={onBetter} />
+    </div>
+  ) : (
+    row
+  );
+}
+
+/** One way into training: what it is, why this game points there, where it goes. */
+function pathParts(p: TrainingPath, gameId: string): { label: string; why: string; go: () => void } {
+  switch (p.kind) {
+    case "game":
+      return { label: t("Fehler dieser Partie üben"), why: p.count === 1 ? t("1 Stellung aus dieser Partie") : t("{n} Stellungen aus dieser Partie", { n: p.count }), go: () => practiseGame(gameId) };
+    case "motif":
+      return {
+        label: t("Üben: {motif}", { motif: MOTIF_LABELS[p.motif].label }),
+        why: p.count === 1 ? t("Kam in dieser Partie einmal vor") : t("Kam in dieser Partie {n}-mal vor", { n: p.count }),
+        go: () => navigate({ view: "training", tab: "uebungen", category: `muster-${p.motif}` }),
+      };
+    case "endgame":
+      return { label: t("Endspiel-Schule"), why: t("Grobe Fehler im Endspiel: {n}", { n: p.errors }), go: () => navigate({ view: "training", tab: "endspiele" }) };
+    case "opening":
+      return { label: t("Eröffnungen trainieren"), why: t("Grobe Fehler in der Eröffnung: {n}", { n: p.errors }), go: () => navigate({ view: "openings" }) };
+  }
+}
+
+/** The training that fits this game, one tap each; nothing when the game gave no reason to practise. */
+export function TrainingLinks({ gameId, paths }: { gameId: string; paths: TrainingPath[] }) {
+  if (!paths.length) return null;
+  return (
+    <div class="rp-paths">
+      {paths.map((p) => {
+        const { label, why, go } = pathParts(p, gameId);
+        return (
+          <button key={p.kind} class="rp-path" onClick={go}>
+            <IconPlay />
+            <span class="rp-path-text">
+              <strong>{label}</strong>
+              <small>{why}</small>
+            </span>
+            <IconChevron />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The game in up to three sentences, under the grade. */
+export function Summary({ review, moves, isWhite }: { review: GameReview; moves: MoveData[]; isWhite: boolean }) {
+  const lines = gameSummary(review, moves, isWhite);
+  return lines.length ? <p class="rp-summary">{lines.join(" ")}</p> : null;
 }
 
 export function ReportPanel({
@@ -114,6 +179,7 @@ export function ReportPanel({
   standing,
   idx,
   onJump,
+  onBetter,
   details,
 }: {
   gameId: string;
@@ -126,12 +192,15 @@ export function ReportPanel({
   /** The half move on the board. */
   idx: number;
   onJump: (stop: number) => void;
+  /** Plays the better move of the half move with this index out on the board. */
+  onBetter: (plyIndex: number) => void;
   /** Move counts per kind and the shine moves, drawn by the analysis page. */
   details?: ComponentChildren;
 }) {
   const { best, worst } = reportMoments(review);
   const errors = ownErrors(review);
   const turning = review.turning_point;
+  const paths = trainingPaths(review, moves, isWhite);
   return (
     <div class="rp">
       <section class="card rp-hero">
@@ -143,6 +212,7 @@ export function ReportPanel({
             <StandingLine standing={standing} speed={speed} />
           </div>
         </div>
+        <Summary review={review} moves={moves} isWhite={isWhite} />
         <div class="rp-duel">
           <div class="rp-duel-row me">
             <span>{names.me}</span>
@@ -173,10 +243,10 @@ export function ReportPanel({
         <header class="card-head">
           <div>
             <h3>{t("Verlauf")}</h3>
-            <p class="card-sub">{t("Deine Gewinnchance nach jedem Zug. Tippe, um zur Stelle zu springen.")}</p>
+            <p class="card-sub">{t("Deine Gewinnchance nach jedem Zug. Tippe einen Punkt, um zum Moment zu springen.")}</p>
           </div>
         </header>
-        <WinChart points={winCurve(moves, isWhite)} plies={moves.length} moments={review.key_moments} turning={turning} cursor={idx} />
+        <WinChart points={winCurve(moves, isWhite)} plies={moves.length} moments={review.key_moments} turning={turning} cursor={idx} onPick={onJump} />
         {turning && (
           <button class="rp-turn" onClick={() => onJump(turning.ply_index + 1)}>
             <span class="rp-turn-tag">{t("Wendepunkt")}</span>
@@ -220,8 +290,19 @@ export function ReportPanel({
             </div>
           </header>
           {review.key_moments.map((k) => (
-            <MomentRow key={k.ply_index} k={k} active={idx === k.ply_index + 1} onPick={() => onJump(k.ply_index + 1)} />
+            <MomentRow key={k.ply_index} k={k} active={idx === k.ply_index + 1} onPick={() => onJump(k.ply_index + 1)} onBetter={() => onBetter(k.ply_index)} />
           ))}
+        </section>
+      )}
+
+      {paths.length > 0 && (
+        <section class="card">
+          <header class="card-head">
+            <div>
+              <h3>{t("Weiter üben")}</h3>
+            </div>
+          </header>
+          <TrainingLinks gameId={gameId} paths={paths} />
         </section>
       )}
 
@@ -272,11 +353,6 @@ export function ReportPanel({
               ))}
             </ol>
           </div>
-        )}
-        {errors > 0 && (
-          <button class="btn small rp-train" onClick={() => practiseGame(gameId)}>
-            <IconPlay />  {t("Die Fehler dieser Partie als Übung")}
-          </button>
         )}
       </section>
     </div>

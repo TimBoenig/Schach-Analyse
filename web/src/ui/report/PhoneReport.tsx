@@ -1,19 +1,19 @@
 // The game report on a phone: one small section at a time instead of a page
 // of cards. The chips switch the section; the moments are cards you swipe,
-// and the board follows the card you stop on. The winning-chance line is a
-// picture only here: scrubbing it with a finger fought with scrolling.
+// and the board follows the card you stop on. On the winning-chance line only
+// the moment dots take a tap: scrubbing it with a finger fought with scrolling.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { dec, t } from "../../i18n";
-import { type GameReview, type Standing, winCurve } from "../../domain/profile";
+import { type GameReview, type Standing, trainingPaths, winCurve } from "../../domain/profile";
 import type { MoveData } from "../../domain/types";
 import { COACH_NAME, CoachAvatar } from "../Coach";
-import { IconChevron, IconClose, IconPlay } from "../icons";
+import { IconChevron, IconClose } from "../icons";
 import { badgeFor, CLASS_COLOR, classLabel } from "../labels";
 import { openStage } from "../stage/store";
 import { Level } from "../viz/Bars";
-import { GradeBadge, ownErrors, PhaseRows, practiseGame, StandingLine } from "./ReportPanel";
+import { BetterButton, GradeBadge, hasBetter, PhaseRows, StandingLine, Summary, TrainingLinks } from "./ReportPanel";
 import { WinChart } from "./WinChart";
 
 const de = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
@@ -29,7 +29,7 @@ const PARTS: [Part, string][] = [
 ];
 
 /** Swipeable cards of the moments that decided the game; the board follows the card in view. */
-function Moments({ review, idx, onPeek, onJump }: { review: GameReview; idx: number; onPeek: (stop: number) => void; onJump: (stop: number) => void }) {
+function Moments({ review, idx, onPeek, onJump, onBetter }: { review: GameReview; idx: number; onPeek: (stop: number) => void; onJump: (stop: number) => void; onBetter: (plyIndex: number) => void }) {
   const moments = [...review.key_moments].sort((a, b) => a.ply_index - b.ply_index);
   const strip = useRef<HTMLDivElement>(null);
   // Scrolls we start ourselves (the board moved by other means) must not move the board back.
@@ -93,17 +93,19 @@ function Moments({ review, idx, onPeek, onJump }: { review: GameReview; idx: num
           const badge = badgeFor(k.classification as never);
           const up = k.wp_after >= k.wp_before;
           return (
-            <button key={k.ply_index} class={`pr-card${k.by_user ? " own" : ""}${k.ply_index + 1 === idx ? " on" : ""}`} style={{ "--tone": CLASS_COLOR[k.classification] ?? "var(--text-3)" }} onClick={() => onJump(k.ply_index + 1)}>
-              <span class="pr-card-top">
-                {badge && <img src={badge} alt={classLabel(k.classification as never)} width={22} height={22} />}
-                <strong>{k.move_label}</strong>
-                <span class={`pr-swing ${up ? "up" : "down"} tnum`}>
-                  {pct(k.wp_before)} <IconChevron /> {pct(k.wp_after)}
+            <div key={k.ply_index} class={`pr-card${k.by_user ? " own" : ""}${k.ply_index + 1 === idx ? " on" : ""}`} style={{ "--tone": CLASS_COLOR[k.classification] ?? "var(--text-3)" }}>
+              <button class="pr-card-main" onClick={() => onJump(k.ply_index + 1)}>
+                <span class="pr-card-top">
+                  {badge && <img src={badge} alt={classLabel(k.classification as never)} width={22} height={22} />}
+                  <strong>{k.move_label}</strong>
+                  <span class={`pr-swing ${up ? "up" : "down"} tnum`}>
+                    {pct(k.wp_before)} <IconChevron /> {pct(k.wp_after)}
+                  </span>
                 </span>
-              </span>
-              <span class="pr-card-text">{k.text}</span>
-              {k.by_user && k.best_move_san && <span class="pr-card-best">{t("Besser: {0}", { 0: k.best_move_san })}</span>}
-            </button>
+                <span class="pr-card-text">{k.text}</span>
+              </button>
+              {hasBetter(k) && <BetterButton san={k.best_move_san} onClick={() => onBetter(k.ply_index)} />}
+            </div>
           );
         })}
       </div>
@@ -122,6 +124,7 @@ export function PhoneReport({
   idx,
   onJump,
   onPeek,
+  onBetter,
   details,
   part,
   onPart,
@@ -141,6 +144,8 @@ export function PhoneReport({
   onJump: (stop: number) => void;
   /** Swiped to a moment: the board moves, the page stays. */
   onPeek: (stop: number) => void;
+  /** Plays the better move of the half move with this index out on the board. */
+  onBetter: (plyIndex: number) => void;
   details?: ComponentChildren;
   part: SheetPart;
   onPart: (p: SheetPart) => void;
@@ -150,7 +155,7 @@ export function PhoneReport({
   /** The list of all moves. */
   listView: ComponentChildren;
 }) {
-  const errors = review ? ownErrors(review) : 0;
+  const paths = review ? trainingPaths(review, moves, isWhite) : [];
   const counts = review?.move_counts ?? {};
   const tiles: [string, number, string][] = [
     [t("Glanzzüge"), (counts.Brilliant ?? 0) + (counts.Great ?? 0), "good"],
@@ -184,6 +189,7 @@ export function PhoneReport({
                 <span class="faint">{review.result_text}</span>
               </div>
             </div>
+            <Summary review={review} moves={moves} isWhite={isWhite} />
             <StandingLine standing={standing} speed={speed} />
             <div class="pr-duel">
               <div class="me">
@@ -210,19 +216,15 @@ export function PhoneReport({
                 <CoachAvatar mood="happy" size={18} />
                 {t("{0} erklärt", { 0: COACH_NAME })}
               </button>
-              {errors > 0 && (
-                <button class="btn small" onClick={() => practiseGame(gameId)}>
-                  <IconPlay /> {t("Fehler üben")}
-                </button>
-              )}
             </div>
+            <TrainingLinks gameId={gameId} paths={paths} />
           </div>
         )}
         {review && part === "sum" && (
           <div class="pr-more">
         {(
           <div class="pr-course">
-            <WinChart points={winCurve(moves, isWhite)} plies={moves.length} moments={review.key_moments} turning={review.turning_point} cursor={idx} height={132} />
+            <WinChart points={winCurve(moves, isWhite)} plies={moves.length} moments={review.key_moments} turning={review.turning_point} cursor={idx} height={132} onPick={onJump} />
             <p class="pr-note">{t("Deine Gewinnchance nach jedem Zug.")}{review.turning_point ? ` ${t("Wendepunkt: {0}.", { 0: review.turning_point.move_label })}` : ""}</p>
             {review.turning_point && (
               <button class="btn small" onClick={() => onJump(review.turning_point!.ply_index + 1)}>
@@ -263,7 +265,7 @@ export function PhoneReport({
         )}
           </div>
         )}
-        {review && part === "moments" && <Moments review={review} idx={idx} onPeek={onPeek} onJump={onJump} />}
+        {review && part === "moments" && <Moments review={review} idx={idx} onPeek={onPeek} onJump={onJump} onBetter={onBetter} />}
       </div>
     </div>
   );
