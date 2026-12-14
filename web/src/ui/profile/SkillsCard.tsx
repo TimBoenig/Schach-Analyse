@@ -4,9 +4,9 @@
 // and the exercise that trains it. The web on the left shows the shape.
 import { useState } from "preact/hooks";
 
-import { ELO_SCALE_LABEL, MIN_STRENGTH_GAMES, STRENGTH_MAX, STRENGTH_MIN, typicalLabel, type PlayerProfile, type SkillScore } from "../../domain/profile";
+import { ELO_SCALE_LABEL, MIN_STRENGTH_GAMES, skillCategory, STRENGTH_MAX, STRENGTH_MIN, typicalLabel, type PlayerProfile, type SkillScore } from "../../domain/profile";
 import type { SkillStrength } from "../../domain/profile/strength";
-import { CATEGORIES, CATEGORY_ORDER, type Category, type Exercise } from "../../domain/training";
+import { CATEGORIES } from "../../domain/training";
 import { IconChevron, IconPlay } from "../icons";
 import { Foot } from "../kit";
 import { navigate } from "../router";
@@ -27,11 +27,6 @@ export const SKILL_SHORT: Record<string, string> = {
   consistency: t("Konstanz"),
 };
 
-/** First exercise category training this skill that has exercises. */
-export function skillCategory(skill: string, pool: Exercise[]): Category | undefined {
-  if (!skill) return undefined;
-  return CATEGORY_ORDER.find((c) => CATEGORIES[c].skills.includes(skill) && pool.some((e) => e.category === c));
-}
 
 /** "1250", "unter 100", "über 3000". */
 function eloText(r: { rating: number; capped: number }): string {

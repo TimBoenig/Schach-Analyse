@@ -224,7 +224,8 @@ html.stage-open {
 .stage-body {
   position: relative;
   display: grid;
-  align-content: center;
+  /* safe: a panel taller than the window starts at the top instead of being cut off above it. */
+  align-content: safe center;
   gap: 28px 64px;
   width: 100%;
   max-width: 1220px;
@@ -1218,7 +1219,7 @@ html.stage-open {
     padding: 8px 18px 16px;
   }
   .stage-center .stage-body {
-    align-content: center;
+    align-content: safe center;
   }
   .stage-speaker {
     gap: 14px;

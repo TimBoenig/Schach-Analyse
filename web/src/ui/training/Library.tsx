@@ -11,6 +11,8 @@ import {
   dueExercises,
   estimateMinutes,
   type Exercise,
+  FOCUS_SKILLS,
+  focusDrill,
   exerciseState,
   LIBRARY_GROUPS,
   motifExercises,
@@ -218,6 +220,25 @@ function MotifDrills({ t: tk, start }: { t: TrainingState; start: StartSession }
   );
 }
 
+/** Drills for middlegame, clock and consistency, built from the same own positions. */
+function FocusDrills({ t: tk, start }: { t: TrainingState; start: StartSession }) {
+  const drills = FOCUS_SKILLS.map((s) => focusDrill(s, tk.pool, tk.progress, tk.today)).filter((d) => d !== null);
+  if (!drills.length) return null;
+  return (
+    <LucenaNote
+      class="span-12"
+      mood="happy"
+      action={drills.map((d) => (
+        <button key={d.skill} class="btn ghost small" onClick={() => start(d)}>
+          {d.title}
+        </button>
+      ))}
+    >
+      {t("Deine Stellungen, anders geübt: Mittelspiel-Entscheidungen, mit Uhr gegen die Zeitnot oder als Serie ohne Fehler für mehr Konstanz.")}
+    </LucenaNote>
+  );
+}
+
 export function LibraryPage({ t: tk, start, initial }: { t: TrainingState; start: StartSession; initial?: string }) {
   const rows = categoryOverview(tk.pool, tk.progress, tk.today);
   const [picked, setPicked] = useState<Category | null>(null);
@@ -233,6 +254,7 @@ export function LibraryPage({ t: tk, start, initial }: { t: TrainingState; start
     <div class="dash tn">
       <Summary t={tk} rows={rows} start={start} />
       <MotifDrills t={tk} start={start} />
+      <FocusDrills t={tk} start={start} />
       <AreaList rows={rows} selected={selected} onSelect={select} />
       <AreaDetail t={tk} row={row} start={start} />
     </div>

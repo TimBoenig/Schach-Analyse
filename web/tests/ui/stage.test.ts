@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { PAGE_GUIDES } from "../../src/ui/stage/guides";
 import { backStep, canAdvance, onboardPath, TOUR_LENGTH, TOUR_STOPS, tourStop } from "../../src/ui/stage/script";
-import { autoFree, closeStage, currentShow, markSeen, mergeSeen, onSeenChange, openStage, resetSeen, type SeenStore, seenList, subscribeStage, takeAuto, wasSeen } from "../../src/ui/stage/store";
+import { autoFree, closeStage, currentShow, markSeen, mergeSeen, onSeenChange, openStage, resetSeen, type SeenStore, seenList, startLink, subscribeStage, takeAuto, wasSeen } from "../../src/ui/stage/store";
 import { AREAS } from "../../src/ui/Layout";
 import { toHash } from "../../src/ui/router";
 
@@ -182,5 +182,16 @@ describe("page guides", () => {
         expect(step.sub.trim().length, id).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("startLink", () => {
+  it("reads site and name from a search page's form, and refuses anything else", () => {
+    expect(startLink("?site=chesscom&name=+Hikaru_99+")).toEqual({ site: "chesscom", name: "Hikaru_99" });
+    expect(startLink("?site=lichess&name=DrNykterstein")).toEqual({ site: "lichess", name: "DrNykterstein" });
+    expect(startLink("")).toBeNull();
+    expect(startLink("?site=other&name=abc")).toBeNull();
+    expect(startLink("?site=chesscom&name=%3Cscript%3E")).toBeNull();
+    expect(startLink("?site=chesscom&name=a")).toBeNull();
   });
 });

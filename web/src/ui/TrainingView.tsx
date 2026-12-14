@@ -3,7 +3,7 @@
 import { useState } from "preact/hooks";
 
 import { MOTIF_TRAINING, type ErrorMotif } from "../domain/profile/errorMotifs";
-import { CATEGORIES, type Category, gameExercises, motifExercises, pickSession, SESSION_SIZE } from "../domain/training";
+import { CATEGORIES, type Category, FOCUS, type FocusSkill, focusDrill, gameExercises, motifExercises, pickSession, SESSION_SIZE } from "../domain/training";
 import { MOTIF_LABELS } from "./moves/motifs";
 import { NeedNames } from "./Coach";
 import { PageHeader } from "./Layout";
@@ -26,6 +26,8 @@ const GUIDE: Partial<Record<TrainingTab, GuideId>> = { heute: "training", uebung
 const GAME_PREFIX = "partie-";
 // "Üben" next to an error pattern in the statistics: #/training/uebungen/muster-<pattern>.
 export const MOTIF_PREFIX = "muster-";
+// A step of "Dein Plan" for middlegame, time or consistency: #/training/uebungen/fokus-<skill>.
+const FOCUS_PREFIX = "fokus-";
 
 export function TrainingView({ tab = "heute", category }: { tab?: TrainingTab; category?: string }) {
   // Puzzles need no own games, so they work before the first import (and skip the profile build).
@@ -59,6 +61,13 @@ function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; 
     const area = MOTIF_TRAINING[motif];
     const ids = own.length ? own : pickSession(tk.pool.filter((e) => e.category === area), tk.progress, tk.today);
     if (ids.length) setSession({ title: own.length ? MOTIF_LABELS[motif].label : CATEGORIES[area].label, ids });
+  }
+
+  const focus = category?.startsWith(FOCUS_PREFIX) ? (category.slice(FOCUS_PREFIX.length) as FocusSkill) : null;
+  if (!autoStarted && !tk.loading && focus && focus in FOCUS) {
+    setAutoStarted(true);
+    const d = focusDrill(focus, tk.pool, tk.progress, tk.today);
+    if (d) setSession(d);
   }
 
   // A link from the statistics ("Blunder-Check üben") starts that area at once.

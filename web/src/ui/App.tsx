@@ -13,7 +13,7 @@ import { StudioRoute } from "./studio/StudioRoute";
 import { AdminRoute } from "./admin/AdminRoute";
 import { startSeenSync } from "./stage/seenSync";
 import { ChatHost } from "./chat/Host";
-import { currentShow, markSeen, onSeenChange, openStage, takeAuto, wasSeen } from "./stage/store";
+import { currentShow, markSeen, onSeenChange, openStage, startLink, takeAuto, wasSeen } from "./stage/store";
 import { dropHidden, type Kept, type Slot, slotOf } from "./keptPages";
 import { lazyView, preloadViews, subscribeLater } from "./lazyView";
 import { useRoute, navigate, type Route } from "./router";
@@ -228,6 +228,15 @@ export function App() {
 
   // What Lucena already explained follows the account to every device.
   useEffect(() => startSeenSync(), []);
+
+  // A start link from a static search page opens the walk already fetching that name.
+  useEffect(() => {
+    const prefill = startLink(location.search);
+    if (!prefill) return;
+    history.replaceState(null, "", `${location.pathname}${location.hash}`);
+    markSeen("landing");
+    openStage({ kind: "onboarding", prefill });
+  }, []);
 
   // Lucena's guided start (who she is, the first import, a walk through the
   // areas). Behind the front door it waits for its button; a device that

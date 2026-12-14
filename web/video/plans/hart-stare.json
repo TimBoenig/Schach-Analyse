@@ -1,0 +1,21 @@
+{
+  "about": "Tough edit, no story, no text: the stare-down. Both giants flare at the camera from frame 0, cut on every half beat, then the board, the moves, the sacrifice and the beams. Render with --music sound.mp3 --on-beats --song-at 9.76.",
+  "grain": true,
+  "shots": [
+    {"shot": "face", "who": "a", "offset": 0.5, "fx": "impactframe", "seconds": 0.52},
+    {"shot": "face", "who": "b", "offset": 0.5, "fx": "impactframe", "seconds": 0.52},
+    {"shot": "face", "who": "a", "offset": 0.5, "fx": "speedlines", "seconds": 0.52},
+    {"shot": "face", "who": "b", "offset": 0.5, "fx": "speedlines", "seconds": 0.52},
+    {"shot": "arena", "offset": 1.0, "seconds": 1.04},
+    {"shot": "move", "who": "a", "piece": "pawn", "seconds": 0.52},
+    {"shot": "move", "who": "b", "piece": "knight", "seconds": 0.52},
+    {"shot": "move", "who": "a", "piece": "bishop", "seconds": 0.52},
+    {"shot": "move", "who": "b", "piece": "queen", "seconds": 0.52},
+    {"shot": "hero", "who": "a", "piece": "rook", "seconds": 1.57},
+    {"shot": "strike", "who": "a", "piece": "rook", "seconds": 2.09},
+    {"shot": "face", "who": "b", "offset": 0.4, "seconds": 0.52},
+    {"shot": "beams", "seconds": 2.61},
+    {"shot": "chaos", "seconds": 1.57},
+    {"shot": "aftermath", "piece": "rook", "text": "EndGameKing; endgameking.com", "offset": 1.5, "seconds": 2.09}
+  ]
+}

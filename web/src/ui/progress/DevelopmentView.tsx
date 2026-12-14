@@ -40,7 +40,7 @@ import { localDay } from "../../domain/training";
 import { dec, locale, t } from "../../i18n";
 import { getSetting, setSetting } from "../../storage/db";
 import { NeedNames } from "../Coach";
-import { skillCategory } from "../home/Focus";
+import { skillCategory } from "../../domain/profile";
 import { IconPlay } from "../icons";
 import { Foot, InsightText } from "../kit";
 import { PageHeader } from "../Layout";

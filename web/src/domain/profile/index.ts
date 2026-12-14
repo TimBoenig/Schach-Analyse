@@ -16,6 +16,7 @@ export { buildEvolution, bySpeed, gameTypes, personalFeedback } from "./evolutio
 export type { Evolution, EvolutionBlock, FeedbackItem, GameTypeStat, MetricChange } from "./evolution";
 export type { AccuracySpread, CurvePoint, PrecisionStats, RatingBucket, ScoreStat, Turnarounds } from "./precision";
 export { buildErrorPatterns, type ErrorPatterns, type MotifExample, type MotifRow } from "./errorPatterns";
+export { type PlanItem, type PlanTrain, skillCategory, weaknessPlan } from "./weaknessPlan";
 export { classifyErrorMotif, ERROR_MOTIFS, type ErrorMotif, MOTIF_TRAINING } from "./errorMotifs";
 export { buildMoveTally, HIGHLIGHT_CLASSES, SERIOUS_CLASSES, sumOf, TALLY_CLASSES, TOP_CLASSES, totalOf } from "./moves";
 export type { ClassTally, Counts, MoveHighlight, MoveTally, TallyBlock, TallyClass, TallyFinding, TallyGame } from "./moves";

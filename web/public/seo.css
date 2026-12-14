@@ -16,3 +16,19 @@ details{border-top:1px solid #232838;padding:12px 0}
 summary{cursor:pointer;font-weight:600}
 .more ul{padding-left:20px}
 footer{max-width:760px;margin:0 auto;padding:24px 20px 48px;color:#a3a9bd;font-size:14px;border-top:1px solid #232838}
+.start{margin:20px 0 8px;padding:16px;border:1px solid #232838;border-radius:14px;background:#11141c}
+.start fieldset{border:0;padding:0;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.start legend{padding:0;margin-bottom:2px;color:#a3a9bd;font-size:14px}
+.start label{display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer}
+.start .row{display:flex;flex-wrap:wrap;gap:8px}
+.start input[name=name]{flex:1 1 220px;min-height:46px;padding:0 14px;font:inherit;font-size:16px;color:#e8eaf2;background:#0a0c11;border:1px solid #39405a;border-radius:12px}
+.start button{flex:1 0 auto;border:0;font:inherit;font-weight:700;cursor:pointer;min-height:46px}
+.start .note{margin:8px 0 0;font-size:14px;color:#a3a9bd}
+h3{font-size:18px;margin:24px 0 4px}
+.line{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;color:#c7ccdc;overflow-wrap:anywhere}
+.board{margin:12px 0 4px;max-width:360px}
+.board svg{display:block;width:100%;height:auto;border-radius:8px}
+.board text{font-size:38px;text-anchor:middle;dominant-baseline:central;font-family:"Segoe UI Symbol","Apple Symbols","DejaVu Sans","Noto Sans Symbols2",serif}
+.board text.w{fill:#fff;stroke:#111;stroke-width:1.2}
+.board text.b{fill:#111}
+.board figcaption{font-size:14px;color:#a3a9bd;margin-top:6px}
