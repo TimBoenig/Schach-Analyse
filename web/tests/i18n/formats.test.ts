@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { dayMonthLabel, monthYearLabel, setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { formatDate } from "../../src/ui/labels";
 
 afterEach(() => setLangNow("de"));

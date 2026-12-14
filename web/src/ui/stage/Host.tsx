@@ -7,13 +7,19 @@ import type { WrappedPeriodKey } from "../../domain/profile/wrapped";
 
 import { ErrorBoundary } from "../ErrorBoundary";
 import type { GuideId } from "./guides";
-import { PAGE_GUIDES } from "./guides";
-import { GoalsShow } from "./Goals";
-import { Onboarding } from "./Onboarding";
-import { PageGuide } from "./PageGuide";
-import { ReportStory } from "./ReportStory";
 import { closeStage, type Show, subscribeStage } from "./store";
-import { Tour } from "./Tour";
+import { lazyView } from "../lazyView";
+
+// Lucena's shows open on a tap, not on the first screen: their code loads on demand (and is preloaded when idle).
+const GoalsShow = lazyView(() => import("./Goals").then((m) => m.GoalsShow), null);
+const Onboarding = lazyView(() => import("./Onboarding").then((m) => m.Onboarding), null);
+// An unknown page id shows nothing (the guide texts load with the show).
+const PageGuide = lazyView<{ id: GuideId; onClose: () => void }>(
+  () => Promise.all([import("./PageGuide"), import("./guides")]).then(([m, g]) => (p) => (p.id in g.PAGE_GUIDES ? <m.PageGuide {...p} /> : null)),
+  null,
+);
+const ReportStory = lazyView(() => import("./ReportStory").then((m) => m.ReportStory), null);
+const Tour = lazyView(() => import("./Tour").then((m) => m.Tour), null);
 
 type WrappedView = ComponentType<{ period: WrappedPeriodKey; onClose: () => void }>;
 let wrappedView: WrappedView | null = null;
@@ -45,7 +51,7 @@ export function StageHost() {
       {show.kind === "onboarding" && <Onboarding onClose={closeStage} prefill={show.prefill} />}
       {show.kind === "goals" && <GoalsShow onClose={closeStage} />}
       {show.kind === "tour" && <Tour onClose={closeStage} start={show.step} />}
-      {show.kind === "page" && show.subject && show.subject in PAGE_GUIDES && <PageGuide id={show.subject as GuideId} onClose={closeStage} />}
+      {show.kind === "page" && show.subject && <PageGuide id={show.subject as GuideId} onClose={closeStage} />}
       {show.kind === "report" && show.subject && <ReportStory gameId={show.subject} onClose={closeStage} />}
       {show.kind === "wrapped" && <WrappedShow period={(show.subject as WrappedPeriodKey) ?? "180"} />}
     </ErrorBoundary>

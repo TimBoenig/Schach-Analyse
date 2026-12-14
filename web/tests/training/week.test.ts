@@ -72,11 +72,14 @@ describe("week plan", () => {
     const skills = [skill("safety", 20), skill("endgame", 60)];
     const input = { skills, patterns: [], pool, progress: {}, prefs: { minutes: 10, focus: "auto" as const }, today: "2026-11-10" };
     const plain = buildDailyPlan(input);
-    expect(plain.blocks[0].category).toBe("blunder");
+    // The newest errors open the day as warm-up (Fehlerkartei), then the weakest area leads.
+    const main = plain.blocks.find((b) => b.category !== "review")!;
+    expect(main.category).toBe("blunder");
     // Recent games first: the five positions from 2026 games lead, the old ones follow.
-    expect(plain.blocks[0].exercise_ids.slice(0, 5).every((id) => Number(id.split("-")[1]) < 5)).toBe(true);
+    const blunders = plain.blocks.filter((b) => b.category === "review" || b === main).flatMap((b) => b.exercise_ids).filter((id) => id.startsWith("blunder"));
+    expect(blunders.slice(0, 5).every((id) => Number(id.split("-")[1]) < 5)).toBe(true);
     const themed = buildDailyPlan({ ...input, theme: "endgame" });
-    expect(themed.blocks[0]).toMatchObject({ category: "endgame", reason: expect.stringContaining("Wochenplan") });
+    expect(themed.blocks.find((b) => b.category !== "review")).toMatchObject({ category: "endgame", reason: expect.stringContaining("Wochenplan") });
     expect(themed.theme).toBe("endgame");
   });
 

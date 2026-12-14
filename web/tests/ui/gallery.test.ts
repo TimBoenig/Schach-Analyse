@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { END_CLIP_IDS } from "../../src/ui/studio/endClip";
 import { applyPreset, boundaryAt, findPresets, GALLERY_GROUPS, presetById, PRESETS, previewOf, sceneIndexAt, type InsertContext } from "../../src/ui/studio/gallery/presets";
 import { blankProject, scene, TEXT_STYLES, type StudioProject } from "../../src/ui/studio/model";

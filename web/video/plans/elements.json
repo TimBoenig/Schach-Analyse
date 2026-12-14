@@ -1,0 +1,91 @@
+{
+ "about": "Element effects show reel, 16 s, no text but the address: every shot wears another element (plan option \"trail\"): fire, lightning, ice, aura, smoke, sparks, laser, shock, void, gold. Silent; put a song under it with --music SONG --on-beats.",
+ "look": "night",
+ "style": {
+  "detail": 2
+ },
+ "shots": [
+  {
+   "shot": "ripple",
+   "piece": "king",
+   "trail": "fire",
+   "text": "",
+   "seconds": 1.8
+  },
+  {
+   "shot": "portal",
+   "piece": "queen",
+   "trail": "lightning",
+   "text": "",
+   "seconds": 1.6,
+   "look": "neon"
+  },
+  {
+   "shot": "zerog",
+   "piece": "king",
+   "trail": "ice",
+   "text": "",
+   "seconds": 1.6,
+   "offset": 0.6,
+   "look": "ice"
+  },
+  {
+   "shot": "knockout",
+   "piece": "king",
+   "trail": "aura",
+   "text": "",
+   "seconds": 1.6,
+   "look": "stadium",
+   "accent": "#ffd23f"
+  },
+  {
+   "shot": "ambush",
+   "piece": "king",
+   "trail": "shock all",
+   "text": "",
+   "seconds": 1.4,
+   "offset": 0.8,
+   "look": "dusk"
+  },
+  {
+   "shot": "run",
+   "piece": "pawn",
+   "trail": "sparks",
+   "text": "",
+   "seconds": 1.4
+  },
+  {
+   "shot": "gridrun",
+   "piece": "knight",
+   "trail": "laser",
+   "text": "",
+   "seconds": 1.4,
+   "look": "retro",
+   "accent": "#ff3df0"
+  },
+  {
+   "shot": "mate",
+   "trail": "smoke",
+   "text": "",
+   "seconds": 1.6,
+   "look": "dusk"
+  },
+  {
+   "shot": "rise",
+   "piece": "king",
+   "trail": "void",
+   "text": "",
+   "seconds": 1.8,
+   "look": "deep"
+  },
+  {
+   "shot": "portal",
+   "piece": "king",
+   "trail": "gold",
+   "offset": 1.2,
+   "text": "; endgameking.com",
+   "seconds": 2.2,
+   "look": "dusk"
+  }
+ ]
+}
