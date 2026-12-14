@@ -1,20 +1,64 @@
-// "Deine Baustellen": the three weakest areas of the period, each with how it
-// moved against the period before and one tap into the matching exercises.
-import type { PeriodComparison, PlayerProfile } from "../../domain/profile";
-import { CATEGORIES, CATEGORY_ORDER, type Category, type Exercise } from "../../domain/training";
+// "Deine Baustellen": the three biggest weaknesses of the period, each with how it
+// moved against the period before and one concrete training step.
+import { type PeriodComparison, type PlanItem, type PlanTrain, type PlayerProfile, weaknessPlan } from "../../domain/profile";
+import { CATEGORIES, FOCUS } from "../../domain/training";
 import { IconPlay } from "../icons";
 import { InsightText } from "../kit";
-import { navigate } from "../router";
+import { MOTIF_LABELS } from "../moves/motifs";
+import { navigate, type Route } from "../router";
 import { Delta } from "../viz/Range";
 import { t } from "../../i18n";
 
-/** The exercise area that trains a skill, if the pool holds exercises for it. */
-export function skillCategory(skill: string, pool: Exercise[]): Category | undefined {
-  return CATEGORY_ORDER.find((c) => CATEGORIES[c].skills.includes(skill) && pool.some((e) => e.category === c));
+/** The button of a plan step: what it says and where it leads. */
+export function planStep(train: PlanTrain): { label: string; route: Route } {
+  switch (train.kind) {
+    case "category":
+      return { label: t("{label} üben", { label: CATEGORIES[train.category].label }), route: { view: "training", tab: "uebungen", category: train.category } };
+    case "motif":
+      return { label: t("„{label}“ üben", { label: MOTIF_LABELS[train.motif].label }), route: { view: "training", tab: "uebungen", category: `muster-${train.motif}` } };
+    case "focus":
+      return { label: t("{label} üben", { label: FOCUS[train.skill].title }), route: { view: "training", tab: "uebungen", category: `fokus-${train.skill}` } };
+    case "openings":
+      return { label: t("Eröffnungen ansehen"), route: { view: "openings" } };
+    default:
+      return { label: t("Tagestraining starten"), route: { view: "training", tab: "heute" } };
+  }
+}
+
+/** The numbered weaknesses with their step; `delta` adds the change against the period before. */
+export function PlanList({ profile, items, delta, onGo = navigate }: { profile: PlayerProfile; items: PlanItem[]; delta?: (key: string) => number | null; onGo?: (route: Route) => void }) {
+  const ep = profile.error_patterns;
+  return (
+    <ol class="hm-focus-list">
+      {items.map((it, i) => {
+        const step = planStep(it.train);
+        const row = it.motif ? ep?.rows.find((r) => r.key === it.motif) : undefined;
+        const d = delta?.(it.key);
+        return (
+          <li key={it.key}>
+            <span class="hm-focus-n tnum">{i + 1}</span>
+            <div class="hm-focus-body">
+              <div class="hm-focus-head">
+                <strong>{it.insight ? it.insight.title : t("Häufigster Fehler: {label}", { label: MOTIF_LABELS[it.motif!].label })}</strong>
+                {d !== null && d !== undefined && <Delta value={Math.round(d)} />}
+              </div>
+              <div class="hm-focus-text">
+                {it.insight ? <InsightText text={it.insight.text} /> : MOTIF_LABELS[it.motif!].text}
+                {row && ep && <> {t("Das war {n} von {total} schweren Fehlern.", { n: row.count, total: ep.errors })}</>}
+              </div>
+              <button class="btn small ghost" onClick={() => onGo(step.route)}>
+                <IconPlay /> {step.label}
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 export function FocusCard({ current, cmp, label }: { current: PlayerProfile; cmp: PeriodComparison; label: string }) {
-  const focus = current.weaknesses.slice(0, 3);
+  const plan = weaknessPlan(current);
   return (
     <section class="card span-5 hm-focus">
       <header class="card-head">
@@ -23,32 +67,8 @@ export function FocusCard({ current, cmp, label }: { current: PlayerProfile; cmp
           <p class="card-sub">{t("Was dich gerade am meisten kostet · {label}", { label })}</p>
         </div>
       </header>
-      {focus.length ? (
-        <ol class="hm-focus-list">
-          {focus.map((w, i) => {
-            const change = cmp.skills.find((s) => s.key === w.key);
-            const cat = skillCategory(w.key, current.exercises);
-            return (
-              <li key={w.key}>
-                <span class="hm-focus-n tnum">{i + 1}</span>
-                <div class="hm-focus-body">
-                  <div class="hm-focus-head">
-                    <strong>{w.title}</strong>
-                    {change?.delta !== null && change?.delta !== undefined && <Delta value={Math.round(change.delta)} />}
-                  </div>
-                  <div class="hm-focus-text">
-                    <InsightText text={w.text} />
-                  </div>
-                  {cat && (
-                    <button class="btn small ghost" onClick={() => navigate({ view: "training", tab: "uebungen", category: cat })}>
-                      <IconPlay /> {t("{label} üben", { label: CATEGORIES[cat].label })}
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+      {plan.length ? (
+        <PlanList profile={current} items={plan} delta={(key) => cmp.skills.find((s) => s.key === key)?.delta ?? null} />
       ) : (
         <p class="muted small">
           {current.analyzed_games ? t("Keine klare Schwäche in diesem Zeitraum.") : t("Analysiere Partien aus diesem Zeitraum, dann erscheinen hier deine Baustellen.")}

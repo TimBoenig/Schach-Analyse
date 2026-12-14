@@ -8,6 +8,12 @@ export interface SessionSpec {
   ids: string[];
   /** Ordered parts of the daily session (warm-up, main theme, mixed); absent for single-topic sessions. */
   parts?: SessionPart[];
+  /** Seconds per puzzle (clock drill). */
+  clock?: number;
+  /** The first miss ends the session (consistency series). */
+  series?: boolean;
+  /** One line shown with every puzzle: how to approach this drill. */
+  note?: string;
 }
 
 export type StartSession = (spec: SessionSpec) => void;

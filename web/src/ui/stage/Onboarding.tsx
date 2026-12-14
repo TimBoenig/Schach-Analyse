@@ -10,6 +10,7 @@ import { BRAND } from "../../brand";
 import { type CoachProfile, cleanName, EMPTY_COACH_PROFILE, stopLine } from "../../domain/coachProfile";
 import { type FirstFinding, firstFinding, firstThoughts } from "../../domain/firstInsights";
 import { type FirstLook, firstLook } from "../../domain/firstLook";
+import { type PlayerProfile, weaknessPlan } from "../../domain/profile";
 import { type BatchProgress, batchProgress } from "../../domain/firstPass";
 import type { GameAnalysis } from "../../domain/types";
 import { getSetting, listGames } from "../../storage/db";
@@ -17,8 +18,10 @@ import { syncAvailable } from "../../storage/sync";
 import { fromStoredGame } from "../../storage/rows";
 import type { Mood } from "../Coach";
 import { IconBolt, IconChevron, IconCpu, IconGames, IconInsights, IconTraining, IconUpload } from "../icons";
+import { PlanList } from "../home/Focus";
 import { CountUp } from "../kit";
-import { navigate } from "../router";
+import { loadFullProfile } from "../training/useTraining";
+import { navigate, type Route } from "../router";
 import { AccountStep } from "./AccountStep";
 import { loadCoachProfile, saveCoachProfile } from "./coachStore";
 import { GoalPlan } from "./GoalPlan";
@@ -128,6 +131,42 @@ function useFinding(ids: string[], name: string, finished: number): FirstFinding
   return finding;
 }
 
+/** The profile behind the first plan, rebuilt whenever the engine finishes a game while the last step is open. */
+function usePlanProfile(active: boolean, finished: number): PlayerProfile | null {
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    void loadFullProfile()
+      .then((p) => alive && setProfile(p))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [active, finished]);
+  return profile;
+}
+
+/** "Dein Plan": the three biggest weaknesses with one step each, or why there are none yet. */
+function FirstPlan({ profile, onGo }: { profile: PlayerProfile; onGo: (route: Route) => void }) {
+  const items = weaknessPlan(profile);
+  return (
+    <div class="stage-finding stage-plan">
+      <div class="stage-finding-head">
+        <IconTraining />
+        <span>{items.length ? t("Dein Plan aus {n}", { n: plural(profile.analyzed_games, t("Partie"), t("Partien")) }) : t("Dein Plan")}</span>
+      </div>
+      {items.length ? (
+        <PlanList profile={profile} items={items} onGo={onGo} />
+      ) : (
+        <p class="muted small">
+          {t("Für belastbare Schwächen brauche ich mehr analysierte Partien, bisher sind es {n}. Sobald es reicht, stehen sie auf der Startseite unter „Deine Baustellen“.", { n: profile.analyzed_games })}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const pct = (v: number) => `${v} %`;
 
 /**
@@ -204,6 +243,7 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
   // The tour puts the stops that belong to the goals first, so the path follows the goals.
   const path = useMemo(() => onboardPath(pick, coach.goals, account), [pick, coach.goals]);
   const step = path[Math.min(index, path.length - 1)];
+  const planProfile = usePlanProfile(step === "ready" && load.phase === "done", finished);
   const phase: ImportPhase = load.phase;
 
   // A name the import dialog used before is offered again, for the site picked:
@@ -582,12 +622,14 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
   // "ready": with a first finding this is the moment it pays off.
   const imported = load.phase === "done";
   const wow = imported && finding;
+  const plan = imported && planProfile?.analyzed_games ? planProfile : null;
+  const planned = plan ? weaknessPlan(plan).length : 0;
   return (
     <Stage
       {...common}
-      layout={wow || coach.goals.length ? "split" : "center"}
+      layout={wow || plan || coach.goals.length ? "split" : "center"}
       mood="wow"
-      say={wow ? (finding.costliest ? t("Hier verlierst du Punkte.") : t("Dein erster Befund ist da.")) : imported ? t("Dein Profil füllt sich gerade.") : coach.name ? t("Das war's, {name}. Viel Spaß!", { name: coach.name }) : t("Das war's. Viel Spaß!")}
+      say={planned ? (planned === 1 ? t("Hier setzt du am besten an.") : planned === 2 ? t("Das sind deine zwei größten Baustellen.") : t("Das sind deine drei größten Baustellen.")) : wow ? (finding.costliest ? t("Hier verlierst du Punkte.") : t("Dein erster Befund ist da.")) : imported ? t("Dein Profil füllt sich gerade.") : coach.name ? t("Das war's, {name}. Viel Spaß!", { name: coach.name }) : t("Das war's. Viel Spaß!")}
       sub={
         <p>
           {wow
@@ -599,8 +641,9 @@ export function Onboarding({ onClose, prefill }: { onClose: () => void; prefill?
       }
       closeLabel={t("Schließen")}
       children={
-        wow || coach.goals.length ? (
+        wow || plan || coach.goals.length ? (
           <>
+            {plan && <FirstPlan profile={plan} onGo={(route) => finish(() => navigate(route))} />}
             {wow && <FindingCard f={finding} onOpen={openSpot} />}
             {coach.goals.length > 0 && <GoalPlan profile={coach} onGo={(route) => finish(() => navigate(route))} />}
           </>

@@ -26,7 +26,7 @@ import { Ring } from "../charts";
 import { IconChevron, IconOpenings, IconPlay, IconSettings, IconSync } from "../icons";
 import { CountUp, Foot } from "../kit";
 import { Examples } from "../profile/Findings";
-import { skillCategory } from "../profile/SkillsCard";
+import { skillCategory } from "../../domain/profile";
 import { navigate } from "../router";
 import { SplitBar, Stat } from "../viz/Bars";
 import { dayLong, pct, plural, type StartSession, weekdayShort } from "./shared";
