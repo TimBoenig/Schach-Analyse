@@ -83,7 +83,7 @@ async function buildDrafts(history: History, count: number): Promise<Draft[]> {
       drafts.push(reelDraft(r.recipe, r.seed, recent()));
     }
     // Slot 2: current chess news when there is something fresh, at most every third draft.
-    if (count >= 2 && !history.formats.slice(0, 3).includes("news")) {
+    if (drafts.length < count && !history.formats.slice(0, 3).includes("news")) {
       const news = (await fetchNews()).filter((i) => !taken().has(newsKey(i)));
       // Live boards fill the slideshow; a headline gets up to 3 more headlines, every slide with its own photo.
       const shown = news[0] ? await withPhotos(news[0].games?.length ? [news[0]] : [news[0], ...news.slice(1).filter((i) => !i.games?.length).slice(0, 3)]) : [];
