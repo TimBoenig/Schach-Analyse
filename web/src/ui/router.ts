@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { parseGameLink, type GameLink } from "../domain/gameLink";
+
 /** Path segment of the friends ranking; never handed out as a player id. */
 export const RANKING_SLUG = "rangliste";
 export const SEASON_SLUG = "saison";
@@ -29,6 +31,7 @@ export type Route =
   | { view: "moves" }
   | { view: "analysis"; gameId?: string; ply?: number }
   | { view: "board"; fen?: string }
+  | { view: "gamelink"; link: GameLink | null }
   | { view: "play"; bot?: string }
   | { view: "eboard" }
   | { view: "arcade" }
@@ -57,6 +60,8 @@ export function parseHash(hash: string): Route {
       return { view: "stream", scene: parts[1], query: queryParts.length ? `?${queryParts.join("?")}` : undefined };
     case "analyse":
       return { view: "analysis", gameId: parts[1], ply: parts[2] !== undefined ? Number(parts[2]) : undefined };
+    case "partie":
+      return { view: "gamelink", link: parseGameLink(parts.slice(1)) };
     case "brett":
       return parts[1] ? { view: "board", fen: decodeURIComponent(parts[1]) } : { view: "board" };
     case "spielen":
@@ -122,6 +127,8 @@ export function toHash(r: Route): string {
       return r.gameId ? `#/analyse/${r.gameId}${r.ply !== undefined ? `/${r.ply}` : ""}` : "#/analyse";
     case "board":
       return r.fen ? `#/brett/${encodeURIComponent(r.fen)}` : "#/brett";
+    case "gamelink":
+      return r.link ? `#/partie/${r.link.site}/${r.link.user}/${r.link.id}` : "#/partie";
     case "play":
       return r.bot ? `#/spielen/${encodeURIComponent(r.bot)}` : "#/spielen";
     case "eboard":

@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "EndGameKing – Partie-Analyse",
+  "short_name": "EndGameKing",
+  "version": "0.1.0",
+  "description": "Shows a link to the analysis of your just finished chess.com or Lichess game on endgameking.com.",
+  "homepage_url": "https://endgameking.com/",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "action": { "default_title": "EndGameKing", "default_popup": "popup.html" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.chess.com/*", "https://lichess.org/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.chess.com/*", "https://lichess.org/*"],
+      "js": ["lib.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "extension@endgameking.com",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}

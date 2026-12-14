@@ -5977,4 +5977,8 @@ export const EN: Record<string, string> = {
   "Alle {length} Karten zeigen": "Show all {length} cards",
   "Was heißen die Stufen?": "What do the stages mean?",
   "Die fünf Striche sind die Stufen der Wiederholung: Jede richtige Antwort hebt die Karte eine Stufe, ein Fehler setzt sie auf null. Ab Stufe 3 sitzt sie und kommt erst nach 14 und 30 Tagen wieder.": "The five bars are the repetition stages: each correct answer lifts the card one stage, a miss sets it back to zero. From stage 3 it sticks and only returns after 14 and 30 days.",
+  "Die Partie wurde nicht gefunden. Versuch es in ein paar Minuten noch einmal.": "The game was not found. Try again in a few minutes.",
+  "Dieser Link ist ungültig.": "This link is not valid.",
+  "Lade Partie …": "Loading game …",
+  "Zu meinen Partien": "To my games",
 };

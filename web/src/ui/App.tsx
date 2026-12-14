@@ -31,6 +31,7 @@ const ShortcutHelp = lazyView(() => import("./CommandPalette").then((m) => m.Sho
 const StreamSetup = lazyView(() => import("./stream/StreamSetup").then((m) => m.StreamSetup));
 const AccountView = lazyView(() => import("./AccountView").then((m) => m.AccountView));
 const AnalysisView = lazyView(() => import("./AnalysisView").then((m) => m.AnalysisView));
+const GameLinkView = lazyView(() => import("./GameLinkView").then((m) => m.GameLinkView));
 const FreeBoardView = lazyView(() => import("./FreeBoardView").then((m) => m.FreeBoardView));
 const PlayView = lazyView(() => import("./play/PlayView").then((m) => m.PlayView));
 const BoardPage = lazyView(() => import("./play/eboard/BoardPage").then((m) => m.BoardPage));
@@ -113,6 +114,7 @@ function page(r: Route) {
       {r.view === "play" && <PlayView bot={r.bot} />}
       {r.view === "eboard" && <BoardPage />}
       {r.view === "arcade" && <ArcadeView />}
+      {r.view === "gamelink" && <GameLinkView link={r.link} />}
       {r.view === "board" && <FreeBoardView key={r.fen ?? ""} fen={r.fen} />}
       {(r.view === "profile" || r.view === "insights" || r.view === "moves") && <StatsPage />}
       {r.view === "development" && <DevelopmentView />}
