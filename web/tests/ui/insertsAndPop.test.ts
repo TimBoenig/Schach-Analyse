@@ -10,7 +10,7 @@ import { TEXT_STYLES } from "../../src/ui/studio/model";
 import { TEXT_ASPECT } from "../../src/ui/studio/overlays";
 import { compile } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

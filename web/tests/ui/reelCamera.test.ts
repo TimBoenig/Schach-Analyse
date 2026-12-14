@@ -8,7 +8,7 @@ import { reelCamera } from "../../src/ui/studio/reel";
 import { GRAMMAR, MIN_ACROSS, MOVE_CLOSE, moveCuts, OVERVIEW_ACROSS, visibleHeight } from "../../src/ui/studio/reelRig";
 import { compile, frameAt, squareXZ } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

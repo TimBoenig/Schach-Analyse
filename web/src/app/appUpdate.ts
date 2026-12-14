@@ -90,7 +90,10 @@ export function initAppUpdate(): void {
   window.addEventListener("pointerdown", markInteracted, { once: true, capture: true });
   window.addEventListener("keydown", markInteracted, { once: true, capture: true });
 
-  updateSW = registerSW({
+  // A first visit (no worker yet) registers once the page has loaded and gone idle:
+  // installing caches the whole app (several MB), which on a phone would compete
+  // with the first screen. Returning visits register at once to find updates early.
+  const register = () => (updateSW = registerSW({
     immediate: true,
     onNeedRefresh() {
       emit({ ready: true });
@@ -107,7 +110,9 @@ export function initAppUpdate(): void {
       lastCheck = Date.now();
       setInterval(check, CHECK_EVERY_MS);
     },
-  });
+  }));
+  if (navigator.serviceWorker?.controller) register();
+  else whenSettled(register);
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") consider("hidden");
@@ -120,4 +125,12 @@ export function initAppUpdate(): void {
     // Work ended while the app sat in the background: the waiting version can go in now.
     if (!isHeld()) consider("hidden");
   });
+}
+
+/** Runs `fn` after the load event, a short pause and an idle moment. */
+function whenSettled(fn: () => void, pauseMs = 4000): void {
+  const idle = (cb: () => void) => ("requestIdleCallback" in window ? requestIdleCallback(cb, { timeout: 5000 }) : setTimeout(cb, 0));
+  const later = () => setTimeout(() => idle(fn), pauseMs);
+  if (document.readyState === "complete") later();
+  else window.addEventListener("load", later, { once: true });
 }

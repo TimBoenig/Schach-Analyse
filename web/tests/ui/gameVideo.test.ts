@@ -12,7 +12,7 @@ import { gameInfo, gameStats, parsePgnGames, readComment } from "../../src/ui/st
 import { compile } from "../../src/ui/studio/timeline";
 import { applyTaps } from "../../src/ui/studio/voiceSync";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

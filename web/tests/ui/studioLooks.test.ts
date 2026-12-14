@@ -9,7 +9,7 @@ import { blankProject, scene, type StudioProject } from "../../src/ui/studio/mod
 import { noteFrom, sideToMove, wordTimes } from "../../src/ui/studio/shortLook";
 import { compile } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

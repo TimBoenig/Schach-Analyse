@@ -22,7 +22,7 @@ import {
 import { pvToSan } from "../../src/domain/analyzer";
 import { SITUATION } from "../../src/domain/coach/lines/context";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { UciEngine } from "../../src/engine/uci";
 import { ENGINE_JS, nodeTransport } from "../engine";
 

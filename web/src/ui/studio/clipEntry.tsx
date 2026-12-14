@@ -3,7 +3,7 @@
 import type { FunctionComponent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { t } from "../../i18n";
+import { loadStudioDict, t } from "../../i18n";
 import type { StoredGame } from "../../domain/types";
 import { studioUnlocked } from "./access";
 import type { Side } from "./model";
@@ -15,7 +15,8 @@ export const clipsAvailable = () => CLIPS_FOR_ALL || studioUnlocked();
 
 type Maker = FunctionComponent<{ game: StoredGame; side: Side | null; onClose: () => void }>;
 let chunk: Promise<Maker> | null = null;
-const load = () => (chunk ??= Promise.all([import("./ClipMaker"), import("./studio.css")]).then(([m]) => m.ClipMaker));
+// English texts of this area come first: its modules build label tables with t() when they load.
+const load = () => (chunk ??= loadStudioDict().then(() => Promise.all([import("./ClipMaker"), import("./studio.css")]).then(([m]) => m.ClipMaker)));
 
 export function ClipLauncher({ game, side, onClose }: { game: StoredGame; side: Side | null; onClose: () => void }) {
   const [Maker, setMaker] = useState<Maker | null>(null);

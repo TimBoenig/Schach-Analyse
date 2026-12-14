@@ -20,7 +20,6 @@ import {
   signIn,
   signOut,
   signUp,
-  subscribeSyncStatus,
   syncAvailable,
   syncNow,
   clearAuthCallback,
@@ -32,6 +31,7 @@ import {
 import { SUPPORT_EMAIL } from "../brand";
 import { myPlus, PLUS_ENABLED, startCheckout, type PlusState } from "../app/plus";
 import { navigate } from "./router";
+import { useSyncStatus } from "./useSyncStatus";
 import { PageHeader } from "./Layout";
 import { Coach, CoachAvatar } from "./Coach";
 import { IconEye, IconEyeOff, IconSync } from "./icons";
@@ -42,11 +42,6 @@ type Mode = "login" | "register" | "link" | "forgot" | "newPassword";
 type Pending = { email: string; kind: "confirm" | "link" | "reset" } | null;
 type Msg = { text: string; error?: boolean } | null;
 
-export function useSyncStatus(): SyncStatus {
-  const [s, setS] = useState<SyncStatus>({ phase: "off", email: null, lastAt: 0, error: null });
-  useEffect(() => subscribeSyncStatus(setS), []);
-  return s;
-}
 
 function PasswordField({
   value,
