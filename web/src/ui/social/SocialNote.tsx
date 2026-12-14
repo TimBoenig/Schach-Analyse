@@ -6,7 +6,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { BRAND, type SocialId, socialLinks } from "../../brand";
 import { EMPTY_SOCIAL_STATE, markDone, markShown, mayShowSocial, parseSocialState, recordVisit, type SocialNoteState } from "../../domain/socialNote";
-import { localDay } from "../../domain/training";
+import { localDay } from "../../domain/profile/history";
 import { t } from "../../i18n";
 import { IconClose } from "../icons";
 import { type Route } from "../router";
@@ -95,7 +95,7 @@ export function SocialNote({ view }: { view: Route["view"] }) {
   useEffect(() => {
     const stored = read();
     if (!stored || !links) return;
-    const s = recordVisit(stored, localDay());
+    const s = recordVisit(stored, localDay(Date.now() / 1000));
     write(s);
     setState(s);
     if (!mayShowSocial(s, Date.now(), links)) return;

@@ -33,13 +33,18 @@ export function useFocusMode(): void {
 
 export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: TrainingState; onExit: () => void }) {
   useFocusMode();
-  const parts = useMemo(() => spec.parts ?? [{ key: "all", title: spec.title, sub: "", ids: spec.ids }], [spec]);
+  const planned = useMemo(() => spec.parts ?? [{ key: "all", title: spec.title, sub: "", ids: spec.ids }], [spec]);
+  const [index, setIndex] = useState(0);
+  // First-try results: only these count for the repetition plan.
+  const [results, setResults] = useState<Record<string, boolean>>({});
+  // Puzzles missed at the first try come back once at the end, until they sit today too.
+  const [again, setAgain] = useState<string[]>([]);
+  const [againResults, setAgainResults] = useState<Record<string, boolean>>({});
+  const parts = useMemo(() => (again.length ? [...planned, { key: "again", title: t("Nochmal"), sub: t("Was eben nicht saß"), ids: again }] : planned), [planned, again]);
   const exercises = useMemo(
     () => parts.flatMap((p) => p.ids.map((id) => ({ ex: tk.byId.get(id), part: p.key }))).filter((x): x is { ex: Exercise; part: string } => Boolean(x.ex)),
-    [spec],
+    [parts],
   );
-  const [index, setIndex] = useState(0);
-  const [results, setResults] = useState<Record<string, boolean>>({});
   // A short break between the parts of the daily session, so its structure is felt.
   const [pause, setPause] = useState<string | null>(null);
   const [seriesOver, setSeriesOver] = useState(false);
@@ -47,9 +52,11 @@ export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: Trainin
   const ex = cur?.ex;
   const partIndex = cur ? parts.findIndex((p) => p.key === cur.part) : parts.length;
   const staged = parts.length > 1;
+  const inAgain = cur?.part === "again";
 
   if (!ex) {
-    const r = sessionResult(parts, results);
+    const r = sessionResult(planned, results);
+    const sat = again.filter((id) => againResults[id]).length;
     const days = streak(tk.log, tk.today);
     const say = spec.series && r.done
       ? r.missed.length
@@ -119,7 +126,10 @@ export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: Trainin
                 <span>{days === 1 ? t("Tag in Folge") : t("Tage in Folge")}</span>
               </div>
             </div>
-            {staged && (
+            {again.length > 0 && (
+              <p class="stage-note">{t("Beim zweiten Versuch saßen {sat} von {n}.", { sat, n: again.length })}</p>
+            )}
+            {planned.length > 1 && (
               <div class="stage-panel ts-sum">
                 {r.parts.map((p) => (
                   <div key={p.key} class="ts-sum-row">
@@ -185,14 +195,19 @@ export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: Trainin
 
   const props = {
     onResult: (ok: boolean) => {
+      if (inAgain) {
+        setAgainResults((r) => ({ ...r, [ex.id]: ok }));
+        return;
+      }
       setResults((r) => ({ ...r, [ex.id]: ok }));
       if (spec.series && !ok) setSeriesOver(true);
       tk.record(ex, ok);
+      if (!ok && ex.kind === "puzzle") setAgain((a) => (a.includes(ex.id) ? a : [...a, ex.id]));
     },
     onNext: () => {
       if (seriesOver) return setIndex(exercises.length);
       const nxt = exercises[index + 1];
-      if (nxt && staged && nxt.part !== cur.part) setPause(nxt.part);
+      if (nxt && (staged || nxt.part === "again") && nxt.part !== cur.part) setPause(nxt.part);
       setIndex((i) => i + 1);
       window.scrollTo(0, 0);
     },
@@ -228,7 +243,7 @@ export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: Trainin
             <div key={p.key} class={`ts-part${p.key === cur.part ? " on" : ""}`} style={{ flexGrow: ids.length }}>
               <div class="ts-ticks">
                 {ids.map((id) => (
-                  <i key={id} class={id === ex.id ? "cur" : id in results ? (results[id] ? "ok" : "miss") : ""} />
+                  <i key={id} class={id === ex.id && p.key === cur.part ? "cur" : p.key === "again" ? (id in againResults ? (againResults[id] ? "ok" : "miss") : "") : id in results ? (results[id] ? "ok" : "miss") : ""} />
                 ))}
               </div>
               {staged && <span class="ts-part-name">{p.title}</span>}
@@ -237,7 +252,7 @@ export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: Trainin
         })}
       </div>
       <div class="ts-run">
-        {ex.kind === "puzzle" && <PuzzleRunner key={ex.id} ex={ex} clock={spec.clock} note={spec.note} {...props} />}
+        {ex.kind === "puzzle" && <PuzzleRunner key={`${cur.part}:${ex.id}`} ex={ex} clock={spec.clock} note={spec.note} {...props} />}
         {ex.kind === "repertoire" && <RepertoireRunner key={ex.id} ex={ex} learn={needsLearning(ex, tk.progress[ex.id])} stage={tk.progress[ex.id]?.solved ?? 0} {...props} />}
         {ex.kind === "playout" && <PlayoutRunner key={ex.id} ex={ex} {...props} />}
       </div>

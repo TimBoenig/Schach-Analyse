@@ -9,6 +9,8 @@ import {
   CATEGORY_ORDER,
   type Category,
   dueExercises,
+  errorDeck,
+  errorSession,
   estimateMinutes,
   logTotals,
   MINUTE_CHOICES,
@@ -26,7 +28,7 @@ import { CountUp, Foot } from "../kit";
 import { Examples } from "../profile/Findings";
 import { skillCategory } from "../../domain/profile";
 import { navigate } from "../router";
-import { Stat } from "../viz/Bars";
+import { SplitBar, Stat } from "../viz/Bars";
 import { dayLong, pct, plural, type StartSession, weekdayShort } from "./shared";
 import { PuzzleTeaser } from "./Puzzles";
 import { ArcadeTeaser } from "../arcade/Teaser";
@@ -36,7 +38,7 @@ import { t, tj } from "../../i18n";
 
 /** Why a part of the session is there: the plan's own reason for its block. */
 function partReason(key: string, blocks: PlanBlock[]): string {
-  if (key === "warmup") return blocks.find((b) => b.category === "review")?.reason ?? "";
+  if (key === "warmup") return blocks.filter((b) => b.category === "review").map((b) => b.reason).join(" ");
   if (key === "main") return blocks.find((b) => b.category !== "review")?.reason ?? "";
   return t("Gemischte Aufgaben sind im Moment schwerer, bleiben aber besser hängen: In der Partie sagt dir auch niemand, welche Art Stellung kommt.");
 }
@@ -203,6 +205,62 @@ function SessionCard({ t: tk, start }: { t: TrainingState; start: StartSession }
   );
 }
 
+/**
+ * The Fehlerkartei: every position from the player's own games where they went
+ * wrong, and how much of it already sits. Cards come back on the Leitner gaps
+ * until they were solved on three days in a row.
+ */
+function ErrorDeckCard({ t: tk, start }: { t: TrainingState; start: StartSession }) {
+  const d = errorDeck(tk.pool, tk.progress, tk.today);
+  if (!d.total) return null;
+  const ids = errorSession(tk.pool, tk.progress, tk.today, SESSION_SIZE);
+  const peak = Math.max(1, ...d.forecast.map((f) => f.n));
+  const share = Math.round((d.mastered / d.total) * 100);
+  return (
+    <section class="card span-12 tn-deck">
+      <header class="card-head">
+        <div>
+          <h3>{t("Deine Fehlerkartei")}</h3>
+          <p class="card-sub">
+            {tj("{x} deiner {total} Fehler sitzen. Jede Stellung kommt wieder, bis du sie an drei Tagen gelöst hast, mit wachsendem Abstand.", { x: <strong class="tnum">{pct(share)}</strong>, total: d.total })}
+          </p>
+        </div>
+        <button class="btn primary small" disabled={!ids.length} onClick={() => start({ title: t("Fehlerkartei"), ids })}>
+          <IconPlay /> {d.due ? t("{n} fällige wiederholen", { n: Math.min(d.due, SESSION_SIZE) }) : t("Neue Fehler üben")}
+        </button>
+      </header>
+      <div class="tn-deck-body">
+        <div class="tn-deck-stats">
+          <Stat label={t("Sitzt")} value={<CountUp value={d.mastered} />} tone="good" />
+          <Stat label={t("Im Aufbau")} value={<CountUp value={d.learning} />} />
+          <Stat label={t("Neu")} value={<CountUp value={d.fresh} />} />
+          <Stat label={t("Heute fällig")} value={<CountUp value={d.due} />} tone={d.due ? "bad" : undefined} />
+        </div>
+        <SplitBar
+          parts={[
+            { key: "mastered", label: t("Sitzt"), value: d.mastered, color: "var(--win)" },
+            { key: "learning", label: t("Im Aufbau"), value: d.learning, color: "color-mix(in srgb, var(--win) 40%, var(--surface-3))" },
+            { key: "fresh", label: t("Neu"), value: d.fresh, color: "var(--surface-3)" },
+          ]}
+          height={10}
+        />
+        <div class="tn-deck-plan" role="img" aria-label={t("Wiederholungen der nächsten 7 Tage: {0}", { 0: d.forecast.map((f) => f.n).join(", ") })}>
+          {d.forecast.map((f, i) => (
+            <span key={f.date} class={`tn-deck-day${i === 0 ? " today" : ""}`}>
+              <b class="tnum">{f.n || ""}</b>
+              <i style={{ height: `${Math.max(f.n ? 8 : 2, (f.n / peak) * 48)}px` }} />
+              <small>{i === 0 ? t("heute") : weekdayShort(f.date)}</small>
+            </span>
+          ))}
+        </div>
+      </div>
+      <Foot label={t("Wie funktioniert die Kartei?")}>
+        {t("Jeder Patzer, jede verpasste Chance und jeder Endspielfehler aus deinen analysierten Partien wird eine Karte. Gelöst kommt sie nach 1, 3, 7, 14 und 30 Tagen wieder, verfehlt schon morgen, und in derselben Einheit fragt Lucena sie am Ende noch einmal ab. Ab der dritten richtigen Antwort in Folge sitzt sie. Die zwei neuesten Fehler deiner letzten Partien kommen jeden Tag von selbst in die Tageseinheit.")}
+      </Foot>
+    </section>
+  );
+}
+
 /** The week at a glance: theme per day, which days were trained, and the weekly target. */
 function WeekCard({ t: tk }: { t: TrainingState }) {
   if (!tk.week) return null;
@@ -359,6 +417,7 @@ export function TodayPage({ t: tk, start }: { t: TrainingState; start: StartSess
   return (
     <div class="dash tn">
       <SessionCard t={tk} start={start} />
+      <ErrorDeckCard t={tk} start={start} />
       <PuzzleTeaser />
       <ArcadeTeaser />
       <WeekCard t={tk} />

@@ -13,7 +13,7 @@ import { FIRST_MOVES, pickBookMove } from "../../src/domain/coach/bookPlay";
 import { COACH_LEVELS, CoachSession, composeVerdictNote, Picker, reviewGame, seeded, type Verdict } from "../../src/domain/coach";
 import { materialBalance, planAdvice, threatReport } from "../../src/domain/coach/plan";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import type { PvLine } from "../../src/domain/types";
 
 beforeAll(() => setLangNow("en", EN));

@@ -10,7 +10,12 @@ import { MOTION_STYLES } from "../src/ui/studio/motion/ids";
 import { fit, rnd, TAU } from "../src/ui/studio/motion/kit";
 import { ALL, IVORY, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
 import { drawSoft } from "../src/ui/studio/motion/soft3d";
-import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
+import { lookAt as aim, project, type Cam } from "../src/ui/studio/motion/worldFx";
+import { board, boardAccent, place, setBoard } from "./boardfx";
+import { shoot, view } from "./camfx";
+import { ELEMENTS, hitsOf, parseTrail, REACH, STEP, withSpeed, type Body } from "./elements";
+
+import { arrivalShots } from "./arrivals";
 
 export interface PlanShot {
   shot: string;
@@ -24,12 +29,22 @@ export interface PlanShot {
   piece?: string;
   /** Pawn shots: seconds per beat of the song, so landings and camera cuts fall on its beats. */
   beat?: number;
-  /** Library shots: the world they play in: "night" (default), "dusk", "ice", "fire", "neon", "mono", or a painted world: "space", "xmas", "jungle", "stadium". A plan's own "look" is the default for all its shots. */
+  /** Library shots: the world they play in: "night" (default), "dusk", "ice", "fire", "neon", "mono", or a painted world: "space", "xmas", "jungle", "retro", "stadium". A plan's own "look" is the default for all its shots. */
   look?: string;
   /** Library shots: the second piece in the shot (the small one in front, or the one opposite). */
   hero?: string;
   /** Library shots: how many pieces the crowd has. */
   count?: number;
+  /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
+  fx?: string;
+  /** Shot "enter": how the piece arrives: "meteor", "inferno", "smoke", "teleport", "lightning", "rift", "assemble", "titan" (see web/video/arrivals.ts). */
+  enter?: string;
+  /** Shot "promote": how the pawn changes: "pillar", "burst", "spin", "forge", "ascend", "titan". */
+  promote?: string;
+  /** Camera hits and hard transitions (web/video/camfx.ts): "crash", "whip", "ramp", "shake", "freeze", "orbit", "split", "flash", "stutter", "rgb", several separated by spaces. With "beat" they hit on every beat, else once at the cut. */
+  cam?: string;
+  /** Element effects on the moving hero (the last piece the shot paints): "fire", "lightning", "ice", "aura", "smoke", "sparks", "laser", "shock", "void", "gold"; several separated by spaces, "all" puts them on every piece that moves (web/video/elements.ts). */
+  trail?: string;
   // ---- style: every option below may also stand in the plan's "style" as the default for all its shots.
   /** Tempo: 2 plays the shot's animation twice as fast (0.25 to 4). */
   speed?: number;
@@ -53,6 +68,10 @@ export interface PlanShot {
   tilt?: number;
   /** Library shots: how much lives in the world besides the pieces (shadows, light on the board, dust, backdrop): 0 = bare as before, 1 = default, 2 = dense. */
   detail?: number;
+  /** A board event (web/video/boardfx.ts): "break", "fall", "quake", "tilt", "pulse", "fold", "crack", "rise", "flip", "drain"; timed by `beat`. */
+  board?: string;
+  /** Seconds into the shot the board event starts. */
+  boardAt?: number;
 }
 export interface Picture {
   /** The image (scripts/video.py fills it from "file"); its flat background is cut away. */
@@ -79,10 +98,20 @@ const H = 1920;
 const c = document.getElementById("c") as HTMLCanvasElement;
 c.width = W;
 c.height = H;
-const ctx = c.getContext("2d")!;
+const real = c.getContext("2d")!;
+let ctx = real;
+/** A canvas that swallows every call: shots replayed for the element trails paint into it. */
+const sink: unknown = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : sink), set: () => true, apply: () => sink });
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const ease = (k: number) => 1 - Math.pow(1 - clamp(k), 3);
 const lens = 0.4 * (W + H);
+/** Every shot's camera; the camera effect "orbit" turns it round its target. */
+function lookAt(x: number, y: number, z: number, tx: number, ty: number, tz: number, f: number): Cam {
+  view.used = true;
+  const s = Math.sin(view.yaw);
+  const co = Math.cos(view.yaw);
+  return aim(tx + (x - tx) * co - (z - tz) * s, y, tz + (x - tx) * s + (z - tz) * co, tx, ty, tz, f);
+}
 /** True while the staged board is the floating plate (shadows end at its edge). */
 let plated = false;
 /** The shot being painted, with the plan's style filled in. */
@@ -131,6 +160,7 @@ function floor(cam: Cam, a: string, b: string, reach = 9, base = "#020204") {
   const hy = Math.max(-H / 2, Math.min(H / 2, -Math.tan(cam.pitch) * cam.f));
   ctx.fillStyle = base;
   ctx.fillRect(-W, hy, W * 2, H - hy);
+  if (board(ctx, cam, a, b, reach)) return;
   const cx = Math.floor(cam.x);
   const cz = Math.floor(cam.z);
   for (let i = -reach; i < reach; i++) for (let j = -reach; j < reach; j++) {
@@ -148,7 +178,7 @@ function floor(cam: Cam, a: string, b: string, reach = 9, base = "#020204") {
   }
   ctx.globalAlpha = 1;
 }
-interface P3 {
+export interface P3 {
   type: PieceSymbol;
   x: number;
   y?: number;
@@ -161,8 +191,44 @@ interface P3 {
   alpha?: number;
   metal?: number;
 }
+/** Element trails: while a shot is replayed at an earlier time, pieces() only notes where each piece stands ("call:index"). */
+let dry: Map<string, { x: number; y: number; z: number }> | null = null;
+let calls = 0;
+/** Where each piece stood at the replayed times (oldest last), for the frame being painted. */
+let replays: { t: number; at: Map<string, { x: number; y: number; z: number }> }[] = [];
+let shotAge = 0;
+/** The pieces of this pieces() call that wear the shot's elements, with their path through the last second. */
+function bodies(call: number, list: P3[], all: boolean): Body[] {
+  const out: Body[] = [];
+  list.forEach((p, i) => {
+    if (!all && i !== list.length - 1) return;
+    const key = `${call}:${i}`;
+    const path = [{ t: shotAge, x: p.x, y: p.y ?? 0, z: p.z }];
+    for (const r of replays) {
+      const q = r.at.get(key);
+      if (!q) break;
+      path.push({ t: r.t, ...q });
+    }
+    const past = withSpeed(path);
+    if (all && !past.slice(0, 8).some((s) => s.v > 0.8)) return;
+    out.push({ type: p.type, color: p.color, scale: p.scale ?? 1, yaw: p.yaw ?? 0, h: piece(p.type).tall * (p.scale ?? 1), past, hits: hitsOf(past) });
+  });
+  const top = (b: Body) => Math.max(...b.past.slice(0, 8).map((s) => s.v));
+  // shortcut: "all" keeps the 12 fastest movers so crowds stay cheap; raise it if a crowd scene needs more
+  return all ? out.sort((a, b) => top(b) - top(a)).slice(0, 12) : out;
+}
 function pieces(cam: Cam, list: P3[]) {
+  const call = calls++;
+  if (dry) {
+    list.forEach((p, i) => dry!.set(`${call}:${i}`, { x: p.x, y: p.y ?? 0, z: p.z }));
+    return;
+  }
+  const trail = parseTrail(now.trail);
+  const worn = trail.names.length ? bodies(call, list, trail.all) : [];
+  const env = { ctx, cam, age: shotAge, accent: now.accent ?? "#c6ff3d", flash: trail.all ? 0 : 1 };
+  for (const b of worn) for (const n of trail.names) ELEMENTS[n].under?.(env, b);
   const items = list
+    .map(place)
     .map((p) => {
       const m = piece(p.type);
       const k = p.scale ?? 1;
@@ -192,6 +258,8 @@ function pieces(cam: Cam, list: P3[]) {
     drawSoft(ctx, m, { x: s!.x, y: s!.y, size: s!.s * k, yaw: (p.yaw ?? 0) + cam.yaw, pitch: cam.pitch + (p.pitch ?? 0), roll: p.roll, color: p.color, metal: p.metal ?? 0.8 });
     ctx.restore();
   }
+  for (const b of worn) for (const n of trail.names) ELEMENTS[n].over?.(env, b);
+  for (const b of worn) for (const h of b.hits) for (const n of trail.names) ELEMENTS[n].hit?.(env, b, h);
 }
 function fog(age: number, col: string, y = 0.2) {
   for (let i = 0; i < 9; i++) {
@@ -536,7 +604,7 @@ function line3(cam: Cam, p0: [number, number, number], p1: [number, number, numb
   glow(b.x, b.y, wide * 5, col, 0.9);
 }
 
-type Shot = (age: number, life: number, text: string, shot: PlanShot) => void;
+export type Shot = (age: number, life: number, text: string, shot: PlanShot) => void;
 
 const SHOTS: Record<string, Shot> = {
   // A dark king with red eyes burns the white pieces one by one; whatever is hit is thrown.
@@ -1329,7 +1397,7 @@ const SHOTS: Record<string, Shot> = {
 // Every one takes text ("line; small line", on screen from the first frame), `look` (the world), `who` ("b" swaps white and
 // black), `piece`, and where it has a second piece or a crowd, `hero` and `count`.
 
-interface Look {
+export interface Look {
   sky: [string, string, string] | null;
   floor: [string, string];
   /** The light on the horizon. */
@@ -1342,6 +1410,8 @@ interface Look {
   front?: () => void;
   /** The ground beyond the squares; "none" leaves the board floating as a 16 x 16 plate. */
   ground?: string;
+  /** Glowing grid lines on the ground, in this colour. */
+  grid?: string;
 }
 
 // ---------------------------------------------------------------- painted worlds: space, Christmas, jungle
@@ -1627,6 +1697,31 @@ const WORLDS: Record<string, Look> = {
       frond(W * 0.62, -H * 0.5, 330, Math.PI - 0.45, "#031409", -sway);
     },
   },
+  // Retro neon, the 80s: a striped sun between neon mountains under a purple sky, the board a glowing grid without end.
+  retro: {
+    sky: ["#07021a", "#3a0a5e", "#ff3d9a"], floor: ["#2b0f55", "#12052b"], sun: "rgba(255,80,170,0.55)", accent: "#ff4fd8", ground: "#07021a", grid: "#3df2ff",
+    back: (cam, hy) => {
+      const px = -cam.yaw * 900;
+      stars(120, px, hy - H, hy - 420);
+      const sx = wrap(px * 0.3);
+      retroSun(sx, hy - 250, 380);
+      for (const [fill, edge, h, par] of [["#1a0640", "#b14bff", 330, 0.45], ["#0d0326", "#3df2ff", 200, 0.7]] as const) {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-W, hy + 4);
+        for (let x = -W; x <= W; x += 45) {
+          const u = x - px * par;
+          // Shortcut: a valley round the sun keeps it in sight.
+          ctx.lineTo(x, hy - h * clamp(Math.abs(x - sx) / 420 - 0.35) * (0.25 + 0.75 * Math.abs(Math.sin(u * 0.011) + 0.5 * Math.sin(u * 0.027 + 1)) / 1.5));
+        }
+        ctx.lineTo(W, hy + 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+    },
+  },
   // Deep sea: light falling from the surface far above, drifting specks, swaying kelp on the seabed, a teal board on dark sand, bubbles rising in front.
   deep: {
     sky: null, floor: ["#8fe3d6", "#0b3f5c"], sun: "rgba(90,200,255,0.3)", accent: "#7ff0ff", ground: "#03202f",
@@ -1712,6 +1807,7 @@ function bubbles(cam: Cam, x: number, y: number, z: number, n: number, age: numb
 }
 /** The board as a plate of 16 x 16 squares floating free, with a lit edge. */
 function plate(cam: Cam, a: string, b: string, edge: string) {
+  if (board(ctx, cam, a, b, 0, [-8, 8, -6, 10])) return;
   for (let x = -8; x < 8; x++) for (let z = -6; z < 10; z++) {
     const q = [project(cam, x, 0, z), project(cam, x + 1, 0, z), project(cam, x + 1, 0, z + 1), project(cam, x, 0, z + 1)];
     if (q.some((p) => !p)) continue;
@@ -1917,6 +2013,47 @@ const LOOKS: Record<string, Look> = {
   mono: { sky: ["#000000", "#1a1a1e", "#c9c9cf"], floor: BOARD, sun: "rgba(255,255,255,0.8)", accent: "#ffffff" },
   ...WORLDS,
 };
+/** The 80s sun: yellow to pink, cut by dark stripes that run down and get thicker. */
+function retroSun(x: number, y: number, r: number) {
+  glow(x, y, r * 2.2, "rgba(255,70,160,0.5)");
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.clip();
+  const g = ctx.createLinearGradient(0, y - r, 0, y + r);
+  g.addColorStop(0, "#fff36b");
+  g.addColorStop(0.5, "#ff8a3c");
+  g.addColorStop(1, "#ff2e97");
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.fillStyle = "#16042e";
+  for (let i = 0; i < 8; i++) {
+    const k = (i + ((clock * 0.4) % 1)) / 8;
+    ctx.fillRect(x - r, y - r * 0.15 + r * 1.15 * k, r * 2, r * (0.01 + 0.075 * k));
+  }
+  ctx.restore();
+}
+/** Glowing lines on every square's edge, far past the board. */
+function grid(cam: Cam, col: string, reach = 16) {
+  const cx = Math.floor(cam.x);
+  const cz = Math.floor(cam.z);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 3;
+  for (const along of [true, false]) for (let d = -reach; d <= reach; d++) {
+    ctx.globalAlpha = clamp(1.2 - Math.abs(d) / reach);
+    ctx.beginPath();
+    let pen = false;
+    for (let s = -reach; s <= reach; s++) {
+      const p = along ? project(cam, cx + d, 0, cz + s) : project(cam, cx + s, 0, cz + d);
+      if (p) pen ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+      pen = !!p;
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 /** Paints the shot's world (sky, light on the horizon, board) and returns its look. The shot's style options change it: accent, floor, zoom, tilt, detail. */
 function stage(cam: Cam, shot: PlanShot): Look {
   const name = LOOKS[shot.look ?? ""] ? shot.look! : "night";
@@ -1924,6 +2061,7 @@ function stage(cam: Cam, shot: PlanShot): Look {
   cam.f *= shot.zoom ?? 1;
   ctx.rotate(((shot.tilt ?? 0) * Math.PI) / 180);
   staged = true;
+  boardAccent(l.accent);
   plated = l.ground === "none";
   const dense = detail();
   const hy = -Math.tan(cam.pitch) * cam.f;
@@ -1954,6 +2092,7 @@ function stage(cam: Cam, shot: PlanShot): Look {
     }
   }
   const air = dense ? AIR[name] : undefined;
+  if (l.grid) grid(cam, l.grid);
   front = air || l.front ? () => {
     if (air) motes(cam, air, dense);
     l.front?.();
@@ -2299,6 +2438,138 @@ const LIBRARY: Record<string, Shot> = {
     vignette(t < 0 ? 0.85 : 0.55);
     words(text, age, -1, l.accent, -H * 0.3);
   },
+  // One scene, one action, cut on its beats: a pack leaps in around the hero; it jumps from piece to piece and bursts one per beat (the count of those left
+  // punches in), the last four rush it and one slam throws them, the giant stomps closer, the hero leaps at its head and it bursts; address ("hook; address").
+  hunt: (age, _life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const b = shot.beat ?? 0.4;
+    const n = Math.max(5, shot.count ?? 10);
+    const m = n - 4;
+    const R = 3.3;
+    const spot = (j: number): [number, number] => [Math.sin((j / n) * TAU + 0.3) * R, Math.cos((j / n) * TAU + 0.3) * R];
+    // Singles die in an order that jumps across the ring; the rest rush.
+    const order = Array.from({ length: n }, (_, i) => (i * 3) % n).filter((j, i, a) => a.indexOf(j) === i);
+    for (let j = 0; order.length < n; j++) if (!order.includes(j)) order.push(j);
+    const hookEnd = 4 * b;
+    const L = (i: number) => hookEnd + (i + 1) * b;
+    const rushFrom = L(m - 1) + b / 2;
+    const slamAt = L(m) + b;
+    const stomp = (i: number) => slamAt + (i + 1) * b;
+    const leapAt = stomp(2);
+    const hit = leapAt + b;
+    const end = hit + 2 * b;
+    const QZ = (t: number) => 9.5 - 1.5 * clamp((t - slamAt) / b) - 1.5 * clamp((t - stomp(0)) / b) - 1.5 * clamp((t - stomp(1)) / b);
+    // The hero: rests half a beat on every square it took, then flies half a beat to the next.
+    const stops: [number, number, number][] = [[0, 0, 0], ...order.slice(0, m).map((j, i): [number, number, number] => [L(i), ...spot(j)]), [L(m), 0, 0]];
+    let hx = 0, hy = 0, hz = 0, fly = 0, hyaw = Math.PI;
+    for (let i = 1; i < stops.length; i++) {
+      const k = clamp((age - (stops[i][0] - b / 2)) / (b / 2));
+      if (k <= 0) break;
+      const [, x0, z0] = stops[i - 1];
+      const [, x1, z1] = stops[i];
+      hx = x0 + (x1 - x0) * k; hz = z0 + (z1 - z0) * k; hy = 1.8 * Math.sin(k * Math.PI); fly = k < 1 ? 1 : 0;
+      hyaw = Math.atan2(x1 - x0, z1 - z0);
+    }
+    if (age > slamAt - b * 0.3 && age < slamAt) hy = 1.2 * (1 - (slamAt - age) / (b * 0.3)) ** 0.5 * ((slamAt - age) / (b * 0.3)) * 4;
+    if (age > leapAt) {
+      const k = clamp((age - leapAt) / b);
+      const d = clamp((age - hit) / b);
+      hx = 0; hz = (QZ(hit) - 0.6) * k * (1 - d); hy = (7 * k + 2 * Math.sin(k * Math.PI)) * (1 - d * d); fly = d < 1 ? 1 : 0; hyaw = 0;
+    }
+    // Which single is next, and the camera of its half beat of flight plus half beat of burst.
+    const cut = Math.floor((age - hookEnd - b / 2) / b);
+    let cam: Cam;
+    if (age < 2 * b) cam = lookAt(2.6 * Math.sin(0.5 + age * 1.4), 0.55, -2.6 * Math.cos(0.5 + age * 1.4), 0, 1, 0, lens);
+    else if (age < hookEnd + b / 2) cam = lookAt(0.8, 3.6, -6.4 + 0.8 * (age - 2 * b), 0, 1.9, 3, lens);
+    else if (cut < m) {
+      const [, x0, z0] = stops[cut];
+      const [, x1, z1] = stops[cut + 1];
+      const d = Math.hypot(x1 - x0, z1 - z0) || 1;
+      const dx = (x1 - x0) / d, dz = (z1 - z0) / d;
+      const u = age - (hookEnd + b / 2 + cut * b);
+      cam = [
+        () => lookAt(x1 + dx * 2.6 - dz * 0.9, 0.5, z1 + dz * 2.6 + dx * 0.9, x1 - dx * 0.6, 1.2, z1 - dz * 0.6, lens),
+        () => lookAt(x1 + 0.4, 7 - 2 * u, z1 - 2.6, x1, 0.3, z1, lens),
+        () => lookAt((x0 + x1) / 2 - dz * (4.6 - u), 0.6, (z0 + z1) / 2 + dx * (4.6 - u), x1, 0.9, z1, lens),
+      ][cut % 3]();
+    } else if (age < slamAt) {
+      const a = 0.4 + (age - rushFrom) * 1.6;
+      cam = lookAt(5 * Math.sin(a), 1.1, -5 * Math.cos(a), 0, 1.1, 0, lens);
+    } else if (age < slamAt + b) cam = lookAt(0.5, 5.5, -4.6, 0, 0, 0.6, lens);
+    else if (age < leapAt) cam = lookAt(0.8, 0.35, -2.7, 0, 3.4, 4, lens);
+    else if (age < hit) cam = lookAt(9, 2.4, -1, 0, 4.2, 3, lens);
+    else if (age < end) cam = lookAt(1.6 + 0.5 * (age - hit), 0.9, -4.2, 0, 3, 3.6, lens);
+    else cam = lookAt(Math.sin(0.5 + (age - end) * 0.5) * 3.6, 0.45, -Math.cos(0.5 + (age - end) * 0.5) * 3.6, 0, 1.25, 0, lens);
+
+    // What shakes the ground: every landing, the slam, the stomps, the burst.
+    const hits = [...stops.slice(1).map((s) => s[0]), slamAt, stomp(0), stomp(1), stomp(2), hit];
+    const since = Math.min(...hits.map((h) => (age >= h ? age - h : 9)));
+    ctx.save();
+    shake(age, 8 + (age >= slamAt ? 90 : 55) * clamp(1 - since / 0.25));
+    const l = stage(cam, shot);
+    const list: P3[] = [];
+    const chips = (x: number, y: number, z: number, t: number, count: number, seed: number, force: number, size = 1) => {
+      for (let c = 0; c < count; c++) {
+        const a = rnd(c, seed) * TAU;
+        const v = force * (0.5 + rnd(c, seed + 1));
+        const py = y + (2 + 5 * rnd(c, seed + 2)) * t - 6 * t * t;
+        if (py < 0 && t > 1.2) continue;
+        list.push({ type: ALL[c % 6], x: x + Math.cos(a) * v * t, y: Math.max(0, py), z: z + Math.sin(a) * v * t, color: theirs, scale: size * (0.28 + 0.3 * rnd(c, seed + 3)), roll: t * (4 + 8 * rnd(c, seed + 4)), pitch: t * 5 + c, metal: 1 });
+      }
+    };
+    order.forEach((j, i) => {
+      const [x, z] = spot(j);
+      const yaw = Math.atan2(hx - x, hz - z);
+      const type = ALL[1 + (j % 5)];
+      const arrive = clamp((age + 0.25 - (j / n) * 1.4 * b) / 0.25);
+      if (i < m) {
+        const t = age - L(i);
+        if (t >= 0) {
+          slam(cam, x, z, t, 1.3);
+          chips(x, 0.6, z, t, 9, 300 + j * 7, 2.6);
+          return;
+        }
+        slam(cam, x, z, age + 0.25 - (j / n) * 1.4 * b - 0.25, 0.9);
+        list.push({ type, x: x * (1 + 1.6 * (1 - arrive)), y: 2.6 * Math.sin(arrive * Math.PI) + 0.1 * Math.abs(Math.sin(age * 9 + j)), z: z * (1 + 1.6 * (1 - arrive)), color: theirs, scale: 1.2, yaw, roll: (1 - arrive) * 1.1, metal: 1 });
+        return;
+      }
+      // The rush: off fast, then almost frozen in the air above the hero; the slam throws them out.
+      const k = clamp((age - rushFrom) / (slamAt - rushFrom));
+      const near = 1 - 0.62 * (1 - (1 - k) ** 3);
+      const out = Math.max(0, age - slamAt);
+      const far = near + 2.4 * out;
+      if (out > 1.1) return;
+      slam(cam, x, z, age + 0.25 - (j / n) * 1.4 * b - 0.25, 0.9);
+      list.push({ type, x: x * (age < rushFrom ? 1 + 1.6 * (1 - arrive) : far), y: age < rushFrom ? 2.6 * Math.sin(arrive * Math.PI) : 2.2 * Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.6) + 7 * out - 6 * out * out, z: z * (age < rushFrom ? 1 + 1.6 * (1 - arrive) : far), color: theirs, scale: 1.2, yaw, roll: out * 7 + (age < rushFrom ? (1 - arrive) * 1.1 : 0.5 * k), pitch: out * 4, alpha: clamp(2.2 - out * 2), metal: 1 });
+    });
+    for (let i = 0; i < 3; i++) slam(cam, 0, 0, (age - slamAt) * 0.6 - i * 0.1, 2.5 + i * 1.5);
+    // The giant: waits in the trees with burning eyes, then comes one stomp per beat.
+    const qz = QZ(age);
+    const qk = [slamAt, stomp(0), stomp(1)].map((s) => clamp((age - s) / b)).find((k) => k > 0 && k < 1) ?? 0;
+    const big = pieceOf(shot.hero ?? "queen");
+    if (age < hit) {
+      for (let i = 0; i < 3; i++) slam(cam, 0, qz, age - stomp(i), 3.5);
+      list.push({ type: big, x: 0, y: 1.6 * Math.sin(qk * Math.PI), z: qz, color: theirs, scale: 6.5, yaw: Math.PI, pitch: age > stomp(2) ? -0.25 * clamp((age - stomp(2)) / b) : 0, metal: 1 });
+    } else chips(0, 4, qz, age - hit, 70, 900, 4.6, 2.4);
+    const core = project(cam, 0, 7.6, qz);
+    if (core && age < hit) for (const sd of [-1, 1]) {
+      glow(core.x + sd * core.s * 0.45, core.y, core.s * 0.5, "rgba(255,50,25,1)", 0.9);
+      glow(core.x + sd * core.s * 0.45, core.y, core.s * 0.16, "rgba(255,240,200,1)");
+    }
+    if (core && age >= hit) glow(core.x, core.y, core.s * (4 + 14 * (age - hit)), rgba(l.accent, 0.9), clamp(1 - (age - hit) / 0.8));
+    hero(cam, "k", hx, hy, hz, 1.3, age);
+    list.push({ type: pieceOf(shot.piece ?? "king"), x: hx, y: hy, z: hz, color: mine, scale: 1.3, yaw: hyaw, pitch: fly * 0.45, metal: 1 });
+    pieces(cam, list.filter((p) => (p.alpha ?? 1) > 0));
+    ctx.restore();
+    white(clamp(1 - since / (age >= hit ? 0.22 : 0.09)) * (since < 9 ? 1 : 0) * (age >= slamAt ? 1 : 0.7));
+    if (fly) speed(age, l.accent, 0.45);
+    vignette(0.6);
+    const [hook, site] = text.split(";").map((s) => s.trim());
+    const dead = stops.slice(1, m + 1).filter((s) => age >= s[0]).length;
+    const label = age < 2 * b ? hook : age >= end ? `;${site ?? ""}` : age >= slamAt && age < slamAt + b * 0.7 ? "0" : dead && age < slamAt && age - L(dead - 1) < b * 0.6 ? String(n - dead) : "";
+    const from = age >= end ? end - 0.3 : age >= slamAt ? slamAt : dead ? L(dead - 1) : -1;
+    words(label, age, from, l.accent, age >= end ? H * 0.25 : -H * 0.3);
+  },
   // The walk-out: from the dark players' tunnel the hero walks toward the bright arch, past a lane of the other side; hard cut with a flash to the front, low, the floodlights behind it.
   walkout: (age, life, text, shot) => {
     const [mine, theirs] = sidesOf(shot);
@@ -2423,6 +2694,124 @@ const LIBRARY: Record<string, Shot> = {
     vignette(0.6);
     words(text, age, -1, l.accent, -H * 0.36);
   },
+  // Retro grid run: the piece races down an endless neon grid toward the striped sun, a light trail behind it, giants of the other side flashing past as gates; the camera cuts between chase, ground and high.
+  gridrun: (age, _l, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const z = age * 9;
+    const gap = Math.max(1.5, 48 / (shot.count ?? 12));
+    const view = Math.floor(age / 0.5) % 3;
+    const cam = [() => lookAt(0.8, 1, z - 3.2, 0, 0.9, z + 5, lens), () => lookAt(0.35, 0.22, z - 1.7, 0, 1.3, z + 3, lens), () => lookAt(2.6, 4.2, z - 4.5, 0, 0, z + 4, lens)][view]();
+    ctx.save();
+    shake(age, 8 + 6 * Math.abs(Math.sin(age * 14)));
+    const l = stage(cam, shot);
+    line3(cam, [0, 0.06, z], [0, 0.06, z - 7], l.accent, 9, 1);
+    hero(cam, "p", 0, 0, z, 1.25, age);
+    const gates: P3[] = [];
+    for (let i = Math.max(1, Math.ceil((z - 2) / gap)); i * gap < z + 26; i++) gates.push({ type: ALL[1 + (i % 5)], x: i % 2 ? 1.7 : -1.7, z: i * gap, color: theirs, scale: 2.6, yaw: Math.PI, metal: 1 });
+    pieces(cam, [...gates, { type: pieceOf(shot.piece ?? "pawn"), x: 0, y: 0.08 * Math.abs(Math.sin(age * 14)), z, color: mine, scale: 1.25, roll: 0.12 * Math.sin(age * 7), metal: 1 }]);
+    ctx.restore();
+    speed(age, l.accent, view === 2 ? 0.25 : 0.6);
+    vignette(0.55);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Neon sun: a huge striped sun rises and the piece stands in it as a black outline, seen from the ground; then a cut wide, and the other side's crowd stands between it and the light.
+  neonsun: (age, life, text, shot) => {
+    const [mine] = sidesOf(shot);
+    const wide = age > life * 0.5;
+    const k = ease(age / life);
+    const cam = wide ? lookAt(1.2, 1.5 + 0.5 * k, -4.2, 0, 1.5, 6, lens) : lookAt(0.25, 0.3, -2.3 + 0.4 * k, 0, 1.5, 6, lens);
+    ctx.save();
+    shake(age, 5);
+    const l = stage(cam, shot);
+    const hy = -Math.tan(cam.pitch) * cam.f;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-W, -H, W * 2, H + hy);
+    ctx.clip();
+    retroSun(0, hy - W * (0.1 + 0.42 * k), W * 0.5);
+    ctx.restore();
+    const dark: RGB = [0.015, 0.01, 0.03];
+    const n = shot.count ?? 24;
+    const crowd = wide ? Array.from({ length: n }, (_, i): P3 => ({ type: i % 7 ? ALL[1 + (i % 5)] : "k", x: ((i % 8) - 3.5) * 1.5 + (Math.floor(i / 8) % 2) * 0.7, y: 0.1 * Math.abs(Math.sin(age * 10 + i)), z: 4.5 + Math.floor(i / 8) * 1.8, color: dark, scale: 1.5 + 0.5 * rnd(i, 141), yaw: Math.PI, metal: 0 })) : [];
+    pieces(cam, [...crowd, { type: pieceOf(shot.piece ?? "king"), x: 0, z: 0, color: wide ? mine : dark, scale: 1.3, metal: wide ? 1 : 0 }]);
+    fog(age, l.accent, 0.2);
+    ctx.restore();
+    vignette(0.65);
+    words(text, age, -1, l.accent, -H * 0.36);
+  },
+  // Laser grid: the other side stands round the board and fires a lattice of beams that closes on the piece like a cage; then it breaks out in a flash, cut to straight above, and they are all thrown away.
+  lasergrid: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const out = life * 0.6;
+    const t = age - out;
+    const n = Math.max(2, Math.round((shot.count ?? 8) / 2));
+    const cam = t < 0 ? lookAt(Math.sin(0.5 + age * 0.9) * 8, 1.7, -Math.cos(0.5 + age * 0.9) * 8, 0, 1, 0, lens) : lookAt(0.3, 6.5, -1.4, 0, 0, 0.2, lens);
+    ctx.save();
+    shake(age, t < 0 ? 4 + 14 * (age / out) : 90 * clamp(1 - t / 0.5));
+    const l = stage(cam, shot);
+    const reach = 4.4 - 3.3 * ease(age / out);
+    const u = Math.max(0, t);
+    const guns: P3[] = [];
+    for (let i = 0; i < n * 2; i++) {
+      const along = i < n;
+      // An even spread without a beam through the middle, so the cage closes round the piece and never through it.
+      const o = (((i % n) + 0.5) / n - 0.5) * 2 * reach;
+      const sd = i % 2 ? 1 : -1;
+      const y = 0.45 + 0.8 * ((i % n) % 2);
+      const from: [number, number, number] = along ? [sd * 5.5, y, o] : [o, y, sd * 5.5];
+      const to: [number, number, number] = along ? [-sd * 5.5, y, o] : [o, y, -sd * 5.5];
+      if (t < 0) line3(cam, from, to, i % 2 ? l.accent : "#3df2ff", 11, clamp((age + 0.12 - i * 0.05) / 0.12));
+      const d = 1 + 1.4 * u;
+      guns.push({ type: ALL[1 + (i % 5)], x: from[0] * d, y: Math.max(0, 6 * u - 5 * u * u), z: from[2] * d, color: theirs, scale: 1.3, yaw: along ? -sd * Math.PI / 2 : sd > 0 ? Math.PI : 0, roll: u * 6, pitch: u * 3, alpha: clamp(2.2 - u * 2), metal: 1 });
+    }
+    if (t > 0) for (let i = 0; i < 3; i++) slam(cam, 0, 0, t * 0.6 - i * 0.1, 2.5 + i * 1.5);
+    hero(cam, "q", 0, 0, 0, 1.35, age);
+    pieces(cam, [...guns.filter((p) => p.alpha! > 0), { type: pieceOf(shot.piece ?? "queen"), x: 0, y: t < 0 ? 0 : 1.2 * Math.sin(clamp(t / 0.5) * Math.PI), z: 0, color: mine, scale: 1.35, yaw: age * 1.5, metal: 1 }]);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.2) : 0);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Glitch camera: the picture tears, the camera jumps round the piece five times a second, and in every tear it shows more of what it becomes (`hero`); at the end the new piece stands still in the light.
+  glitchcam: (age, life, text, shot) => {
+    const [mine] = sidesOf(shot);
+    const calm = age > life * 0.72;
+    const n = Math.floor(age / 0.2);
+    const burst = calm ? clamp(1 - (age - life * 0.72) / 0.15) : Math.max(0.25, 1 - (age % 0.2) / 0.09);
+    const a = calm ? 0.4 + 0.3 * (age - life * 0.72) : rnd(n, 151) * TAU;
+    const r = calm ? 3.4 : 2 + 2.6 * rnd(n, 152);
+    const cam = lookAt(Math.sin(a) * r, calm ? 0.5 : 0.25 + 2.4 * rnd(n, 153), -Math.cos(a) * r, 0, 1, 0, lens);
+    const next = calm || rnd(n, 154) < (age / life) * 1.1;
+    const type = pieceOf(next ? shot.hero ?? "queen" : shot.piece ?? "pawn");
+    ctx.save();
+    shake(age, 30 * burst);
+    const l = stage(cam, shot);
+    hero(cam, "q", 0, 0, 0, 1.4, age);
+    const ghosts = Array.from({ length: calm ? 0 : shot.count ?? 3 }, (_, i): P3 => ({ type, x: (i + 1) * 0.45 * burst * (i % 2 ? 1 : -1), z: 0, color: mine, scale: 1.4, alpha: 0.3, metal: 1 }));
+    pieces(cam, [...ghosts, { type, x: 0, z: 0, color: mine, scale: 1.4, yaw: age, metal: 1 }]);
+    ctx.restore();
+    // The tear: strips of the finished picture pushed sideways, tinted pink and cyan, under scan lines.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const f = Math.floor(age * 30);
+    for (let i = 0; i < 7; i++) {
+      const y = Math.floor(rnd(i, f) * H);
+      const h = 20 + Math.floor(150 * rnd(i, f + 1));
+      const dx = Math.round((rnd(i, f + 2) - 0.5) * 260 * burst);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.drawImage(c, 0, y, W, h, dx, y, W, h);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = i % 2 ? `rgba(255,40,200,${0.22 * burst})` : `rgba(40,240,255,${0.22 * burst})`;
+      ctx.fillRect(0, y, W, h);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    for (let y = (f * 3) % 8; y < H; y += 8) ctx.fillRect(0, y, W, 3);
+    ctx.restore();
+    white(calm ? clamp(1 - (age - life * 0.72) / 0.18) : 0);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
   // Sinking: seen from the seabed looking up at the light, the piece tumbles down through its own bubbles past wrecked pieces; it lands in a cloud of silt, cut wide.
   sink: (age, life, text, shot) => {
     const [mine, theirs] = sidesOf(shot);
@@ -2536,28 +2925,70 @@ const LIBRARY: Record<string, Shot> = {
   },
 };
 Object.assign(SHOTS, LIBRARY);
+Object.assign(SHOTS, arrivalShots({ ctx, W, H, lens, lookAt, stage, pieces, glow, slam, words, white, speed, shake, vignette, fog, line3, sidesOf }));
 
 /** Every shot name a plan may use. */
 export const shotNames = (): string[] => [...MOTION_STYLES, ...Object.keys(SHOTS)];
+
+/** Runs the shot again on a fixed grid of earlier times (so every frame and every render worker sees the same points) with
+ *  painting swallowed, and keeps where each piece stood: the paths the element trails follow. */
+function replay(own: Shot, at: number, life: number, text: string) {
+  const out: typeof replays = [];
+  const keep = { staged, plated, clock };
+  const grid = Math.floor(at / STEP - 1e-6) * STEP;
+  try {
+    ctx = sink as CanvasRenderingContext2D;
+    for (let t = grid; t > at - REACH && t >= 0; t -= STEP) {
+      dry = new Map();
+      calls = 0;
+      own(t, life, text, now);
+      out.push({ t, at: dry });
+    }
+  } catch {
+    // a shot the swallowing canvas cannot replay keeps its elements without a trail
+  } finally {
+    ctx = real;
+    dry = null;
+    ({ staged, plated, clock } = keep);
+  }
+  return out;
+}
 
 /** Paints the plan at second t and returns the frame as a JPEG data URL. */
 export function frame(plan: Plan, t: number, quality = 0.92): string {
   clock = t;
   let start = 0;
   let shot = plan.shots[plan.shots.length - 1];
+  let before: PlanShot | undefined;
   for (const s of plan.shots) {
     if (t < start + s.seconds) {
       shot = s;
       break;
     }
+    before = s;
     start += s.seconds;
   }
   if (t >= start + shot.seconds) start -= shot.seconds;
-  now = { ...plan.style, ...(plan.look ? { look: plan.look } : {}), ...shot };
-  staged = false;
-  const pace = now.speed ?? 1;
-  const age = (t - start) * pace;
-  const off = shot.offset ?? 0;
+  if (before === shot) before = undefined;
+  const merged = (s: PlanShot): PlanShot => ({ ...plan.style, ...(plan.look ? { look: plan.look } : {}), ...s });
+  /** Paints shot s at a seconds after its cut. */
+  const paint = (s: PlanShot, a: number) => {
+    now = merged(s);
+    staged = false;
+    const pace = now.speed ?? 1;
+    const off = s.offset ?? 0;
+    setBoard(now, a * pace);
+    const own = SHOTS[s.shot];
+    shotAge = a * pace + off;
+    replays = s.shot in SHOTS && parseTrail(now.trail).names.length ? replay(own, shotAge, s.seconds * pace + off, s.text ?? "") : [];
+    calls = 0;
+    ctx.save();
+    if (own) own(a * pace + off, s.seconds * pace + off, s.text ?? "", now);
+    else paintMotion(s.shot, { ctx, main: s.text ?? "", sub: "", w: W, h: H, u: 1, accent: now.accent ?? "#c6ff3d", age: a * pace + off, life: s.seconds * pace + off });
+    ctx.restore();
+  };
+  now = merged(shot);
+  const age = (t - start) * (now.speed ?? 1);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
@@ -2567,9 +2998,11 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   const punch = 1 + 0.06 * Math.max(0, 1 - (t - start) / 0.18);
   ctx.scale(punch, punch);
   ctx.save();
-  const own = SHOTS[shot.shot];
-  if (own) own(age + off, shot.seconds * pace + off, shot.text ?? "", now);
-  else paintMotion(shot.shot, { ctx, main: shot.text ?? "", sub: "", w: W, h: H, u: 1, accent: now.accent ?? "#c6ff3d", age: age + off, life: shot.seconds * pace + off });
+  const cams = (now.cam ?? "").split(" ").filter(Boolean);
+  if (cams.length) shoot(cams, { c, ctx, a: t - start, life: shot.seconds, beat: now.beat, draw: (a) => paint(shot, a), prev: before && (() => paint(before, before.seconds - 1 / 60)) });
+  else paint(shot, t - start);
+  now = merged(shot);
+  for (const fx of (shot.fx ?? "").split(" ").filter(Boolean)) paintMotion(fx, { ctx, main: "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age, life: shot.seconds });
   ctx.restore();
   if (now.tint) {
     ctx.save();
