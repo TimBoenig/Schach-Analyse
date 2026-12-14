@@ -29,7 +29,7 @@ import {
 } from "../../src/ui/studio/trackOps";
 import type { TrackClip } from "../../src/ui/studio/tracks";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

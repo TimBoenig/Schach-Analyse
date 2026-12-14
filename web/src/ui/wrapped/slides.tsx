@@ -28,7 +28,7 @@ import { CoachAvatar } from "../Coach";
 import { CountUp } from "../kit";
 import { badgeFor } from "../labels";
 import { MOTIF_LABELS } from "../moves/motifs";
-import { Face, LegendFace, MeContext, PhotoCredit, useMyPicture } from "./pictures";
+import { Face, LegendFace, MeContext, useMyPicture } from "./pictures";
 
 const de = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
 const int = (v: number) => Math.round(v).toLocaleString(locale());
@@ -685,9 +685,6 @@ function Twin({ s }: { s: TwinSlide }) {
           {t("Auch nah dran: {names}. Die Stilwerte der Profis sind unsere Einordnung ihrer bekannten Spielweise, keine Messung ihrer Partien.", { names: s.match.runners.map((r) => r.legend.name).join(", ") })}
         </In>
       )}
-      <In d={1800}>
-        <PhotoCredit id={m.legend.id} />
-      </In>
     </div>
   );
 }

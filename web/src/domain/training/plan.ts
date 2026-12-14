@@ -5,6 +5,7 @@
 
 import type { Pattern, SkillScore } from "../profile/models";
 import { CATEGORIES, CATEGORY_ORDER, type Category, type Exercise } from "./exercises";
+import { newErrors } from "./errorDeck";
 import { isDue, isMastered, type ProgressMap } from "./progress";
 import type { DayTheme } from "./week";
 import { t, lang, type Lang } from "../../i18n";
@@ -211,6 +212,22 @@ export function buildDailyPlan({ skills, patterns, pool: fullPool, progress, pre
     budget -= minutesOf(byId, ids);
   }
 
+  // 2) The newest errors from recent games join the warm-up, whatever area leads today.
+  const fresh0 = newErrors(pool, progress, today).filter((e) => !used.has(e.id));
+  if (fresh0.length) {
+    const ids = fresh0.map((e) => e.id);
+    ids.forEach((id) => used.add(id));
+    blocks.push({
+      key: "errors",
+      category: "review",
+      title: t("Neue Fehler"),
+      reason: t("{0} aus deinen letzten Partien {1} in deine Fehlerkartei. Sie kommen wieder, bis du sie an drei Tagen gelöst hast.", { 0: ids.length === 1 ? t("Eine Stellung") : t("{n} Stellungen", { n: ids.length }), 1: ids.length === 1 ? t("kommt") : t("kommen") }),
+      minutes: minutesOf(byId, ids),
+      exercise_ids: ids,
+    });
+    budget -= minutesOf(byId, ids);
+  }
+
   const fresh = (category: Category) => {
     const items = pool.filter((e) => e.category === category && !used.has(e.id) && !isMastered(progress[e.id]) && !isDue(progress[e.id], today));
     const r = rng(`${today}:${category}`);
@@ -315,7 +332,7 @@ export function sessionParts(blocks: PlanBlock[], open: (id: string) => boolean 
   const review = blocks.filter((b) => b.category === "review");
   const rest = blocks.filter((b) => b.category !== "review");
   const reviewIds = review.flatMap((b) => b.exercise_ids).filter(open);
-  if (reviewIds.length) parts.push({ key: "warmup", title: t("Aufwärmen"), sub: t("Fällige Wiederholungen"), ids: reviewIds });
+  if (reviewIds.length) parts.push({ key: "warmup", title: t("Aufwärmen"), sub: review.some((b) => b.key === "errors") ? t("Fehlerkartei: fällig und neu") : t("Fällige Wiederholungen"), ids: reviewIds });
   const [main, ...others] = rest;
   if (main) {
     const ids = main.exercise_ids.filter(open);

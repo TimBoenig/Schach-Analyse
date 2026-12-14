@@ -469,6 +469,73 @@
   align-self: center;
 }
 
+/* Fehlerkartei: counts, the sitting share as a bar, the next seven days of reviews. */
+.tn-deck .card-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+.tn-deck-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "stats plan" "bar plan";
+  gap: 14px 32px;
+  align-items: end;
+}
+.tn-deck-stats {
+  grid-area: stats;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.tn-deck-body > .split {
+  grid-area: bar;
+}
+.tn-deck-plan {
+  grid-area: plan;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.tn-deck-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 28px;
+}
+.tn-deck-day b {
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 15px;
+}
+.tn-deck-day i {
+  width: 14px;
+  border-radius: 4px;
+  background: var(--surface-3);
+}
+.tn-deck-day.today i {
+  background: var(--accent);
+}
+.tn-deck-day small {
+  font-size: 12px;
+  color: var(--text-3);
+}
+@media (max-width: 700px) {
+  .tn-deck .card-head {
+    flex-wrap: wrap;
+  }
+  .tn-deck-body {
+    grid-template-columns: 1fr;
+    grid-template-areas: "stats" "bar" "plan";
+  }
+  .tn-deck-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tn-deck-plan {
+    justify-content: space-between;
+  }
+}
+
 .tf-list {
   display: flex;
   flex-direction: column;

@@ -230,7 +230,7 @@ export function HomeView() {
       {changeRows.length ? (
         <>
           <ChangeBars rows={changeRows} threshold={5} />
-          <Foot>{t("Farbig ab 5 Punkten Veränderung. Dahinter der aktuelle Wert von 0 bis 100. Blass: noch wenige Daten.")}</Foot>
+          <Foot>{t("Farbig markiert sind Veränderungen ab 5 Punkten. Die Zahl dahinter ist dein aktueller Wert von 0 bis 100. Blasse Balken beruhen noch auf wenigen Partien.")}</Foot>
         </>
       ) : (
         <p class="muted small">{t("Noch keine analysierten Partien in diesem Zeitraum.")}</p>
@@ -258,7 +258,7 @@ export function HomeView() {
       <header class="card-head">
         <div>
           <h3>{t("Dein Kalender")}</h3>
-          <p class="card-sub">{t("Partien pro Tag, diese Woche ganz unten")}</p>
+          <p class="card-sub">{t("Partien pro Tag. Die aktuelle Woche steht ganz unten.")}</p>
         </div>
       </header>
       <Calendar daily={daily} today={localDay()} />

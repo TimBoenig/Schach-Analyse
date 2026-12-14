@@ -2240,3 +2240,212 @@ html.stream-page .cp-input {
   padding-left: 18px;
   opacity: 0.8;
 }
+/* A viewer takes place 1 of the stream: same spot as the follow line, white so it reads as its own news. */
+.cp-follow.cp-crown {
+  background: #fff;
+}
+
+/* Chat vs Bot end scene (chatEnd.tsx): one card at a time in the safe band y 150-1205, same look as the board. */
+.ce-head {
+  position: absolute;
+  top: 160px;
+  left: 110px;
+  right: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.ce-live {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 30px;
+  border-radius: 14px;
+  background: #ff3b5c;
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+.ce-live i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  animation: ce-blink 1.2s steps(2) infinite;
+}
+.ce-thanks {
+  font-size: 40px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.ce-card {
+  position: absolute;
+  top: 390px;
+  left: 110px;
+  right: 110px;
+  min-height: 780px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 36px;
+  border-radius: 24px;
+  background: rgba(16, 16, 16, 0.92);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.08);
+  text-align: center;
+  animation: cp-pop 0.45s ease-out both;
+}
+.ce-card h2 {
+  margin: 0;
+  font-size: 68px;
+  font-weight: 900;
+  line-height: 1.05;
+}
+.ce-card h2 em {
+  font-style: normal;
+  color: var(--cp-chat);
+}
+.ce-card p {
+  margin: 0;
+  font-size: 34px;
+  color: rgba(255, 255, 255, 0.75);
+}
+.ce-follow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  padding: 26px;
+  border-radius: 18px;
+  background: var(--cp-panel);
+  text-align: left;
+}
+.ce-follow img {
+  width: 110px;
+  height: 110px;
+  flex: none;
+}
+.ce-follow div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ce-follow b {
+  font-size: 42px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ce-follow span {
+  font-size: 30px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.ce-follow .ce-btn {
+  flex: 1 0 100%;
+  padding: 18px 34px;
+  border-radius: 14px;
+  background: #ff3b5c;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 900;
+  animation: ce-pulse 1.4s ease-in-out infinite;
+}
+.ce-stats {
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.ce-stats .cp-stat {
+  padding: 22px 8px;
+}
+.ce-stats .cp-stat b {
+  font-size: 64px;
+}
+.ce-stats .cp-stat span {
+  font-size: 28px;
+}
+.ce-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+}
+.ce-rows .cp-lb-row {
+  height: 92px;
+  font-size: 48px;
+  animation: cp-pop 0.4s ease-out both;
+  animation-delay: calc(0.2s + var(--i) * 0.15s);
+}
+.ce-stats .cp-stat {
+  animation-delay: calc(0.2s + var(--i) * 0.12s);
+}
+.ce-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  font-size: 34px;
+  text-align: left;
+}
+.ce-points li {
+  padding: 18px 24px;
+  border-radius: 14px;
+  background: var(--cp-panel);
+  border-left: 8px solid var(--cp-chat);
+}
+.ce-site {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 40px;
+  border-radius: 18px;
+  background: var(--cp-chat);
+  color: var(--cp-ink);
+}
+.ce-site img {
+  width: 70px;
+  height: 70px;
+}
+.ce-site b {
+  font-size: 64px;
+  font-weight: 900;
+}
+.ce-dots {
+  position: absolute;
+  top: 1200px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+.ce-dots i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+}
+.ce-dots i.on {
+  background: var(--cp-chat);
+}
+.ce-demo {
+  top: 1240px;
+  background: rgba(255, 255, 255, 0.15);
+}
+@keyframes ce-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+@keyframes ce-pulse {
+  50% {
+    transform: scale(1.06);
+  }
+}

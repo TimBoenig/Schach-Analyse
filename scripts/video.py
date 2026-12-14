@@ -110,6 +110,8 @@ def load_plan(name: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Board events of web/video/boardfx.ts (selftest checks the names are there).
+BOARD = ("break", "fall", "quake", "tilt", "pulse", "fold", "crack", "rise", "flip", "drain")
 # Style options of a shot, or of a whole video in the plan's "style" (the same list as PlanShot in web/video/director.ts):
 # a (from, to) range for numbers, "colour" for "#rrggbb", "colours" for two of them.
 STYLE: dict[str, tuple] = {
@@ -127,8 +129,19 @@ STYLE: dict[str, tuple] = {
     "tilt": ((-15, 15), "library shots: slanted horizon in degrees"),
     "detail": ((0, 2), "library shots: shadows, light on the board, dust and backdrop life: 0 = bare, 1 = default, 2 = dense"),
     "count": ((1, 400), "library shots: how many pieces the crowd has"),
+    "board": ("board", "a board event: " + ", ".join(BOARD) + " (web/video/boardfx.ts); timed by \"beat\", set by --on-beats"),
+    "boardAt": ((0, 20), "seconds into the shot the board event starts"),
+    "cam": ("cams", "camera hits and hard transitions, several with spaces, e.g. cam=\"crash shake\" (see the list below)"),
+    "trail": (["fire", "lightning", "ice", "aura", "smoke", "sparks", "laser", "shock", "void", "gold", "all"],
+              "element effects on the moving hero, several with spaces, \"all\" = on every moving piece, e.g. trail=\"fire all\" (see the list below)"),
 }
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+CAMFX = WEB / "video" / "camfx.ts"
+
+
+def cams() -> dict[str, str]:
+    """Every camera effect of web/video/camfx.ts with what it does."""
+    return dict(re.findall(r'^  (\w+): \[\s*"([^"]+)"', CAMFX.read_text(encoding="utf-8"), re.M))
 
 
 def style_errors(opts: dict, where: str) -> list[str]:
@@ -137,10 +150,16 @@ def style_errors(opts: dict, where: str) -> list[str]:
         kind = STYLE.get(key, (None,))[0]
         if isinstance(kind, tuple) and not (isinstance(v, (int, float)) and not isinstance(v, bool) and kind[0] <= v <= kind[1]):
             errs.append(f"{where}: \"{key}\" must be a number from {kind[0]} to {kind[1]}")
+        elif isinstance(kind, list) and not (isinstance(v, str) and v.split() and set(v.split()) <= set(kind) and set(v.split()) != {"all"}):
+            errs.append(f"{where}: \"{key}\" must be words from: {', '.join(kind)}")
         elif kind == "colour" and not (isinstance(v, str) and COLOUR.fullmatch(v)):
             errs.append(f"{where}: \"{key}\" must be a colour like \"#ff8800\"")
+        elif kind == "board" and v not in BOARD:
+            errs.append(f"{where}: \"{key}\" must be one of: {', '.join(BOARD)}")
         elif kind == "colours" and not (isinstance(v, list) and len(v) == 2 and all(isinstance(c, str) and COLOUR.fullmatch(c) for c in v)):
             errs.append(f"{where}: \"{key}\" must be two colours like [\"#ffffff\", \"#202020\"]")
+        elif kind == "cams" and not (isinstance(v, str) and v.split() and set(v.split()) <= set(cams())):
+            errs.append(f"{where}: \"{key}\" must be camera effects from: {', '.join(cams())}")
     return errs
 
 
@@ -180,8 +199,8 @@ def plan_errors(plan: dict, names: set[str] | None = None) -> list[str]:
         if not isinstance(s.get("text", ""), str):
             errs.append(f"shot {i}: \"text\" must be text")
         errs += style_errors(s, f"shot {i}")
-    if not isinstance(plan.get("style", {}), dict) or set(plan.get("style", {})) - set(STYLE) - {"look", "who", "piece", "hero"}:
-        errs.append(f"\"style\" may only hold: look, who, piece, hero, {', '.join(STYLE)}")
+    if not isinstance(plan.get("style", {}), dict) or set(plan.get("style", {})) - set(STYLE) - {"look", "who", "piece", "hero", "beat", "enter", "promote"}:
+        errs.append(f"\"style\" may only hold: look, who, piece, hero, beat, enter, promote, {', '.join(STYLE)}")
     else:
         errs += style_errors(plan.get("style", {}), "style")
     pics = plan.get("pictures", {})
@@ -213,7 +232,7 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
         pool = rng.sample(opts, len(opts))
         for i in range(rng.randint(*take) if isinstance(take, list) else take):
             s = dict(pool[i % len(pool)])
-            for key in ("text", "piece", "hero", "look", "fx"):
+            for key in ("text", "piece", "hero", "look", "fx", "enter", "promote"):
                 if isinstance(s.get(key), list):
                     s[key] = rng.choice(s[key])
             for key, v in s.items():
@@ -237,7 +256,7 @@ def story(plan: dict) -> str:
     """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
     t, lines = 0.0, []
     for s in plan["shots"]:
-        extra = " ".join([str(s[k]) for k in ("who", "piece", "hero", "look", "fx", "text") if s.get(k)] + [f"{k}={s[k]}" for k in STYLE if k in s])
+        extra = " ".join([str(s[k]) for k in ("who", "piece", "hero", "look", "enter", "promote", "fx", "text") if s.get(k)] + [f"{k}={s[k]}" for k in STYLE if k in s])
         lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
         t += s["seconds"]
     return "\n".join(lines + [f"{t:5.1f} s  end"])
@@ -249,8 +268,9 @@ def catalogue() -> dict[str, str]:
     # shortcut: reads the two files by their line shape, a renamed helper there needs this pattern updated (selftest notices)
     for name, fn, _, b, c, d in re.findall(r'^  (\w+): (\w+)\("([^"]*)", "([^"]*)"(?:, "([^"]*)", "([^"]*)")?', (WEB / "src/ui/studio/motion/ids.ts").read_text(encoding="utf-8"), re.M):
         out[name] = f"{c}  [text: {d}]" if fn == "m" else b
-    for doc, name in re.findall(r"^  // (.*)\n  (\w+): \(age", (WEB / "video/director.ts").read_text(encoding="utf-8"), re.M):
-        out[name] = doc
+    for src in ("director.ts", "arrivals.ts"):
+        for doc, name in re.findall(r"^ {2,4}// (.*)\n {2,4}(\w+): \(age", (WEB / "video" / src).read_text(encoding="utf-8"), re.M):
+            out[name] = doc
     return out
 
 
@@ -267,7 +287,7 @@ def api(src: str) -> list[str]:
         out.append(f"{name}({params})")
     for names, src_file in re.findall(r"^import \{ (.*?) \} from \"(.*?)\";", src, re.M):
         out.append(f"from {src_file}: {names}")
-    p3 = re.search(r"^interface P3 \{(.*?)^\}", src, re.M | re.S)
+    p3 = re.search(r"^(?:export )?interface P3 \{(.*?)^\}", src, re.M | re.S)
     if p3:
         out.append("P3 (a piece for pieces()): " + ", ".join(re.findall(r"^  (\w+\??):", p3.group(1), re.M)))
     return out
@@ -394,7 +414,10 @@ def on_beats(plan: dict, beat_map: dict, song_at: float | None = None, pins: dic
     for i in range(1, len(natural)):
         prev = max(prev + 1, round(moved(i) / beat))
         beats.append(prev)
-    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3)} for s, a, b in zip(plan["shots"], beats, beats[1:], strict=False)]}
+    # camera effects and board events hit on every beat of the song unless the shot sets its own beat
+    cam = "cam" in plan.get("style", {})
+    out = {**plan, "shots": [{**s, "seconds": round((b - a) * beat, 3), **({"beat": round(beat, 4)} if (cam or "cam" in s or s.get("board")) and "beat" not in s else {})}
+                             for s, a, b in zip(plan["shots"], beats, beats[1:], strict=False)]}
     return out, round(start, 3)
 
 
@@ -418,11 +441,24 @@ def selftest() -> None:
     styled = {"style": {"speed": 1.5, "tint": "#ff8800", "floor": ["#ffffff", "#202020"], "look": "ice"}, "shots": [{"shot": "a", "seconds": 1, "zoom": 1.4, "heroColor": "#ffd76a"}]}
     assert plan_errors(styled) == []
     assert plan_errors({"style": {"speed": 9, "wobble": 1}, "shots": [{"shot": "a", "seconds": 1, "tint": "red", "floor": ["#fff"]}]}) == [
-        'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, {", ".join(STYLE)}']
+        'shot 1: "tint" must be a colour like "#ff8800"', 'shot 1: "floor" must be two colours like ["#ffffff", "#202020"]', f'"style" may only hold: look, who, piece, hero, beat, enter, promote, {", ".join(STYLE)}']
     assert plan_errors({"style": {"speed": 9}, "shots": [{"shot": "a", "seconds": 1}]}) == ['style: "speed" must be a number from 0.25 to 4']
     assert parse_style(["speed=1.5", "floor=#ffffff,#202020", "accent=#ff00aa"]) == {"speed": 1.5, "floor": ["#ffffff", "#202020"], "accent": "#ff00aa"}
+    assert plan_errors({"shots": [{"shot": "a", "seconds": 1, "trail": "fire all"}]}) == []
+    assert plan_errors({"shots": [{"shot": "a", "seconds": 1, "trail": "lava"}]})[0].startswith('shot 1: "trail" must be words from: fire')
+    assert plan_errors({"shots": [{"shot": "a", "seconds": 1, "trail": "all"}]}) != []
+    src_el = (DIRECTOR.parent / "elements.ts").read_text(encoding="utf-8")
+    assert re.findall(r"^  (\w+): \{\n    doc:", src_el, re.M) == STYLE["trail"][0][:-1], "trail words and ELEMENTS in elements.ts must match"
     src_ts = DIRECTOR.read_text(encoding="utf-8")
     assert all(f"  {k}?: " in src_ts for k in STYLE), "STYLE and PlanShot in director.ts must name the same options"
+    board_ts = (ROOT / "web/video/boardfx.ts").read_text(encoding="utf-8")
+    assert all(f"\n  {b}: {{" in board_ts for b in BOARD), "BOARD must name the events of web/video/boardfx.ts"
+    assert style_errors({"board": "quake", "boardAt": 1}, "s") == [] and style_errors({"board": "wobble"}, "s")
+    assert on_beats({"shots": [{"shot": "a", "board": "quake", "seconds": 1}]}, {"bpm": 120, "first": 0})[0]["shots"][0]["beat"] == 0.5
+    assert len(cams()) >= 8 and plan_errors({"shots": [{"shot": "a", "seconds": 1, "cam": "crash shake"}]}) == []
+    assert plan_errors({"style": {"cam": "crash wobble"}, "shots": [{"shot": "a", "seconds": 1}]}) == [f'style: "cam" must be camera effects from: {", ".join(cams())}']
+    assert parse_style(["cam=whip ramp"]) == {"cam": "whip ramp"}
+    assert [s.get("beat") for s in on_beats({"shots": [{"shot": "a", "seconds": 1, "cam": "flash"}, {"shot": "b", "seconds": 1}, {"shot": "c", "seconds": 1, "cam": "rgb", "beat": 0.2}]}, {"bpm": 120, "first": 0})[0]["shots"]] == [0.5, None, 0.2]
     assert build({"words": {"v": "1.5"}, "style": {"detail": 2}, "beats": [{"shot": "army", "speed": "{v}", "accent": "#ff00aa", "seconds": 1}]}, 1) == {"style": {"detail": 2}, "shots": [{"shot": "army", "speed": 1.5, "accent": "#ff00aa", "seconds": 1}]}
     assert story({"shots": [{"shot": "army", "seconds": 1, "speed": 1.5}]}).splitlines()[0].endswith("army        speed=1.5")
     assert plan_errors({**plan, "pictures": {"a": {"file": "a.png", "eyes": [[1, 2], [3, 4]]}}}) == []
@@ -578,6 +614,8 @@ def main() -> int:
     ap.add_argument("--look", help="try: the world of a library shot (night, dusk, ice, fire, neon, mono, space, xmas, jungle, retro, deep, stadium)")
     ap.add_argument("--count", type=int, help="try: how many pieces a library shot's crowd has")
     ap.add_argument("--text", help="try: the shot's text")
+    ap.add_argument("--enter", help="try: variant of shot enter (meteor, inferno, smoke, teleport, lightning, rift, assemble, titan)")
+    ap.add_argument("--promote", help="try: variant of shot promote (pillar, burst, spin, forge, ascend, titan)")
     ap.add_argument("--frames", type=int, default=4, help="try: how many frames to report")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
@@ -605,7 +643,7 @@ def main() -> int:
         if not args.plan:
             sys.exit("Which shot? See `video.py shots`.")
         secs = args.seconds or 2.0
-        shot = {"shot": args.plan, "seconds": secs, **parse_style(args.style), **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("hero", args.hero), ("look", args.look), ("count", args.count), ("text", args.text)) if v}}
+        shot = {"shot": args.plan, "seconds": secs, **parse_style(args.style), **{k: v for k, v in (("who", args.who), ("piece", args.piece), ("hero", args.hero), ("look", args.look), ("count", args.count), ("text", args.text), ("enter", args.enter), ("promote", args.promote)) if v}}
         n = max(1, args.frames)
         times = [round(0.1 + i * (secs - 0.15) / max(1, n - 1), 3) for i in range(n)]
         server = start_server(args.base)
@@ -626,8 +664,14 @@ def main() -> int:
     if args.command == "options":
         print("Style options: per shot in a plan or recipe, for a whole video in its \"style\": {...}, or on the command line as --style NAME=VALUE.")
         for key, (kind, doc) in STYLE.items():
-            print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
-        print("Also per shot: look (the world, in recipes --set look=...), who (b = black is the hero), piece, hero, text, seconds, offset.")
+            print(f"{key:11} {f'{kind[0]:g}..{kind[1]:g}' if isinstance(kind, tuple) else 'names' if kind in ('cams', 'board') else 'words' if isinstance(kind, list) else '#rrggbb' if kind == 'colour' else '#rrggbb,#rrggbb':16} {doc}")
+        print("Camera effects (cam), on every beat when the shot has \"beat\" (--on-beats fills it in), else once at the cut:")
+        for name, doc in cams().items():
+            print(f"  {name:9} {doc}")
+        print("Element effects (trail), on the hero or with \"all\" on every piece that moves:")
+        for name, doc in re.findall(r'^  (\w+): \{\n    doc: "([^"]*)"', (DIRECTOR.parent / "elements.ts").read_text(encoding="utf-8"), re.M):
+            print(f"  {name:9} {doc}")
+        print("Also per shot: look (the world, in recipes --set look=...), who (b = black is the hero), piece, hero, text, seconds, offset, enter / promote (variant of the shots enter and promote, see `video.py shots enter`).")
         return 0
 
     if args.command == "shots":
