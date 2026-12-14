@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { compile } from "../../src/ui/studio/timeline";
 import { normalizeProject, scene, START_FEN, type StudioProject } from "../../src/ui/studio/model";
 import {

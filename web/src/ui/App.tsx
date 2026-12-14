@@ -1,15 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { backgroundAnalyze, resumeQueue, subscribeQueue } from "../app/analysisService";
-import { refreshFriends } from "../app/players";
-import { autoImportOwn } from "../app/accountImport";
-import { repairOpeningNames } from "../app/openingNames";
-import { repairGames } from "../app/repairGames";
 import { getSetting, listGames, onDataChanged } from "../storage/db";
-import { currentUser, hasAuthCallback, onAuthEvent, refreshSyncStatus, syncAvailable, syncNow } from "../storage/sync";
-import { CommandPalette, PAGES, ShortcutHelp } from "./CommandPalette";
-import { HomeView } from "./HomeView";
 import { SocialNote } from "./social/SocialNote";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { areaOf, ShellContext } from "./Layout";
@@ -18,20 +10,24 @@ import { isTyping } from "./keys";
 import { Dock, Sidebar } from "./Shell";
 import { StageHost } from "./stage/Host";
 import { StudioRoute } from "./studio/StudioRoute";
-import { StreamSetup } from "./stream/StreamSetup";
 import { AdminRoute } from "./admin/AdminRoute";
 import { startSeenSync } from "./stage/seenSync";
 import { ChatHost } from "./chat/Host";
 import { currentShow, markSeen, onSeenChange, openStage, startLink, takeAuto, wasSeen } from "./stage/store";
 import { dropHidden, type Kept, type Slot, slotOf } from "./keptPages";
-import { lazyView, preloadViews } from "./lazyView";
+import { lazyView, preloadViews, subscribeLater } from "./lazyView";
 import { useRoute, navigate, type Route } from "./router";
 import { t } from "../i18n";
 import type { StoredGame } from "../domain/types";
 import { track } from "../app/siteStats";
+import { PLUS_ENABLED } from "../app/plus";
 
 
-// Pages other than the start page load on demand (see lazyView).
+// Every page loads on demand (see lazyView), so the front door for new visitors stays small.
+const HomeView = lazyView(() => import("./HomeView").then((m) => m.HomeView));
+const CommandPalette = lazyView(() => import("./CommandPalette").then((m) => m.CommandPalette), null);
+const ShortcutHelp = lazyView(() => import("./CommandPalette").then((m) => m.ShortcutHelp), null);
+const StreamSetup = lazyView(() => import("./stream/StreamSetup").then((m) => m.StreamSetup));
 const AccountView = lazyView(() => import("./AccountView").then((m) => m.AccountView));
 const AnalysisView = lazyView(() => import("./AnalysisView").then((m) => m.AnalysisView));
 const FreeBoardView = lazyView(() => import("./FreeBoardView").then((m) => m.FreeBoardView));
@@ -54,46 +50,57 @@ const PUSH_DELAY_MS = 20_000;
 
 function useBackgroundSync(): void {
   useEffect(() => {
-    if (!syncAvailable()) return;
-    const run = () => void syncNow().catch(() => undefined);
-    let alive = true;
-    let unsubscribe: (() => void) | null = null;
-    // Opened from an account e-mail: start the client at once so it can read
-    // the link, then show the account page (the client clears the URL).
-    const fromMail = hasAuthCallback();
-    const first = window.setTimeout(
-      () => {
-        void onAuthEvent((event) => {
-          if (event === "SIGNED_IN") run();
-          if (event === "PASSWORD_RECOVERY") navigate({ view: "account" }, true);
-        }).then((off) => (alive ? (unsubscribe = off) : off()));
-        if (fromMail) void currentUser().finally(() => navigate({ view: "account" }, true));
-        void refreshSyncStatus();
-        run();
-      },
-      // Let the first screen render before the sync client loads.
-      fromMail ? 0 : 1200,
-    );
-    let pushTimer = 0;
-    const offData = onDataChanged(() => {
-      window.clearTimeout(pushTimer);
-      pushTimer = window.setTimeout(run, PUSH_DELAY_MS);
-    });
-    const onVisible = () => document.visibilityState === "visible" && run();
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("online", run);
-    const timer = window.setInterval(run, 2 * 60 * 1000);
+    // The sync module (and its packing code) loads after the first screen.
+    let stop = () => {};
+    let mounted = true;
+    void import("../storage/sync").then((m) => mounted && (stop = startSync(m)), () => undefined);
     return () => {
-      alive = false;
-      unsubscribe?.();
-      offData();
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("online", run);
-      window.clearInterval(timer);
-      window.clearTimeout(first);
-      window.clearTimeout(pushTimer);
+      mounted = false;
+      stop();
     };
   }, []);
+}
+
+function startSync({ currentUser, hasAuthCallback, onAuthEvent, refreshSyncStatus, syncAvailable, syncNow }: typeof import("../storage/sync")): () => void {
+  if (!syncAvailable()) return () => {};
+  const run = () => void syncNow().catch(() => undefined);
+  let alive = true;
+  let unsubscribe: (() => void) | null = null;
+  // Opened from an account e-mail: start the client at once so it can read
+  // the link, then show the account page (the client clears the URL).
+  const fromMail = hasAuthCallback();
+  const first = window.setTimeout(
+    () => {
+      void onAuthEvent((event) => {
+        if (event === "SIGNED_IN") run();
+        if (event === "PASSWORD_RECOVERY") navigate({ view: "account" }, true);
+      }).then((off) => (alive ? (unsubscribe = off) : off()));
+      if (fromMail) void currentUser().finally(() => navigate({ view: "account" }, true));
+      void refreshSyncStatus();
+      run();
+    },
+    // Let the first screen render before the sync client loads.
+    fromMail ? 0 : 1200,
+  );
+  let pushTimer = 0;
+  const offData = onDataChanged(() => {
+    window.clearTimeout(pushTimer);
+    pushTimer = window.setTimeout(run, PUSH_DELAY_MS);
+  });
+  const onVisible = () => document.visibilityState === "visible" && run();
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("online", run);
+  const timer = window.setInterval(run, 2 * 60 * 1000);
+  return () => {
+    alive = false;
+    unsubscribe?.();
+    offData();
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("online", run);
+    window.clearInterval(timer);
+    window.clearTimeout(first);
+    window.clearTimeout(pushTimer);
+  };
 }
 
 function page(r: Route) {
@@ -181,31 +188,35 @@ export function App() {
         setOverlay("keys");
         return;
       }
-      const page = PAGES.find((p) => p.key === e.key);
-      if (page) {
-        e.preventDefault();
-        go(page.view);
-      }
+      // The page list lives with the palette, which loads on demand (preloaded when idle).
+      if (e.key.length === 1) void import("./CommandPalette").then(({ PAGES }) => {
+        const page = PAGES.find((p) => p.key === e.key);
+        if (page) go(page.view);
+      });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => subscribeQueue((q) => setAnalysing(Boolean(q.current) || q.queued.length > 0)), []);
+  useEffect(() => subscribeLater(import("../app/analysisService").then((m) => m.subscribeQueue), (q) => setAnalysing(Boolean(q.current) || q.queued.length > 0)), []);
   // Continue analyses that were still running when the app was last closed.
   // Stored games are put right first (rating pool, double records, opening
   // names) so repair and analysis never write the same game at once.
   useEffect(() => {
     const tk = window.setTimeout(
       () =>
-        void repairGames()
-          .catch(() => null)
-          .then(() => repairOpeningNames())
-          .catch(() => 0)
-          .then(() => resumeQueue())
-          // New own and friends' games first, so the background analysis below sees them.
-          .then(() => autoImportOwn().catch(() => undefined))
-          .then(() => refreshFriends().catch(() => 0))
-          .then(() => backgroundAnalyze())
+        // Imported here, not at the top: the front door for new visitors never needs this code.
+        void Promise.all([import("../app/repairGames"), import("../app/openingNames"), import("../app/accountImport"), import("../app/players"), import("../app/analysisService")])
+          .then(([{ repairGames }, { repairOpeningNames }, { autoImportOwn }, { refreshFriends }, { resumeQueue, backgroundAnalyze }]) =>
+            repairGames()
+              .catch(() => null)
+              .then(() => repairOpeningNames())
+              .catch(() => 0)
+              .then(() => resumeQueue())
+              // New own and friends' games first, so the background analysis below sees them.
+              .then(() => autoImportOwn().catch(() => undefined))
+              .then(() => refreshFriends().catch(() => 0))
+              .then(() => backgroundAnalyze()),
+          )
           .catch(() => undefined),
       2500,
     );
@@ -232,7 +243,7 @@ export function App() {
   // skipped the front door gets it once by itself; anyone who already has
   // games (from a backup or another tab) skips both.
   useEffect(() => {
-    if (wasSeen("onboarding") || route.view === "studio" || route.view === "admin" || route.view === "stream") return;
+    if (wasSeen("onboarding") || route.view === "studio" || route.view === "admin" || route.view === "stream" || route.view === "legal") return;
     let alive = true;
     void Promise.all([getSetting<string[]>("usernames", []), listGames()])
       .then(([names, games]) => {
@@ -322,6 +333,11 @@ export function App() {
           {/* Where the sidebar shows no text, the legal links sit under every page. */}
           <footer class="page-legal faint small">
             <a href="#/rechtliches">{t("Impressum")}</a> · <a href="#/rechtliches/datenschutz">{t("Datenschutz")}</a>
+            {PLUS_ENABLED && (
+              <>
+                {" "}· <a href="#/rechtliches/kuendigen">{t("Verträge hier kündigen")}</a> · <a href="#/rechtliches/widerrufen">{t("Vertrag widerrufen")}</a>
+              </>
+            )}
           </footer>
         </main>
         <ErrorBoundary area={t("Das Menü")}>

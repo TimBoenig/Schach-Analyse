@@ -16,7 +16,7 @@ import { navigate } from "../router";
 import { Typed } from "../stage/Stage";
 import { useBulletPrefs } from "../useAnalysisPrefs";
 import { shareCard, type ShareOutcome } from "./shareCard";
-import { legendSrc, MeContext, useMyPicture } from "./pictures";
+import { MeContext, useMyPicture } from "./pictures";
 import { SLIDE_SECONDS, SLIDE_TONE, SlideView, SummaryCard } from "./slides";
 import "./wrapped.css";
 
@@ -315,7 +315,7 @@ function Player({ report, name, onClose }: { report: WrappedReport; name: string
 
   const doShare = async () => {
     setShare("busy");
-    setShare(await shareCard(outro, name, { me: myPic, twin: outro.twinId ? legendSrc(outro.twinId) : null }));
+    setShare(await shareCard(outro, name, { me: myPic }));
   };
 
   const summary = useMemo(() => <SummaryCard s={outro} name={name} />, [outro, name]);

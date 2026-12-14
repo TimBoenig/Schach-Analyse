@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { BRAND_DOMAIN } from "../../src/brand";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { phonePose, PHONE_SECONDS } from "../../src/ui/studio/phoneOutro";
 import { currentEndClip, END_CLIP_IDS, endClipScenes, isPitchEnd, PITCH_END_IDS, hasEndClip, nextEndClip, pickEndClip, randomEndClip, removeEndClip, withEndClip } from "../../src/ui/studio/endClip";
 import { normalizeProject, scene, START_FEN, type StudioProject } from "../../src/ui/studio/model";

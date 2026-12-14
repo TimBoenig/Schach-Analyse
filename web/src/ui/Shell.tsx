@@ -3,15 +3,16 @@
 // page sits in the same place everywhere.
 import { useEffect, useState } from "preact/hooks";
 
-import { subscribeQueue, type QueueState } from "../app/analysisService";
+import type { QueueState } from "../app/analysisService";
 import { BRAND } from "../brand";
 import { batchProgress, type BatchProgress } from "../domain/firstPass";
-import { useSyncStatus } from "./AccountView";
+import { useSyncStatus } from "./useSyncStatus";
 import { IconAccount, IconSearch } from "./icons";
 import { MOD } from "./keys";
 import { AREAS, type Area, MAIN_AREAS } from "./Layout";
 import { navigate, type Route } from "./router";
 import { setChatOpen } from "./chat/store";
+import { subscribeLater } from "./lazyView";
 import { t } from "../i18n";
 
 const SETTINGS_AREA = AREAS.find((a) => a.id === "settings")!;
@@ -26,7 +27,7 @@ interface Job {
 /** The background analysis, or null while the engine is idle. */
 function useJob(): Job | null {
   const [q, setQ] = useState<QueueState | null>(null);
-  useEffect(() => subscribeQueue(setQ), []);
+  useEffect(() => subscribeLater(import("../app/analysisService").then((m) => m.subscribeQueue), setQ), []);
   if (!q) return null;
   const progress = batchProgress({ finished: q.finished, current: q.current, queued: q.queued.length, done: q.done, total: q.total, deeper: q.deeper });
   if (progress.idle) return null;
