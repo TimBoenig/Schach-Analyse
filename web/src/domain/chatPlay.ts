@@ -354,8 +354,8 @@ export function giftBoost(diamonds: number): { votes: number; sight: number } {
   return [{ votes: 5, sight: 1 }, { votes: 10, sight: 2 }, { votes: 10, sight: 4 }, { votes: 10, sight: 8 }][giftTier(diamonds) - 1];
 }
 
-/** A new follower's vote counts 3x for this many chat moves (once per viewer and stream). */
-export const FOLLOW_MOVES = 3;
+/** A new follower's vote counts 3x for this many chat moves (Tim: 3 was too much) (once per viewer and stream). */
+export const FOLLOW_MOVES = 1;
 
 /** The reward line under a gift's card, so viewers learn what gifts do without being asked for them. */
 export function boostText(diamonds: number): string {
