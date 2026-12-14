@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDailyPlan, errorDeck, errorSession, type Exercise, newErrors, type ProgressMap, recordAttempt, sessionParts } from "../../src/domain/training";
+import { buildDailyPlan, deckGroups, errorDeck, errorSession, type Exercise, newErrors, type ProgressMap, recordAttempt, sessionParts } from "../../src/domain/training";
 
 const TODAY = "2026-12-13";
 
@@ -73,5 +73,15 @@ describe("Fehlerkartei", () => {
     expect(parts[0]).toMatchObject({ key: "warmup", ids: ["fresh"], sub: "Fehlerkartei: fällig und neu" });
     const ids = plan.blocks.flatMap((b) => b.exercise_ids);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("sorts every card into due, new, learning and sitting, each in practice order", () => {
+    const pool = [puzzle("n1", "2026.11.01"), puzzle("n2", "2026.12.01"), puzzle("d1", ""), puzzle("d2", ""), puzzle("l", ""), puzzle("m", "")];
+    let p = recordAttempt({}, "d1", false, "2026-12-10"); // due 12-11
+    p = recordAttempt(p, "d2", false, "2026-12-05"); // due 12-06, older
+    p = recordAttempt(p, "l", true, "2026-12-13"); // box 1, due tomorrow
+    for (const day of ["2026-12-01", "2026-12-02", "2026-12-05"]) p = recordAttempt(p, "m", true, day);
+    const g = deckGroups(pool, p, TODAY);
+    expect(Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.map((e) => e.id)]))).toEqual({ due: ["d2", "d1"], fresh: ["n2", "n1"], learning: ["l"], mastered: ["m"] });
   });
 });

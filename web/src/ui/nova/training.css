@@ -2067,3 +2067,20 @@ html.focus-mode .main {
     gap: 8px;
   }
 }
+
+/* Fehlerkartei on Fortschritt: state chips over a grid of position cards. */
+.tp-deck .ar-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.tp-deck .chip.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.tp-deck .chip .tnum {
+  margin-left: 4px;
+  color: var(--text-3);
+}

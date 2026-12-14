@@ -9,6 +9,9 @@ import {
   type ActivityDay,
   CATEGORIES,
   categoryOverview,
+  DECK_GROUPS,
+  type DeckGroup,
+  deckGroups,
   type Direction,
   LIBRARY_GROUPS,
   logTotals,
@@ -26,10 +29,11 @@ import {
 } from "../../domain/training";
 import { IconPlay } from "../icons";
 import { CountUp, Foot } from "../kit";
+import { MiniBoard } from "../openings/MiniBoard";
 import { navigate } from "../router";
 import { Level, SplitBar, Stat } from "../viz/Bars";
 import { TrendChart, type TrendPoint } from "../viz/TrendChart";
-import { dayDate, dayShort, Ladder, pct, plural } from "./shared";
+import { dayDate, dayShort, Ladder, pct, plural, type StartSession } from "./shared";
 import { PuzzleProgressCards } from "./Puzzles";
 import type { TrainingState } from "./useTraining";
 import { t, tj, dec } from "../../i18n";
@@ -41,6 +45,10 @@ const RATE_MIN_ATTEMPTS = 3;
 // Lines shown before "show all": the list grows with every opening played.
 const OPENING_ROWS = 8;
 const MONTH_SHORT = [t("Jan"), t("Feb"), t("Mär"), t("Apr"), t("Mai"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Okt"), t("Nov"), t("Dez")];
+
+// Cards shown per group before "show all": a deck grows with every analysed game.
+const DECK_ROWS = 12;
+const GROUP_LABEL: Record<DeckGroup, string> = { due: t("Fällig"), fresh: t("Neu"), learning: t("Im Aufbau"), mastered: t("Sitzt") };
 
 const comma = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
 
@@ -361,6 +369,72 @@ function AreasCard({ t: tk }: { t: TrainingState }) {
   );
 }
 
+/** The Fehlerkartei card by card: where each position stands, its history, a tap to practise it. */
+function ErrorDeckSection({ t: tk, start }: { t: TrainingState; start: StartSession }) {
+  const groups = deckGroups(tk.pool, tk.progress, tk.today);
+  const [pick, setPick] = useState<DeckGroup | null>(null);
+  const [all, setAll] = useState(false);
+  const group = pick ?? DECK_GROUPS.find((g) => groups[g].length) ?? "due";
+  const total = DECK_GROUPS.reduce((n, g) => n + groups[g].length, 0);
+  if (!total) return null;
+  const cards = groups[group];
+  const shown = all ? cards : cards.slice(0, DECK_ROWS);
+  return (
+    <section class="card span-12 tp-deck">
+      <header class="card-head">
+        <div>
+          <h3>{t("Fehlerkartei")}</h3>
+          <p class="card-sub">{t("Jede Stellung aus deinen Partien, in der du danebengegriffen hast. Tippe eine an, um sie zu üben.")}</p>
+        </div>
+      </header>
+      <div class="ar-choice" role="group" aria-label={t("Stand der Karten")}>
+        {DECK_GROUPS.map((g) => (
+          <button key={g} class={`chip${g === group ? " on" : ""}`} aria-pressed={g === group} onClick={() => (setPick(g), setAll(false))}>
+            {GROUP_LABEL[g]} <span class="tnum">{groups[g].length}</span>
+          </button>
+        ))}
+      </div>
+      {cards.length ? (
+        <div class="eg-lessons tp-deck-cards">
+          {shown.map((e) => {
+            const p = tk.progress[e.id];
+            const day = e.date.replace(/\./g, "-");
+            return (
+              <button key={e.id} class={`eg-lesson${group === "mastered" ? " done" : ""}`} onClick={() => start({ title: t("Fehlerkartei"), ids: [e.id] })}>
+                <MiniBoard fen={e.fen} flipped={e.fen.split(" ")[1] === "b"} label={t("Stellung gegen {0}", { 0: e.opponent || "?" })} />
+                <strong>{e.opponent ? t("gegen {0}", { 0: e.opponent }) : CATEGORIES[e.category].label}</strong>
+                <small>{[CATEGORIES[e.category].label, day ? dayShort(day) : ""].filter(Boolean).join(" · ")}</small>
+                {p?.attempts ? (
+                  <>
+                    <Ladder box={p.box} />
+                    <small class="tnum">
+                      {t("{solved} von {attempts} gelöst · zuletzt {last}", { solved: p.solved, attempts: p.attempts, last: dayShort(p.last) })}
+                      <br />
+                      {group === "due" ? t("fällig seit {0}", { 0: dayShort(p.due) }) : t("wieder am {0}", { 0: dayShort(p.due) })}
+                    </small>
+                  </>
+                ) : (
+                  <small>{t("noch nie geübt")}</small>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p class="tn-none">{group === "due" ? t("Heute ist nichts fällig.") : t("Keine Karte in diesem Stand.")}</p>
+      )}
+      {cards.length > DECK_ROWS && (
+        <button class="btn small ghost tx-more" onClick={() => setAll(!all)}>
+          {all ? t("Weniger zeigen") : t("Alle {length} Karten zeigen", { length: cards.length })}
+        </button>
+      )}
+      <Foot label={t("Was heißen die Stufen?")}>
+        {t("Die fünf Striche sind die Stufen der Wiederholung: Jede richtige Antwort hebt die Karte eine Stufe, ein Fehler setzt sie auf null. Ab Stufe 3 sitzt sie und kommt erst nach 14 und 30 Tagen wieder.")}
+      </Foot>
+    </section>
+  );
+}
+
 /** Each repertoire line and how far up the repetition ladder it is. */
 function OpeningsCard({ t: tk }: { t: TrainingState }) {
   // Library lines appear once they were practised; untouched ones would only be noise.
@@ -416,7 +490,7 @@ function OpeningsCard({ t: tk }: { t: TrainingState }) {
   );
 }
 
-export function ProgressPage({ t: tk }: { t: TrainingState }) {
+export function ProgressPage({ t: tk, start }: { t: TrainingState; start: StartSession }) {
   const started = logTotals(tk.log).done > 0;
   if (!started) {
     return (
@@ -433,6 +507,7 @@ export function ProgressPage({ t: tk }: { t: TrainingState }) {
             </button>
           </div>
         </section>
+        <ErrorDeckSection t={tk} start={start} />
         <PuzzleProgressCards />
         <AreasCard t={tk} />
       </div>
@@ -441,6 +516,7 @@ export function ProgressPage({ t: tk }: { t: TrainingState }) {
   return (
     <div class="dash tn">
       <Summary t={tk} />
+      <ErrorDeckSection t={tk} start={start} />
       <PuzzleProgressCards />
       <CalendarCard t={tk} />
       <RateCard t={tk} />
