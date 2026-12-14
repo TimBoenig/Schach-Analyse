@@ -1,0 +1,7 @@
+{
+  "about": "The plain version, 8 s: a fixed wide picture, the two hands from the left and right edges, the Brilliant coin turning in the middle. No zoom, no cuts, no captions.",
+  "seconds": 8,
+  "beats": [
+    {"act": "hook", "shot": "spinhands", "seconds": 8}
+  ]
+}

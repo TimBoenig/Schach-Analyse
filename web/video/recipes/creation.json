@@ -1,14 +1,54 @@
 {
-  "about": "The touch, 15 s: two painted hands reach for each other from left and right (after Michelangelo's Creation of Adam, public domain) with the app's Brilliant badge spinning as a 3D coin between the fingertips. Hook on the spinning badge in frame 0, wide, close on each hand, the touch flares the badge, badge hero, wide end card with the address. One shot (creation) cut by offset. Lay a song under it with --music SONG.mp3; the touch sits at 6.0 s of the video.",
+  "about": "The touch, 15 s: two painted hands reach for each other from left and right (after Michelangelo's Creation of Adam, public domain) with the app's Brilliant badge spinning as a 3D coin between the fingertips. No text but the address at the end. Hook: the badge flashes in frame 0, wide, close on each hand, the touch flares the badge, badge hero, wide end card with the address. One shot (creation) cut by offset. Lay a song under it with --music SONG.mp3; the touch sits at 6.0 s of the video.",
   "seconds": 15,
-  "words": {"site": "endgameking.com"},
+  "words": {
+    "site": "endgameking.com"
+  },
   "beats": [
-    {"act": "hook", "shot": "creation", "offset": 0, "text": ["Some moves; are divine", "Not every move; is human"], "seconds": 2},
-    {"act": "build", "shot": "creation", "offset": 2, "seconds": 2},
-    {"act": "build", "shot": "creation", "offset": 4.2, "seconds": 1.6},
-    {"act": "build", "shot": "creation", "offset": 6, "seconds": 1.4},
-    {"act": "peak", "shot": "creation", "offset": 7.6, "seconds": 1.8},
-    {"act": "peak", "shot": "creation", "offset": 9.4, "text": ["Brilliant; it was in your game", "Brilliant; find yours"], "seconds": 2.4},
-    {"act": "end", "shot": "creation", "offset": 12, "text": ["Find yours; {site}", "Every brilliant move; {site}"], "seconds": 3.4}
+    {
+      "act": "hook",
+      "shot": "creation",
+      "offset": 0,
+      "seconds": 2
+    },
+    {
+      "act": "build",
+      "shot": "creation",
+      "offset": 2,
+      "seconds": 2
+    },
+    {
+      "act": "build",
+      "shot": "creation",
+      "offset": 4.2,
+      "seconds": 1.6
+    },
+    {
+      "act": "build",
+      "shot": "creation",
+      "offset": 6,
+      "seconds": 1.4
+    },
+    {
+      "act": "peak",
+      "shot": "creation",
+      "offset": 7.6,
+      "seconds": 1.8
+    },
+    {
+      "act": "peak",
+      "shot": "creation",
+      "offset": 9.4,
+      "seconds": 2.4
+    },
+    {
+      "act": "end",
+      "shot": "creation",
+      "offset": 12,
+      "seconds": 3.4,
+      "text": [
+        "{site}"
+      ]
+    }
   ]
 }

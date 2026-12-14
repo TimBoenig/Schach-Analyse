@@ -1,6 +1,8 @@
 // Video director for scripts/video.py (not part of the app). A video is a JSON plan (video/plans/*.json): shots of fixed
 // length with hard cuts between them. A shot is any studio motion style (the main text in "a; b; c" parts) or one of the
 // shots below. The duel shots play two giants "a" and "b": 3D pieces, or the plan's own pictures. The page paints one frame per call, so the same plan always gives the same frames.
+import handLeftUrl from "./assets/hand-left.png";
+import handRightUrl from "./assets/hand-right.png";
 import { Chess, type Move, type PieceSymbol } from "chess.js";
 
 import { analyzeBeats } from "../src/ui/studio/beatDetect";
@@ -346,6 +348,7 @@ const tmp = document.createElement("canvas");
 
 /** Loads the plan's pictures and cuts their background away (everything like the corner colour, reached from the edges). */
 export async function prepare(plan: Plan): Promise<void> {
+  await Promise.all(handPics.map((im) => im.decode()));
   for (const [who, pic] of Object.entries(plan.pictures ?? {})) {
     const im = new Image();
     im.src = pic.src;
@@ -2854,75 +2857,26 @@ function box(cam: Cam, ex: number, x0: number, x1: number, y1: number, z0: numbe
   quad([[x0, 0, z0], [x1, 0, z0], [x1, y1, z0], [x0, y1, z0]], face);
 }
 
-// One painted arm and hand reaching sideways, fingertip of the stretched index finger at (tipX, tipY): side from the sign of tipX
-// (negative = the left hand, pointing right). `lean` turns the arm (positive lifts it), `droop` lets the index finger hang (0 = straight).
-// Every limb is a chain of round strokes painted in passes (dark edge, skin, light from above, shine), so the hand reads as round.
-function hand(tipX: number, tipY: number, lean: number, droop: number, age: number) {
+// The two hands of the Creation of Adam (Michelangelo, public domain), cut out of a picture of the fresco: upscaled 4x, arms running on
+// past the picture's edge and fading out. The left one points right, the right one points left; tips at (tipX, tipY) on the canvas.
+const HAND_TIPS = { left: [1452, 204], right: [30, 144] };
+const handPics = [handLeftUrl, handRightUrl].map((src) => {
+  const im = new Image();
+  im.src = src;
+  return im;
+});
+const HAND_S = 0.8;
+function hand(tipX: number, tipY: number, lean: number, _limp: number, age: number) {
+  const left = tipX < 0;
+  const [px, py] = left ? HAND_TIPS.left : HAND_TIPS.right;
   ctx.save();
   ctx.translate(tipX, tipY);
-  ctx.rotate(tipX < 0 ? -lean : lean);
-  ctx.scale(tipX < 0 ? 1.5 : -1.5, 1.5);
-  ctx.rotate(Math.sin(age * 1.3 + tipX) * 0.012);
-  type Limb = [number, number, number][];
-  const d = droop;
-  const index: Limb = [[-155, -6 - 34 * d, 31], [-100, -3 - 24 * d, 28], [-52, -1 - 11 * d, 26], [-6, 0, 23]];
-  const back: Limb[] = [
-    [[-200, 44, 30], [-158, 64, 28], [-140, 82, 25], [-162, 96, 22]],
-    [[-182, 30, 32], [-138, 52, 30], [-118, 74, 27], [-140, 90, 24]],
-    [[-168, 14, 32], [-122, 34, 30], [-100, 56, 27], [-118, 74, 24]],
-    [[-292, 40, 40], [-245, 70, 34], [-200, 82, 30], [-168, 76, 26]],
-  ];
-  const front: Limb[] = [[[-1000, -40, 165], [-520, -20, 128], [-330, -4, 100], [-300, 0, 96]], [[-305, 6, 112], [-240, 12, 104], [-180, 14, 92]], index];
-  const pass = (limbs: Limb[], col: string, k: number, up: number) => {
-    ctx.strokeStyle = col;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    for (const l of limbs)
-      for (let i = 1; i < l.length; i++)
-        for (let s = 0; s < 4; s++) {
-          const [a, b] = [s / 4, (s + 1) / 4];
-          const lerp = (j: number, u: number) => l[i - 1][j] + (l[i][j] - l[i - 1][j]) * u;
-          const w = lerp(2, (a + b) / 2) * k + (k > 1 ? 6 : 0);
-          ctx.lineWidth = Math.max(1, w);
-          ctx.beginPath();
-          ctx.moveTo(lerp(0, a), lerp(1, a) - up * w);
-          ctx.lineTo(lerp(0, b), lerp(1, b) - up * w);
-          ctx.stroke();
-        }
-  };
-  const paint = (limbs: Limb[], dim: number) => {
-    ctx.globalAlpha = 1;
-    pass(limbs, "#2a1810", 1.08, 0);
-    pass(limbs, dim ? "#8a5a3e" : "#a8714f", 1, 0);
-    // Thin see-through layers, each a bit narrower and higher: round shading without hard stripes (a blur filter is far too slow).
-    const lit = dim ? "#b98462" : "#d9a37b";
-    for (const [k, up, a] of [[0.86, 0.05, 0.45], [0.7, 0.11, 0.5], [0.54, 0.17, 0.5]]) {
-      ctx.globalAlpha = a;
-      pass(limbs, lit, k, up);
-    }
-    for (const [k, up, a] of [[0.34, 0.27, 0.3], [0.2, 0.33, 0.35]]) {
-      ctx.globalAlpha = a;
-      pass(limbs, "#f6d8b8", k, up);
-    }
-    ctx.globalAlpha = 1;
-  };
-  paint(back, 1);
-  paint(front, 0);
-  // Creases on the index finger's joints and the nail at its tip.
-  ctx.strokeStyle = "rgba(60,30,20,0.55)";
-  ctx.lineWidth = 2.5;
-  for (const j of [1, 2]) {
-    ctx.beginPath();
-    ctx.arc(index[j][0], index[j][1], 11, -2.2, -1.0);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "rgba(255,232,214,0.75)";
-  ctx.beginPath();
-  ctx.ellipse(-16, -6, 13, 6, -0.12, 0, TAU);
-  ctx.fill();
+  ctx.rotate(Math.sin(age * 1.3 + tipX) * 0.012 + lean * 0.25);
+  ctx.scale(HAND_S, HAND_S);
+  ctx.drawImage(handPics[left ? 0 : 1], -px, -py);
   ctx.restore();
   // The badge's light on the fingertip.
-  glow(tipX, tipY, 70, "rgba(90,255,235,0.5)");
+  glow(tipX, tipY, 46, "rgba(120,255,240,0.35)");
 }
 
 // The app's Brilliant badge (assets/_generator/badges.py: teal disc, darker rim, two white "!") as a thick coin turning about its
@@ -2985,6 +2939,18 @@ function coin(x: number, y: number, R: number, yaw: number, power: number) {
 }
 
 const LIBRARY: Record<string, Shot> = {
+  // The plain version: a fixed wide picture, the two hands from the left and right edges and the Brilliant coin turning in the middle.
+  // No zoom, no cuts, no shake, no captions.
+  spinhands: (age) => {
+    ctx.fillStyle = "#120d0b";
+    ctx.fillRect(-W / 2, -H / 2, W, H);
+    // The pictures at the screenshot's scale (one screenshot pixel = 1.87 canvas pixels; the cut pictures are 4x). The arms run off the
+    // screen edges, the fingertips stay about 330 canvas pixels apart, and the coin (radius 100) fills most of the gap.
+    const k = 1.87 / 4;
+    ctx.drawImage(handPics[0], -839, 41 - 204 * k, 1472 * k, 288 * k);
+    ctx.drawImage(handPics[1], 153, 5 - 144 * k, 1464 * k, 328 * k);
+    coin(0, 0, 100, age * 2.4, 1);
+  },
   // Two painted hands reach for each other from left and right (after Michelangelo's Creation of Adam, public domain) and the app's
   // Brilliant badge spins as a coin between the fingertips; at 8 s they touch it and it flares. Hard cuts by `offset`: 0 badge close,
   // 2 wide, 4.2 right hand, 6 left hand, 7.6 the touch, 9.4 badge hero, 12 wide end card ("line; small line", y by phase).
@@ -2992,51 +2958,34 @@ const LIBRARY: Record<string, Shot> = {
     const touch = 8;
     const at = (t: number) => (t < 2 ? 0 : t < 4.2 ? 2 : t < 6 ? 4.2 : t < 7.6 ? 6 : t < 9.4 ? 7.6 : t < 12 ? 9.4 : 12);
     const from = at(age);
-    const cams: Record<number, [number, number, number]> = { 0: [0, 0, 1.6], 2: [0, 0, 1.15], 4.2: [190, -90, 1.7], 6: [-190, 90, 1.7], 7.6: [0, 0, 1.35], 9.4: [0, -10, 2.4], 12: [0, 0, 1.15] };
+    const cams: Record<number, [number, number, number]> = { 0: [0, 0, 0.78], 2: [0, 0, 1.2], 4.2: [190, -90, 1.7], 6: [-190, 90, 1.7], 7.6: [0, 0, 1.35], 9.4: [0, -10, 2.4], 12: [0, 0, 1.15] };
     const [cx, cy, z0] = cams[from];
-    const z = z0 * (1 + 0.035 * (age - from));
+    // Opening: a wide shot with both hands in the picture, slowly pushing in on the fingers; later shots keep their slow drift.
+    const z = from === 0 ? 0.78 + 0.5 * ease(clamp(age / 2)) : z0 * (1 + 0.035 * (age - from));
     const hit = age - touch;
-    // Space behind: dark blue night over a warm glow in the middle, stars.
-    const sky = ctx.createLinearGradient(0, -H / 2, 0, H / 2);
-    sky.addColorStop(0, "#04050b");
-    sky.addColorStop(0.5, "#0d0b16");
-    sky.addColorStop(1, "#050409");
+    // A clean backdrop: deep warm dark, lighter toward the middle, nothing else in it.
+    const sky = ctx.createRadialGradient(0, 0, 80, 0, 0, H * 0.75);
+    sky.addColorStop(0, "#2a2018");
+    sky.addColorStop(0.45, "#120d0b");
+    sky.addColorStop(1, "#050404");
     ctx.fillStyle = sky;
     ctx.fillRect(-W / 2, -H / 2, W, H);
-    stars(90, -cx * 0.3, -H / 2, H / 2);
     ctx.save();
-    shake(age, hit > 0 ? 70 * clamp(1 - hit / 0.7) : from === 0 ? 30 * clamp(1 - age / 0.4) : 3);
+    shake(age, hit > 0 ? 70 * clamp(1 - hit / 0.7) : 0);
     ctx.scale(z, z);
     ctx.translate(-cx, -cy);
     const power = 0.55 + 0.45 * clamp(age / touch) + (hit > 0 ? 0.8 * clamp(1 - hit / 1.5) : 0);
-    glow(0, 0, 900, "rgba(255,190,120,0.22)", power);
-    // Light rays turning slowly round the badge.
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU + age * 0.12;
-      const g = ctx.createRadialGradient(0, 0, 60, 0, 0, 1300);
-      g.addColorStop(0, `rgba(255,225,170,${0.13 * power})`);
-      g.addColorStop(1, "rgba(255,225,170,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 1300, a - 0.03 - 0.02 * rnd(i, 3), a + 0.03);
-      ctx.fill();
-    }
-    ctx.restore();
-    cloud(-420, -420, 520, 150, "#191426", 4, "rgba(255,170,110,0.25)");
-    cloud(430, 380, 560, 160, "#161222", 7, "rgba(255,170,110,0.25)");
-    cloud(380, -560, 420, 120, "#120f1c", 9);
-    cloud(-380, 560, 460, 130, "#120f1c", 2);
+    glow(0, 0, 700, "rgba(255,200,140,0.16)", power);
     // The fingertips close in until they touch the badge's rim at the hit.
-    const R = 112;
+    const R = 78;
     // The arms cross the picture on a diagonal: the left one from below, the right one from above.
     ctx.rotate(-0.42);
-    const gap = R + 14 + 170 * (1 - ease(clamp(age / touch)));
-    const bob = Math.sin(age * 1.7) * 6;
-    hand(-gap, 14, -0.28, 0.9, age);
-    hand(gap, -12, 0.2, 0.05, age);
+    // Calm drift: the hands float a little toward and away from each other, slowly, and the arms sway; the touch still closes the gap.
+    const drift = 34 * Math.sin(age * 0.9) * (1 - ease(clamp((age - touch + 1) / 1)));
+    const gap = R + 14 + 170 * (1 - ease(clamp(age / touch))) + drift;
+    const bob = Math.sin(age * 0.8) * 3;
+    hand(-gap, 12 + bob, -0.28 + 0.03 * Math.sin(age * 0.7), 1, age);
+    hand(gap, -10 - bob, 0.2 - 0.03 * Math.sin(age * 0.7), 0, age);
     // Little arcs jump the gap as the fingers come close.
     if (age > 5 && hit < 0.4) {
       ctx.save();
@@ -3081,7 +3030,15 @@ const LIBRARY: Record<string, Shot> = {
     if (hit > 0) white(0.9 * clamp(1 - hit / 0.35));
     if (from === 0) white(0.8 * clamp(1 - age / 0.25));
     vignette(0.7);
-    if (text) words(text, age, from === 0 ? -1 : from + 0.15, "#ffe2b0", from >= 12 ? H * 0.27 : -H * 0.29);
+    // No captions: only the address, small and quiet, fading in low on the end card.
+    if (text) {
+      ctx.globalAlpha = clamp((age - from - 0.3) / 0.5);
+      ctx.fillStyle = "#f3e2c8";
+      ctx.font = "600 52px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(text, 0, H * 0.3);
+      ctx.globalAlpha = 1;
+    }
   },
   // A giant piece shakes, glows from inside and bursts into a cloud of small pieces; hard cut wide on the burst, the small hero stands in front.
   shatter: (age, life, text, shot) => {
