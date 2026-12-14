@@ -37,3 +37,18 @@ Eine echte Partie ohne Text: Matt zuerst (Drop auf Bild 0), dann die letzten Zü
     python scripts/video.py make classic --seed N --set "pgn=e4 e5 ..." --set piece=bishop --music sound.mp3 --on-beats --song-at 9.7 --out ORDNER/name.mp4
 
 `pgn` sind SAN-Züge ab Grundstellung und müssen mit Matt enden; `piece` ist die mattsetzende Figur fürs Ende. Bei Tims `duel/sound.mp3` `--song-at 9.7` angeben: mit 9.76 rundet das Raster auf den nächsten Beat (10.28 s), der Bass setzt aber bei 9.76 s ein.
+
+## Schlag- und Duell-Szenen
+
+Sechs Szenen für jedes Video, in jeder Welt (`look`), mit `who: "b"` für vertauschte Farben. `piece` schlägt, `hero` wird geschlagen:
+
+| Szene | Was passiert |
+|---|---|
+| takedown | Sprung im hohen Bogen, die andere Figur fliegt flach weg |
+| phantom | Durchzug als Lichtstreifen, kurze Stille, dann zerplatzt die andere |
+| uppercut | Schlag von unten, die große Figur fliegt hoch und zerschellt beim Aufprall |
+| zap | Lichtstrahl, die andere hebt ab und zerfällt nach oben wie Asche |
+| bowl | Turm rammt eine Reihe Figuren um wie Kegel (`count`) |
+| brawl | Duell: umkreisen, drei Zusammenstöße, beim letzten fliegt die andere weg (`beat` legt sie auf den Takt) |
+
+Ein ganzes Kampf-Video: `python scripts/video.py make fight --seed N --set look=xmas --music sound.mp3 --on-beats --song-at 9.7`. In andere Pläne oder Rezepte einfach als Shot eintragen.

@@ -1,0 +1,16 @@
+{
+  "about": "Fight edit, 14-16 s, no story and no text but the address: only capture and duel shots. The hook is a phantom cut that bursts in the first second, then 3-4 captures in random order (takedown, uppercut, zap, bowling), the three-clash duel, the end card. Every seed is another cut and other pieces; --set look=xmas (or ice, fire, neon, mono, space, jungle, retro, stadium) restyles it. Best with --music sound.mp3 --on-beats --song-at 9.7 (shot lengths are whole beats at 115 BPM).",
+  "grain": true,
+  "words": { "look": "night" },
+  "beats": [
+    { "shot": "phantom", "look": "{look}", "piece": ["bishop", "knight", "queen"], "hero": ["rook", "queen", "king"], "offset": 0.35, "seconds": 1.57 },
+    { "take": [3, 4], "pick": [
+      { "shot": "takedown", "look": "{look}", "piece": ["knight", "queen"], "hero": ["queen", "rook", "bishop"], "seconds": 2.09 },
+      { "shot": "uppercut", "look": "{look}", "piece": ["pawn", "knight"], "hero": ["king", "queen"], "seconds": 2.09 },
+      { "shot": "zap", "look": "{look}", "piece": ["queen", "bishop", "king"], "hero": ["knight", "rook", "bishop"], "seconds": 2.09 },
+      { "shot": "bowl", "look": "{look}", "piece": ["rook", "queen"], "hero": ["pawn", "knight"], "count": 5, "seconds": 2.09 }
+    ] },
+    { "shot": "brawl", "look": "{look}", "piece": ["knight", "queen", "king"], "hero": ["bishop", "knight", "queen"], "beat": 0.5217, "seconds": 3.13 },
+    { "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": ";endgameking.com", "seconds": 2.61 }
+  ]
+}
