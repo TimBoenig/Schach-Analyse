@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { EN } from "../src/i18n/en";
+import { EN } from "../src/i18n/enAll";
 import { setLangNow } from "../src/i18n";
 import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
 import { fetchNews, newsDraft, newsKey, withPhotos } from "./news";

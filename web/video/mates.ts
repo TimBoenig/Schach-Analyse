@@ -6,7 +6,7 @@ import type { PieceSymbol } from "chess.js";
 import { rgba } from "../src/ui/studio/draw2d";
 import { rnd, TAU } from "../src/ui/studio/motion/kit";
 import { ALL, piece, pieceOf } from "../src/ui/studio/motion/modelFx";
-import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
+import { project, type Cam } from "../src/ui/studio/motion/worldFx";
 import type { PlanShot } from "./director";
 
 type RGB = [number, number, number];
@@ -28,6 +28,7 @@ interface P3 {
 export interface Kit {
   ctx: CanvasRenderingContext2D;
   lens: number;
+  lookAt(x: number, y: number, z: number, tx: number, ty: number, tz: number, f: number): Cam;
   stage(cam: Cam, shot: PlanShot): { accent: string };
   pieces(cam: Cam, list: P3[]): void;
   sidesOf(shot: PlanShot): [RGB, RGB];
@@ -190,7 +191,7 @@ const WAYS: Record<string, Way> = {
     const { age, t } = s;
     const burst = 0.45;
     const b = t - burst;
-    const cam = b < 0 ? lookAt(1.1, 0.5 + 0.3 * clamp(t + 0.6), -1.2 + 0.4 * age, 0, 2.6, KZ, k.lens) : lookAt(3.4 + 0.4 * b, 1.4, -3.8, 0, 2.2, KZ, k.lens);
+    const cam = b < 0 ? k.lookAt(1.1, 0.5 + 0.3 * clamp(t + 0.6), -1.2 + 0.4 * age, 0, 2.6, KZ, k.lens) : k.lookAt(3.4 + 0.4 * b, 1.4, -3.8, 0, 2.2, KZ, k.lens);
     ctx.save();
     k.shake(age, b < 0 ? 4 + 30 * clamp(t / burst) : 90 * clamp(1 - b / 0.5));
     const l = k.stage(cam, s.shot);
@@ -259,7 +260,7 @@ const WAYS: Record<string, Way> = {
     const { age, t } = s;
     const strikes = [-0.3, 0, 0.55];
     const last = t - strikes[2];
-    const cam = last < 0 ? lookAt(-1.3, 0.7, -2.6 + 0.3 * age, 0, 3, KZ, k.lens) : lookAt(4.2, 1.2, -3.2, 0.6, 1.4, KZ, k.lens);
+    const cam = last < 0 ? k.lookAt(-1.3, 0.7, -2.6 + 0.3 * age, 0, 3, KZ, k.lens) : k.lookAt(4.2, 1.2, -3.2, 0.6, 1.4, KZ, k.lens);
     const since = strikes.map((at) => t - at);
     const on = (u: number) => u >= 0 && u < 0.2 && Math.floor(u * 40) % 3 !== 2;
     ctx.save();
@@ -319,7 +320,7 @@ const WAYS: Record<string, Way> = {
     const { age, t } = s;
     const open = clamp((t - 0.3) / 0.5);
     const sink = Math.max(0, t - 0.55);
-    const cam = t < 0.3 ? lookAt(1.4, 1.1, -2.6, 0, 1.6, KZ, k.lens) : lookAt(2.6, 4.6 + sink, -1.8, 0, 0.6, KZ, k.lens);
+    const cam = t < 0.3 ? k.lookAt(1.4, 1.1, -2.6, 0, 1.6, KZ, k.lens) : k.lookAt(2.6, 4.6 + sink, -1.8, 0, 0.6, KZ, k.lens);
     ctx.save();
     k.shake(age, (t > 0 ? 70 * clamp(1 - t / 0.5) : 5) + 25 * open * (1 - open) * 4 + 10 * clamp(sink));
     const l = k.stage(cam, s.shot);
@@ -389,7 +390,7 @@ const WAYS: Record<string, Way> = {
     const tl = t < 0 ? t : t < 1.1 ? t * 0.3 : 0.33 + (t - 1.1) * 1.2;
     const landed = t >= 1.1;
     const h = tall(s.king, KS);
-    const cam = landed ? lookAt(-0.6, 0.35, -1.6, 0.2, 0.5, 1.4, k.lens) : lookAt(1.6, 1.6, -3.6, 0, 2.6, KZ, k.lens);
+    const cam = landed ? k.lookAt(-0.6, 0.35, -1.6, 0.2, 0.5, 1.4, k.lens) : k.lookAt(1.6, 1.6, -3.6, 0, 2.6, KZ, k.lens);
     ctx.save();
     k.shake(age, t > 0 && t < 0.3 ? 70 : landed ? 40 * clamp(1 - (t - 1.1) / 0.3) : 6);
     const l = k.stage(cam, s.shot);
@@ -443,7 +444,7 @@ const WAYS: Record<string, Way> = {
     const tw = t < 0 ? t : t < frz ? t * 0.04 : frz * 0.04 + (t - frz) * 1.6;
     const frozen = t > 0 && t < frz;
     const a = 0.5 + (t > 0 ? Math.min(t, frz) * 1.1 : 0);
-    const cam = lookAt(Math.sin(a) * 5.2, 1.3, KZ - Math.cos(a) * 5.2, 0, 1.6, KZ, k.lens);
+    const cam = k.lookAt(Math.sin(a) * 5.2, 1.3, KZ - Math.cos(a) * 5.2, 0, 1.6, KZ, k.lens);
     ctx.save();
     k.shake(age, frozen ? 0 : t > frz ? 90 * clamp(1 - (t - frz) / 0.5) : 5);
     const l = k.stage(cam, s.shot);
@@ -499,7 +500,7 @@ const WAYS: Record<string, Way> = {
     const { ctx } = k;
     const { age, t } = s;
     const h = tall(s.king, KS);
-    const cam = t < 0 ? lookAt(-1.6, 0.5, -4.2, 0.6, 4.2, KZ, k.lens) : lookAt(5.4 + 0.5 * t, 2.4, -5.4, 0, 1.4, KZ, k.lens);
+    const cam = t < 0 ? k.lookAt(-1.6, 0.5, -4.2, 0.6, 4.2, KZ, k.lens) : k.lookAt(5.4 + 0.5 * t, 2.4, -5.4, 0, 1.4, KZ, k.lens);
     ctx.save();
     k.shake(age, t < 0 ? 10 + 40 * clamp(1 + t / 0.7) : 120 * clamp(1 - t / 0.7));
     const l = k.stage(cam, s.shot);
@@ -548,7 +549,7 @@ const WAYS: Record<string, Way> = {
   slice: (k, s) => {
     const { ctx } = k;
     const { age, t } = s;
-    const cam = lookAt(0.6, 0.8, KZ - 4.4 + 0.15 * age, 0, 2.3, KZ, k.lens);
+    const cam = k.lookAt(0.6, 0.8, KZ - 4.4 + 0.15 * age, 0, 2.3, KZ, k.lens);
     const slide = Math.max(0, t - 0.4);
     ctx.save();
     k.shake(age, t > 0 && t < 0.25 ? 60 : slide > 0 ? 20 * clamp(1 - slide) : 4);
@@ -612,7 +613,7 @@ const WAYS: Record<string, Way> = {
     const { age, t, life } = s;
     const span = Math.max(0.6, life - (age - t) - 0.5);
     const gone = clamp((t - 0.2) / span);
-    const cam = lookAt(-2.4 + 0.3 * age, 1.2, KZ - 4.6, 0, 2.2, KZ, k.lens);
+    const cam = k.lookAt(-2.4 + 0.3 * age, 1.2, KZ - 4.6, 0, 2.2, KZ, k.lens);
     ctx.save();
     k.shake(age, t > 0 ? 50 * clamp(1 - t / 0.35) + 4 : 4);
     const l = k.stage(cam, s.shot);

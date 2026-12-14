@@ -24,7 +24,7 @@ export function Welcome() {
         </p>
         <CoachAvatar size={132} mood="wow" />
         <h1>{t("Hi, ich bin {COACH_NAME}.", { COACH_NAME })}</h1>
-        <p class="hm-welcome-lead">{t("Ich bin dein KI-Coach. In drei Schritten richten wir alles ein, danach führe ich dich durch die App.")}</p>
+        <p class="hm-welcome-lead">{t("Ich bin dein Coach. In drei Schritten richten wir alles ein, danach führe ich dich durch die App.")}</p>
         <ol class="hm-welcome-steps">
           {STEPS.map((s, i) => (
             <li key={s.title}>

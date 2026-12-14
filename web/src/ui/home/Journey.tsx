@@ -120,14 +120,14 @@ export function Journey({ series, speed, lever }: { series: [number, number][]; 
                 {tj("Deine Wertung {n} ({x} pro Monat).", { n: pace <= -3 ? t("fällt gerade") : t("bewegt sich gerade kaum"), x: <span class={pace <= -3 ? "bad tnum" : "tnum"}>{pace >= 0 ? "+" : "−"}{de1(Math.abs(pace))}</span> })}
               </>
             ) : (
-              t("Für ein Tempo brauche ich ein paar gewertete Partien aus den letzten Wochen.")
+              t("Wie schnell sich deine Wertung bewegt, sehe ich erst mit ein paar gewerteten Partien aus den letzten Wochen.")
             )}
           </>
         )}
       </p>
       {lever && !j.reached && (
         <button class="btn small hm-lever" onClick={lever.go}>
-          <IconPlay />  {t("Größter Hebel: {title}", { title: lever.title })}
+          <IconPlay />  {t("Bringt am meisten: {title}", { title: lever.title })}
         </button>
       )}
     </div>
