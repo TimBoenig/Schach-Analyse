@@ -29,6 +29,8 @@ export type TopicId =
   | "speed"
   | "opponents"
   | "rivals"
+  | "losses"
+  | "runs"
   | "friends"
   | "finish"
   | "streak"
@@ -156,6 +158,16 @@ export const TOPICS: readonly Topic[] = [
     words: ["blitz", "rapid", "bullet", "schnellschach", "zeitkontrolle*", "format*", "time control*", "classical", "daily", "welche bedenkzeit"],
   },
   {
+    id: "losses",
+    ask: ["Gegen wen habe ich zuletzt verloren?", "Who did I lose to lately?"],
+    words: ["zuletzt verloren", "letzte niederlage*", "letzten niederlage*", "gegen wen habe ich verloren", "gegen wen verloren", "wer hat mich geschlagen", "lost to", "lose to", "who did i lose to", "last loss*", "latest loss*", "recent loss*", "who beat me"],
+  },
+  {
+    id: "runs",
+    ask: ["Was war meine längste Siegesserie?", "What was my longest winning streak?"],
+    words: ["siegesserie*", "siegessträhne*", "gewinnserie*", "niederlagenserie*", "pechsträhne*", "am stück gewonnen", "in folge gewonnen", "hintereinander gewonnen", "am stück verloren", "in folge verloren", "hintereinander verloren", "winning streak*", "win streak*", "losing streak*", "in a row"],
+  },
+  {
     id: "rivals",
     ask: ["Wer sind meine häufigsten Gegner?", "Who are my most frequent opponents?"],
     words: ["häufigsten gegner", "häufigste gegner", "gegen wen", "angstgegner*", "lieblingsgegner*", "wer schlägt mich", "wen schlage ich", "most frequent opponent*", "who do i play", "against whom", "nemesis", "who beats me", "favourite opponent*", "favorite opponent*"],
@@ -236,3 +248,25 @@ export const SLOT_WORDS = {
 
 /** Words in opening names that say nothing about which opening it is. */
 export const OPENING_FILLER = ["verteidigung", "defense", "defence", "partie", "eröffnung", "opening", "attack", "angriff", "variation", "variante", "abgelehntes", "angenommenes", "declined", "accepted", "system", "gambit", "indische", "indian", "nachzuge", "knights", "queens", "kings", "pawn", "game", "spiel", "four", "two", "three"];
+
+/** Words that start a period ("in den letzten 30 Tagen", "diese Woche"): `last` counts back, `this` means the current one. */
+export const PERIOD_WORDS = {
+  last: ["letzte", "letzten", "letzter", "letztes", "vergangene", "vergangenen", "vergangener", "vergangenes", "last", "past"],
+  this: ["diese", "diesen", "dieser", "dieses", "this"],
+  /** Days in one unit; 0 for a year ("dieses Jahr" is the calendar year, "letztes Jahr" 365 days). */
+  units: { tag: 1, tage: 1, tagen: 1, day: 1, days: 1, woche: 7, wochen: 7, week: 7, weeks: 7, monat: 30, monate: 30, monaten: 30, month: 30, months: 30, jahr: 0, jahre: 0, jahren: 0, year: 0, years: 0 } as Record<string, number>,
+  /** Without a number only these count: "letzte Woche" is 7 days, "letzten Wochen" says too little. */
+  singular: ["tag", "day", "woche", "week", "monat", "month", "jahr", "year"],
+  numbers: { ein: 1, eine: 1, einen: 1, einem: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, zwölf: 12, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 } as Record<string, number>,
+  today: ["heute", "today"],
+  all: ["gesamter zeitraum", "gesamten zeitraum", "ganzer zeitraum", "ganzen zeitraum", "alle zeit", "seit beginn", "seit anfang", "all time", "since the start"],
+} as const;
+
+/** Words that point back to the person named before ("und mit Weiß gegen ihn?"). */
+export const PERSON_BACK = ["er", "ihn", "ihm", "seine", "seinen", "seiner", "gegen sie", "mit ihr", "ihre", "ihren", "ihrer", "he", "him", "his", "she", "her", "they", "them", "their", "die person", "that person"];
+
+/** Words after which a name follows ("gegen Max"): there a short or misspelt name is looked for even in a question with a topic. */
+export const PERSON_CUES = ["gegen", "against", "vs", "versus", "gg"];
+
+/** Common words a name never starts with, so "Max" may stand for "MaxPower" but "mit" not for "Mitch". */
+export const NOT_NAMES = ["wie", "was", "wer", "wen", "wem", "ich", "mich", "mir", "mein", "meine", "meinen", "meinem", "meiner", "mit", "und", "oder", "aber", "gegen", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "bei", "von", "vom", "zum", "zur", "hab", "habe", "hast", "hat", "bin", "bist", "ist", "sind", "war", "mal", "auch", "noch", "schon", "gut", "oft", "nur", "wann", "warum", "spiel", "spiele", "spielen", "spielt", "gespielt", "laeuft", "läuft", "stehe", "steht", "gewinne", "gewonnen", "verliere", "verloren", "partie", "partien", "zuletzt", "letzte", "letzten", "diese", "diesen", "woche", "wochen", "monat", "tage", "tagen", "heute", "the", "and", "how", "who", "with", "what", "did", "does", "have", "has", "had", "was", "against", "play", "played", "plays", "game", "games", "last", "this", "week", "month", "days", "today", "can", "you", "tell", "about", "kannst", "sag", "zeig"];

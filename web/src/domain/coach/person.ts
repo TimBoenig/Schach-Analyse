@@ -2,12 +2,12 @@
 // friend or opponent, or anyone the player has met in their games, and what
 // their games together say. Names only, no engine; bots are not people here.
 import { withoutBots } from "../metrics/bots";
-import { filterGames } from "../metrics/filters";
+import { extractGameTimestamp, filterGames } from "../metrics/filters";
 import { outcomeFor, type RawGame } from "../metrics/models";
 import { frequentOpponents, headToHead, type HeadToHead } from "../players/h2h";
 import { playerUsernames, type TrackedPlayer } from "../players/models";
-import { normalize } from "./chat";
-import { SLOT_WORDS, TOPICS } from "./lines/chat";
+import { near, normalize } from "./chat";
+import { NOT_NAMES, PERSON_BACK, PERSON_CUES, SLOT_WORDS, TOPICS } from "./lines/chat";
 
 export interface Person {
   name: string;
@@ -30,9 +30,23 @@ export function people(players: TrackedPlayer[], games: RawGame[], mine: string[
   return [...tracked, ...met];
 }
 
-/** The person a question names: the longest name written out in full wins, the earlier person on a tie. */
-export function findPerson(question: string, list: Person[]): Person | null {
-  const text = ` ${normalize(question)} `;
+const NOT_NAME = new Set([...LISTENED, ...[...NOT_NAMES, ...PERSON_BACK].flatMap((w) => normalize(w).split(" "))]);
+const CUES = new Set(PERSON_CUES);
+/** Most people offered back when a short name fits several. */
+export const MAX_GUESSES = 4;
+
+/**
+ * The people a question names. A name written out in full wins outright (the
+ * longest, then the earlier person). Otherwise a word may be the start of a
+ * name ("Max" for "MaxPower") or the name with one typo ("Maxpowr"): one fit is
+ * the person, several are for Lucena to ask back about (at most MAX_GUESSES).
+ * Only the word after "gegen"/"against" is read that loosely, unless `loose`
+ * (a question without a topic): with hundreds of opponents some name starts
+ * with almost any word.
+ */
+export function findPeople(question: string, list: Person[], loose = false): Person[] {
+  const norm = normalize(question);
+  const text = ` ${norm} `;
   let best: { p: Person; len: number } | null = null;
   for (const p of list) {
     // Someone only met in games needs a longer name: three letters are too easily a word.
@@ -42,7 +56,24 @@ export function findPerson(question: string, list: Person[]): Person | null {
       if (!best || n.length > best.len) best = { p, len: n.length };
     }
   }
-  return best?.p ?? null;
+  if (best) return [best.p];
+  const tokens = norm.split(" ");
+  const words = tokens.filter((w, i) => (loose || CUES.has(tokens[i - 1])) && w.length >= 3 && !NOT_NAME.has(w) && !/^\d+$/.test(w));
+  if (!words.length) return [];
+  const fits = (p: Person) =>
+    [p.name, ...p.usernames].some((raw) => {
+      const n = normalize(raw);
+      // "max power" may be meant as "maxpower", or by its first part.
+      const forms = [n.replace(/ /g, ""), ...n.split(" ")];
+      return words.some((w) => forms.some((f) => f.startsWith(w) || (w.length >= 5 && f.length >= 5 && near(w, f))));
+    });
+  return list.filter(fits).slice(0, MAX_GUESSES);
+}
+
+/** The one person a question surely names, or null. */
+export function findPerson(question: string, list: Person[], loose = false): Person | null {
+  const found = findPeople(question, list, loose);
+  return found.length === 1 ? found[0] : null;
 }
 
 export interface Tally {
@@ -88,14 +119,15 @@ function tallies(rows: { label: string; score: number | null }[]): Tally[] {
     .sort((a, b) => b.games - a.games || a.label.localeCompare(b.label));
 }
 
-export function personFacts(games: RawGame[], mine: string[], person: Person): PersonFacts {
+/** `color` narrows the openings to the games the player had that colour in. */
+export function personFacts(games: RawGame[], mine: string[], person: Person, color: "white" | "black" | null = null): PersonFacts {
   const real = withoutBots(games);
   const h2h = headToHead(real, mine, person.usernames);
   const colors = (["white", "black"] as const).map((c) => {
     const list = h2h.recent.filter((g) => g.color === c);
     return { label: c, games: list.length, score_pct: list.length ? (list.reduce((sum, g) => sum + g.score, 0) / list.length) * 100 : null };
   });
-  const openings = tallies(h2h.recent.map((g) => ({ label: family(g.opening), score: g.score })));
+  const openings = tallies(h2h.recent.filter((g) => !color || g.color === color).map((g) => ({ label: family(g.opening), score: g.score })));
   const own = filterGames(real, person.usernames);
   const side = (c: "white" | "black") => tallies(own.filter(([, color]) => color === c).map(([g, color]) => ({ label: family(g.opening), score: scoreOf(g, color) })));
   return { h2h, colors, openings, theirs: { white: side("white"), black: side("black"), games: own.length } };
@@ -103,3 +135,66 @@ export function personFacts(games: RawGame[], mine: string[], person: Person): P
 
 /** Expected points in percent for a rating gap (Elo formula). */
 export const expectedPct = (mine: number, theirs: number): number => 100 / (1 + 10 ** ((theirs - mine) / 400));
+
+export interface Result {
+  id: string;
+  date: string;
+  opponent: string;
+  /** The opponent's rating in that game, null when the game has none. */
+  rating: number | null;
+  color: "white" | "black";
+  score: number;
+  opening: string;
+}
+
+/** The player's finished games in `date` (a date filter), bots left out, newest first. */
+export function results(games: RawGame[], mine: string[], date = "All Time"): Result[] {
+  const out: (Result & { at: number })[] = [];
+  for (const [g, color] of filterGames(withoutBots(games), mine, "All Colors", "All Formats", "All Sources", date)) {
+    const score = scoreOf(g, color);
+    if (score === null) continue;
+    const elo = Number(color === "white" ? g.black_elo : g.white_elo);
+    out.push({
+      id: String(g.id ?? ""),
+      date: String(g.date ?? ""),
+      opponent: String((color === "white" ? g.black : g.white) ?? "?"),
+      rating: Number.isFinite(elo) && elo > 0 ? elo : null,
+      color,
+      score,
+      opening: family(g.opening),
+      at: extractGameTimestamp(g) ?? 0,
+    });
+  }
+  return out.sort((a, b) => b.at - a.at).map(({ at: _, ...r }) => r);
+}
+
+export interface Runs {
+  /** Most wins in a row, with the date the run ended on. */
+  wins: { n: number; until: string };
+  /** Most losses in a row. */
+  losses: { n: number; until: string };
+  /** The run going on now: wins or losses since the newest game (0 after a draw). */
+  now: { win: boolean; n: number };
+}
+
+/** Winning and losing runs over results that are newest first (a draw ends both). */
+export function runs(list: Result[]): Runs {
+  const first = list[0]?.score;
+  let now = 0;
+  while (first !== 0.5 && now < list.length && list[now].score === first) now++;
+  const out: Runs = { wins: { n: 0, until: "" }, losses: { n: 0, until: "" }, now: { win: first === 1, n: now } };
+  let kind = 0.5;
+  let n = 0;
+  let until = "";
+  for (const r of list) {
+    if (r.score !== kind) {
+      kind = r.score;
+      n = 0;
+      until = r.date;
+    }
+    n++;
+    if (kind === 1 && n > out.wins.n) out.wins = { n, until };
+    if (kind === 0 && n > out.losses.n) out.losses = { n, until };
+  }
+  return out;
+}

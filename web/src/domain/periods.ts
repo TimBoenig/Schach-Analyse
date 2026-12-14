@@ -15,7 +15,7 @@
 
 import { dateWindow } from "./metrics/filters";
 
-export type PeriodPage = "home" | "games" | "development" | "profile" | "insights" | "openings" | "moves" | "league" | "duel" | "aiExport";
+export type PeriodPage = "home" | "games" | "development" | "profile" | "insights" | "openings" | "moves" | "league" | "duel" | "aiExport" | "chat";
 
 export const PAGE_PERIODS: Record<PeriodPage, string> = {
   home: "Last 30 Days",
@@ -29,6 +29,8 @@ export const PAGE_PERIODS: Record<PeriodPage, string> = {
   league: "Last 90 Days",
   duel: "Last 90 Days",
   aiExport: "Last 90 Days",
+  // Lucena's chat keeps its own period: the player names one in a question ("diese Woche").
+  chat: "Last 90 Days",
 };
 
 /** Spans a default widens through, shortest first. */
