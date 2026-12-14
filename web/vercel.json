@@ -1,5 +1,6 @@
 {
   "cleanUrls": true,
+  "ignoreCommand": "echo \"$VERCEL_GIT_COMMIT_MESSAGE\" | grep -qF '[skip vercel]'",
   "functions": {
     "api/admin.ts": {
       "maxDuration": 300
