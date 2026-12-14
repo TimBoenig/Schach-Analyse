@@ -205,7 +205,11 @@ export function ChatPlay({ query }: { query: string }) {
                 <div>
                   <b>CHAT</b>
                   <small>
-                    {view.record.w}W {view.record.l}L {view.record.d}D
+                    {/* The chat's points this game: grows (and pops) with every good chat move. */}
+                    <em class="cp-pts" key={view.chatPts}>
+                      {view.chatPts} PTS
+                    </em>{" "}
+                    {view.record.w}W {view.record.l}L{view.record.d ? ` ${view.record.d}D` : ""}
                   </small>
                 </div>
               </div>
@@ -233,7 +237,9 @@ export function ChatPlay({ query }: { query: string }) {
                 <p>Next game starts in a moment</p>
               ) : view.phase === "vote" ? (
                 view.votes.length === 0 ? (
-                  <p>{[...exampleMoves(view.fen), "most votes is played"].join(" · ")}</p>
+                  <p>
+                    Try <b>{exampleMoves(view.fen)[0]}</b> · good moves win points
+                  </p>
                 ) : (
                   <p class="cp-chips">
                     {view.votes.slice(0, 3).map((v, i) => (
@@ -275,6 +281,11 @@ export function ChatPlay({ query }: { query: string }) {
                 <div class="cp-stamp" key={verdict.ply} style={{ "--vc": CLASS_COLOR[verdict.cls] ?? "var(--accent)" }}>
                   {badgeFor(verdict.cls) && <img src={badgeFor(verdict.cls)!} alt="" />}
                   <span>{VERDICT_TEXT[verdict.cls]}</span>
+                  {verdict.pts ? (
+                    <small>
+                      +{verdict.pts} PTS{verdict.who?.length ? ` ${verdict.who.join(", ")}` : ""}
+                    </small>
+                  ) : null}
                 </div>
               )}
               {view.result && (
@@ -323,8 +334,10 @@ export function ChatPlay({ query }: { query: string }) {
                       <em class="cp-boost sight">
                         Best moves shown: {view.boosts.sight.left} more, from {view.boosts.sight.by}
                       </em>
+                    ) : view.boosts.voters.length > 0 ? (
+                      <em class="cp-boost">3x vote: {view.boosts.voters.join(", ")}</em>
                     ) : (
-                      view.boosts.voters.length > 0 && <em class="cp-boost">3x vote: {view.boosts.voters.join(", ")}</em>
+                      <em class="cp-boost">Best +2 · Great +3 · Brilliant +5</em>
                     )}
                   </span>
                   {[0, 1, 2, 3, 4].map((i) => {
@@ -332,7 +345,7 @@ export function ChatPlay({ query }: { query: string }) {
                     return (
                       <span class={`cp-lb-row r${i}${l ? "" : " open"}`} key={i}>
                         <i>{i + 1}</i>
-                        <b>{l?.name ?? "-"}</b>
+                        <b>{l?.name ?? (i === tb.rows.length ? "Your name here" : "-")}</b>
                         <em>{l ? `${l.pts} ${tb.unit}` : ""}</em>
                       </span>
                     );
