@@ -1,0 +1,167 @@
+{
+ "about": "Arrivals edit, 14 s of hits: pieces crash onto the board in random ways (shot enter), a pawn promotes (shot promote), end card with the address. No story text, only the count-free hook line. Set the world with --set look=fire|night|ice|neon|mono|retro|space|stadium|jungle|xmas|deep.",
+ "seconds": 14,
+ "words": {
+  "site": "endgameking.com",
+  "look": "night"
+ },
+ "grain": true,
+ "beats": [
+  {
+   "shot": "enter",
+   "look": "{look}",
+   "enter": "meteor",
+   "piece": "queen",
+   "offset": 0.4,
+   "text": [
+    "Rate the entrances; 1 to 10",
+    "Which entrance wins?"
+   ],
+   "seconds": 1.7
+  },
+  {
+   "take": 4,
+   "pick": [
+    {
+     "shot": "enter",
+     "look": "{look}",
+     "enter": "inferno",
+     "piece": [
+      "knight",
+      "rook",
+      "bishop",
+      "king"
+     ],
+     "seconds": 1.5
+    },
+    {
+     "shot": "enter",
+     "look": "{look}",
+     "enter": "smoke",
+     "piece": [
+      "knight",
+      "rook",
+      "bishop",
+      "king"
+     ],
+     "seconds": 1.5
+    },
+    {
+     "shot": "enter",
+     "look": "{look}",
+     "enter": "teleport",
+     "piece": [
+      "knight",
+      "rook",
+      "bishop",
+      "king"
+     ],
+     "seconds": 1.5
+    },
+    {
+     "shot": "enter",
+     "look": "{look}",
+     "enter": "lightning",
+     "piece": [
+      "knight",
+      "rook",
+      "bishop",
+      "king"
+     ],
+     "seconds": 1.5
+    },
+    {
+     "shot": "enter",
+     "look": "{look}",
+     "enter": "rift",
+     "piece": [
+      "knight",
+      "rook",
+      "bishop",
+      "king"
+     ],
+     "seconds": 1.5
+    },
+    {
+     "shot": "enter",
+     "look": "{look}",
+     "enter": "assemble",
+     "piece": [
+      "knight",
+      "rook",
+      "bishop",
+      "king"
+     ],
+     "seconds": 1.5
+    },
+    {
+     "shot": "enter",
+     "look": "{look}",
+     "enter": "titan",
+     "piece": [
+      "knight",
+      "rook",
+      "bishop",
+      "king"
+     ],
+     "seconds": 1.5
+    }
+   ]
+  },
+  {
+   "take": 2,
+   "pick": [
+    {
+     "shot": "promote",
+     "look": "{look}",
+     "promote": "pillar",
+     "piece": "queen",
+     "seconds": 1.6
+    },
+    {
+     "shot": "promote",
+     "look": "{look}",
+     "promote": "burst",
+     "piece": "queen",
+     "seconds": 1.6
+    },
+    {
+     "shot": "promote",
+     "look": "{look}",
+     "promote": "spin",
+     "piece": "queen",
+     "seconds": 1.6
+    },
+    {
+     "shot": "promote",
+     "look": "{look}",
+     "promote": "forge",
+     "piece": "queen",
+     "seconds": 1.6
+    },
+    {
+     "shot": "promote",
+     "look": "{look}",
+     "promote": "ascend",
+     "piece": "queen",
+     "seconds": 1.6
+    },
+    {
+     "shot": "promote",
+     "look": "{look}",
+     "promote": "titan",
+     "piece": "queen",
+     "seconds": 1.6
+    }
+   ]
+  },
+  {
+   "shot": "portal",
+   "look": "{look}",
+   "piece": "queen",
+   "offset": 1.9,
+   "text": "Find your best moves; {site}",
+   "seconds": 2.4
+  }
+ ]
+}

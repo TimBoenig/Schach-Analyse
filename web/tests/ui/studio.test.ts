@@ -34,7 +34,7 @@ import { moveCuts, MOVE_FIRST_CUT, MOVE_LEAD, MOVE_SETTLE } from "../../src/ui/s
 import { reelCamera, reelSquareAt } from "../../src/ui/studio/reel";
 import { REEL_BEAT } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { buildAiPrompt, guessPerspective, importAiScript, longBudget, speechSheet, toAiScript } from "../../src/ui/studio/aiScript";
 import { buildProject, defaultAnswers, suggestPerspective, distributeScript, explainMove, fenAt, fitLength, playMove, takeBack, treeFromPgn } from "../../src/ui/studio/wizard";
 import { EDIT_TARGET_SECONDS } from "../../src/ui/studio/editTools";

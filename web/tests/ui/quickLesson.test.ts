@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { LESSON_LIBRARY } from "../../src/ui/studio/lessonLibrary";
 import {
   buildScript,

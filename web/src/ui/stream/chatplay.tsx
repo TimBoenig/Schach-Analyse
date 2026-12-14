@@ -22,9 +22,11 @@ const INTRO_MS = 3600;
 const W = 1080;
 const H = 1920;
 /** Like goals in order; reaching one shows the evaluation bar for the rest of the stream. */
+/** How long each table of the points card stays before the next one. */
+const BOARD_PAGE_MS = 8000;
 const LIKE_GOALS = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
 
-function useFitPortrait(): number {
+export function useFitPortrait(): number {
   const calc = () => Math.min(window.innerWidth / W, window.innerHeight / H);
   const [s, setS] = useState(calc);
   useEffect(() => {
@@ -68,16 +70,21 @@ export function ChatPlay({ query }: { query: string }) {
   const [follow, setFollow] = useState<{ name: string; id: number } | null>(null);
   const [evalOn, setEvalOn] = useState(false);
   const [intro, setIntro] = useState<number | null>(null);
+  const [crown, setCrown] = useState<{ name: string; id: number } | null>(null);
+  const [page, setPage] = useState(0);
   const game = useRef<ReturnType<typeof startChatGame> | null>(null);
   const voiceBlocked = useChatVoice(view, query);
 
   useEffect(() => {
     document.title = "Chat vs Bot";
-    const g = startChatGame({ windowMs: cfg.windowMs, onChange: setView });
+    const g = startChatGame({ windowMs: cfg.windowMs, demo: cfg.demo, onChange: setView });
     game.current = g;
     const onEvent = (e: RelayEvent) => {
       if (e.type === "chat") g.chat(String(e.chat.user).slice(0, 40), String(e.chat.name ?? e.chat.user).slice(0, 40), String(e.chat.text).slice(0, 200));
-      else if (e.type === "likes" && Number.isFinite(e.total)) setLikes((l) => Math.max(l, e.total));
+      else if (e.type === "likes" && Number.isFinite(e.total)) {
+        setLikes((l) => Math.max(l, e.total));
+        g.likes(e.total);
+      }
       else if (e.type === "follow") {
         const name = screenName(String(e.name));
         if (name) setFollow({ name, id: Date.now() });
@@ -106,6 +113,18 @@ export function ChatPlay({ query }: { query: string }) {
     const id = window.setTimeout(() => setFollow(null), 4500);
     return () => window.clearTimeout(id);
   }, [follow]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setPage((p) => p + 1), BOARD_PAGE_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  const newLeader = view?.newLeader ?? null;
+  useEffect(() => {
+    if (!newLeader) return;
+    setCrown(newLeader);
+    const id = window.setTimeout(() => setCrown(null), 4500);
+    return () => window.clearTimeout(id);
+  }, [newLeader?.id]);
 
   const goal = LIKE_GOALS.find((g) => g > likes) ?? LIKE_GOALS[LIKE_GOALS.length - 1];
   useEffect(() => {
@@ -256,20 +275,32 @@ export function ChatPlay({ query }: { query: string }) {
               )}
             </div>
 
-            {/* Five places, always shown, so a new viewer sees there is a ranking to get on. */}
-            <div class="cp-lb">
-              <span class="cp-lb-title">TOP CHAT</span>
-              {[0, 1, 2, 3, 4].map((i) => {
-                const l = view.leaders[i];
-                return (
-                  <span class={`cp-lb-row r${i}${l ? "" : " open"}`} key={i}>
-                    <i>{i + 1}</i>
-                    <b>{l?.name ?? "-"}</b>
-                    <em>{l ? `${l.pts} pts` : ""}</em>
-                  </span>
-                );
-              })}
-            </div>
+            {/* Five places, always shown, so a new viewer sees there is a ranking to get on. The card
+                takes turns with the stream, week and regulars tables once they have names. */}
+            {(() => {
+              const tables = [
+                { title: "TOP CHAT", rows: view.leaders, unit: "pts" },
+                { title: "THIS STREAM", rows: view.stream, unit: "pts" },
+                { title: "THIS WEEK", rows: view.week, unit: "pts" },
+                { title: "REGULARS", rows: view.regulars, unit: "streams" },
+              ].filter((t, i) => i === 0 || t.rows.length > 0);
+              const tb = tables[page % tables.length];
+              return (
+                <div class="cp-lb" key={tb.title}>
+                  <span class="cp-lb-title">{tb.title}</span>
+                  {[0, 1, 2, 3, 4].map((i) => {
+                    const l = tb.rows[i];
+                    return (
+                      <span class={`cp-lb-row r${i}${l ? "" : " open"}`} key={i}>
+                        <i>{i + 1}</i>
+                        <b>{l?.name ?? "-"}</b>
+                        <em>{l ? `${l.pts} ${tb.unit}` : ""}</em>
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             {intro !== null && !view.result && (
               <div class="cp-intro" key={intro} style={{ "--h": String(spec?.hue ?? 330) }} aria-hidden="true">
@@ -295,6 +326,12 @@ export function ChatPlay({ query }: { query: string }) {
                   <i>1</i>
                   <i>GO!</i>
                 </div>
+              </div>
+            )}
+
+            {crown && !follow && (
+              <div class="cp-follow cp-crown" key={crown.id}>
+                <b>{crown.name}</b> takes #1 of the stream
               </div>
             )}
 

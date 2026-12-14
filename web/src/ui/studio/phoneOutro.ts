@@ -4,7 +4,7 @@
 // triangle), no WebGL, so it works in the preview, in the fast export and in the tests alike. The statistic card carries its
 // "Example data" tag: it shows how the site presents a number and never claims real figures.
 import { BRAND, BRAND_DOMAIN } from "../../brand";
-import { EN } from "../../i18n/en";
+import { EN } from "../../i18n/enAll";
 import { fill } from "../../i18n";
 import { clamp01, easeOut, rgba, roundRect, SANS, SERIF } from "./draw2d";
 

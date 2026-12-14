@@ -64,9 +64,23 @@ export function pageLang(view: string): Lang {
   return view === "studio" ? studioLang() : siteLang();
 }
 
-/** Loads the English dictionary (a separate chunk, so German pages never fetch it). */
-export async function loadDict(): Promise<void> {
-  if (!dict) dict = (await import("./en")).EN;
+let studioDict = false;
+
+/**
+ * Loads the English dictionary (a separate chunk, so German pages never fetch it).
+ * `withStudio` adds the texts of the video studio and admin area, a chunk of their own.
+ */
+export async function loadDict(withStudio = false): Promise<void> {
+  if (!dict) dict = { ...(await import("./en")).EN };
+  if (withStudio && !studioDict) {
+    Object.assign(dict, (await import("./enStudio")).EN_STUDIO);
+    studioDict = true;
+  }
+}
+
+/** The studio and admin loaders call this before importing their code, whose label tables are built with t(). */
+export function loadStudioDict(): Promise<void> {
+  return current === "en" ? loadDict(true) : Promise.resolve();
 }
 
 /** Sets the language of this page; call before the views are imported. */

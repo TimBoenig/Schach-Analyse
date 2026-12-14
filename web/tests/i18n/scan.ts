@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 export const SRC = join(__dirname, "..", "..", "src");
 
@@ -49,7 +49,7 @@ const TECH = /^(MB|Esc|OK|PGN|FEN|Auto|Elo|fps|s|px|Bullet|Blitz|Rapid|Lichess|c
 /** Files that are made of identifiers (route slugs, import aliases of the video-script format), not of texts. */
 const ID_FILES = ["ui/router.ts", "ui/Layout.tsx", "ui/StatsLayout.tsx", "ui/LandingView.tsx", "ui/stage/script.ts", "ui/studio/aiScript.ts", "domain/profile/legendPhotos.ts"];
 /** Overlay pages shown to viewers: English only, by design (not translated with the site). */
-const ENGLISH_ONLY = ["ui/studio/gallery/GalleryPanel.tsx", "ui/studio/gallery/presets.ts", "ui/studio/gallery/fullVideos.ts", "ui/studio/motion/ids.ts", "ui/studio/motion/hudFx.ts", "ui/studio/motion/screenFx.ts", "ui/studio/motion/modelFx.ts", "ui/studio/motion/storyFx.ts", "ui/studio/motion/worldFx.ts", "ui/studio/motion/introFx.ts", "ui/stream/StreamApp.tsx", "ui/stream/parts.tsx", "ui/stream/promo.tsx", "ui/stream/chat.tsx", "domain/stream.ts", "domain/streamChat.ts", "ui/stream/chatplay.tsx", "ui/stream/chatGame.ts", "domain/chatPlay.ts", "app/chatRelay.ts"];
+const ENGLISH_ONLY = ["ui/studio/gallery/GalleryPanel.tsx", "ui/studio/gallery/presets.ts", "ui/studio/gallery/fullVideos.ts", "ui/studio/motion/ids.ts", "ui/studio/motion/hudFx.ts", "ui/studio/motion/screenFx.ts", "ui/studio/motion/modelFx.ts", "ui/studio/motion/storyFx.ts", "ui/studio/motion/worldFx.ts", "ui/studio/motion/introFx.ts", "ui/stream/StreamApp.tsx", "ui/stream/parts.tsx", "ui/stream/promo.tsx", "ui/stream/chat.tsx", "domain/stream.ts", "domain/streamChat.ts", "ui/stream/chatplay.tsx", "ui/stream/chatEnd.tsx", "ui/stream/chatGame.ts", "domain/chatPlay.ts", "app/chatRelay.ts"];
 /** Single German words that are stored ids: they are shown through t() where they are shown at all. */
 const ID_WORDS = /^(pos|ich|lang|hoch|mittel|niedrig|klar|deutlich|knapp|Strategie|Taktik|Psychologie|Zeit|Wertung|Ergebnisse|vereinsniveau|szene|stil|holz|schiefer|entwicklung|blick|ergebnisse|verlauf|gewohnheiten|duelle|liga|rekorde|rangliste|saison|einladung|alle|spieler|heute|fortschritt|daten|impressum|der|die|puls|richtung|ziele)$/;
 
