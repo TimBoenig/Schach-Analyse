@@ -35,6 +35,14 @@ describe("landing showreel", () => {
       expect(frames[0].label).toBeNull();
       expect(frames[0].badge).toBeUndefined();
       expect(frames.slice(1).every((f) => f.last && f.label)).toBe(true);
+      // Game clips number their moves from the clip's start position.
+      const g = new Chess(scene.fen);
+      for (const san of scene.prelude) g.move(san);
+      scene.beats.forEach((b, i) => {
+        const ply = g.history().length + 1;
+        g.move(b.san);
+        if (scene.kind !== "puzzle") expect(frames[i + 1].label?.split(" ")[0]).toBe(ply % 2 ? `${(ply + 1) / 2}.` : `${ply / 2}...`);
+      });
     }
     // The show covers the kinds the page promises: brilliant, best and blunder.
     const badges = new Set(SCENES.flatMap((s) => s.beats.map((b) => b.badge)));

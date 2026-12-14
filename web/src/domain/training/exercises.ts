@@ -131,6 +131,8 @@ export interface PuzzleExercise extends Base {
   date: string;
   /** Kind of mistake made in the game here (hung piece, allowed fork, ...), for pattern drills. */
   motif?: ErrorMotif | null;
+  /** The move was played in time trouble (first in the clock drill). */
+  time_trouble?: boolean;
   /** Lichess puzzles: the position before and the opponent move that leads into the puzzle. */
   intro?: { fen: string; uci: string };
 }
@@ -291,6 +293,7 @@ function puzzle(f: GameFeatures, m: MoveEvent): PuzzleExercise | null {
     opponent: f.rec.opp_name,
     date: f.date,
     motif: m.motif,
+    ...(m.in_time_trouble ? { time_trouble: true } : {}),
   };
 }
 

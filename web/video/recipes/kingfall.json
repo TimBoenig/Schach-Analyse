@@ -1,0 +1,69 @@
+{
+  "about": "Four checkmates in a row, each king falls another way (kingfall with mate glass/lightning/abyss/crown/timestop/meteor/slice/ash), then the address; no text. Every seed rolls other mates. --set look=fire|ice|space|retro|...",
+  "words": {
+    "look": "night"
+  },
+  "grain": true,
+  "seconds": 11,
+  "beats": [
+    {
+      "pick": [
+        {
+          "shot": "kingfall",
+          "mate": "glass",
+          "look": "{look}",
+          "seconds": 2.2
+        },
+        {
+          "shot": "kingfall",
+          "mate": "lightning",
+          "look": "{look}",
+          "seconds": 2.2
+        },
+        {
+          "shot": "kingfall",
+          "mate": "abyss",
+          "look": "{look}",
+          "seconds": 2.2
+        },
+        {
+          "shot": "kingfall",
+          "mate": "crown",
+          "look": "{look}",
+          "seconds": 2.2
+        },
+        {
+          "shot": "kingfall",
+          "mate": "timestop",
+          "look": "{look}",
+          "seconds": 2.2
+        },
+        {
+          "shot": "kingfall",
+          "mate": "meteor",
+          "look": "{look}",
+          "seconds": 2.2
+        },
+        {
+          "shot": "kingfall",
+          "mate": "slice",
+          "look": "{look}",
+          "seconds": 2.2
+        },
+        {
+          "shot": "kingfall",
+          "mate": "ash",
+          "look": "{look}",
+          "seconds": 2.2
+        }
+      ],
+      "take": 4
+    },
+    {
+      "shot": "portal",
+      "text": "endgameking.com",
+      "seconds": 1.8,
+      "offset": 1.9
+    }
+  ]
+}

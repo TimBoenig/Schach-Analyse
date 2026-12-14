@@ -44,7 +44,8 @@ export function Typed({ text }: { text: string }) {
   }, [text]);
   const shown = Math.min(n, text.length);
   return (
-    <span class="typed" aria-label={text}>
+    <span class="typed">
+      <span class="sr-only">{text}</span>
       <span aria-hidden="true">{text.slice(0, shown)}</span>
       {shown < text.length && (
         <span class="typed-rest" aria-hidden="true">
@@ -193,7 +194,7 @@ export function Stage({
             ))}
           </ol>
         )}
-        <button class="stage-close" onClick={onClose}>
+        <button class="stage-close" onClick={onClose} aria-label={closeLabel}>
           <span>{closeLabel}</span>
           <IconClose />
         </button>

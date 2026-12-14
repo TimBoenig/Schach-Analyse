@@ -24,7 +24,6 @@ import { StreamApp, type PromoTest } from "./StreamApp";
 import { ChatPlaySetup } from "./ChatPlaySetup";
 import { sampleAlert } from "./chat";
 import type { AlertKind, StreamAlert } from "../../domain/streamChat";
-import "../styles.css";
 import "./stream.css";
 
 const KEY = "schach.stream.config";

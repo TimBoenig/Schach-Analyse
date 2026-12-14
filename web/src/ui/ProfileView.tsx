@@ -1,7 +1,7 @@
 // Statistik, Überblick part: who the player is. One summary on top, the skills
 // in one table and what the games show beyond numbers.
 import { type PlayerProfile, sourceName } from "../domain/profile";
-import { skillCategory } from "./home/Focus";
+import { skillCategory } from "../domain/profile";
 import { LucenaNote } from "./LucenaNote";
 import { trSpeed } from "../domain/i18n";
 import { Foot } from "./kit";

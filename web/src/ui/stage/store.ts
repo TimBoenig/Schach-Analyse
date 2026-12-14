@@ -191,3 +191,16 @@ export function resetSeen(store: SeenStore | null = storage(), session: SeenStor
   autoUsedHere = false;
   seenListeners.forEach((l) => l([]));
 }
+
+/**
+ * Start link from the static search pages (`/?site=chesscom&name=…`, a plain
+ * GET form): the prefill for Lucena's walk, or null when absent or not a
+ * plausible public username (both sites allow letters, digits, _ and -).
+ */
+export function startLink(search: string): Show["prefill"] | null {
+  const q = new URLSearchParams(search);
+  const site = q.get("site");
+  const name = (q.get("name") ?? "").trim();
+  if ((site !== "chesscom" && site !== "lichess") || !/^[A-Za-z0-9_-]{2,30}$/.test(name)) return null;
+  return { site, name };
+}

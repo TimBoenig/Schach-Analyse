@@ -1,0 +1,10 @@
+/* The front door's stylesheets: app.css with only the Nova files the landing page uses. Its rules
+   are copies of rules in app.css, so adding app.css after it changes nothing (styleSheets.ts never
+   adds them the other way round). */
+@import "./styles.css";
+@import "./design.css";
+@import "./arena.css";
+@import "./mobile.css";
+@import "./signal.css";
+@import "./landing.css";
+@import "./nova/landing.css";

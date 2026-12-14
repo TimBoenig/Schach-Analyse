@@ -121,9 +121,9 @@ export function buildFrames(scene: Scene): Frame[] {
   for (const san of scene.prelude) game.move(san);
   const frames: Frame[] = [{ fen: game.fen(), last: null, label: null, say: scene.intro, mood: "happy", ms: MS_INTRO }];
   scene.beats.forEach((b, i) => {
-    const before = game.history().length;
+    // Not game.history(): it replays every move with full legality checks, the hero's biggest first-render cost.
+    const ply = scene.prelude.length + i + 1;
     const m = game.move(b.san);
-    const ply = before + 1;
     const number = ply % 2 === 1 ? `${(ply + 1) / 2}.` : `${ply / 2}...`;
     const prev = frames[frames.length - 1];
     const loud = Boolean(b.say);

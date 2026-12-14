@@ -70,3 +70,25 @@ export function newErrors(pool: Exercise[], progress: ProgressMap, today: string
     .sort(newestFirst)
     .slice(0, n);
 }
+
+export type DeckGroup = "due" | "fresh" | "learning" | "mastered";
+export const DECK_GROUPS: DeckGroup[] = ["due", "fresh", "learning", "mastered"];
+
+/**
+ * Every card of the deck by where it stands, each group in the order worth
+ * practising: due ones oldest due date first, new ones newest game first,
+ * learning ones by their next date, sitting ones last practised first.
+ */
+export function deckGroups(pool: Exercise[], progress: ProgressMap, today: string): Record<DeckGroup, PuzzleExercise[]> {
+  const out: Record<DeckGroup, PuzzleExercise[]> = { due: [], fresh: [], learning: [], mastered: [] };
+  for (const e of pool.filter(isOwnError)) {
+    const p = progress[e.id];
+    out[!p?.attempts ? "fresh" : isMastered(p) ? "mastered" : isDue(p, today) ? "due" : "learning"].push(e);
+  }
+  const by = (k: "due" | "last", dir = 1) => (a: PuzzleExercise, b: PuzzleExercise) => dir * progress[a.id][k].localeCompare(progress[b.id][k]);
+  out.due.sort(by("due"));
+  out.fresh.sort(newestFirst);
+  out.learning.sort(by("due"));
+  out.mastered.sort(by("last", -1));
+  return out;
+}

@@ -13,10 +13,11 @@ import { StudioRoute } from "./studio/StudioRoute";
 import { AdminRoute } from "./admin/AdminRoute";
 import { startSeenSync } from "./stage/seenSync";
 import { ChatHost } from "./chat/Host";
-import { currentShow, markSeen, onSeenChange, openStage, takeAuto, wasSeen } from "./stage/store";
+import { currentShow, markSeen, onSeenChange, openStage, startLink, takeAuto, wasSeen } from "./stage/store";
 import { dropHidden, type Kept, type Slot, slotOf } from "./keptPages";
 import { lazyView, preloadViews, subscribeLater } from "./lazyView";
 import { useRoute, navigate, type Route } from "./router";
+import { appStylesReady, loadAppStyles } from "./styleSheets";
 import { t } from "../i18n";
 import type { StoredGame } from "../domain/types";
 import { track } from "../app/siteStats";
@@ -133,6 +134,9 @@ function go(view: Route["view"]): void {
   navigate({ view } as Route);
 }
 
+/** A device that has never seen the app opens on the front door (the landing page) at "/". */
+export const opensOnFrontDoor = (r: Route): boolean => r.view === "home" && !wasSeen("onboarding") && !wasSeen("landing");
+
 export function App() {
   const route = useRoute();
   const [analysing, setAnalysing] = useState(false);
@@ -140,7 +144,7 @@ export function App() {
   // A device that has never seen the app opens on the front door (the landing
   // page) at "/", so a new visitor sees the product before any setup. Decided
   // from localStorage at once, so the app never flashes first.
-  const [frontDoor, setFrontDoor] = useState(() => route.view === "home" && !wasSeen("onboarding") && !wasSeen("landing"));
+  const [frontDoor, setFrontDoor] = useState(() => opensOnFrontDoor(route));
   useEffect(() => onSeenChange((seen) => seen.includes("landing") && setFrontDoor(false)), []);
   useBackgroundSync();
   const [kept, setKept] = useState<Kept>({});
@@ -170,7 +174,9 @@ export function App() {
   // Anonymous visitor count (no id, no cookie; see app/siteStats.ts).
   useEffect(() => track("visit"), []);
   // Which areas get used (once per area and page load); not the front door or the hidden admin pages.
-  const shellArea = ["studio", "stream", "admin", "landing"].includes(route.view) || (frontDoor && route.view === "home") ? null : areaOf(route).id;
+  const onLanding = route.view === "landing" || (frontDoor && route.view === "home");
+  const [, setStyled] = useState(false);
+  const shellArea = ["studio", "stream", "admin"].includes(route.view) || onLanding ? null : areaOf(route).id;
   useEffect(() => shellArea ? track(`area-${shellArea}`) : undefined, [shellArea]);
   // Fetch the other pages quietly once the first screen is up.
   useEffect(() => preloadViews(), []);
@@ -229,6 +235,15 @@ export function App() {
   // What Lucena already explained follows the account to every device.
   useEffect(() => startSeenSync(), []);
 
+  // A start link from a static search page opens the walk already fetching that name.
+  useEffect(() => {
+    const prefill = startLink(location.search);
+    if (!prefill) return;
+    history.replaceState(null, "", `${location.pathname}${location.hash}`);
+    markSeen("landing");
+    openStage({ kind: "onboarding", prefill });
+  }, []);
+
   // Lucena's guided start (who she is, the first import, a walk through the
   // areas). Behind the front door it waits for its button; a device that
   // skipped the front door gets it once by itself; anyone who already has
@@ -251,6 +266,12 @@ export function App() {
       alive = false;
     };
   }, []);
+
+  // Leaving the front door: the shell waits for the full CSS (normally preloaded by then).
+  if (!onLanding && !appStylesReady()) {
+    void loadAppStyles().then(() => setStyled(true));
+    return null;
+  }
 
   // The hidden video studio fills the whole window, like the landing page.
   if (route.view === "studio")
@@ -277,7 +298,7 @@ export function App() {
     );
 
   // The social-media landing page stands alone, without sidebar or tab bar.
-  if (route.view === "landing" || (frontDoor && route.view === "home"))
+  if (onLanding)
     return (
       <ErrorBoundary area={t("Die Startseite")}>
         <LandingView />

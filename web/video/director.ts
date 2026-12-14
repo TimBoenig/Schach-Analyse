@@ -1,7 +1,7 @@
 // Video director for scripts/video.py (not part of the app). A video is a JSON plan (video/plans/*.json): shots of fixed
 // length with hard cuts between them. A shot is any studio motion style (the main text in "a; b; c" parts) or one of the
 // shots below. The duel shots play two giants "a" and "b": 3D pieces, or the plan's own pictures. The page paints one frame per call, so the same plan always gives the same frames.
-import type { PieceSymbol } from "chess.js";
+import { Chess, type Move, type PieceSymbol } from "chess.js";
 
 import { analyzeBeats } from "../src/ui/studio/beatDetect";
 import { rgba } from "../src/ui/studio/draw2d";
@@ -17,6 +17,8 @@ import { ELEMENTS, hitsOf, parseTrail, REACH, STEP, withSpeed, type Body } from 
 
 import { arrivalShots } from "./arrivals";
 import { MASSES } from "./masses";
+
+import { mateShots } from "./mates";
 
 export interface PlanShot {
   shot: string;
@@ -36,8 +38,14 @@ export interface PlanShot {
   hero?: string;
   /** Library shots: how many pieces the crowd has. */
   count?: number;
+  /** Shot game: a real game as SAN moves from the start ("e4 e5 Nf3 ..."). */
+  pgn?: string;
+  /** Shot game: the plies it plays, [from, to) counted from the start; negative numbers count from the end ([-1] = the last move). */
+  play?: number[];
   /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
   fx?: string;
+  /** Shot "kingfall": how the king falls: "glass", "lightning", "abyss", "crown", "timestop", "meteor", "slice", "ash" (web/video/mates.ts). */
+  mate?: string;
   /** Shot "enter": how the piece arrives: "meteor", "inferno", "smoke", "teleport", "lightning", "rift", "assemble", "titan" (see web/video/arrivals.ts). */
   enter?: string;
   /** Shot "promote": how the pawn changes: "pillar", "burst", "spin", "forge", "ascend", "titan". */
@@ -1880,98 +1888,634 @@ function cones(hy: number, up: number, n: number, col: string, a: number) {
   }
   ctx.restore();
 }
+/** A soft cloud of five overlapping puffs, `w` wide; `lit` paints a glowing underside (light from below). */
+function cloud(x: number, y: number, w: number, h: number, col: string, seed: number, lit?: string) {
+  const puffs = (dy: number, sh: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const u = i / 4;
+      const cx = x + (u - 0.5) * w * 0.8;
+      const cy = y + dy - h * 0.35 * Math.sin(u * Math.PI) * (0.5 + rnd(i, seed));
+      const rx = w * (0.18 + 0.1 * rnd(i, seed + 1));
+      ctx.moveTo(cx + rx, cy);
+      ctx.ellipse(cx, cy, rx, h * sh * (0.6 + 0.4 * Math.sin(u * Math.PI)), 0, 0, TAU);
+    }
+    ctx.fill();
+  };
+  if (lit) {
+    ctx.fillStyle = lit;
+    puffs(h * 0.12, 0.5);
+  }
+  ctx.fillStyle = col;
+  puffs(0, 0.5);
+}
+/** A lightning bolt from (x, y0) down to y1 with two side branches, plus the flash it throws on the sky; k fades it. */
+function bolt(x: number, y0: number, y1: number, seed: number, k: number) {
+  if (k <= 0) return;
+  glow(x, y0 + (y1 - y0) * 0.3, 700, "rgba(220,225,255,0.5)", k);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const path = (sx: number, sy: number, ey: number, s: number, steps: number) => {
+    const pts: [number, number][] = [[sx, sy]];
+    for (let i = 1; i <= steps; i++) pts.push([pts[i - 1][0] + (rnd(i, s) - 0.5) * 90, sy + ((ey - sy) * i) / steps]);
+    return pts;
+  };
+  const main = path(x, y0, y1, seed, 12);
+  const all = [main, path(...main[4], y0 + (y1 - y0) * 0.65, seed + 9, 6), path(...main[7], y0 + (y1 - y0) * 0.9, seed + 17, 5)];
+  for (const [lw, a] of [[22, 0.18], [8, 0.5], [3, 1]]) {
+    ctx.strokeStyle = lw === 3 ? "#ffffff" : "#b9c6ff";
+    ctx.globalAlpha = a * k;
+    ctx.lineWidth = lw;
+    for (const pts of all) {
+      ctx.beginPath();
+      for (const [px, py] of pts) ctx.lineTo(px, py);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+/** Strength of a world's lightning at the clock: a flash of 0.25 s now and then (every `period` s, some skipped). */
+const flash = (period: number, seed: number) => {
+  const n = Math.floor(clock / period);
+  const u = clock - n * period;
+  return rnd(n, seed) > 0.35 && u < 0.25 ? (1 - u / 0.25) * (u < 0.06 || u > 0.1 ? 1 : 0.4) : 0;
+};
+/** A flock of birds, flapping, flying right across the sky. */
+function birds(x: number, y: number, n: number, col: string) {
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  for (let i = 0; i < n; i++) {
+    const bx = wrap(x + i * 46 - Math.abs(i - n / 2) * 10);
+    const by = y + Math.abs(i - n / 2) * 26 + 6 * Math.sin(clock * 2 + i);
+    const f = 10 * Math.sin(clock * 9 + i * 1.3);
+    ctx.beginPath();
+    ctx.moveTo(bx - 18, by - f);
+    ctx.quadraticCurveTo(bx - 8, by - 6, bx, by);
+    ctx.quadraticCurveTo(bx + 8, by - 6, bx + 18, by - f);
+    ctx.stroke();
+  }
+}
+/** Sharp mountain peaks; `cap` paints their snowy tops. */
+function peaks(px: number, hy: number, tall: number, seed: number, col: string, cap?: string) {
+  const top = (x: number) => {
+    const u = (x - px) / W;
+    const tri = (v: number) => 1 - 2 * Math.abs(v - Math.floor(v) - 0.5);
+    return hy - tall * (0.25 + 0.55 * tri(u * 2.2 + seed * 0.37) ** 1.4 + 0.2 * tri(u * 6.1 + seed) ** 2);
+  };
+  // The rock line sinks below the ridge only where it is high, so snow stays on the tops.
+  const fill = (snow: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-W, hy + 2);
+    for (let x = -W; x <= W; x += 18) {
+      const y = top(x);
+      ctx.lineTo(x, y + snow * tall * 0.3 * clamp(((hy - y) / tall - 0.5) / 0.5));
+    }
+    ctx.lineTo(W, hy + 2);
+    ctx.fill();
+  };
+  if (cap) fill(0, cap);
+  fill(cap ? 1 : 0, col);
+}
+/** A row of tower blocks along the horizon with windows lit at random; `sign` puts blinking neon strips on some. */
+function skyline(px: number, hy: number, n: number, seed: number, tall: number, col: string, win: string, lit: number, sign?: string[]) {
+  for (let i = 0; i < n; i++) {
+    const x = wrap((rnd(i, seed) - 0.5) * W * 1.8 + px);
+    const h = tall * (0.25 + 0.75 * rnd(i, seed + 1) ** 2);
+    const w = 40 + 60 * rnd(i, seed + 2);
+    ctx.fillStyle = col;
+    ctx.fillRect(x, hy - h, w, h + 2);
+    if (rnd(i, seed + 3) > 0.6) {
+      ctx.fillRect(x + w / 2 - 2, hy - h - 70, 4, 70);
+      glow(x + w / 2, hy - h - 70, 18, "#ff3b3b", 0.4 + 0.6 * Math.max(0, Math.sin(clock * 4 + i)));
+    }
+    ctx.fillStyle = win;
+    for (let j = 0; j < h / 30 - 1; j++) for (let k = 0; k < 3; k++) {
+      ctx.globalAlpha = rnd(i * 97 + j * 7 + k, seed + 4 + Math.floor(clock * 0.8 + rnd(i + j, seed + 5))) > 0.55 ? lit : lit * 0.08;
+      ctx.fillRect(x + 7 + (k * (w - 14)) / 3, hy - h + 10 + j * 30, (w - 14) / 3 - 4, 12);
+    }
+    ctx.globalAlpha = 1;
+    if (sign && rnd(i, seed + 6) > 0.7) {
+      const c = sign[i % sign.length];
+      const on = rnd(Math.floor(clock * 7), i + seed) > 0.08 ? 1 : 0.2;
+      ctx.fillStyle = c;
+      ctx.globalAlpha = on;
+      ctx.fillRect(x + w * 0.15, hy - h * 0.85, 9, h * 0.45);
+      ctx.globalAlpha = 1;
+      glow(x + w * 0.15 + 4, hy - h * 0.62, h * 0.35, c, 0.35 * on);
+    }
+  }
+}
+/** Thin rain streaks falling over the backdrop. */
+function rain(hy: number, col: string, n: number) {
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = (rnd(i, 271) - 0.5) * W * 1.2;
+    const y = hy - H + ((rnd(i, 272) * H + clock * (1400 + 600 * rnd(i, 273))) % H);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 14, y + 60);
+  }
+  ctx.stroke();
+}
+/** A band of mist lying on the horizon. */
+function mist(hy: number, col: string, tall: number) {
+  const g = ctx.createLinearGradient(0, hy - tall, 0, hy);
+  g.addColorStop(0, rgba(col, 0));
+  g.addColorStop(1, rgba(col, 0.45));
+  ctx.fillStyle = g;
+  ctx.fillRect(-W, hy - tall, W * 2, tall);
+}
+/** A shooting star every 1.3 s. */
+function shootingStar(hy: number) {
+  const n = Math.floor(clock / 1.3);
+  const u = (clock / 1.3) % 1;
+  if (u > 0.45) return;
+  const x = (rnd(n, 251) - 0.5) * W + 900 * u;
+  const y = hy - 300 - 900 * rnd(n, 252) + 500 * u;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createLinearGradient(x - 260, y - 144, x, y);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(1, "rgba(255,255,255,0.9)");
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(x - 260, y - 144);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.restore();
+  glow(x, y, 26, "#ffffff");
+}
+/** A soft cloud of smoke or mist (painted normally, not as light). */
+function puff(x: number, y: number, r: number, col: string, a: number) {
+  if (r <= 0 || a <= 0) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(col, a));
+  g.addColorStop(1, rgba(col, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+/** Smoke rising from (x, y): n puffs climbing `rise` pixels, growing and fading. */
+function smoke(x: number, y: number, n: number, rise: number, col: string, a: number, seed: number) {
+  for (let i = 0; i < n; i++) {
+    const u = (clock * 0.25 + i / n + rnd(seed, 271)) % 1;
+    puff(x + 60 * u * Math.sin(clock * 0.8 + i * 2 + seed), y - rise * u, 20 + rise * 0.22 * u, col, a * (1 - u) * clamp(u * 6));
+  }
+}
+/** Paints `paint` lying flat on the ground at world (x, z), in world units (1 = one square). False when out of sight. */
+function onGround(cam: Cam, x: number, z: number, paint: () => void) {
+  const p = project(cam, x, 0, z);
+  const a = project(cam, x + 1, 0, z);
+  const b = project(cam, x, 0, z + 1);
+  // Right under the lens the flat approximation tears: leave those out.
+  if (!p || !a || !b || p.d < 1.5) return false;
+  ctx.save();
+  ctx.transform(a.x - p.x, a.y - p.y, b.x - p.x, b.y - p.y, p.x, p.y);
+  paint();
+  ctx.restore();
+  return true;
+}
+/** Things scattered over the ground around the camera that stay put in the world while it moves: (index, x, z) for each. */
+function scatter(cam: Cam, n: number, salt: number, each: (i: number, x: number, z: number) => void) {
+  const m = (v: number) => ((v % 16) + 16) % 16;
+  for (let i = 0; i < n; i++) each(i, cam.x - 8 + m(rnd(i, salt) * 16 - cam.x + 8), cam.z - 8 + m(rnd(i + 977, salt * 3 + 7) * 16 - cam.z + 8));
+}
+/** Santa's sleigh with four reindeer, as a dark shape (x = front, facing right). */
+function sleigh(x: number, y: number, k: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = "#081129";
+  ctx.strokeStyle = "#081129";
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i++) {
+    const dx = -i * 46;
+    const hop = 6 * Math.sin(clock * 9 + i);
+    ctx.beginPath();
+    ctx.ellipse(dx, hop, 20, 8, -0.1, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(dx + 16, hop - 4);
+    ctx.lineTo(dx + 26, hop - 18);
+    ctx.lineTo(dx + 22, hop - 26);
+    ctx.moveTo(dx + 24, hop - 20);
+    ctx.lineTo(dx + 32, hop - 28);
+    for (const lg of [-12, 12]) {
+      ctx.moveTo(dx + lg, hop + 4);
+      ctx.lineTo(dx + lg + 8 * Math.sin(clock * 12 + i + lg), hop + 20);
+    }
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-150, 0);
+  ctx.lineTo(-200, 8);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-200, -6);
+  ctx.lineTo(-270, -6);
+  ctx.lineTo(-282, -34);
+  ctx.lineTo(-262, -30);
+  ctx.lineTo(-252, 6);
+  ctx.lineTo(-200, 10);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-290, 18);
+  ctx.quadraticCurveTo(-240, 26, -190, 14);
+  ctx.stroke();
+  ctx.restore();
+  glow(x + 34 * k, y - 22 * k, 26 * k, "#ff3b3b", 0.6 + 0.4 * Math.sin(clock * 6));
+}
+/** A stepped jungle temple with a lit door and two torches. */
+function temple(x: number, base: number, wide: number) {
+  for (let s = 0; s < 5; s++) {
+    const w = wide * (1 - s * 0.17);
+    const h = wide * 0.13;
+    ctx.fillStyle = s % 2 ? "#0c3220" : "#103a25";
+    ctx.fillRect(x - w / 2, base - h * (s + 1), w, h + 1);
+    ctx.fillStyle = "rgba(120,190,90,0.35)";
+    ctx.fillRect(x - w / 2, base - h * (s + 1), w, 5);
+  }
+  const top = base - wide * 0.13 * 5;
+  ctx.fillStyle = "#092818";
+  ctx.fillRect(x - wide * 0.12, top - wide * 0.16, wide * 0.24, wide * 0.16);
+  const fl = 0.75 + 0.25 * Math.sin(clock * 11) * Math.sin(clock * 7.3);
+  ctx.fillStyle = `rgba(255,190,90,${0.7 * fl})`;
+  ctx.fillRect(x - wide * 0.05, top - wide * 0.12, wide * 0.1, wide * 0.12);
+  for (const sd of [-1, 1]) glow(x + sd * wide * 0.2, top - wide * 0.05, wide * 0.18 * fl, "rgba(255,160,60,0.9)");
+  glow(x, top - wide * 0.06, wide * 0.4, "rgba(255,190,90,0.35)", fl);
+}
+/** A palm tree as a dark shape on the horizon. */
+function palm(x: number, base: number, tall: number, lean: number, col: string) {
+  const tx = x + lean * tall;
+  const ty = base - tall;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = tall * 0.045;
+  ctx.beginPath();
+  ctx.moveTo(x, base);
+  ctx.quadraticCurveTo(x + lean * tall * 0.2, base - tall * 0.6, tx, ty);
+  ctx.stroke();
+  const sway = 0.06 * Math.sin(clock * 1.4 + x);
+  for (let i = 0; i < 8; i++) {
+    const a = -Math.PI / 2 + (i - 3.5) * 0.42 + sway;
+    const len = tall * (0.26 + 0.06 * Math.cos(i * 2.3));
+    leaf(tx, ty, len, a, len * 0.12, col);
+    const ex = tx + Math.cos(a) * len * 0.95;
+    const ey = ty + Math.sin(a) * len * 0.95;
+    leaf(ex, ey, len * 0.8, a + Math.sign(Math.cos(a) || 1) * 0.9, len * 0.1, col);
+  }
+}
 /** What stands and moves behind the board of each world, on top of its own backdrop. */
 const ALIVE: Record<string, (px: number, hy: number) => void> = {
+  // A cratered moon with clouds drifting over it, a castle with flickering windows on the hills, mist in the valley.
   night: (px, hy) => {
-    stars(150, px, hy - H, hy - 60);
+    stars(220, px, hy - H, hy - 60);
     const x = wrap(270 + px * 0.2);
-    glow(x, hy - 760, 420, "rgba(190,205,255,0.35)");
-    ctx.fillStyle = "#e9edf7";
+    const y = hy - 760;
+    glow(x, y, 560, "rgba(170,190,255,0.32)");
+    glow(x, y, 200, "rgba(220,230,255,0.45)");
+    const disc = ctx.createRadialGradient(x - 26, y - 26, 10, x, y, 80);
+    disc.addColorStop(0, "#fbfcff");
+    disc.addColorStop(1, "#b6bfd4");
+    ctx.fillStyle = disc;
     ctx.beginPath();
-    ctx.arc(x, hy - 760, 74, 0, TAU);
+    ctx.arc(x, y, 80, 0, TAU);
     ctx.fill();
-    ridge(px * 0.25, hy, 210, 1, "#0b0b12");
+    ctx.fillStyle = "rgba(110,120,150,0.35)";
+    for (const [dx, dy, r] of [[-28, -14, 16], [20, 18, 22], [26, -30, 9], [-12, 34, 10], [-40, 20, 7]]) {
+      ctx.beginPath();
+      ctx.arc(x + dx, y + dy, r, 0, TAU);
+      ctx.fill();
+    }
+    for (let i = 0; i < 4; i++) cloud(wrap(x - 600 + i * 420 + clock * (18 + 8 * i)), y - 140 + i * 110, 520, 90, "rgba(12,14,28,0.88)", 280 + i, "rgba(150,165,215,0.3)");
+    ridge(px * 0.15, hy, 300, 3, "#151726");
+    const cx = wrap(-260 + px * 0.3);
+    ctx.fillStyle = "#0b0b12";
+    ctx.beginPath();
+    ctx.moveTo(cx - 260, hy);
+    ctx.quadraticCurveTo(cx, hy - 320, cx + 260, hy);
+    ctx.fill();
+    for (const [dx, w, h] of [[-90, 50, 330], [-40, 100, 250], [60, 46, 380], [110, 60, 280]]) {
+      ctx.fillRect(cx + dx - w / 2, hy - 200 - h, w, h);
+      for (let k = 0; k < 3; k++) ctx.fillRect(cx + dx - w / 2 + k * (w / 2.5), hy - 222 - h, w / 5, 24);
+      ctx.beginPath();
+      ctx.moveTo(cx + dx - w / 2 - 8, hy - 200 - h);
+      ctx.lineTo(cx + dx, hy - 270 - h);
+      ctx.lineTo(cx + dx + w / 2 + 8, hy - 200 - h);
+      ctx.fill();
+    }
+    for (let i = 0; i < 7; i++) {
+      const on = 0.5 + 0.5 * Math.sin(clock * (2 + rnd(i, 291) * 3) + i);
+      ctx.fillStyle = `rgba(255,190,90,${0.5 + 0.5 * on})`;
+      const wx = cx - 110 + 230 * rnd(i, 292);
+      const wy = hy - 260 - 300 * rnd(i, 293);
+      ctx.fillRect(wx, wy, 9, 16);
+      glow(wx + 4, wy + 8, 30, "rgba(255,170,70,0.6)", on);
+    }
     ridge(px * 0.5, hy, 120, 4, "#050508");
+    mist(hy, "#8a95c8", 160);
   },
+  // A glowing sun with slow rays, clouds lit pink from below, flocks of birds, three ranges of hills fading into haze.
   dusk: (px, hy) => {
     const x = wrap(-120 + px * 0.15);
-    glow(x, hy - 150, 520, "rgba(255,190,110,0.7)");
-    ctx.fillStyle = "#ffe2b0";
-    ctx.beginPath();
-    ctx.arc(x, hy - 150, 120, 0, TAU);
-    ctx.fill();
-    for (let i = 0; i < 6; i++) {
-      ctx.save();
-      ctx.translate(wrap((rnd(i, 221) - 0.5) * W * 1.8 + px * 0.3 + clock * (6 + 8 * rnd(i, 222))), hy - 260 - 520 * rnd(i, 223));
-      ctx.scale(1, 0.12);
-      glow(0, 0, 380 + 260 * rnd(i, 224), "rgba(255,150,110,0.5)");
-      ctx.restore();
+    const y = hy - 170;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = "rgba(255,200,140,0.07)";
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + clock * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a - 0.06) * 1600, y + Math.sin(a - 0.06) * 1600);
+      ctx.lineTo(x + Math.cos(a + 0.06) * 1600, y + Math.sin(a + 0.06) * 1600);
+      ctx.fill();
     }
+    ctx.restore();
+    glow(x, y, 560, "rgba(255,190,110,0.7)");
+    const disc = ctx.createLinearGradient(0, y - 120, 0, y + 120);
+    disc.addColorStop(0, "#fff3c8");
+    disc.addColorStop(1, "#ff9a5a");
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(x, y, 120, 0, TAU);
+    ctx.fill();
+    for (let i = 0; i < 7; i++) {
+      const cy = hy - 300 - 620 * rnd(i, 223);
+      cloud(wrap((rnd(i, 221) - 0.5) * W * 1.8 + px * 0.3 + clock * (10 + 10 * rnd(i, 222))), cy, 420 + 300 * rnd(i, 224), 70 + 40 * rnd(i, 225), cy < hy - 600 ? "#4a1f5c" : "#7a3062", 230 + i, "rgba(255,150,100,0.85)");
+    }
+    birds(-W * 0.6 + ((clock * 70) % (W * 1.8)) + px * 0.4, hy - 720, 7, "#2a0e30");
+    birds(-W * 0.2 + ((clock * 50 + 400) % (W * 1.8)) + px * 0.4, hy - 520, 5, "#3a1640");
+    ridge(px * 0.12, hy, 300, 9, "#8a3c6a");
+    mist(hy - 120, "#ffb38a", 140);
     ridge(px * 0.25, hy, 230, 2, "#4a1d58");
     ridge(px * 0.5, hy, 130, 6, "#200c2e");
+    mist(hy, "#ff9a6a", 90);
   },
+  // Aurora in three colours over snow-capped peaks that glint, frost mist on the plain.
   ice: (px, hy) => {
-    stars(120, px, hy - H, hy - 200);
-    aurora(hy, ["#5cffc8", "#7fd6ff"]);
-    ridge(px * 0.25, hy, 300, 3, "#12406f");
+    stars(160, px, hy - H, hy - 200);
+    aurora(hy, ["#5cffc8", "#7fd6ff", "#b48cff"]);
+    peaks(px * 0.15, hy, 520, 2, "#2a5d8f", "#e8f6ff");
+    peaks(px * 0.3, hy, 340, 5, "#12406f", "#cfeaff");
+    for (let i = 0; i < 9; i++) {
+      const on = Math.max(0, Math.sin(clock * 2.2 + i * 2.7)) ** 6;
+      if (on < 0.05) continue;
+      const gx = wrap((rnd(i, 301) - 0.5) * W * 1.8 + px * 0.3);
+      const gy = hy - 160 - 160 * rnd(i, 302);
+      glow(gx, gy, 40, "#ffffff", on);
+      ctx.fillStyle = `rgba(255,255,255,${on})`;
+      ctx.fillRect(gx - 34 * on, gy - 1.5, 68 * on, 3);
+      ctx.fillRect(gx - 1.5, gy - 34 * on, 3, 68 * on);
+    }
     ridge(px * 0.5, hy, 150, 8, "#081f3c");
+    mist(hy, "#bfe6ff", 140);
   },
+  // An ash sky with lightning, an erupting volcano with lava running down, lava bombs, smoke, glowing pools.
   fire: (px, hy) => {
-    ridge(px * 0.25, hy, 320, 5, "#2c0906");
+    for (let i = 0; i < 5; i++) cloud(wrap((rnd(i, 311) - 0.5) * W * 1.8 + px * 0.2 + clock * 14), hy - 900 - 260 * rnd(i, 312), 700, 130, "rgba(30,6,5,0.9)", 310 + i, "rgba(255,80,20,0.45)");
     const x = wrap(180 + px * 0.25);
-    glow(x, hy - 300, 260 + 40 * Math.sin(clock * 5), "rgba(255,120,30,0.8)");
+    const k = flash(2.3, 313);
+    if (k) bolt(x - 260 + 520 * rnd(Math.floor(clock / 2.3), 314), hy - 1050, hy - 420, Math.floor(clock / 2.3), k);
+    ridge(px * 0.15, hy, 260, 7, "#3a0d08");
+    const top = hy - 430;
+    ctx.fillStyle = "#1e0605";
+    ctx.beginPath();
+    ctx.moveTo(x - 520, hy);
+    ctx.quadraticCurveTo(x - 140, top + 60, x - 70, top);
+    ctx.lineTo(x + 70, top);
+    ctx.quadraticCurveTo(x + 140, top + 60, x + 520, hy);
+    ctx.fill();
+    glow(x, top, 260 + 40 * Math.sin(clock * 5), "rgba(255,120,30,0.85)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round";
+    for (const [lw, col] of [[22, "rgba(255,80,20,0.35)"], [7, "#ffb347"]] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      for (let s = 0; s < 3; s++) {
+        ctx.beginPath();
+        ctx.moveTo(x - 40 + s * 40, top + 4);
+        for (let j = 1; j <= 8; j++) ctx.lineTo(x - 40 + s * 40 + (s - 1) * j * 38 + 16 * Math.sin(j * 1.7 + s), top + j * 50);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    for (let i = 0; i < 14; i++) {
+      const u = (clock * 0.5 + rnd(i, 315)) % 1;
+      const vx = (rnd(i, 316) - 0.5) * 700;
+      glow(x + vx * u, top - 900 * u + 1100 * u * u, 22, "#ffb347", 1 - u * 0.6);
+    }
     for (let i = 0; i < 5; i++) {
       const u = (clock * 0.12 + i / 5) % 1;
-      glow(x + 120 * u * Math.sin(i * 2 + clock), hy - 320 - 700 * u, 120 + 260 * u, "rgba(90,40,30,0.5)", 1 - u);
+      glow(x + 120 * u * Math.sin(i * 2 + clock), top - 20 - 700 * u, 120 + 260 * u, "rgba(90,40,30,0.5)", 1 - u);
     }
     ridge(px * 0.5, hy, 140, 9, "#120303");
     for (let i = 0; i < 9; i++) glow(wrap((rnd(i, 231) - 0.5) * W * 1.8 + px * 0.5), hy - 8, 60 + 50 * rnd(i, 232), "rgba(255,90,20,0.8)", 0.4 + 0.6 * Math.abs(Math.sin(clock * 2 + i)));
+    mist(hy, "#ff5a1e", 120);
   },
+  // Two layers of city with blinking antennas and flickering neon signs, flying traffic, rain.
   neon: (px, hy) => {
     cones(hy, 0, 4, LIME, 0.05);
-    for (let i = 0; i < 34; i++) {
-      const x = wrap((rnd(i, 241) - 0.5) * W * 1.8 + px * 0.4);
-      const tall = 90 + 380 * rnd(i, 242) ** 2;
-      const wide = 50 + 60 * rnd(i, 243);
-      ctx.fillStyle = "#040804";
-      ctx.fillRect(x, hy - tall, wide, tall + 2);
-      ctx.fillStyle = LIME;
-      for (let j = 0; j < tall / 34 - 1; j++) for (let k = 0; k < 3; k++) {
-        ctx.globalAlpha = rnd(i * 97 + j * 7 + k, 244 + Math.floor(clock * 0.8 + rnd(i + j, 245))) > 0.55 ? 0.75 : 0.06;
-        ctx.fillRect(x + 8 + (k * (wide - 16)) / 3, hy - tall + 12 + j * 34, (wide - 16) / 3 - 5, 14);
-      }
-      ctx.globalAlpha = 1;
+    rain(hy, "rgba(198,255,61,0.12)", 70);
+    skyline(px * 0.2, hy, 40, 321, 620, "#071009", LIME, 0.3);
+    for (let lane = 0; lane < 3; lane++) for (let i = 0; i < 4; i++) {
+      const dir = lane % 2 ? -1 : 1;
+      const cx = wrap((rnd(i + lane * 9, 322) - 0.5) * W * 1.8 + dir * clock * (260 + 80 * lane) + px * 0.3);
+      const cy = hy - 520 - lane * 150;
+      ctx.fillStyle = dir > 0 ? "#ffffff" : "#ff3b5c";
+      ctx.fillRect(cx - 30, cy, 60, 5);
+      glow(cx + dir * 30, cy + 2, 40, dir > 0 ? "#e8fffb" : "#ff3b5c", 0.8);
     }
+    skyline(px * 0.4, hy, 30, 241, 470, "#030603", LIME, 0.75, [LIME, "#ff3df0", "#3dfcff"]);
+    mist(hy, LIME, 120);
   },
+  // Film noir: a storm with rolling grey clouds and lightning, a moon behind them, gothic spires, rain.
   mono: (px, hy) => {
+    glow(wrap(-200 + px * 0.2), hy - 900, 380, "rgba(255,255,255,0.35)");
+    for (let i = 0; i < 6; i++) cloud(wrap((rnd(i, 331) - 0.5) * W * 1.8 + px * 0.2 + clock * (20 + 12 * rnd(i, 332))), hy - 700 - 420 * rnd(i, 333), 640, 120, i % 2 ? "#2a2a30" : "#1a1a1f", 330 + i, "rgba(200,200,210,0.25)");
     cones(hy, H * 0.9, 5, "#ffffff", 0.05);
+    const k = flash(2.7, 334);
+    if (k) bolt((rnd(Math.floor(clock / 2.7), 335) - 0.5) * W * 0.9, hy - 1100, hy - 260, Math.floor(clock / 2.7) + 5, k);
     ridge(px * 0.25, hy, 240, 7, "#232328");
+    ctx.fillStyle = "#0e0e11";
+    for (let i = 0; i < 9; i++) {
+      const sx = wrap((rnd(i, 336) - 0.5) * W * 1.8 + px * 0.35);
+      const h = 160 + 240 * rnd(i, 337);
+      const w = 36 + 40 * rnd(i, 338);
+      ctx.fillRect(sx - w / 2, hy - h, w, h);
+      ctx.beginPath();
+      ctx.moveTo(sx - w / 2 - 6, hy - h);
+      ctx.lineTo(sx, hy - h - 120 - 80 * rnd(i, 339));
+      ctx.lineTo(sx + w / 2 + 6, hy - h);
+      ctx.fill();
+      if (rnd(i, 340) > 0.5) {
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.fillRect(sx - 4, hy - h + 30, 8, 18);
+        ctx.fillStyle = "#0e0e11";
+      }
+    }
     ridge(px * 0.5, hy, 130, 2, "#0c0c0f");
+    rain(hy, "rgba(255,255,255,0.13)", 80);
+    mist(hy, "#9a9aa4", 140);
   },
-  // A shooting star every 1.3 s.
-  space: (_px, hy) => {
-    const n = Math.floor(clock / 1.3);
-    const u = (clock / 1.3) % 1;
-    if (u > 0.45) return;
-    const x = (rnd(n, 251) - 0.5) * W + 900 * u;
-    const y = hy - 300 - 900 * rnd(n, 252) + 500 * u;
+  // A turning spiral galaxy, flaring bright stars, a comet, an asteroid belt drifting past, shooting stars.
+  space: (px, hy) => {
+    const gx = wrap(-300 + px * 0.2);
+    const gy = hy - 1150;
+    glow(gx, gy, 260, "rgba(255,220,180,0.45)");
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    const g = ctx.createLinearGradient(x - 260, y - 144, x, y);
-    g.addColorStop(0, "rgba(255,255,255,0)");
-    g.addColorStop(1, "rgba(255,255,255,0.9)");
-    ctx.strokeStyle = g;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(x - 260, y - 144);
-    ctx.lineTo(x, y);
-    ctx.stroke();
+    ctx.translate(gx, gy);
+    ctx.scale(1, 0.45);
+    ctx.rotate(clock * 0.06);
+    for (let i = 0; i < 220; i++) {
+      const arm = i % 2;
+      const t = rnd(i, 341);
+      const a = arm * Math.PI + t * 4.2 + (rnd(i, 342) - 0.5) * 0.5;
+      const r = 20 + t * 300;
+      ctx.fillStyle = t < 0.3 ? "rgba(255,230,190,0.8)" : rnd(i, 343) > 0.5 ? "rgba(170,200,255,0.7)" : "rgba(220,150,255,0.6)";
+      ctx.fillRect(Math.cos(a) * r, Math.sin(a) * r, 4, 4);
+    }
     ctx.restore();
-    glow(x, y, 26, "#ffffff");
+    for (let i = 0; i < 6; i++) {
+      const sx = wrap((rnd(i, 344) - 0.5) * W * 1.8 + px * 0.3);
+      const sy = hy - 200 - 1100 * rnd(i, 345);
+      const s = 30 + 40 * Math.abs(Math.sin(clock * 1.5 + i * 2));
+      glow(sx, sy, s, "rgba(200,225,255,0.9)");
+      ctx.fillStyle = "rgba(230,240,255,0.8)";
+      ctx.fillRect(sx - s * 1.6, sy - 1, s * 3.2, 2);
+      ctx.fillRect(sx - 1, sy - s * 1.6, 2, s * 3.2);
+    }
+    const cu = (clock * 0.04) % 1;
+    const cx = W * (0.6 - 1.2 * cu);
+    const cy = hy - 1300 + 300 * cu;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const tail = ctx.createLinearGradient(cx, cy, cx + 420, cy - 120);
+    tail.addColorStop(0, "rgba(160,230,255,0.7)");
+    tail.addColorStop(1, "rgba(160,230,255,0)");
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 6);
+    ctx.lineTo(cx + 420, cy - 170);
+    ctx.lineTo(cx + 440, cy - 60);
+    ctx.lineTo(cx, cy + 6);
+    ctx.fill();
+    ctx.restore();
+    glow(cx, cy, 40, "#e8f8ff");
+    for (let i = 0; i < 18; i++) {
+      const ax = wrap((rnd(i, 346) - 0.5) * W * 1.8 + clock * (20 + 30 * rnd(i, 347)) + px * (0.5 + 0.3 * rnd(i, 348)));
+      const ay = hy - 120 - 240 * rnd(i, 349) + (ax / W) * 120;
+      const r = 8 + 34 * rnd(i, 350) ** 2;
+      const spin = clock * (0.3 + rnd(i, 351)) + i;
+      ctx.fillStyle = "#2b2740";
+      ctx.beginPath();
+      for (let j = 0; j < 7; j++) {
+        const a = spin + (j / 7) * TAU;
+        const rr = r * (0.7 + 0.3 * rnd(i * 7 + j, 352));
+        ctx.lineTo(ax + Math.cos(a) * rr, ay + Math.sin(a) * rr);
+      }
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,200,160,0.5)";
+      ctx.beginPath();
+      ctx.arc(ax - r * 0.25, ay - r * 0.25, r * 0.4, 0, TAU);
+      ctx.fill();
+    }
+    shootingStar(hy);
   },
-  xmas: (_px, hy) => aurora(hy, ["#5cffc8", "#b48cff"]),
-  // Two schools of fish cross the light.
+  // Northern lights, a cabin with lit windows and chimney smoke on the hill, Santa's sleigh across the moon every 8 s.
+  xmas: (px, hy) => {
+    aurora(hy, ["#5cffc8", "#b48cff"]);
+    const u = (clock % 8) / 4;
+    if (u < 1) sleigh(wrap(-250 + px * 0.25) - W * 0.75 + u * W * 1.5, hy - 1050 + 80 * Math.sin(u * Math.PI * 2), 1.3);
+    const x = wrap(200 + px * 0.65);
+    const b = hy + 4;
+    smoke(x + 70, b - 300, 6, 380, "#c9d8ee", 0.35, 1);
+    ctx.fillStyle = "#3a2216";
+    ctx.fillRect(x - 140, b - 170, 280, 170);
+    ctx.fillRect(x + 50, b - 300, 40, 90);
+    ctx.fillStyle = "#eef4fb";
+    ctx.beginPath();
+    ctx.moveTo(x - 175, b - 160);
+    ctx.lineTo(x, b - 290);
+    ctx.lineTo(x + 175, b - 160);
+    ctx.fill();
+    const lit = 0.8 + 0.2 * Math.sin(clock * 4) * Math.sin(clock * 2.3);
+    ctx.fillStyle = `rgba(255,205,120,${lit})`;
+    ctx.fillRect(x - 105, b - 125, 60, 55);
+    ctx.fillRect(x + 45, b - 125, 60, 55);
+    ctx.fillStyle = "#2a160c";
+    ctx.fillRect(x - 20, b - 110, 40, 110);
+    for (const wx of [-75, 75]) glow(x + wx, b - 98, 120, "rgba(255,190,100,0.55)", lit);
+    for (let i = 0; i < 12; i++) glow(x - 165 + i * 30, b - 162, 13, ["#ff3b3b", "#ffd76a", "#5ad1ff", "#7dff7a"][i % 4], 0.4 + 0.6 * Math.abs(Math.sin(clock * 3 + i)));
+  },
+  // A waterfall down a cliff, a temple with torches, mist along the ground and a flock of birds every 6 s.
+  jungle: (px, hy) => {
+    const wx = wrap(-360 + px * 0.5);
+    ctx.fillStyle = "#0a2a18";
+    ctx.beginPath();
+    ctx.moveTo(wx - 260, hy + 4);
+    ctx.lineTo(wx - 200, hy - 880);
+    ctx.lineTo(wx - 70, hy - 920);
+    ctx.lineTo(wx + 80, hy - 900);
+    ctx.lineTo(wx + 230, hy - 860);
+    ctx.lineTo(wx + 280, hy + 4);
+    ctx.fill();
+    const fall = ctx.createLinearGradient(0, hy - 900, 0, hy);
+    fall.addColorStop(0, "rgba(200,245,255,0.15)");
+    fall.addColorStop(0.4, "rgba(200,245,255,0.55)");
+    fall.addColorStop(1, "rgba(235,255,255,0.8)");
+    ctx.fillStyle = fall;
+    ctx.fillRect(wx - 60, hy - 905, 120, 905);
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    for (let i = 0; i < 16; i++) {
+      const y = hy - 905 + ((rnd(i, 281) + clock * 0.9) % 1) * 905;
+      ctx.fillRect(wx - 55 + 110 * rnd(i, 282), y, 6 + 8 * rnd(i, 283), 80 + 120 * rnd(i, 284));
+    }
+    for (let i = 0; i < 5; i++) glow(wx - 120 + i * 60, hy - 30 - 30 * Math.sin(clock * 2 + i), 150, "rgba(230,255,255,0.45)");
+    temple(wrap(330 + px * 0.45), hy + 4, 420);
+    ctx.save();
+    ctx.translate(0, hy - 40);
+    ctx.scale(1, 0.12);
+    for (let i = 0; i < 5; i++) glow(wrap((i - 2) * 420 + px * 0.6 + clock * 25), 0, 520, "rgba(220,255,200,0.35)");
+    ctx.restore();
+    const u = (clock % 6) / 3;
+    if (u < 1) {
+      ctx.strokeStyle = "#04140a";
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 9; i++) {
+        const bx = -W * 0.7 + u * W * 1.4 - (i % 3) * 50 - Math.floor(i / 3) * 30;
+        const by = hy - 1050 + Math.floor(i / 3) * 40 + (i % 3) * 25 - 160 * u;
+        const flap = 12 * Math.sin(clock * 14 + i);
+        ctx.beginPath();
+        ctx.moveTo(bx - 18, by - flap);
+        ctx.quadraticCurveTo(bx - 8, by - 4, bx, by);
+        ctx.quadraticCurveTo(bx + 8, by - 4, bx + 18, by - flap);
+        ctx.stroke();
+      }
+    }
+  },
+  // Two schools of fish cross the light, a sunken ship lies on the seabed, glowing jellyfish drift up, a manta glides over every 9 s.
   deep: (px, hy) => {
+    const mu = (clock % 9) / 4.5;
+    if (mu < 1) {
+      const mx = W * 0.8 - mu * W * 1.6;
+      const my = hy - 1150 + 120 * mu;
+      const fl = 60 * Math.sin(clock * 3);
+      ctx.fillStyle = "rgba(2,16,28,0.8)";
+      ctx.beginPath();
+      ctx.moveTo(mx - 90, my);
+      ctx.quadraticCurveTo(mx, my - 120 - fl, mx + 90, my);
+      ctx.quadraticCurveTo(mx + 30, my + 30, mx + 230, my + 20);
+      ctx.lineTo(mx - 90, my);
+      ctx.quadraticCurveTo(mx, my + 120 + fl, mx + 90, my);
+      ctx.fill();
+      ctx.fillRect(mx + 80, my - 3, 200, 6);
+    }
     for (let i = 0; i < 26; i++) {
       const dir = i % 2 ? 1 : -1;
       const x = wrap((rnd(i, 261) * 0.5 + (i % 2) * 0.9) * W + dir * clock * (70 + 40 * rnd(i, 262)) + px * 0.4);
@@ -1980,8 +2524,140 @@ const ALIVE: Record<string, (px: number, hy: number) => void> = {
       leaf(x - (dir * len) / 2, y, len * dir, 0, len * 0.3, "rgba(2,18,30,0.75)");
       leaf(x - dir * len * 0.75, y, len * 0.4 * dir, 0, len * 0.3, "rgba(2,18,30,0.75)");
     }
+    const sx = wrap(380 + px * 0.55);
+    ctx.save();
+    ctx.translate(sx, hy - 40);
+    ctx.rotate(-0.12);
+    ctx.fillStyle = "#07304a";
+    ctx.beginPath();
+    ctx.moveTo(-330, -120);
+    ctx.lineTo(300, -150);
+    ctx.lineTo(240, 30);
+    ctx.lineTo(-260, 40);
+    ctx.fill();
+    ctx.fillRect(-60, -520, 16, 400);
+    ctx.fillRect(140, -420, 14, 290);
+    ctx.fillRect(-200, -430, 300, 10);
+    for (let i = 0; i < 5; i++) glow(-200 + i * 95, -60, 16, "rgba(255,220,140,0.9)", 0.35 + 0.35 * Math.sin(clock * 1.5 + i * 2));
+    ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 7; i++) {
+      const u = (clock * 0.04 + rnd(i, 291)) % 1;
+      const x = wrap((rnd(i, 292) - 0.5) * W * 1.8 + px * 0.45 + 40 * Math.sin(clock * 0.5 + i));
+      const y = hy - 100 - 1300 * u;
+      const r = 28 + 34 * rnd(i, 293);
+      const pulse = 1 + 0.18 * Math.sin(clock * 3 + i * 2);
+      const col = i % 2 ? "#ff7ad9" : "#7ff0ff";
+      glow(x, y, r * 3, rgba(col, 0.35));
+      ctx.fillStyle = rgba(col, 0.5);
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * pulse, r * 0.75 / pulse, 0, Math.PI, TAU);
+      ctx.fill();
+      ctx.strokeStyle = rgba(col, 0.45);
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 5; k++) {
+        const tx = x - r * 0.8 + (k * r * 1.6) / 4;
+        ctx.beginPath();
+        ctx.moveTo(tx, y);
+        ctx.quadraticCurveTo(tx + 14 * Math.sin(clock * 3 + k + i), y + r * 1.4, tx + 8 * Math.sin(clock * 2 + k), y + r * 2.6);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   },
-  stadium: (_px, hy) => cones(hy, 640, 6, "#fffbe0", 0.045),
+  // Search lights, a big screen over the roof, flares with smoke and waving flags in the stands, an LED board along the pitch.
+  stadium: (px, hy) => {
+    cones(hy, 640, 6, "#fffbe0", 0.045);
+    const jx = wrap(px * 0.6);
+    const jy = hy - 900;
+    ctx.fillStyle = "#05070d";
+    ctx.fillRect(jx - 230, jy - 20, 460, 270);
+    ctx.fillRect(jx - 8, jy + 250, 16, 60);
+    const scr = ctx.createLinearGradient(0, jy, 0, jy + 230);
+    scr.addColorStop(0, "#10203f");
+    scr.addColorStop(1, "#050a18");
+    ctx.fillStyle = scr;
+    ctx.fillRect(jx - 210, jy, 420, 230);
+    ctx.fillStyle = "#ffe27a";
+    ctx.font = `900 150px "Geist", "Segoe UI", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = 0.75 + 0.25 * Math.sin(clock * 5);
+    ctx.fillText("1 : 0", jx, jy + 120);
+    ctx.globalAlpha = 1;
+    glow(jx, jy + 115, 330, "rgba(255,226,122,0.25)");
+    for (let i = 0; i < 4; i++) {
+      const fx = wrap((i - 1.5) * 470 + 130 * rnd(i, 301) + px * 0.6);
+      const fy = hy - 120 - 330 * rnd(i, 302);
+      smoke(fx, fy, 5, 300, i % 2 ? "#ff8a7a" : "#c8ccd8", 0.3, i + 3);
+      glow(fx, fy, 70 + 25 * Math.sin(clock * 17 + i), "rgba(255,60,40,0.95)");
+      glow(fx, fy, 200, "rgba(255,80,50,0.4)");
+    }
+    for (let i = 0; i < 6; i++) {
+      const fx = wrap((i - 2.5) * 330 + px * 0.6);
+      const fy = hy - 200 - 300 * rnd(i, 311);
+      const cols = [["#ffe27a", "#1d3f8a"], ["#ffffff", "#c8102e"], ["#c6ff3d", "#0c0c0c"]][i % 3];
+      ctx.fillStyle = "#c8ccd8";
+      ctx.fillRect(fx - 2, fy, 4, 130);
+      for (let s = 0; s < 2; s++) {
+        ctx.fillStyle = cols[s];
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k++) {
+          const wv = 10 * Math.sin(clock * 6 + k * 0.8 + i);
+          ctx.lineTo(fx + k * 14, fy + s * 32 + wv);
+        }
+        for (let k = 8; k >= 0; k--) {
+          const wv = 10 * Math.sin(clock * 6 + k * 0.8 + i);
+          ctx.lineTo(fx + k * 14, fy + (s + 1) * 32 + wv);
+        }
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = "#020306";
+    ctx.fillRect(-W, hy - 46, W * 2, 46);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 18; k++) {
+      const x = wrap(k * 120 - clock * 260 + px * 0.9);
+      ctx.fillStyle = k % 3 ? "rgba(198,255,61,0.75)" : "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.moveTo(x, hy - 40);
+      ctx.lineTo(x + 40, hy - 40);
+      ctx.lineTo(x + 70, hy - 23);
+      ctx.lineTo(x + 40, hy - 6);
+      ctx.lineTo(x, hy - 6);
+      ctx.lineTo(x + 30, hy - 23);
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+  // A neon city between the mountains (a gap round the sun), palms on the sides.
+  retro: (px, hy) => {
+    const sx = wrap(px * 0.3);
+    for (let i = 0; i < 40; i++) {
+      const x = wrap((i - 20) * 46 + px * 0.8);
+      const gap = clamp(Math.abs(x - sx) / 420 - 0.5);
+      if (gap <= 0) continue;
+      const tall = (60 + 240 * rnd(i, 321) ** 2) * gap;
+      ctx.fillStyle = "#0b0222";
+      ctx.fillRect(x, hy - tall, 42, tall + 2);
+      ctx.fillStyle = i % 3 ? "#ff4fd8" : "#3df2ff";
+      ctx.fillRect(x, hy - tall, 42, 3);
+      for (let j = 0; j < tall / 26 - 1; j++) {
+        ctx.globalAlpha = rnd(i * 31 + j, 322 + Math.floor(clock * 0.7 + rnd(i, 323))) > 0.6 ? 0.8 : 0.08;
+        ctx.fillRect(x + 8, hy - tall + 12 + j * 26, 8, 10);
+        ctx.fillRect(x + 26, hy - tall + 12 + j * 26, 8, 10);
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const [ox, lean] of [[-480, 0.18], [-390, -0.06], [450, -0.2], [540, 0.06]] as const) {
+      const x = wrap(ox + px * 0.9);
+      const tall = 300 + 140 * rnd(ox, 324);
+      glow(x + lean * tall, hy - tall, 260, "rgba(255,60,170,0.35)");
+      palm(x, hy + 4, tall, lean, "#0a0118");
+    }
+  },
 };
 /** What floats in the air of each world: colour, climb in squares per second (negative falls), how many, and whether it blinks. */
 const AIR: Record<string, [string, number, number, boolean]> = {
@@ -1995,6 +2671,61 @@ const AIR: Record<string, [string, number, number, boolean]> = {
   jungle: ["#d8ff6a", 0.08, 45, true],
   deep: ["#c8f4ff", -0.1, 60, false],
   stadium: ["#fff6c8", -0.25, 50, false],
+  xmas: ["#fff1c8", -0.4, 45, true],
+  retro: ["#ff6ad5", 0.25, 40, true],
+};
+/** What lies on the ground of a world, over the board: sparkles in the snow, sun spots and leaves, light from the waves, the sun's reflection. */
+const GROUND: Record<string, (cam: Cam, hy: number) => void> = {
+  xmas: (cam) => scatter(cam, 110, 331, (i, x, z) => {
+    const s = project(cam, x, 0, z);
+    const on = Math.abs(Math.sin(clock * (2 + 2 * rnd(i, 333)) + i)) ** 6;
+    if (!s || on < 0.05) return;
+    const r = Math.min(40, s.s * 0.16) * on;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(s.x - r, s.y - 1.5, r * 2, 3);
+    ctx.fillRect(s.x - 1.5, s.y - r, 3, r * 2);
+    glow(s.x, s.y, r * 1.6, "rgba(255,250,220,0.8)");
+  }),
+  jungle: (cam) => {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    scatter(cam, 18, 341, (i, x, z) => onGround(cam, x, z, () => glow(0, 0, 0.6 + 0.5 * rnd(i, 343), "rgba(255,245,160,0.4)", 0.6 + 0.4 * Math.sin(clock * 0.9 + i))));
+    ctx.restore();
+    scatter(cam, 90, 345, (i, x, z) => onGround(cam, x, z, () => leaf(0, 0, 0.45 + 0.3 * rnd(i, 347), rnd(i, 348) * TAU, 0.14, ["#2e4a12", "#c9a227", "#1c3a10", "#b8642a"][i % 4])));
+  },
+  // Light from the waves above: a wobbling net over the sand.
+  deep: (cam) => {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(190,250,255,0.16)";
+    ctx.lineWidth = 4;
+    const cx = Math.floor(cam.x);
+    const cz = Math.floor(cam.z);
+    for (const along of [true, false]) for (let d = -9; d <= 9; d++) {
+      ctx.beginPath();
+      let pen = false;
+      for (let k = -9; k <= 9; k += 0.5) {
+        const w = 0.22 * Math.sin(k * 2.1 + clock * 1.6 + d * 1.7) + 0.12 * Math.sin(k * 4.3 - clock * 2.2 + d);
+        const p = along ? project(cam, cx + d * 0.7 + w, 0, cz + k) : project(cam, cx + k, 0, cz + d * 0.7 + w);
+        if (p) pen ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+        pen = !!p;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+  // The striped sun mirrored on the floor as a glowing streak.
+  retro: (cam, hy) => {
+    if (hy >= H / 2) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-W, hy, W * 2, H);
+    ctx.clip();
+    ctx.translate(wrap(-cam.yaw * 900 * 0.3), hy);
+    ctx.scale(0.35, 1.6);
+    glow(0, 0, 600, "rgba(255,80,170,0.45)");
+    ctx.restore();
+  },
 };
 /** Dust, snow, embers or fireflies around the camera, wherever it flies. */
 function motes(cam: Cam, [col, vy, n, blink]: [string, number, number, boolean], dense: number) {
@@ -2092,6 +2823,7 @@ function stage(cam: Cam, shot: PlanShot): Look {
       ctx.restore();
     }
   }
+  if (dense && !plated) GROUND[name]?.(cam, hy);
   const air = dense ? AIR[name] : undefined;
   if (l.grid) grid(cam, l.grid);
   front = air || l.front ? () => {
@@ -2924,9 +3656,279 @@ const LIBRARY: Record<string, Shot> = {
     vignette(0.5);
     words(text, age, -1, l.accent, H * 0.3);
   },
+  // A real game ("pgn", "play"): each move a hard cut close on the piece as it lands, captures thrown off the board, then a cut out wide; a mate topples the king.
+  game: (age, life, text, shot) => {
+    const line = (shot.pgn ?? "e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#").replace(/\d+\.+/g, " ").trim().split(/\s+/);
+    const at = (i: number) => (i < 0 ? line.length + i : i);
+    const p = shot.play ?? [-1];
+    const a = at(p[0]);
+    const b = p.length > 1 ? (p[1] === 0 ? line.length : at(p[1])) : a + 1;
+    const n = Math.max(1, b - a);
+    const dt = life / n;
+    const i = Math.min(n - 1, Math.floor(age / dt));
+    const u = age - i * dt;
+    const g = new Chess();
+    for (let j = 0; j < a + i; j++) g.move(line[j]);
+    const mv: Move = g.move(line[a + i]);
+    const sq = (s: string): [number, number] => [s.charCodeAt(0) - 97.5 - 3, +s[1] - 4.5];
+    const [fx, fz] = sq(mv.from);
+    const [tx, tz] = sq(mv.to);
+    const mate = mv.san.endsWith("#");
+    const land = Math.min(0.22, dt * 0.3);
+    const k = clamp(u / land);
+    const t = u - land;
+    // Cut in close while it moves, cut out wide after the landing; a mate stays close on the king.
+    const out = !mate && u > dt * 0.6;
+    const side = (a + i) % 2 ? -1 : 1;
+    const kSq = sq(g.board().flat().find((q) => q?.type === "k" && q.color === g.turn())!.square);
+    const cam = mate && t > 0.35 ? lookAt(kSq[0] + 2.2, 1.6, kSq[1] - 2.4 * side, kSq[0], 0.4, kSq[1], lens)
+      : out ? (i % 2 ? lookAt(-7, 8.5, -7 * side, 0, 0, 0, lens) : lookAt(0, 10.5, -8.5 * side, 0, 0, 0.6 * side, lens))
+      : [
+        () => lookAt(tx + 2.4, 1.7, tz - 2.2 * side, (fx + tx) / 2, 0.4, (fz + tz) / 2, lens),
+        () => lookAt(tx - 2.6, 1.9, tz - 1.8 * side, tx, 0.4, tz, lens),
+        () => lookAt(tx + 0.9, 4.2, tz - 2.8 * side, tx, 0, tz + 0.4 * side, lens),
+      ][(a + i) % 3]();
+    ctx.save();
+    shake(age, t > 0 ? (mv.captured || mate ? 70 : 30) * clamp(1 - t / 0.35) : 6);
+    const l = stage(cam, shot);
+    for (const [p0, p1] of [[[-4, 0, -4], [4, 0, -4]], [[4, 0, -4], [4, 0, 4]], [[4, 0, 4], [-4, 0, 4]], [[-4, 0, 4], [-4, 0, -4]]] as [number, number, number][][]) line3(cam, p0, p1, l.accent, 5, 1);
+    if (mv.san.includes("+") || mate) square(cam, kSq[0] - 0.5, kSq[1] - 0.5, "#ff3b2e", 0.5 + 0.25 * Math.sin(age * 14));
+    square(cam, fx - 0.5, fz - 0.5, l.accent, 0.25);
+    square(cam, tx - 0.5, tz - 0.5, l.accent, 0.45);
+    if (t > 0) slam(cam, tx, tz, t, mv.captured || mate ? 1.3 : 0.7);
+    const yaw = (c: string) => (c === "w" ? Math.PI : 0);
+    const list: P3[] = [];
+    // The board after the move, minus the pieces that are still flying.
+    for (const q of g.board().flat()) {
+      if (!q || q.square === mv.to) continue;
+      const [x, z] = sq(q.square);
+      const fallen = mate && q.type === "k" && q.color === g.turn();
+      const f = fallen ? ease(clamp((t - 0.45) / 0.5)) : 0;
+      list.push({ type: q.type, x, z, color: q.color === "w" ? IVORY : BLACK, yaw: yaw(q.color), roll: f * 1.45 * side, y: f * 0.25, metal: fallen ? 1 : 0.5 });
+    }
+    if (mv.captured) {
+      const [cx, cz] = mv.flags.includes("e") ? [tx, fz] : [tx, tz];
+      const ft = Math.max(0, t);
+      const dx = Math.sign(tx - fx || 1);
+      list.push({ type: mv.captured, x: cx + dx * 3.5 * ft, y: 5 * ft - 6 * ft * ft, z: cz + side * 2 * ft, color: mv.color === "w" ? BLACK : IVORY, roll: ft * 9, pitch: ft * 6, alpha: clamp(1.6 - ft * 2) });
+    }
+    const jump = Math.sin(k * Math.PI) * (mv.piece === "n" ? 1.2 : 0.7);
+    const mx = fx + (tx - fx) * ease(k);
+    const mz = fz + (tz - fz) * ease(k);
+    if (mate || mv.captured) hero(cam, mv.promotion ?? mv.piece, mx, jump, mz, 1, age);
+    list.push({ type: mv.promotion ?? mv.piece, x: mx, y: jump, z: mz, color: mv.color === "w" ? IVORY : BLACK, yaw: yaw(mv.color), metal: 1 });
+    pieces(cam, list);
+    ctx.restore();
+    if (u < land) speed(age, l.accent, 0.5);
+    white(t > 0 && (mv.captured || mate) ? clamp(1 - t / 0.16) : 0);
+    if (mate) white(0.18 * clamp((t - 0.45) * 3) * (0.6 + 0.4 * Math.sin(age * 16)), "#ff2010");
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
 };
 Object.assign(SHOTS, LIBRARY);
 Object.assign(SHOTS, arrivalShots({ ctx, W, H, lens, lookAt, stage, pieces, glow, slam, words, white, speed, shake, vignette, fog, line3, sidesOf }));
+Object.assign(SHOTS, mateShots({ ctx, lens, lookAt, stage, pieces, sidesOf, words, glow, white, shake, speed, vignette, slam, line3 }));
+
+// ---------------------------------------------------------------- captures and duels: `piece` takes, `hero` is taken (any look, `who: "b"` swaps colours)
+
+/** Chips of the taken piece: `n` small pieces thrown from (x, y, z), t seconds ago; `up` lifts them like ash instead of throwing them down. */
+function debris(list: P3[], x: number, y: number, z: number, t: number, n: number, seed: number, color: P3["color"], force = 2.6, up = 0) {
+  if (t < 0) return;
+  for (let c = 0; c < n; c++) {
+    const a = rnd(c, seed) * TAU;
+    const v = force * (0.4 + rnd(c, seed + 1));
+    const py = y + (2 + 5 * rnd(c, seed + 2)) * t + (up - 6) * t * t * (up ? -0.15 : 1);
+    if (py < 0 && t > 1.2) continue;
+    list.push({ type: ALL[c % 6], x: x + Math.cos(a) * v * t, y: Math.max(0, py), z: z + Math.sin(a) * v * t, color, scale: 0.22 + 0.3 * rnd(c, seed + 3), roll: t * (4 + 8 * rnd(c, seed + 4)), pitch: t * 5 + c, metal: 1, alpha: up ? clamp(1.4 - t) : 1 });
+  }
+}
+
+const CAPTURES: Record<string, Shot> = {
+  // Takedown: the piece leaps in a high arc onto the other and knocks it flat; hard cut low to the side on the hit, the taken piece slides away on its side.
+  takedown: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const hit = Math.min(0.75, life * 0.4);
+    const t = age - hit;
+    const k = clamp(age / hit);
+    const [ax, ay, az] = [0.8 * (1 - k), 2.6 * Math.sin(k * Math.PI) + 0.1, -1.5 + 3.5 * ease(k)];
+    const u = Math.max(0, t);
+    const slide = 1.8 * (1 - Math.exp(-u * 4));
+    const cam = t < 0 ? lookAt(3.6, 1.2, az - 1.4, ax, 1 + ay * 0.5, az + 1, lens) : lookAt(3.3 + 0.4 * u, 0.5, 1.1, -0.4, 0.8, 2.9, lens);
+    ctx.save();
+    shake(age, t < 0 ? 6 : 95 * clamp(1 - u / 0.5));
+    const l = stage(cam, shot);
+    if (t >= 0) { slam(cam, 0, 2.5, u, 2); slam(cam, 0, 2.5, u - 0.12, 3); }
+    const list: P3[] = [
+      { type: pieceOf(shot.hero ?? "queen"), x: -slide, z: 2.5 + slide * 0.6, color: theirs, scale: 1.3, roll: t < 0 ? 0 : -1 * Math.min(Math.PI / 2, u * 12), yaw: u * 0.8, metal: 1 },
+      { type: pieceOf(shot.piece ?? "knight"), x: ax, y: t < 0 ? ay : 0, z: t < 0 ? az : 2, color: mine, scale: 1.3, yaw: Math.PI, pitch: t < 0 ? -0.4 * Math.sin(k * Math.PI) : 0, metal: 1 },
+    ];
+    debris(list, 0, 0.8, 2.5, t, 10, 501, theirs, 2.2);
+    hero(cam, "k", t < 0 ? ax : 0, t < 0 ? ay : 0, t < 0 ? az : 2, 1.3, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.12) : 0);
+    if (t < 0) speed(age, l.accent, 0.35 + 0.4 * k);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Phantom cut: the piece dashes straight through the other in a streak of light and stops behind it with its back turned; a still moment, then the other bursts. Three hard cuts.
+  phantom: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const dash = Math.min(0.5, life * 0.25);
+    const pop = dash + Math.min(0.55, life * 0.25);
+    const k = clamp((age - dash + 0.12) / 0.12);
+    const az = -2 + 7.5 * k;
+    const t = age - pop;
+    const cam = age < dash ? lookAt(4.2, 0.8, 1.2 + 0.4 * age, 0, 0.9, 1.6, lens) : t < 0 ? lookAt(0.5, 0.55, 7.4, 0, 1.1, 2.5, lens) : lookAt(-4.6, 1.3, 1.5, 0, 1.1, 3, lens);
+    ctx.save();
+    shake(age, t < 0 ? (age < dash ? 5 : 2) : 110 * clamp(1 - t / 0.5));
+    const l = stage(cam, shot);
+    if (k > 0) line3(cam, [0, 0.9, -2], [0, 0.9, az], l.accent, 10 * clamp(1.6 - (age - dash) * 2), 1);
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "bishop"), x: 0, z: az, color: mine, scale: 1.3, yaw: Math.PI, metal: 1 }];
+    if (t < 0) list.push({ type: pieceOf(shot.hero ?? "rook"), x: 0.02 * Math.sin(age * 70) * (age > dash ? 1 : 0), z: 2.5, color: theirs, scale: 1.3, metal: 1 });
+    debris(list, 0, 0.9, 2.5, t, 24, 517, theirs, 3.2);
+    hero(cam, "k", 0, 0, az, 1.3, age);
+    if (t >= 0) slam(cam, 0, 2.5, t, 2.5);
+    pieces(cam, list);
+    ctx.restore();
+    white(t > 0 ? clamp(1 - t / 0.18) : age > dash - 0.12 && age < dash ? 0.5 : 0);
+    if (age < dash) speed(age, l.accent, 0.6);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Uppercut: the small piece charges and hits the big one from below; it flies high up spinning, the camera following it from the side, and it crashes back down in pieces.
+  uppercut: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const hit = Math.min(0.45, life * 0.25);
+    const t = age - hit;
+    const u = Math.max(0, t);
+    const land = Math.max(0.9, (life - hit) * 0.8);
+    const g = (2 * 4.5) / (land / 2) ** 2;
+    const ty = u < land ? Math.max(0, g * (land / 2) * u - (g / 2) * u * u) : 0;
+    const az = -2 + 4.3 * clamp(age / hit) ** 2;
+    const cam = t < 0 ? lookAt(2.2, 0.5, az - 1.6, 0, 1.2, 2.5, lens) : u < land ? lookAt(6.2, 1, -0.4, 0, 1.2 + ty * 0.75, 2.5, lens) : lookAt(3.8, 1.6, -1.8, 0, 0.8, 2.5, lens);
+    const down = u >= land ? u - land : -1;
+    ctx.save();
+    shake(age, t < 0 ? 8 : down >= 0 ? 100 * clamp(1 - down / 0.5) : 70 * clamp(1 - u / 0.3));
+    const l = stage(cam, shot);
+    if (t >= 0 && t < 0.7) slam(cam, 0, 2.5, t, 1.5);
+    if (down >= 0) slam(cam, 0, 2.5, down, 3);
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "pawn"), x: 0, y: t >= 0 && u < 0.35 ? 0.9 * Math.sin((u / 0.35) * Math.PI) : 0, z: az, color: mine, scale: 1.2, yaw: Math.PI, metal: 1 }];
+    if (down < 0) list.push({ type: pieceOf(shot.hero ?? "king"), x: 0, y: ty, z: 2.5, color: theirs, scale: 1.5, roll: u * 9, yaw: u * 5, metal: 1 });
+    debris(list, 0, 0.6, 2.5, down, 30, 533, theirs, 3.4);
+    hero(cam, "k", 0, 0, az, 1.2, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(t > 0 && t < 0.1 ? 0.8 : down >= 0 ? clamp(1 - down / 0.18) : 0);
+    if (t >= 0 && u < land) speed(age, l.accent, 0.45);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Zap: the piece charges a light, a beam hits the other, which lifts, glows and dissolves upward like ash. Cut from over the shoulder to the target to wide.
+  zap: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const fire = Math.min(0.5, life * 0.28);
+    const t = age - fire;
+    const u = Math.max(0, t);
+    const melt = clamp((u - 0.4) / 0.9);
+    const cam = t < 0 ? lookAt(0.9, 1.7, -2, 0, 1.1, 3, lens) : u < 0.45 ? lookAt(1.2, 1, 5.2, 0, 1.2 + u, 3, lens) : lookAt(5, 1.6, 1.5, 0, 2, 1.6, lens);
+    ctx.save();
+    shake(age, t < 0 ? 4 + 20 * (age / fire) : 60 * clamp(1 - u / 0.6) + 6);
+    const l = stage(cam, shot);
+    const tall = piece(pieceOf(shot.piece ?? "queen")).tall * 1.3;
+    const src = project(cam, 0, tall * 0.85, 0);
+    if (src) glow(src.x, src.y, src.s * (t < 0 ? 1 + 2 * (age / fire) : 2.5), rgba(l.accent, 0.95));
+    if (t >= 0 && u < 0.9) line3(cam, [0, tall * 0.85, 0], [0, 1.1 + u * 1.2, 3], l.accent, 18 * clamp(1 - u / 0.9) + 4, clamp(u / 0.06));
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "queen"), x: 0, z: 0, color: mine, scale: 1.3, yaw: Math.PI, metal: 1 }];
+    if (melt < 1) list.push({ type: pieceOf(shot.hero ?? "knight"), x: 0, y: 1.6 * ease(clamp(u / 0.4)), z: 3, color: theirs, scale: 1.3 * (1 - 0.3 * melt), yaw: u * 3, alpha: 1 - melt, metal: 1 });
+    debris(list, 0, 1.8, 3, u - 0.4, 36, 549, theirs, 0.9, 2);
+    const tgt = project(cam, 0, 2.3, 3);
+    if (tgt && t >= 0) glow(tgt.x, tgt.y, tgt.s * (2 + 3 * melt), rgba(l.accent, 0.8), 1 - melt * 0.7);
+    pieces(cam, list);
+    ctx.restore();
+    white(t >= 0 ? clamp(1 - u / 0.12) * 0.8 : 0);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Bowling: the piece (a rook by default) rams down a line of the other side's pieces, each one it hits flies away spinning; cut from the line's end to above.
+  bowl: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const n = Math.max(2, Math.min(8, shot.count ?? 5));
+    const go = Math.min(0.35, life * 0.15);
+    const az = -1.5 + Math.max(0, age - go) * 9;
+    const top = age > go + (n * 1.2 * 0.5) / 9;
+    const cam = top ? lookAt(2.6, 3.4, az - 2.8, 0, 0.3, az + 1.2, lens) : lookAt(3.2, 0.9, Math.min(az, 1) - 2.6, 0, 0.8, Math.min(az, 1) + 2.4, lens);
+    ctx.save();
+    const hits = Array.from({ length: n }, (_, i) => age - go - (1.5 + 1 + i * 1.2) / 9);
+    const since = Math.min(...hits.map((h) => (h >= 0 ? h : 9)));
+    shake(age, 8 + 70 * clamp(1 - since / 0.25));
+    const l = stage(cam, shot);
+    const list: P3[] = [{ type: pieceOf(shot.piece ?? "rook"), x: 0, z: az, color: mine, scale: 1.3, yaw: Math.PI, metal: 1 }];
+    for (let i = 0; i < n; i++) {
+      const u = hits[i];
+      const z = 1 + i * 1.2;
+      const sd = i % 2 ? 1 : -1;
+      if (u >= 0) slam(cam, 0, z, u, 1.2);
+      list.push(u < 0
+        ? { type: pieceOf(shot.hero ?? "pawn"), x: 0, z, color: theirs, scale: 1.1, metal: 1 }
+        : { type: pieceOf(shot.hero ?? "pawn"), x: sd * 6 * u, y: Math.max(0, 6 * u - 5 * u * u), z: z + 3 * u, color: theirs, scale: 1.1, roll: sd * u * 12, pitch: u * 6, metal: 1 });
+    }
+    hero(cam, "k", 0, 0, az, 1.3, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(since < 9 ? clamp(1 - since / 0.08) * 0.5 : 0);
+    speed(age, l.accent, age > go ? 0.5 : 0.1);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+  // Duel: the two pieces circle each other, then clash three times in the middle with a flash and sparks, the camera cutting on every clash; on the last clash the other flies off spinning. `beat` puts the clashes on the song's beat.
+  brawl: (age, life, text, shot) => {
+    const [mine, theirs] = sidesOf(shot);
+    const b = shot.beat ?? life * 0.16;
+    const circle = Math.max(0.3, life - 6.5 * b);
+    const clash = [0, 1, 2].map((i) => circle + b * (0.5 + 2 * i));
+    const last = clash[2];
+    // Before the clashes they circle; each clash: rush in over half a beat, bounce back over the next.
+    let ang = 0.4 + Math.min(age, circle) * 1.8, gap = 2;
+    for (const c of clash) {
+      const k = age - (c - b / 2);
+      if (k >= 0 && k < b / 2) gap = 2 - 1.7 * ease(k / (b / 2));
+      else if (k >= b / 2 && c !== last) gap = Math.min(2, 0.3 + 1.7 * clamp((k - b / 2) / (b * 0.8)));
+    }
+    const u = age - last;
+    if (u >= 0) gap = 0.3;
+    const [ax, az] = [Math.sin(ang) * gap, Math.cos(ang) * gap];
+    const fly = Math.max(0, u);
+    const [vx, vy, vz] = u < 0 ? [-ax, 0, -az] : [-Math.sin(ang) * (0.3 + 7 * fly), Math.max(0, 7 * fly - 4 * fly * fly), -Math.cos(ang) * (0.3 + 7 * fly)];
+    const cut = clash.filter((c) => age >= c).length;
+    const cam = [
+      () => lookAt(Math.sin(ang + 1.6) * 4.6, 1.1, Math.cos(ang + 1.6) * 4.6, 0, 0.9, 0, lens),
+      () => lookAt(Math.sin(ang) * 3.2 + 0.6, 0.45, Math.cos(ang) * 3.2, -ax * 0.3, 1.2, -az * 0.3, lens),
+      () => lookAt(0.8, 6, -1.2, 0, 0, 0, lens),
+      () => lookAt(Math.sin(ang - 1.3) * 5.4, 1, Math.cos(ang - 1.3) * 5.4, vx * 0.5, 1 + vy * 0.5, vz * 0.5, lens),
+    ][cut]();
+    const since = Math.min(...clash.map((c) => (age >= c ? age - c : 9)));
+    ctx.save();
+    shake(age, 6 + (cut === 3 ? 110 : 70) * clamp(1 - since / 0.3));
+    const l = stage(cam, shot);
+    const list: P3[] = [
+      { type: pieceOf(shot.piece ?? "knight"), x: ax, z: az, color: mine, scale: 1.3, yaw: Math.atan2(-ax, -az), pitch: gap < 0.6 ? -0.25 : 0, metal: 1 },
+      { type: pieceOf(shot.hero ?? "bishop"), x: vx, y: vy, z: vz, color: theirs, scale: 1.3, yaw: Math.atan2(ax, az) + fly * 8, roll: fly * 7, pitch: gap < 0.6 && u < 0 ? -0.25 : fly * 3, metal: 1 },
+    ];
+    clash.forEach((c, i) => debris(list, 0, 1, 0, age - c, i === 2 ? 20 : 8, 571 + i * 13, i === 2 ? theirs : mine, 2));
+    const mid = project(cam, 0, 1.1, 0);
+    if (mid && since < 0.35) glow(mid.x, mid.y, mid.s * (3 + 10 * since), rgba(l.accent, 0.95), 1 - since / 0.35);
+    hero(cam, "k", ax, 0, az, 1.3, age);
+    pieces(cam, list);
+    ctx.restore();
+    white(since < 9 ? clamp(1 - since / (cut === 3 ? 0.2 : 0.09)) * (cut === 3 ? 1 : 0.6) : 0);
+    if (gap < 1.9 && since > 0.2) speed(age, l.accent, 0.4);
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
+  },
+};
+Object.assign(SHOTS, CAPTURES);
 Object.assign(SHOTS, MASSES);
 // The helpers the mass shots in masses.ts paint with.
 export { clamp, ctx, ease, glow, H, hero, lens, lookAt, pieces, shake, sidesOf, slam, speed, stage, vignette, white, words };

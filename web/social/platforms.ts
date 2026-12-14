@@ -9,6 +9,8 @@ import type { Platform, PlatformPost } from "./content";
 export interface Outgoing {
   post: PlatformPost;
   images: { url: string; bytes: () => Promise<Uint8Array<ArrayBuffer>>; alt: string }[];
+  /** Reels: one vertical MP4 posted instead of the images (main post only). */
+  video?: { url: string; bytes: () => Promise<Uint8Array<ArrayBuffer>>; alt: string };
 }
 
 export interface Published {
@@ -18,8 +20,13 @@ export interface Published {
 
 type Env = Record<string, string | undefined>;
 
-/** Platforms whose keys are set; the others are left out without an error. */
+/** Platforms whose keys are set and that SOCIAL_PLATFORMS_OFF ("facebook,x") does not switch off. */
 export function enabledPlatforms(env: Env): Platform[] {
+  const off = (env.SOCIAL_PLATFORMS_OFF ?? "").split(/[\s,]+/);
+  return keyedPlatforms(env).filter((p) => !off.includes(p));
+}
+
+function keyedPlatforms(env: Env): Platform[] {
   const out: Platform[] = [];
   if (env.X_API_KEY && env.X_API_SECRET && env.X_ACCESS_TOKEN && env.X_ACCESS_SECRET) out.push("x");
   if (env.THREADS_ACCESS_TOKEN) out.push("threads");
@@ -111,15 +118,15 @@ async function graphPost<T>(base: string, path: string, params: Record<string, s
   return ok<T>(await fetch(`${base}${path}`, { method: "POST", body: new URLSearchParams(params) }), what);
 }
 
-async function waitFinished(base: string, id: string, token: string, field: "status" | "status_code", what: string): Promise<void> {
-  // Meta processes images before they can be published; it asks clients to check, not to hammer.
-  for (let i = 0; i < 12; i++) {
+async function waitFinished(base: string, id: string, token: string, field: "status" | "status_code", what: string, tries = 12): Promise<void> {
+  // Meta processes images (and videos, which take minutes) before they can be published; it asks clients to check, not to hammer.
+  for (let i = 0; i < tries; i++) {
     const r = await ok<Record<string, string>>(await fetch(`${base}/${id}?fields=${field}&access_token=${encodeURIComponent(token)}`), `${what} status`);
     if (r[field] === "FINISHED") return;
     if (r[field] === "ERROR" || r[field] === "EXPIRED") throw new Error(`${what}: container ${r[field]}`);
     await sleep(5000);
   }
-  throw new Error(`${what}: container not ready after 60 s`);
+  throw new Error(`${what}: container not ready after ${tries * 5} s`);
 }
 
 async function threadsContainer(token: string, text: string, imgs: Outgoing["images"], replyTo?: string): Promise<string> {
@@ -137,15 +144,18 @@ async function threadsContainer(token: string, text: string, imgs: Outgoing["ima
   return (await graphPost<{ id: string }>(THREADS_API, "/me/threads", { ...base, media_type: "CAROUSEL", children: children.join(","), text }, "Threads carousel")).id;
 }
 
-async function threadsPublish(token: string, container: string): Promise<string> {
-  await waitFinished(THREADS_API, container, token, "status", "Threads");
+async function threadsPublish(token: string, container: string, tries = 12): Promise<string> {
+  await waitFinished(THREADS_API, container, token, "status", "Threads", tries);
   return (await graphPost<{ id: string }>(THREADS_API, "/me/threads_publish", { access_token: token, creation_id: container }, "Threads publish")).id;
 }
 
 async function publishThreads(env: Env, out: Outgoing): Promise<Published> {
   const token = env.THREADS_ACCESS_TOKEN!;
   const pick = (idx: number[]) => idx.map((i) => out.images[i]);
-  const id = await threadsPublish(token, await threadsContainer(token, out.post.main.text, pick(out.post.main.images)));
+  const v = out.video;
+  const id = v
+    ? await threadsPublish(token, (await graphPost<{ id: string }>(THREADS_API, "/me/threads", { access_token: token, media_type: "VIDEO", video_url: v.url, alt_text: v.alt, topic_tag: "Chess", text: out.post.main.text }, "Threads video")).id, 60)
+    : await threadsPublish(token, await threadsContainer(token, out.post.main.text, pick(out.post.main.images)));
   if (out.post.reply) await threadsPublish(token, await threadsContainer(token, out.post.reply.text, pick(out.post.reply.images), id));
   const link = await ok<{ permalink?: string }>(await fetch(`${THREADS_API}/${id}?fields=permalink&access_token=${encodeURIComponent(token)}`), "Threads permalink");
   return { id, url: link.permalink ?? `https://www.threads.net/post/${id}` };
@@ -162,7 +172,9 @@ async function publishInstagram(env: Env, out: Outgoing): Promise<Published> {
   const user = env.INSTAGRAM_USER_ID!;
   const imgs = out.post.main.images.map((i) => out.images[i]);
   let container: string;
-  if (imgs.length === 1) {
+  if (out.video) {
+    container = (await graphPost<{ id: string }>(api, `/${user}/media`, { access_token: token, media_type: "REELS", video_url: out.video.url, caption: out.post.main.text, share_to_feed: "true" }, "Instagram reel")).id;
+  } else if (imgs.length === 1) {
     container = (await graphPost<{ id: string }>(api, `/${user}/media`, { access_token: token, image_url: imgs[0].url, alt_text: imgs[0].alt, caption: out.post.main.text }, "Instagram image")).id;
   } else {
     const children: string[] = [];
@@ -171,7 +183,7 @@ async function publishInstagram(env: Env, out: Outgoing): Promise<Published> {
     }
     container = (await graphPost<{ id: string }>(api, `/${user}/media`, { access_token: token, media_type: "CAROUSEL", children: children.join(","), caption: out.post.main.text }, "Instagram carousel")).id;
   }
-  await waitFinished(api, container, token, "status_code", "Instagram");
+  await waitFinished(api, container, token, "status_code", "Instagram", out.video ? 60 : 12);
   const id = (await graphPost<{ id: string }>(api, `/${user}/media_publish`, { access_token: token, creation_id: container }, "Instagram publish")).id;
   const link = await ok<{ permalink?: string }>(await fetch(`${api}/${id}?fields=permalink&access_token=${encodeURIComponent(token)}`), "Instagram permalink");
   return { id, url: link.permalink ?? `https://www.instagram.com/` };
@@ -208,7 +220,13 @@ async function publishBluesky(env: Env, out: Outgoing): Promise<Published> {
     }
     return { $type: "app.bsky.embed.images", images };
   };
-  const create = async (text: string, idx: number[], reply?: unknown) =>
+  // A reel's video goes up as a blob like a picture; Bluesky's app view transcodes it.
+  const videoEmbed = async () => {
+    const v = out.video!;
+    const up = await ok<{ blob: unknown }>(await fetch(`${BSKY}/com.atproto.repo.uploadBlob`, { method: "POST", headers: { ...auth, "Content-Type": "video/mp4" }, body: await v.bytes() }), "Bluesky video upload");
+    return { $type: "app.bsky.embed.video", video: up.blob, alt: v.alt.slice(0, 1000), aspectRatio: { width: 1080, height: 1920 } };
+  };
+  const create = async (text: string, idx: number[], reply?: unknown, video = false) =>
     ok<{ uri: string; cid: string }>(
       await fetch(`${BSKY}/com.atproto.repo.createRecord`, {
         method: "POST",
@@ -216,12 +234,12 @@ async function publishBluesky(env: Env, out: Outgoing): Promise<Published> {
         body: JSON.stringify({
           repo: session.did,
           collection: "app.bsky.feed.post",
-          record: { $type: "app.bsky.feed.post", text, createdAt: new Date().toISOString(), langs: ["en"], facets: linkFacets(text), embed: await embed(idx), ...(reply ? { reply } : {}) },
+          record: { $type: "app.bsky.feed.post", text, createdAt: new Date().toISOString(), langs: ["en"], facets: linkFacets(text), embed: video ? await videoEmbed() : await embed(idx), ...(reply ? { reply } : {}) },
         }),
       }),
       "Bluesky post",
     );
-  const root = await create(out.post.main.text, out.post.main.images);
+  const root = await create(out.post.main.text, out.post.main.images, undefined, !!out.video);
   if (out.post.reply) await create(out.post.reply.text, out.post.reply.images, { root, parent: root });
   return { id: root.uri, url: `https://bsky.app/profile/${session.handle}/post/${root.uri.split("/").pop()}` };
 }
@@ -236,7 +254,9 @@ async function publishFacebook(env: Env, out: Outgoing): Promise<Published> {
   const imgs = out.post.main.images.map((i) => out.images[i]);
   const text = out.post.main.text;
   let id: string;
-  if (imgs.length === 1) {
+  if (out.video) {
+    id = (await graphPost<{ id: string }>(api, `/${page}/videos`, { access_token: token, file_url: out.video.url, description: text }, "Facebook video")).id;
+  } else if (imgs.length === 1) {
     id = (await graphPost<{ post_id?: string; id: string }>(api, `/${page}/photos`, { access_token: token, url: imgs[0].url, caption: text }, "Facebook photo")).post_id!;
   } else {
     const media: string[] = [];
@@ -262,7 +282,7 @@ const PUBLISHERS: Record<Platform, (env: Env, out: Outgoing) => Promise<Publishe
 /** Posts to one platform; `dry` only describes the calls. */
 export async function publish(platform: Platform, env: Env, out: Outgoing, dry: boolean): Promise<Published> {
   if (dry) {
-    const parts = [out.post.main, out.post.reply].filter(Boolean).map((p) => `${p!.images.length} image(s), ${p!.text.length} chars`);
+    const parts = [out.post.main, out.post.reply].filter(Boolean).map((p, i) => `${i === 0 && out.video ? "a video" : `${p!.images.length} image(s)`}, ${p!.text.length} chars`);
     console.log(`[dry] ${platform}: would post ${parts.join(" + reply ")}`);
     return { id: "dry-run", url: `dry-run:${platform}` };
   }
