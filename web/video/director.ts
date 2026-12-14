@@ -2946,9 +2946,10 @@ const LIBRARY: Record<string, Shot> = {
     const touch = 8;
     const at = (t: number) => (t < 2 ? 0 : t < 4.2 ? 2 : t < 6 ? 4.2 : t < 7.6 ? 6 : t < 9.4 ? 7.6 : t < 12 ? 9.4 : 12);
     const from = at(age);
-    const cams: Record<number, [number, number, number]> = { 0: [0, 0, 1.6], 2: [0, 0, 1.15], 4.2: [190, -90, 1.7], 6: [-190, 90, 1.7], 7.6: [0, 0, 1.35], 9.4: [0, -10, 2.4], 12: [0, 0, 1.15] };
+    const cams: Record<number, [number, number, number]> = { 0: [0, 0, 0.78], 2: [0, 0, 1.2], 4.2: [190, -90, 1.7], 6: [-190, 90, 1.7], 7.6: [0, 0, 1.35], 9.4: [0, -10, 2.4], 12: [0, 0, 1.15] };
     const [cx, cy, z0] = cams[from];
-    const z = z0 * (1 + 0.035 * (age - from));
+    // Opening: a wide shot with both hands in the picture, slowly pushing in on the fingers; later shots keep their slow drift.
+    const z = from === 0 ? 0.78 + 0.5 * ease(clamp(age / 2)) : z0 * (1 + 0.035 * (age - from));
     const hit = age - touch;
     // A clean backdrop: deep warm dark, lighter toward the middle, nothing else in it.
     const sky = ctx.createRadialGradient(0, 0, 80, 0, 0, H * 0.75);
