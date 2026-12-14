@@ -24,6 +24,7 @@ import { navigate } from "./router";
 import { markSeen, openStage } from "./stage/store";
 import { t } from "../i18n";
 import { track } from "../app/siteStats";
+import { PLUS_ENABLED } from "../app/plus";
 
 /** Marks the front door as seen, so the next visit at "/" opens the app. */
 function openApp(): void {
@@ -83,7 +84,7 @@ function StartForm({ id }: { id: string }) {
         <span>{t("Kostenlos, ohne Konto und ohne Passwort. Nur dein öffentlicher Benutzername.")}</span>
       </p>
       <button type="button" class="ld-start-other" onClick={startAnalysis}>
-        {t("Ich habe Partien als PGN-Datei oder spiele woanders")}
+        {t("Ich spiele woanders oder habe meine Partien als Datei (PGN)")}
       </button>
     </form>
   );
@@ -95,10 +96,10 @@ function scrollTo(id: string): void {
 }
 
 const STEPS: { title: string; text: string }[] = [
-  { title: t("Namen eingeben"), text: t("Dein Benutzername bei chess.com oder Lichess. Kein Passwort, keine Anmeldung.") },
-  { title: t("Partien lesen lassen"), text: t("{COACH_NAME} lädt deine Partien und prüft jeden Zug, erst schnell, dann gründlich.", { COACH_NAME }) },
-  { title: t("Ersten Befund ansehen"), text: t("Nach wenigen Minuten siehst du deinen teuersten Fehler und was sich wiederholt.") },
-  { title: t("Gezielt trainieren"), text: t("Aus deinen Fehlstellungen werden Aufgaben, ein paar Minuten am Tag.") },
+  { title: t("Benutzernamen eingeben"), text: t("Dein Benutzername bei chess.com oder Lichess. Kein Passwort, keine Anmeldung.") },
+  { title: t("Partien prüfen lassen"), text: t("{COACH_NAME}, dein Coach in der App, lädt deine Partien und prüft jeden Zug: erst schnell, dann gründlich.", { COACH_NAME }) },
+  { title: t("Ersten Befund ansehen"), text: t("Nach wenigen Minuten siehst du deinen teuersten Fehler und welche Fehler du immer wieder machst.") },
+  { title: t("Gezielt trainieren"), text: t("Stellungen, in denen du danebengegriffen hast, werden zu Übungen für ein paar Minuten am Tag.") },
 ];
 
 // On phones this is a swipeable row under the top bar, so the page has a table of contents.
@@ -171,7 +172,7 @@ export function LandingView() {
         </nav>
         <LangToggle class="ld-lang" />
         <button class="btn ghost ld-open ld-open-app" onClick={openApp}>
-          {t("Zur App")}
+          {t("App öffnen")}
         </button>
         <button class="btn primary ld-open ld-open-start" onClick={startAnalysis}>
           {t("Kostenlos starten")}
@@ -186,7 +187,7 @@ export function LandingView() {
           </p>
           <h1>{t("Finde heraus, warum du Partien verlierst.")}</h1>
           <p class="ld-lead">
-            {t("{BRAND} liest alle deine Partien von chess.com und Lichess, findet die Fehler, die sich bei dir wiederholen, und macht daraus dein Training. Mit deinen eigenen Stellungen statt zufälliger Rätsel.", { BRAND })}
+            {t("{BRAND} lädt deine Partien von chess.com oder Lichess, findet die Fehler, die du immer wieder machst, und macht daraus Übungen. Du trainierst mit Stellungen aus deinen eigenen Partien statt mit zufälligen Rätseln.", { BRAND })}
           </p>
           <StartForm id="ld-name-hero" />
           <ul class="ld-trust" aria-label={t("Komplett kostenlos")}>
@@ -224,7 +225,7 @@ export function LandingView() {
         <div class="ld-why-grid">
           <PatternLab />
           <div class="ld-cmp-block" id="vergleich">
-            <h3>{t("Neben dem Game Review auf Chess.com")}</h3>
+            <h3>{t("Im Vergleich zum Game Review auf Chess.com")}</h3>
             <CompareTable />
           </div>
         </div>
@@ -232,8 +233,8 @@ export function LandingView() {
 
       <section class="ld-get" id="profil" aria-labelledby="ld-get-title">
         <div class="ld-get-text">
-          <h2 id="ld-get-title">{t("Dein Profil, aus jeder Partie, die du gespielt hast.")}</h2>
-          <p class="ld-lead">{t("In welcher Phase du Punkte verlierst, welche Eröffnungen dir liegen, welcher Zug dich am meisten gekostet hat. Jede Aussage nennt, auf wie vielen Partien sie beruht.")}</p>
+          <h2 id="ld-get-title">{t("Dein Profil, berechnet aus deinen eigenen Partien.")}</h2>
+          <p class="ld-lead">{t("Du siehst, in welcher Phase du Punkte verlierst, welche Eröffnungen dir liegen und welcher Zug dich am meisten gekostet hat. Bei jeder Aussage steht, auf wie vielen Partien sie beruht.")}</p>
           <div class="ld-get-king">
             <Model3D kind="king" size={150} label={t("Schachkönig in 3D, zum Drehen ziehen")} />
             <span>{t("Zieh am König, er dreht sich.")}</span>
@@ -248,9 +249,9 @@ export function LandingView() {
         </div>
         <div class="ld-league-text">
           <h2 id="ld-league-title">{t("Spiel um den Pokal, gegen deine Freunde.")}</h2>
-          <p class="ld-lead">{t("Füge Freunde hinzu und ihr spielt eine eigene Liga. Gewertet werden Ergebnisse und Zugqualität, fair gerechnet, auch wenn einer nur Blitz und der andere Schnellschach spielt.")}</p>
+          <p class="ld-lead">{t("Füge Freunde hinzu und ihr spielt eine eigene Wochenliga. Jeder Sieg bringt Punkte, gegen stärkere Gegner mehr, Niederlagen kosten nichts. Es zählen deine 10 besten Partien der Woche.")}</p>
           <ul class="ld-league-points">
-            <li>{t("Tabelle mit Spielstärke, Form und Rekorden")}</li>
+            <li>{t("Wochentabelle mit Podium und Medaillen")}</li>
             <li>{t("Duell-Seite für jeden Freund: wer wo besser ist")}</li>
             <li>{t("Was dir für den nächsten Platz fehlt")}</li>
           </ul>
@@ -315,7 +316,7 @@ export function LandingView() {
       <section class="ld-final">
         <CoachAvatar mood="happy" size={96} />
         <h2>{t("Finde heraus, was dich Punkte kostet.")}</h2>
-        <p class="ld-lead">{t("Namen eingeben, {COACH_NAME} holt deine Partien und zeigt dir den ersten Befund.", { COACH_NAME })}</p>
+        <p class="ld-lead">{t("Gib deinen Benutzernamen ein. {COACH_NAME} holt deine Partien und zeigt dir deinen ersten Befund.", { COACH_NAME })}</p>
         <StartForm id="ld-name-final" />
         <p class="ld-assure ld-assure-final">{t("Komplett kostenlos, ohne Anmeldung, in wenigen Minuten.")}</p>
       </section>
@@ -325,6 +326,8 @@ export function LandingView() {
       <footer class="ld-foot">
         <a href="#/rechtliches">{t("Impressum")}</a>
         <a href="#/rechtliches/datenschutz">{t("Datenschutz")}</a>
+        {PLUS_ENABLED && <a href="#/rechtliches/kuendigen">{t("Verträge hier kündigen")}</a>}
+        {PLUS_ENABLED && <a href="#/rechtliches/widerrufen">{t("Vertrag widerrufen")}</a>}
         <button onClick={openApp}>{t("{BRAND} öffnen", { BRAND })}</button>
       </footer>
     </div>

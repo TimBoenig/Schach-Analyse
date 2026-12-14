@@ -51,7 +51,7 @@ const SESSION = [
 
 const SAY: Record<View, { mood: Mood; text: string }> = {
   weak: { mood: "think", text: t("Im Endspiel lässt du die meisten Punkte liegen. 14 Turmendspiele hast du nicht gehalten.") },
-  game: { mood: "sad", text: t("Zug 19, Txe5?? Du standest bei 71 %, danach bei 18 %. Besser war Sd5.") },
+  game: { mood: "sad", text: t("Zug 19, Txe5?? Deine Gewinnchance fiel von 71 % auf 18 %. Besser war Sd5.") },
   plan: { mood: "happy", text: t("Diese Woche üben wir Turmendspiele. Heute fünf Stellungen aus deinen Partien.") },
 };
 

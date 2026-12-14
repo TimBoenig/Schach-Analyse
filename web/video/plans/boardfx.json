@@ -1,0 +1,15 @@
+{
+  "style": { "beat": 0.5 },
+  "shots": [
+    { "shot": "ripple", "look": "night", "board": "quake", "seconds": 2 },
+    { "shot": "shatter", "look": "fire", "board": "break", "boardAt": 0.6, "seconds": 2 },
+    { "shot": "army", "look": "ice", "board": "tilt", "seconds": 2 },
+    { "shot": "eclipse", "look": "neon", "board": "pulse", "seconds": 2 },
+    { "shot": "ambush", "look": "dusk", "board": "fold", "seconds": 2 },
+    { "shot": "knockout", "look": "fire", "board": "crack", "seconds": 2 },
+    { "shot": "army", "look": "mono", "board": "rise", "seconds": 2 },
+    { "shot": "zerog", "look": "retro", "board": "flip", "seconds": 2 },
+    { "shot": "army", "look": "night", "board": "fall", "seconds": 2 },
+    { "shot": "portal", "look": "space", "board": "drain", "seconds": 2 }
+  ]
+}

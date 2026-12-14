@@ -9,7 +9,7 @@ import { clipProject } from "../../src/ui/studio/ClipMaker";
 import { clipIdeas, gameIdeas, IDEA_LOOKS, IDEA_MAX_SECONDS, ideaProject, libraryIdeas, momentsAround, postFor, POST_PLATFORMS } from "../../src/ui/studio/videoIdeas";
 import { emptyMove, type Classification, type StoredGame } from "../../src/domain/types";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 
