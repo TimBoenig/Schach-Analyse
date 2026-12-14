@@ -3,12 +3,12 @@
   "grain": true,
   "look": "mono",
   "seconds": 11.5,
-  "words": { "pgn": "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#", "piece": "rook" },
+  "words": {"pgn": "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#", "piece": "rook"},
   "beats": [
-    { "shot": "game", "pgn": "{pgn}", "play": [-1], "offset": 0.32, "fx": "sparks", "seconds": 1.04 },
-    { "shot": "game", "pgn": "{pgn}", "play": [-10, -3], "seconds": 3.65 },
-    { "shot": "game", "pgn": "{pgn}", "play": [-3, -1], "fx": ["", "speedlines"], "seconds": 2.09 },
-    { "shot": "game", "pgn": "{pgn}", "play": [-1], "fx": "shockwave", "seconds": 2.09 },
-    { "shot": "portal", "piece": "{piece}", "offset": 1.9, "text": "EndGameKing; endgameking.com", "seconds": 2.61 }
+    {"act": "hook", "shot": "game", "pgn": "{pgn}", "play": [-1], "offset": 0.32, "fx": "sparks", "seconds": 1.04},
+    {"act": "build", "shot": "game", "pgn": "{pgn}", "play": [-10, -3], "seconds": 3.65},
+    {"act": "peak", "shot": "game", "pgn": "{pgn}", "play": [-3, -1], "fx": ["", "speedlines"], "seconds": 2.09},
+    {"act": "peak", "shot": "game", "pgn": "{pgn}", "play": [-1], "fx": "shockwave", "seconds": 2.09},
+    {"act": "end", "shot": "portal", "piece": "{piece}", "offset": 1.9, "text": "EndGameKing; endgameking.com", "seconds": 2.61}
   ]
 }

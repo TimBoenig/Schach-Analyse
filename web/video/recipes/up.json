@@ -1,76 +1,18 @@
 {
   "about": "Go up, 22 s, on Tim's song from 24.8 s (136 BPM, 0.4412 s a beat; his ear: 'cause we can stay here' at 31 s, 'or we can go' at 33 s, first 'up' at 37 s): the pawn kept down (army, crash, the boss), 'we can stay here', it runs on 'or we can go', five leaps on the five ups, promotes, mates, the sign. Render with --music SONG --on-beats --song-at 24.8.",
   "grain": true,
-  "words": {
-    "site": "endgameking.com"
-  },
+  "words": {"site": "endgameking.com"},
+  "look": "dusk",
   "beats": [
-    {
-      "shot": "army",
-      "piece": "pawn",
-      "look": "dusk",
-      "text": "Eight pawns; few reach the end",
-      "seconds": 1.765
-    },
-    {
-      "shot": "stomp",
-      "beat": 0.4412,
-      "piece": "pawn",
-      "text": "A pawn; can never move back",
-      "seconds": 2.206
-    },
-    {
-      "shot": "eclipse",
-      "piece": "pawn",
-      "look": "dusk",
-      "text": "Every step; is a decision",
-      "seconds": 2.206
-    },
-    {
-      "shot": "stomp",
-      "beat": 0.4412,
-      "offset": 2.5,
-      "piece": "pawn",
-      "text": "Staying; is also a move",
-      "seconds": 2.206
-    },
-    {
-      "shot": "run",
-      "who": "a",
-      "beat": 0.4412,
-      "text": "Forward; one square at a time",
-      "seconds": 2.206
-    },
-    {
-      "shot": "run",
-      "who": "b",
-      "beat": 0.4412,
-      "offset": 3.3,
-      "text": "No way back",
-      "seconds": 1.765
-    },
-    {
-      "shot": "climb",
-      "beat": 0.4412,
-      "text": "Up",
-      "seconds": 2.206
-    },
-    {
-      "shot": "crown",
-      "offset": 0.52,
-      "text": "The last rank; changes what you are",
-      "seconds": 1.765
-    },
-    {
-      "shot": "mate",
-      "text": "Checkmate; small moves decide big games",
-      "seconds": 2.647
-    },
-    {
-      "shot": "summit",
-      "text": "Keep going; pawns cannot go back; {site}",
-      "seconds": 2.647
-    }
-  ],
-  "look": "dusk"
+    {"act": "hook", "shot": "army", "piece": "pawn", "look": "dusk", "text": "Eight pawns; few reach the end", "seconds": 1.765},
+    {"act": "build", "shot": "stomp", "beat": 0.4412, "piece": "pawn", "text": "A pawn; can never move back", "seconds": 2.206},
+    {"act": "build", "shot": "eclipse", "piece": "pawn", "look": "dusk", "text": "Every step; is a decision", "seconds": 2.206},
+    {"act": "build", "shot": "stomp", "beat": 0.4412, "offset": 2.5, "piece": "pawn", "text": "Staying; is also a move", "seconds": 2.206},
+    {"act": "build", "shot": "run", "who": "a", "beat": 0.4412, "text": "Forward; one square at a time", "seconds": 2.206},
+    {"act": "build", "shot": "run", "who": "b", "beat": 0.4412, "offset": 3.3, "text": "No way back", "seconds": 1.765},
+    {"act": "peak", "shot": "climb", "beat": 0.4412, "text": "Up", "seconds": 2.206},
+    {"act": "peak", "shot": "crown", "offset": 0.52, "text": "The last rank; changes what you are", "seconds": 1.765},
+    {"act": "peak", "shot": "mate", "text": "Checkmate; small moves decide big games", "seconds": 2.647},
+    {"act": "end", "shot": "summit", "text": "Keep going; pawns cannot go back; {site}", "seconds": 2.647}
+  ]
 }

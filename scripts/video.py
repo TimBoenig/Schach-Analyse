@@ -16,9 +16,11 @@ A new shot (when no existing one fits), cheap too:
                                                          paints a few frames and reports them as text: brightness, how
                                                          much is drawn, motion, a coarse picture in characters, errors
 A recipe is a plan with "beats" in place of "shots": a beat is one shot, or {"pick": [shots], "take": 2 or [2, 3]} for
-that many of the options in random order. In a beat's shot, "text"/"piece" may be a list (one is chosen), "seconds" a
-[from, to] range, "who": "alt" alternates a, b and {name} is filled from the recipe's "words" or --set name=...;
-"seconds" at the top (or --seconds) stretches the whole video to that length.
+that many of the options, kept in the order listed. In a beat's shot, "text" may be a list of story versions (one
+version is used for the whole video, so the lines belong together), "piece" a list (one is chosen), "seconds" a
+[from, to] range, "who": "alt" alternates a, b and {name} is filled from the recipe's "words" or --set name=... (a word
+given as a list is rolled once per video: the same piece in every shot); "seconds" at the top (or --seconds) stretches
+the whole video to that length. Every beat names its "act" (hook, build, peak, end, in that order): `flow` checks it.
 
 Usage: python scripts/video.py list                      plans with length, shots and cut times
        python scripts/video.py check PLAN                checks a plan: known shots, lengths, total
@@ -226,15 +228,23 @@ def inline_pictures(plan: dict, folder: Path) -> None:
 def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict | None = None) -> dict:
     """Rolls a plan from a recipe; the same seed always gives the same plan."""
     rng = random.Random(seed)
-    words = {**recipe.get("words", {}), **(words or {})}
+    # a word with a list is rolled once, so the same cast plays every shot
+    words = {k: rng.choice(v) if isinstance(v, list) else v for k, v in {**recipe.get("words", {}), **(words or {})}.items()}
+    line = rng.randrange(2)  # one story version for the whole video: text lists are parallel versions of the same story
     shots = []
     for beat in recipe["beats"]:
         opts = beat.get("pick", [beat])
         take = beat.get("take", 1)
-        pool = rng.sample(opts, len(opts))
-        for i in range(rng.randint(*take) if isinstance(take, list) else take):
-            s = dict(pool[i % len(pool)])
-            for key in ("text", "piece", "hero", "look", "fx", "enter", "promote", "mate"):
+        n = rng.randint(*take) if isinstance(take, list) else take
+        # picked options keep the order the recipe lists them in (its build-up), repeats cycle through them
+        chosen = sorted(rng.sample(range(len(opts)), min(n, len(opts))))
+        for i in range(n):
+            s = dict(opts[chosen[i % len(chosen)]])
+            if "act" in beat:
+                s["act"] = beat["act"]
+            if isinstance(s.get("text"), list):
+                s["text"] = s["text"][line % len(s["text"])]
+            for key in ("piece", "hero", "look", "fx", "enter", "promote", "mate"):
                 if isinstance(s.get(key), list):
                     s[key] = rng.choice(s[key])
             for key, v in s.items():
@@ -254,12 +264,45 @@ def build(recipe: dict, seed: int = 0, seconds: float | None = None, words: dict
     return {**{key: v for key, v in recipe.items() if key not in ("beats", "words", "seconds")}, "shots": shots}
 
 
+ACTS = ("hook", "build", "peak", "end")
+BRIDGES = {"rewind": "shatter", "hush": None}  # a bridge shot and the shot it must follow (None: any)
+
+
+def flow(recipe: dict) -> list[str]:
+    """Why a recipe's scenes would not hang together: its acts must run hook, build, peak, end, every text list must
+    hold the same number of story versions, a bridge must follow its shot and one world (look) must run through."""
+    errs, last = [], -1
+    acts = [b.get("act") for b in recipe["beats"]]
+    if any(a not in ACTS for a in acts):
+        return [f"every beat needs \"act\": one of {', '.join(ACTS)}"]
+    for i, a in enumerate(acts, 1):
+        if ACTS.index(a) < last:
+            errs.append(f"beat {i}: act {a} after {ACTS[last]}")
+        last = max(last, ACTS.index(a))
+    if len(acts) > 1 and (acts[0] != "hook" or acts[-1] != "end" or "peak" not in acts):  # one continuous scene carries its own arc
+        errs.append("acts must start with hook, have a peak and close with end")
+    shots = [s for b in recipe["beats"] for s in b.get("pick", [b])]
+    versions = {len(s["text"]) for s in shots if isinstance(s.get("text"), list)}
+    if len(versions) > 1:
+        errs.append(f"text lists hold different numbers of story versions: {sorted(versions)}")
+    looks = {str(s.get("look")) for s in shots if s.get("look")}
+    if len(looks) > 1:
+        errs.append(f"the world changes between shots: {', '.join(sorted(looks))}")
+    if looks and "look" not in recipe:
+        errs += [f"{s['shot']} has no look: the world changes there" for s in shots if not s.get("look")]
+    flat = [s["shot"] for s in shots]
+    for i, name in enumerate(flat):
+        if BRIDGES.get(name) and (not i or flat[i - 1] != BRIDGES[name]):
+            errs.append(f"{name} must follow {BRIDGES[name]}")
+    return errs
+
+
 def story(plan: dict) -> str:
     """The plan as text, one line per shot: enough to judge a video without looking at pictures."""
     t, lines = 0.0, []
     for s in plan["shots"]:
         extra = " ".join([str(s[k]) for k in ("who", "piece", "hero", "look", "enter", "promote", "mate", "fx", "text") if s.get(k)] + [f"{k}={s[k]}" for k in STYLE if k in s])
-        lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {s['shot']:11} {extra}".rstrip())
+        lines.append(f"{t:5.1f} s  {s['seconds']:4.1f}  {(s['act'] + ' ' * 6)[:6] if s.get('act') else ''}{s['shot']:11} {extra}".rstrip())
         t += s["seconds"]
     return "\n".join(lines + [f"{t:5.1f} s  end"])
 
@@ -537,6 +580,25 @@ def selftest() -> None:
     for p in sorted(RECIPES.glob("*.json")):
         for seed in range(20):
             assert plan_errors(build(json.loads(p.read_text(encoding="utf-8")), seed), set(names)) == [], (p.name, seed)
+    for p in sorted(RECIPES.glob("*.json")):
+        assert flow(json.loads(p.read_text(encoding="utf-8"))) == [], (p.name, flow(json.loads(p.read_text(encoding="utf-8"))))
+    # scenes hang together: picked shots keep the listed order, one story version runs through, a listed word is one cast
+    arc = {"words": {"who": ["knight", "queen"]}, "beats": [
+        {"act": "hook", "shot": "a", "piece": "{who}", "text": ["x1", "x2"], "seconds": 1},
+        {"act": "build", "take": 3, "pick": [{"shot": s, "piece": "{who}", "seconds": 1} for s in "bcde"]},
+        {"act": "peak", "shot": "f", "text": ["y1", "y2"], "seconds": 1}, {"act": "end", "shot": "g", "seconds": 1}]}
+    assert flow(arc) == []
+    for seed in range(12):
+        sh = build(arc, seed)["shots"]
+        mid = [s["shot"] for s in sh[1:4]]
+        assert mid == sorted(mid) and len(set(mid)) == 3 and sh[0]["text"][1] == sh[4]["text"][1]
+        assert len({s["piece"] for s in sh[:4]}) == 1 and [s["act"] for s in sh] == ["hook", "build", "build", "build", "peak", "end"]
+    assert {build(arc, seed)["shots"][0]["text"] for seed in range(12)} == {"x1", "x2"}
+    assert flow({"beats": [{**b, "act": a} for b, a in zip(arc["beats"], ["hook", "peak", "build", "end"])]}) == ["beat 3: act build after peak"]
+    assert flow({"beats": [{"act": "hook", "shot": "a", "look": "ice", "seconds": 1}, {"act": "peak", "shot": "rewind", "look": "ice", "seconds": 1}, {"act": "end", "shot": "ascend", "seconds": 1}]}) == [
+        "ascend has no look: the world changes there", "rewind must follow shatter"]
+    assert flow({"beats": [{"shot": "a", "seconds": 1}]}) == ["every beat needs \"act\": one of hook, build, peak, end"]
+    assert {"rewind", "hush"} <= set(names)
     print("selftest ok")
 
 
@@ -716,8 +778,11 @@ def main() -> int:
         path = Path(args.plan) if args.plan.endswith(".json") else RECIPES / f"{args.plan}.json"
         if not path.exists():
             sys.exit(f"No recipe {path}. Recipes: {', '.join(p.stem for p in sorted(RECIPES.glob('*.json')))}")
+        recipe = json.loads(path.read_text(encoding="utf-8"))
+        for w in flow(recipe):
+            print(f"flow: {w}")
         try:
-            plan = build(json.loads(path.read_text(encoding="utf-8")), args.seed, args.seconds, dict(w.split("=", 1) for w in args.set))
+            plan = build(recipe, args.seed, args.seconds, dict(w.split("=", 1) for w in args.set))
         except (KeyError, ValueError) as e:
             sys.exit(f"Recipe {path.name}: {e!r} (a {{name}} without --set name=..., or a --set without =)")
         bad = plan_errors(plan, set(catalogue()))

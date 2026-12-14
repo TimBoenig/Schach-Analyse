@@ -1,8 +1,8 @@
 {
   "about": "Jungle edit, 10 s, one continuous scene (shot hunt): the pack leaps in around the lone king, he takes one per beat while the count runs down, the last four rush him and one slam throws them, the giant queen stomps closer, he leaps at her head and she bursts; address. Only text: the count and the address. Silent; for a song set \"beat\" to 60 / BPM so every hit lands on a beat.",
   "grain": true,
-  "words": { "site": "endgameking.com", "look": "jungle" },
+  "words": {"site": "endgameking.com", "look": "jungle"},
   "beats": [
-    { "shot": "hunt", "look": "{look}", "piece": "king", "hero": "queen", "count": 10, "beat": 0.44, "text": "10 on 1; {site}", "seconds": 10.3 }
+    {"act": "hook", "shot": "hunt", "look": "{look}", "piece": "king", "hero": "queen", "count": 10, "beat": 0.44, "text": "10 on 1; {site}", "seconds": 10.3}
   ]
 }
