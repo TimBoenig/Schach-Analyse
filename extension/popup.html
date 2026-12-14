@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>EndGameKing</title>
+    <style>
+      body { width: 280px; margin: 0; padding: 16px; background: #0b0b0c; color: #f4f4f5; font: 14px/1.4 system-ui, sans-serif; }
+      h1 { font-size: 16px; margin: 0 0 6px; }
+      p { margin: 0 0 12px; color: #a1a1aa; font-size: 13px; }
+      label { display: block; margin-bottom: 10px; }
+      input { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid #2a2a2e; background: #18181b; color: inherit; font: inherit; }
+      button { width: 100%; padding: 10px; border: 0; border-radius: 10px; background: #c6ff3d; color: #0b0b0c; font-weight: 700; cursor: pointer; }
+      #status { min-height: 1.4em; margin: 8px 0 0; }
+      a { color: #c6ff3d; }
+    </style>
+  </head>
+  <body>
+    <h1>EndGameKing</h1>
+    <p id="intro"></p>
+    <form id="form">
+      <label><span id="l-chesscom"></span><input id="chesscom" autocomplete="off" spellcheck="false" maxlength="30" /></label>
+      <label><span id="l-lichess"></span><input id="lichess" autocomplete="off" spellcheck="false" maxlength="30" /></label>
+      <button id="save" type="submit"></button>
+    </form>
+    <p id="status" role="status"></p>
+    <p><a href="https://endgameking.com/#/rechtliches/datenschutz" target="_blank" rel="noopener" id="privacy"></a></p>
+    <script src="lib.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
