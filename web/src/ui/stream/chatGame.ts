@@ -69,8 +69,10 @@ export interface ChatView {
   hero: Hero | null;
   /** The chat's winning chance after the bot's last move, if the bot knows it. */
   chatWp: number | null;
-  /** How the analysis rates the chat's last move; `ply` is its index in `sans`. */
-  verdict: { ply: number; cls: Exclude<Classification, "">; san: string } | null;
+  /** How the analysis rates the chat's last move; `ply` is its index in `sans`; `pts` went to each of its voters (`who`, up to 3 names). */
+  verdict: { ply: number; cls: Exclude<Classification, "">; san: string; pts?: number; who?: string[] } | null;
+  /** Points the chat collected this game: the move's points, once per good move. */
+  chatPts: number;
   /** Set while the result card shows. */
   result: { text: string; chatWon: boolean | null; mvp: Leader[]; next: string; stats: GameStat[] } | null;
   /** TOP CHAT: viewers with the most points this game (points per backed move, by its verdict). */
@@ -134,6 +136,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   // Points per viewer for this game (MVP, result card, TOP CHAT); stream and week points live in `board`.
   // shortcut: game points live in memory, a reload of the page starts them at zero; persist them if reloads happen mid-game.
   let gamePts = new Map<string, number>();
+  let chatPts = 0;
   // shortcut: numbers for the result card start at zero after a reload mid-game; fine for a show.
   let chatMoves: ChatMoveStat[] = [];
   let gameVoters = new Set<string>();
@@ -201,6 +204,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       verdict,
       result,
       leaders: ranking(gamePts, names, 5),
+      chatPts,
       tip,
       boosts: { voters: [...boosted.keys()].map((u) => screenName(names.get(u) ?? u) ?? "").filter(Boolean).slice(0, 3), sight: sight && { ...sight, moves: sightMoves } },
       stream: streamTop(board, 5),
@@ -332,13 +336,15 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     const tok = token;
     void judgeTried(played.fenBefore, played.uci, played.fenAfter, JUDGE.multiPv, JUDGE).then((m) => {
       if (tok !== token || !m?.classification) return;
-      verdict = { ply, cls: m.classification, san };
       stat.cls = m.classification;
       // Win chances are White's; the chat's view decides the accuracy.
       const white = played.fenBefore.split(" ")[1] === "w";
       stat.wp = white ? m.win_chance_before : 1 - m.win_chance_before;
       stat.acc = calculateMoveAccuracy(stat.wp, white ? m.win_chance_after : 1 - m.win_chance_after);
       const pts = award(gamePts, backers, m.classification);
+      chatPts += pts;
+      const who = backers.map((u) => screenName(names.get(u) ?? u)).filter((n): n is string => Boolean(n));
+      verdict = { ply, cls: m.classification, san, pts, who: who.slice(0, 3) };
       const before = streamLeader(board);
       addPoints(board, backers, pts);
       const after = streamLeader(board);
@@ -386,6 +392,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
     chess = new Chess();
     history = [];
     gamePts = new Map();
+    chatPts = 0;
     chatMoves = [];
     gameVoters = new Set();
     strikes = new Map();

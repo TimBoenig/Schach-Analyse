@@ -2573,3 +2573,28 @@ html.stream-page .cp-input {
     transform: scale(1.06);
   }
 }
+
+/* The chat's points in the HUD: a lime chip that pops whenever a good move adds to it. */
+.cp-pts {
+  display: inline-block;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--cp-chat);
+  color: var(--cp-ink);
+  font-style: normal;
+  font-weight: 900;
+  animation: cp-tick 0.5s ease-out;
+}
+/* Who earned what for the judged move, under the verdict stamp. */
+.cp-stamp small {
+  max-width: 760px;
+  padding: 6px 22px;
+  border-radius: 12px;
+  background: var(--cp-ink);
+  color: var(--cp-chat);
+  font-size: 40px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
