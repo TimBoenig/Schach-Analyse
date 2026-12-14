@@ -10,7 +10,7 @@ import { tr } from "../src/i18n";
 import { TRAP_LIBRARY, type LibraryLine } from "../src/ui/studio/trapLibrary";
 import { HASHTAGS, pickText, type TextPick } from "./texts";
 
-export type Format = "puzzle" | "trap" | "legend" | "news";
+export type Format = "puzzle" | "trap" | "legend" | "news" | "reel";
 export type Platform = "x" | "threads" | "instagram" | "bluesky" | "facebook";
 export const PLATFORMS: readonly Platform[] = ["x", "threads", "instagram", "bluesky", "facebook"];
 
@@ -83,6 +83,8 @@ export interface Draft {
   /** Template ids used, so the next drafts avoid them. */
   templates: string[];
   credit?: string;
+  /** Reels: the 3D promo video `scripts/video.py make RECIPE --seed N` renders for this draft. */
+  video?: { recipe: string; seed: number };
 }
 
 export const SITE = "https://endgameking.com";
@@ -323,6 +325,42 @@ export function legendDraft(id: string, recent: string[], promo = true): Draft {
   });
 }
 
+// ------------------------------------------------------------------ reel ----
+
+/** Video recipes that stand alone without a song (web/video/recipes), with a caption line that says what the video shows. */
+export const REELS: Record<string, string> = {
+  hungqueen: "A knight takes the queen you left hanging, and the whole game goes with her.",
+  onebadmove: "One bad move, and everything falls down to the king.",
+  knightfork: "Nobody respected the knight. Then it forked king and queen.",
+  earlyqueen: "The queen came out on move 2. It did not end well.",
+  pawnking: "One pawn against an army, all the way to a new queen.",
+  lonequeen: "One queen against the whole white army.",
+  retro: "A pawn runs down the endless grid and becomes a queen.",
+  space: "Chess without gravity: one pawn against the whole fleet.",
+  stadium: "Under the floodlights, one pawn knocks the king into the stands.",
+  jungle: "Alone in the jungle: the king against the pack.",
+  deep: "A king sinks to the seabed and comes back up for the queen.",
+};
+
+/** The recipe used longest ago (never used first); each round of a recipe takes the next seed, so it is another cut. */
+export function nextReel(history: History): { recipe: string; seed: number } {
+  const keys = [...history.keys]; // newest first, like the issues they come from
+  const last = (r: string) => {
+    const i = keys.findIndex((k) => k.startsWith(`reel:${r}:`));
+    return i < 0 ? Infinity : i;
+  };
+  const recipe = Object.keys(REELS).reduce((a, b) => (last(b) > last(a) ? b : a));
+  return { recipe, seed: keys.filter((k) => k.startsWith(`reel:${recipe}:`)).length + 1 };
+}
+
+/** A reel ends on the site address, so it is always the promotional kind; the caption describes the video. */
+export function reelDraft(recipe: string, seed: number, recent: string[]): Draft {
+  const line = REELS[recipe];
+  if (!line) throw new Error(`unknown reel recipe ${recipe}`);
+  const d = assemble({ key: `reel:${recipe}:${seed}`, format: "reel", title: `Reel ${recipe} (cut ${seed})`, slides: [], vars: { line }, recent, promo: true, alt: [`Short animated chess video: ${line}`] });
+  return { ...d, video: { recipe, seed } };
+}
+
 // ------------------------------------------------------------------ shared ----
 
 const ctaAlt = "EndGameKing: free analysis of all your chess.com and Lichess games at endgameking.com";
@@ -333,12 +371,14 @@ function ctaSlide(format: Format): CtaSlide {
     trap: "Which traps do you fall for?",
     legend: "Which legend plays like you?",
     news: "Chess news, every day",
+    reel: "",
   };
   const lines: Record<Format, string[]> = {
     puzzle: ["Every one of your games, checked by an engine", "Your missed wins, sorted by pattern", "Free, no install"],
     trap: ["Every one of your games, checked by an engine", "The openings that cost you the most", "Free, no install"],
     legend: ["Your style measured from your own games", "Matched against 15 famous players", "Free, no install"],
     news: [],
+    reel: [],
   };
   return { kind: "cta", title: titles[format], lines: lines[format], url: "endgameking.com" };
 }
@@ -416,7 +456,7 @@ export function nextLibraryItem(history: History): { format: "trap"; line: Libra
   const traps = TRAP_LIBRARY.filter((l) => l.kind === "trap" && !history.keys.has(`trap:${l.id}`));
   const legends = POST_LEGENDS.filter((id) => !history.keys.has(`legend:${id}`));
   // Alternate: after a trap a legend and the other way round, while both last.
-  const lastWasTrap = history.formats.find((f) => f !== "puzzle") === "trap";
+  const lastWasTrap = history.formats.find((f) => f === "trap" || f === "legend") === "trap";
   if (legends.length && (lastWasTrap || !traps.length)) return { format: "legend", id: legends[0] };
   if (traps.length) return { format: "trap", line: traps[0] };
   return null;
@@ -438,7 +478,7 @@ const LIMITS: Record<Platform, { chars: (s: string) => number; max: number; maxI
 };
 
 /** What breaks a platform's rules (text length, image count); empty = postable. */
-export function checkLimits(posts: Record<Platform, PlatformPost>): string[] {
+export function checkLimits(posts: Record<Platform, PlatformPost>, video = false): string[] {
   const out: string[] = [];
   for (const pf of PLATFORMS) {
     if (!posts[pf]) continue; // drafts made before a platform existed
@@ -452,7 +492,7 @@ export function checkLimits(posts: Record<Platform, PlatformPost>): string[] {
     }
   }
   const ig = posts.instagram.main;
-  if (ig.images.length < 1) out.push("instagram: needs an image");
+  if (ig.images.length < 1 && !video) out.push("instagram: needs an image or a video");
   if ((ig.text.match(/#\w+/g) ?? []).length > 5) out.push("instagram: more than 5 hashtags");
   return out;
 }

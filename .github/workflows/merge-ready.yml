@@ -1,0 +1,47 @@
+# Merges every ready PR with scripts/merge_ready.py (green checks only, migrations and conflicts skipped).
+# Off: Actions > "Merge ready PRs" > ... > Disable workflow (or delete this file).
+name: Merge ready PRs
+
+on:
+  schedule:
+    - cron: "17 */4 * * *" # every 4 h; idle runs take ~1 min, a run with PRs ~10 min
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Nur anzeigen, nichts mergen"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: merge-ready
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the script merges PR heads onto master in a worktree
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          git config user.name "merge-ready"
+          git config user.email "merge-ready@users.noreply.github.com"
+          python scripts/merge_ready.py ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--dry-run' || '' }} | tee out.txt
+          { echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

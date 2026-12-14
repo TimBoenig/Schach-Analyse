@@ -3,21 +3,23 @@
   "grain": true,
   "drone": true,
   "seconds": 29,
+  "words": {"piece": "rook"},
   "beats": [
-    { "shot": "face", "who": "a", "seconds": 2 },
-    { "shot": "face", "who": "b", "seconds": 1.6 },
-    { "shot": "arena", "seconds": 3 },
-    { "take": [3, 5], "pick": [{ "shot": "move", "who": "alt", "piece": ["pawn", "knight", "bishop", "queen"], "seconds": [0.7, 1] }] },
-    { "shot": "versus", "seconds": 1.6 },
-    { "shot": "hero", "who": "a", "piece": "{piece}", "seconds": 2.6 },
-    { "shot": "strike", "who": "a", "piece": "{piece}", "seconds": 2.6 },
-    { "shot": "face", "who": "b", "seconds": 1.2 },
-    { "pick": [
-      { "shot": "beams", "seconds": 4.6 },
-      { "shot": "lasers", "seconds": 4.4 }
+    {"act": "hook", "shot": "face", "who": "a", "seconds": 2},
+    {"act": "hook", "shot": "face", "who": "b", "seconds": 1.6},
+    {"act": "build", "shot": "arena", "seconds": 3},
+    {"act": "build", "take": [3, 5], "pick": [
+      {"shot": "move", "who": "alt", "piece": ["pawn", "knight", "bishop", "queen"], "seconds": [0.7, 1]}
     ] },
-    { "shot": "chaos", "seconds": [2.6, 3.4] },
-    { "shot": "aftermath", "piece": "{piece}", "seconds": 3 }
-  ],
-  "words": { "piece": "rook" }
+    {"act": "build", "shot": "versus", "seconds": 1.6},
+    {"act": "build", "shot": "hero", "who": "a", "piece": "{piece}", "seconds": 2.6},
+    {"act": "peak", "shot": "strike", "who": "a", "piece": "{piece}", "seconds": 2.6},
+    {"act": "peak", "shot": "face", "who": "b", "seconds": 1.2},
+    {"act": "peak", "pick": [
+      {"shot": "beams", "seconds": 4.6},
+      {"shot": "lasers", "seconds": 4.4}
+    ] },
+    {"act": "peak", "shot": "chaos", "seconds": [2.6, 3.4]},
+    {"act": "end", "shot": "aftermath", "piece": "{piece}", "seconds": 3}
+  ]
 }

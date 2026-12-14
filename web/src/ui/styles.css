@@ -6876,6 +6876,17 @@ button.line-move:hover {
 .puzzle-steps span.cur {
   background: var(--accent);
 }
+.puzzle-clock {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.puzzle-clock.low {
+  color: var(--loss);
+}
+.puzzle-clock + .puzzle-steps {
+  margin-left: 8px;
+}
 
 /* The page itself is never zoomed: no pinch, no double tap (touch), see also
    app/noZoom.ts for the browsers that ignore this. Scrolling stays. Elements

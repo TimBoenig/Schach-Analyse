@@ -4,7 +4,10 @@
 import { describe, expect, it } from "vitest";
 
 import { browserLang, setLangNow, t, tj, tr, tStored } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN as APP_EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
+import { EN_STUDIO } from "../../src/i18n/enStudio";
+import { appFiles } from "./closure";
 import { scan } from "./scan";
 
 const result = scan();
@@ -16,6 +19,14 @@ describe("dictionary", () => {
   it("has an English entry for every text passed to t()", () => {
     const missing = [...new Set(result.keys.filter((k) => needsEntry(k.text) && !(k.text in EN)).map((k) => `${k.file}:${k.line} ${JSON.stringify(k.text)}`))];
     expect(missing).toEqual([]);
+  });
+
+  it("keeps the texts the app uses in en.ts (enStudio.ts loads only with the studio and admin area)", () => {
+    const app = appFiles();
+    expect(app.has("ui/HomeView.tsx") && !app.has("ui/studio/StudioView.tsx")).toBe(true);
+    const misplaced = [...new Set(result.keys.filter((k) => app.has(k.file) && needsEntry(k.text) && !(k.text in APP_EN)).map((k) => `${k.file}:${k.line} ${JSON.stringify(k.text)}`))];
+    expect(misplaced).toEqual([]);
+    expect(Object.keys(EN_STUDIO).filter((k) => k in APP_EN)).toEqual([]);
   });
 
   it("has no unused entries", () => {

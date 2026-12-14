@@ -1,14 +1,15 @@
 {
-  "about": "The deep, 16 s story: a king sinks to the seabed among wrecked pieces (hook), their queen's shadow glides over the light, the shoal closes in, one move throws them all, he shoots back up to the surface, the queen bursts, the address.",
-  "seconds": 16,
-  "words": { "site": "endgameking.com", "look": "deep" },
+  "about": "The deep, 17 s story: a king sinks to the seabed among wrecked pieces (hook), their queen's shadow glides over the light, the shoal closes in, then everything goes quiet (hush, her eyes over him), one move throws them all, he shoots back up to the surface, the queen bursts, the address.",
+  "seconds": 17,
+  "words": {"site": "endgameking.com", "look": "deep"},
   "beats": [
-    { "shot": "sink", "look": "{look}", "piece": "king", "text": ["Down a queen; and still sinking", "This king is lost; or is he"], "seconds": 2.4 },
-    { "shot": "lurk", "look": "{look}", "piece": "king", "hero": "queen", "text": ["Their queen; was right above him", "Something big; was still up there"], "seconds": 2.2 },
-    { "shot": "shoal", "look": "{look}", "piece": "king", "text": ["Then every piece; closed in", "They all came; to finish it"], "seconds": 2.4 },
-    { "shot": "ripple", "look": "{look}", "piece": "king", "text": ["One move", "He found; one move"], "seconds": 2 },
-    { "shot": "rise", "look": "{look}", "piece": "king", "text": ["And he came back up", "From minus nine; to the surface"], "seconds": 2.2 },
-    { "shot": "shatter", "look": "{look}", "piece": "queen", "hero": "king", "text": ["She; went under", "And their queen; went under"], "seconds": 1.8 },
-    { "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": ["Find the move that saves you; {site}", "Never drown in a lost game; {site}"], "seconds": 3.2 }
+    {"act": "hook", "shot": "sink", "look": "{look}", "piece": "king", "text": ["Down a queen; and still sinking", "This king is lost; or is he"], "seconds": 2.4},
+    {"act": "build", "shot": "lurk", "look": "{look}", "piece": "king", "hero": "queen", "text": ["Their queen; was right above him", "Something big; was still up there"], "seconds": 2.2},
+    {"act": "build", "shot": "shoal", "look": "{look}", "piece": "king", "text": ["Then every piece; closed in", "They all came; to finish it"], "seconds": 2.4},
+    {"act": "build", "shot": "hush", "look": "{look}", "piece": "king", "hero": "queen", "text": ["Then; it went quiet", "He waited; for one move"], "seconds": 1.8},
+    {"act": "peak", "shot": "ripple", "look": "{look}", "piece": "king", "text": ["One move", "He found; one move"], "seconds": 2},
+    {"act": "peak", "shot": "rise", "look": "{look}", "piece": "king", "text": ["And he came back up", "From minus nine; to the surface"], "seconds": 2.2},
+    {"act": "peak", "shot": "shatter", "look": "{look}", "piece": "queen", "hero": "king", "text": ["She; went under", "And their queen; went under"], "seconds": 1.8},
+    {"act": "end", "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": ["Find the move that saves you; {site}", "Never drown in a lost game; {site}"], "seconds": 3.2}
   ]
 }

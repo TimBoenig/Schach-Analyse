@@ -1,0 +1,30 @@
+{
+  "about": "Tough edit, 15 s, no story and no text: the duel meme with its climax first. Frame 0 is always a hit (beams locked, strobe or both giants flaring), then stares on the half beat, moves on the beat, the sacrifice, beams, strobe, the address. Every seed is another cut. For Tim's two pictures add \"pictures\" to the saved plan (see duel-pictures.json in project files) and render it; best with --music SONG --on-beats --song-at DROP so the drop is on frame 0.",
+  "grain": true,
+  "seconds": 15,
+  "words": {"piece": "rook"},
+  "beats": [
+    {"act": "hook", "pick": [
+      {"shot": "beams", "offset": 2.2, "fx": "shockwave", "seconds": 1.04},
+      {"shot": "chaos", "fx": "impactframe", "seconds": 1.04},
+      {"shot": "face", "who": "a", "offset": 0.5, "fx": "impactframe", "seconds": 0.52}
+    ] },
+    {"act": "hook", "take": [2, 4], "pick": [
+      {"shot": "face", "who": "alt", "offset": 0.5, "fx": ["impactframe", "speedlines", ""], "seconds": 0.52}
+    ] },
+    {"act": "build", "pick": [
+      {"shot": "arena", "offset": 1, "seconds": 1.04},
+      {"shot": "versus", "seconds": 1.04}
+    ] },
+    {"act": "build", "take": [3, 5], "pick": [
+      {"shot": "move", "who": "alt", "piece": ["pawn", "knight", "bishop", "queen"], "seconds": 0.52}
+    ] },
+    {"act": "peak", "shot": "strike", "who": "a", "piece": "{piece}", "seconds": 2.09},
+    {"act": "peak", "pick": [
+      {"shot": "beams", "seconds": 2.61},
+      {"shot": "lasers", "seconds": 2.61}
+    ] },
+    {"act": "peak", "shot": "chaos", "seconds": [1.04, 1.57]},
+    {"act": "end", "shot": "aftermath", "piece": "{piece}", "text": "EndGameKing; endgameking.com", "offset": 1.5, "seconds": 2.61}
+  ]
+}

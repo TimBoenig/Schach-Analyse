@@ -24,17 +24,17 @@ const GROUPS: { title: string; rows: { what: string; them: Cell; us: Cell }[] }[
     title: t("Über viele Partien und mit Freunden"),
     rows: [
       { what: t("Wiederkehrende Fehlermuster nach Phase und Motiv, erst ab genug Partien"), them: NOT_IN_REVIEW, us: true },
-      { what: t("Zugbilanz: jeder Zug gezählt, wann, wo und womit Fehler passieren"), them: NOT_IN_REVIEW, us: true },
-      { what: t("Eröffnungsbaum aus deinen Partien mit Lücken"), them: NOT_IN_REVIEW, us: true },
-      { what: t("Freundesvergleich bei gleicher Bedenkzeit und gleicher Analysetiefe"), them: NOT_IN_REVIEW, us: true },
-      { what: t("Liga mit Freunden: Stärke aus Ergebnissen und Zugqualität"), them: NOT_IN_REVIEW, us: true },
-      { what: t("Wochenplan aus deinen eigenen Fehlern, verteilt wiederholt"), them: NOT_IN_REVIEW, us: true },
-      { what: t("KI-Export deiner Auswertung als Text für einen Chat"), them: NOT_IN_REVIEW, us: true },
+      { what: t("Zugbilanz: alle deine Züge gezählt, dazu in welcher Phase und auf welchem Feld deine Fehler passieren"), them: NOT_IN_REVIEW, us: true },
+      { what: t("Eröffnungsbaum aus deinen Partien, der deine Schwachstellen zeigt"), them: NOT_IN_REVIEW, us: true },
+      { what: t("Vergleich mit Freunden, fair gerechnet bei gleicher Bedenkzeit und Analysetiefe"), them: NOT_IN_REVIEW, us: true },
+      { what: t("Wochenliga mit Freunden: Punkte für Siege, gegen Stärkere mehr"), them: NOT_IN_REVIEW, us: true },
+      { what: t("Wochenplan aus deinen eigenen Fehlern, mit Wiederholung in Abständen"), them: NOT_IN_REVIEW, us: true },
+      { what: t("Deine Auswertung als Text zum Einfügen in einen KI-Chat"), them: NOT_IN_REVIEW, us: true },
       { what: t("Engine rechnet im Browser, auch offline"), them: NOT_IN_REVIEW, us: true },
     ],
   },
   {
-    title: t("Rundherum"),
+    title: t("Außerdem"),
     rows: [
       { what: t("Statistik über alle deine Partien"), them: t("Insights, im Diamond-Abo"), us: t("kostenlos") },
       { what: t("Gegen andere Menschen spielen, Lektionen, große Community"), them: true, us: false },
@@ -48,13 +48,13 @@ const SOURCE = "https://support.chess.com/en/articles/8584089-how-does-game-revi
 function Mark({ v }: { v: Cell }) {
   if (typeof v === "string") return <span class="ld-cmp-text">{v}</span>;
   return v ? (
-    <span class="ld-cmp-yes" aria-label={t("ja")}>
+    <span class="ld-cmp-yes" role="img" aria-label={t("ja")}>
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d="M3.5 8.5l3 3 6-7" />
       </svg>
     </span>
   ) : (
-    <span class="ld-cmp-no" aria-label={t("nein")}>
+    <span class="ld-cmp-no" role="img" aria-label={t("nein")}>
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <path d="M4 8h8" />
       </svg>

@@ -1,14 +1,14 @@
 {
   "about": "Last Christmas, 17 s story in the Christmas world, silent: lay the song under it with --music SONG.mp3 --on-beats (shot lengths are whole beats at 107 BPM). A gift shakes and opens on the queen you gave away last year (hook), they all come for her, their king waits, this year she sees it, clears the board, the king bursts, the address.",
   "seconds": 17.4,
-  "words": { "site": "endgameking.com", "look": "xmas" },
+  "words": {"site": "endgameking.com", "look": "xmas"},
   "beats": [
-    { "shot": "gift", "look": "{look}", "piece": "queen", "text": ["Last Christmas; you gave away your queen", "Last Christmas; you hung your queen"], "seconds": 2.8 },
-    { "shot": "army", "look": "{look}", "piece": "queen", "text": ["The very next move; they all came", "One move later; she was gone"], "seconds": 2.24 },
-    { "shot": "eclipse", "look": "{look}", "piece": "king", "hero": "queen", "text": ["This year; he is waiting again", "This year; same trap"], "seconds": 2.24 },
-    { "shot": "standoff", "look": "{look}", "piece": "queen", "hero": "king", "text": ["This year; she saw it coming", "But this year; she is ready"], "seconds": 2.24 },
-    { "shot": "ripple", "look": "{look}", "piece": "queen", "text": ["One move; the whole board", "One move; all of them"], "seconds": 2.24 },
-    { "shot": "shatter", "look": "{look}", "piece": "king", "hero": "queen", "text": ["Merry Checkmas", "Merry Checkmas; to someone special"], "seconds": 2.24 },
-    { "shot": "portal", "look": "{look}", "piece": "queen", "offset": 1.9, "text": ["This year keep your queen; {site}", "Check your games free; {site}"], "seconds": 3.4 }
+    {"act": "hook", "shot": "gift", "look": "{look}", "piece": "queen", "text": ["Last Christmas; you gave away your queen", "Last Christmas; you hung your queen"], "seconds": 2.8},
+    {"act": "build", "shot": "army", "look": "{look}", "piece": "queen", "text": ["The very next move; they all came", "One move later; she was gone"], "seconds": 2.24},
+    {"act": "build", "shot": "eclipse", "look": "{look}", "piece": "king", "hero": "queen", "text": ["This year; he is waiting again", "This year; same trap"], "seconds": 2.24},
+    {"act": "build", "shot": "standoff", "look": "{look}", "piece": "queen", "hero": "king", "text": ["This year; she saw it coming", "But this year; she is ready"], "seconds": 2.24},
+    {"act": "peak", "shot": "ripple", "look": "{look}", "piece": "queen", "text": ["One move; the whole board", "One move; all of them"], "seconds": 2.24},
+    {"act": "peak", "shot": "shatter", "look": "{look}", "piece": "king", "hero": "queen", "text": ["Merry Checkmas", "Merry Checkmas; to someone special"], "seconds": 2.24},
+    {"act": "end", "shot": "portal", "look": "{look}", "piece": "queen", "offset": 1.9, "text": ["This year keep your queen; {site}", "Check your games free; {site}"], "seconds": 3.4}
   ]
 }

@@ -1,14 +1,15 @@
 {
-  "about": "The pawn and the king, 16 s story told from the end: a giant king bursts (hook), then how it came to that: the boss before the light, one pawn against an army, the stand-off, the promotion in the light, the queen clears the board, the address. Set the world with --set look=fire|dusk|ice|neon|mono|night.",
-  "seconds": 16,
-  "words": { "site": "endgameking.com", "look": "fire" },
+  "about": "The pawn and the king, 17 s story told from the end: a giant king bursts (hook), the burst runs backwards (rewind, \"20 moves earlier\") into the boss before the light, one pawn against an army, the stand-off, the promotion in the light, the queen clears the board, the queen comes down in the same world with the address. Set the world with --set look=fire|dusk|ice|neon|mono|night.",
+  "seconds": 17,
+  "words": {"site": "endgameking.com", "look": "fire"},
   "beats": [
-    { "shot": "shatter", "look": "{look}", "piece": "king", "hero": "pawn", "text": ["This king lost; to one pawn", "A pawn did this; to a king"], "seconds": 2 },
-    { "shot": "eclipse", "look": "{look}", "piece": "king", "hero": "pawn", "text": ["20 moves earlier; nobody feared him", "20 moves earlier; he was nothing"], "seconds": 2.2 },
-    { "shot": "army", "look": "{look}", "piece": "pawn", "text": ["One pawn; a whole army", "They sent; everyone"], "seconds": 1.8 },
-    { "shot": "standoff", "look": "{look}", "piece": "pawn", "hero": "king", "text": ["One square left", "He did not stop"], "seconds": 2.4 },
-    { "shot": "portal", "look": "{look}", "piece": "queen", "text": ["Promoted", "New queen"], "seconds": 1.7 },
-    { "shot": "ripple", "look": "{look}", "piece": "queen", "text": ["Then she cleared; the board", "Then it was; her board"], "seconds": 2.3 },
-    { "shot": "ascend", "piece": "queen", "offset": 1.4, "text": ["Your games hide moves like this; {site}", "Find your winning move; {site}"], "seconds": 3.6 }
+    {"act": "hook", "shot": "shatter", "look": "{look}", "piece": "king", "hero": "pawn", "text": ["This king lost; to one pawn", "A pawn did this; to a king"], "seconds": 2},
+    {"act": "build", "shot": "rewind", "look": "{look}", "piece": "king", "hero": "pawn", "text": ["20 moves earlier", "Rewind; 20 moves"], "seconds": 1.6},
+    {"act": "build", "shot": "eclipse", "look": "{look}", "piece": "king", "hero": "pawn", "text": ["Nobody feared; the pawn", "He was nothing; to the king"], "seconds": 2.2},
+    {"act": "build", "shot": "army", "look": "{look}", "piece": "pawn", "text": ["One pawn; a whole army", "They sent; everyone"], "seconds": 1.8},
+    {"act": "build", "shot": "standoff", "look": "{look}", "piece": "pawn", "hero": "king", "text": ["One square left", "He did not stop"], "seconds": 2.4},
+    {"act": "peak", "shot": "portal", "look": "{look}", "piece": "queen", "text": ["Promoted", "New queen"], "seconds": 1.7},
+    {"act": "peak", "shot": "ripple", "look": "{look}", "piece": "queen", "text": ["Then she cleared; the board", "Then it was; her board"], "seconds": 2.3},
+    {"act": "end", "shot": "portal", "look": "{look}", "piece": "queen", "offset": 1.9, "text": ["Your games hide moves like this; {site}", "Find your winning move; {site}"], "seconds": 3.4}
   ]
 }

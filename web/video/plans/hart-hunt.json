@@ -1,0 +1,7 @@
+{
+  "about": "Tough edit, one continuous scene: the lone king takes one piece per beat in the black and white world, the last four rush him, the giant queen bursts. Only text: '10 on 1' and the address. Render with --music sound.mp3 --on-beats --song-at 9.76.",
+  "grain": true,
+  "shots": [
+    {"shot": "hunt", "look": "mono", "piece": "king", "hero": "queen", "count": 10, "beat": 0.5217, "text": "10 on 1; endgameking.com", "seconds": 11.0}
+  ]
+}

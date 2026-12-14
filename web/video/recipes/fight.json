@@ -1,0 +1,16 @@
+{
+  "about": "Fight edit, 14-16 s, no story and no text but the address: ONE fighter (rolled once per seed: knight, queen or bishop) goes through the whole video. Hook: it phantom-cuts through a piece in the first second, then it takes on 3-4 opponents, each hit harder than the last (zap, takedown, bowling, uppercut, picked ones keep that order), the three-clash duel with a big piece as the peak, the end card with the fighter. --set fighter=rook picks it, --set look=xmas (or ice, fire, neon, mono, space, jungle, retro, stadium) restyles it. Best with --music sound.mp3 --on-beats --song-at 9.7 (shot lengths are whole beats at 115 BPM).",
+  "grain": true,
+  "words": {"look": "night", "fighter": ["knight", "queen", "bishop"]},
+  "beats": [
+    {"act": "hook", "shot": "phantom", "look": "{look}", "piece": "{fighter}", "hero": ["rook", "queen", "king"], "offset": 0.35, "seconds": 1.57},
+    {"act": "build", "take": [3, 4], "pick": [
+      {"shot": "zap", "look": "{look}", "piece": "{fighter}", "hero": ["knight", "rook", "bishop"], "seconds": 2.09},
+      {"shot": "takedown", "look": "{look}", "piece": "{fighter}", "hero": ["queen", "rook", "bishop"], "seconds": 2.09},
+      {"shot": "bowl", "look": "{look}", "piece": "{fighter}", "hero": ["pawn", "knight"], "count": 5, "seconds": 2.09},
+      {"shot": "uppercut", "look": "{look}", "piece": "{fighter}", "hero": ["king", "queen", "rook"], "seconds": 2.09}
+    ] },
+    {"act": "peak", "shot": "brawl", "look": "{look}", "piece": "{fighter}", "hero": ["king", "queen", "rook"], "beat": 0.5217, "seconds": 3.13},
+    {"act": "end", "shot": "portal", "look": "{look}", "piece": "{fighter}", "offset": 1.9, "text": ";endgameking.com", "seconds": 2.61}
+  ]
+}

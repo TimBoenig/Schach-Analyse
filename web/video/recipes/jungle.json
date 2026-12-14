@@ -1,14 +1,14 @@
 {
   "about": "The jungle, 16 s story: eyes open in the dark around the lone king and the pack leaps in (hook), the whole jungle comes, their queen waits before the light, the stand-off, one move throws them all, the queen bursts, the address.",
   "seconds": 16,
-  "words": { "site": "endgameking.com", "look": "jungle" },
+  "words": {"site": "endgameking.com", "look": "jungle"},
   "beats": [
-    { "shot": "ambush", "look": "{look}", "piece": "king", "text": ["Something is watching; your king", "Do not move; they are watching"], "seconds": 2.4 },
-    { "shot": "army", "look": "{look}", "piece": "king", "text": ["The whole jungle; came for him", "Then the rest; came out"], "seconds": 1.8 },
-    { "shot": "eclipse", "look": "{look}", "piece": "queen", "hero": "king", "text": ["And their queen; was waiting", "Their queen; never hunts alone"], "seconds": 2 },
-    { "shot": "standoff", "look": "{look}", "piece": "king", "hero": "queen", "text": ["He did not run", "Kings; do not run"], "seconds": 2.2 },
-    { "shot": "ripple", "look": "{look}", "piece": "king", "text": ["One move", "He found; one move"], "seconds": 2.2 },
-    { "shot": "shatter", "look": "{look}", "piece": "queen", "hero": "king", "text": ["The jungle; went quiet", "And the jungle; went quiet"], "seconds": 2 },
-    { "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": ["Find the move that saves you; {site}", "Survive your next game; {site}"], "seconds": 3.4 }
+    {"act": "hook", "shot": "ambush", "look": "{look}", "piece": "king", "text": ["Something is watching; your king", "Do not move; they are watching"], "seconds": 2.4},
+    {"act": "build", "shot": "army", "look": "{look}", "piece": "king", "text": ["The whole jungle; came for him", "Then the rest; came out"], "seconds": 1.8},
+    {"act": "build", "shot": "eclipse", "look": "{look}", "piece": "queen", "hero": "king", "text": ["And their queen; was waiting", "Their queen; never hunts alone"], "seconds": 2},
+    {"act": "build", "shot": "standoff", "look": "{look}", "piece": "king", "hero": "queen", "text": ["He did not run", "Kings; do not run"], "seconds": 2.2},
+    {"act": "peak", "shot": "ripple", "look": "{look}", "piece": "king", "text": ["One move", "He found; one move"], "seconds": 2.2},
+    {"act": "peak", "shot": "shatter", "look": "{look}", "piece": "queen", "hero": "king", "text": ["The jungle; went quiet", "And the jungle; went quiet"], "seconds": 2},
+    {"act": "end", "shot": "portal", "look": "{look}", "piece": "king", "offset": 1.9, "text": ["Find the move that saves you; {site}", "Survive your next game; {site}"], "seconds": 3.4}
   ]
 }

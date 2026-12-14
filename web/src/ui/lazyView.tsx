@@ -7,18 +7,19 @@ import { useEffect, useState } from "preact/hooks";
 
 import { recoverFromChunkError } from "../app/chunkReload";
 import { t } from "../i18n";
+import { loadAppStyles } from "./styleSheets";
 
 type Loader<P> = () => Promise<ComponentType<P>>;
 
 const preloaders: (() => void)[] = [];
 
-/** Wraps a dynamic import into a component; the page shows a skeleton while its chunk loads. */
-export function lazyView<P extends object>(load: Loader<P>): ComponentType<P> {
+/** Wraps a dynamic import into a component; the page shows a skeleton (or `busy`) while its chunk loads. */
+export function lazyView<P extends object>(load: Loader<P>, busy?: JSX.Element | null): ComponentType<P> {
   let loaded: ComponentType<P> | null = null;
   let pending: Promise<ComponentType<P>> | null = null;
   const start = () =>
-    (pending ??= load().then(
-      (c) => (loaded = c),
+    (pending ??= Promise.all([load(), loadAppStyles()]).then(
+      ([c]) => (loaded = c),
       (e) => {
         // Allow a retry (the connection may have dropped while loading).
         pending = null;
@@ -29,7 +30,7 @@ export function lazyView<P extends object>(load: Loader<P>): ComponentType<P> {
     ));
   preloaders.push(() => void start().catch(() => undefined));
 
-  return function LazyView(props: P): JSX.Element {
+  return function LazyView(props: P): JSX.Element | null {
     const [view, setView] = useState<ComponentType<P> | null>(() => loaded);
     const [failed, setFailed] = useState(false);
     useEffect(() => {
@@ -57,7 +58,7 @@ export function lazyView<P extends object>(load: Loader<P>): ComponentType<P> {
           </button>
         </div>
       );
-    return <div class="skeleton span-12" style={{ height: "240px" }} aria-busy="true" />;
+    return busy !== undefined ? busy : <div class="skeleton span-12" style={{ height: "240px" }} aria-busy="true" />;
   };
 }
 
@@ -78,5 +79,22 @@ export function preloadViews(delayMs = 3500): () => void {
   return () => {
     window.clearTimeout(timer);
     if (idle !== undefined) w.cancelIdleCallback?.(idle);
+  };
+}
+
+/**
+ * Subscribes once a module has loaded; returns the unsubscribe for useEffect.
+ * Keeps modules the first screen does not need (analysis queue, cloud sync) out of the first load.
+ */
+export function subscribeLater<T>(sub: Promise<(cb: (v: T) => void) => () => void>, cb: (v: T) => void): () => void {
+  let off: (() => void) | null = null;
+  let alive = true;
+  sub.then(
+    (s) => alive && (off = s(cb)),
+    () => undefined, // chunk missing: chunkReload handles it on the next page load
+  );
+  return () => {
+    alive = false;
+    off?.();
   };
 }

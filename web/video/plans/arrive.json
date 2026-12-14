@@ -1,0 +1,65 @@
+{
+ "about": "Arrivals edit, 14 s of hits: pieces crash onto the board in random ways (shot enter), a pawn promotes (shot promote), end card with the address. No story text, only the count-free hook line. Set the world with --set look=fire|night|ice|neon|mono|retro|space|stadium|jungle|xmas|deep.",
+ "grain": true,
+ "shots": [
+  {
+   "shot": "enter",
+   "look": "fire",
+   "enter": "meteor",
+   "piece": "queen",
+   "offset": 0.4,
+   "text": "Rate the entrances; 1 to 10",
+   "seconds": 1.8
+  },
+  {
+   "shot": "enter",
+   "look": "fire",
+   "enter": "teleport",
+   "piece": "knight",
+   "seconds": 1.6
+  },
+  {
+   "shot": "enter",
+   "look": "fire",
+   "enter": "inferno",
+   "piece": "king",
+   "seconds": 1.6
+  },
+  {
+   "shot": "enter",
+   "look": "fire",
+   "enter": "lightning",
+   "piece": "knight",
+   "seconds": 1.6
+  },
+  {
+   "shot": "enter",
+   "look": "fire",
+   "enter": "rift",
+   "piece": "king",
+   "seconds": 1.6
+  },
+  {
+   "shot": "promote",
+   "look": "fire",
+   "promote": "forge",
+   "piece": "queen",
+   "seconds": 1.7
+  },
+  {
+   "shot": "promote",
+   "look": "fire",
+   "promote": "ascend",
+   "piece": "queen",
+   "seconds": 1.7
+  },
+  {
+   "shot": "portal",
+   "look": "fire",
+   "piece": "queen",
+   "offset": 1.9,
+   "text": "Find your best moves; endgameking.com",
+   "seconds": 2.5
+  }
+ ]
+}

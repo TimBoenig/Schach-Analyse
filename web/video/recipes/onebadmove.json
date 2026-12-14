@@ -1,12 +1,12 @@
 {
   "about": "One bad move, 15 s: pieces topple like dominoes until the king falls, the storm, the frozen threat, the engine scan, the white king with the address. Hook in the first frame.",
   "seconds": 15,
-  "words": { "site": "endgameking.com" },
+  "words": {"site": "endgameking.com"},
   "beats": [
-    { "shot": "domino", "text": ["One bad move; and the king falls", "It only takes; one bad move"], "seconds": 2.6 },
-    { "shot": "vortex", "piece": "king", "text": ["Then you tilt; and queue again", "And you never see; which one it was"], "seconds": 2 },
-    { "shot": "freeze", "piece": ["rook", "queen"], "text": ["It was right here; one move earlier", "This was the move; you missed"], "seconds": 2.4 },
-    { "shot": "scan", "text": ["See every blunder; in every game", "Every game; checked in seconds"], "seconds": 3.4 },
-    { "shot": "ascend", "piece": "king", "text": ["Fix the one bad move; {site}", "Find it free; {site}"], "seconds": 4.6 }
+    {"act": "hook", "shot": "domino", "text": ["One bad move; and the king falls", "It only takes; one bad move"], "seconds": 2.6},
+    {"act": "build", "shot": "vortex", "piece": "king", "text": ["Then you tilt; and queue again", "And you never see; which one it was"], "seconds": 2},
+    {"act": "peak", "shot": "freeze", "piece": ["rook", "queen"], "text": ["It was right here; one move earlier", "This was the move; you missed"], "seconds": 2.4},
+    {"act": "end", "shot": "scan", "text": ["See every blunder; in every game", "Every game; checked in seconds"], "seconds": 3.4},
+    {"act": "end", "shot": "ascend", "piece": "king", "text": ["Fix the one bad move; {site}", "Find it free; {site}"], "seconds": 4.6}
   ]
 }

@@ -1,0 +1,59 @@
+{
+  "grain": true,
+  "shots": [
+    {
+      "shot": "kingfall",
+      "mate": "glass",
+      "look": "ice",
+      "seconds": 2.2
+    },
+    {
+      "shot": "kingfall",
+      "mate": "lightning",
+      "look": "night",
+      "seconds": 2.2
+    },
+    {
+      "shot": "kingfall",
+      "mate": "abyss",
+      "look": "fire",
+      "seconds": 2.2
+    },
+    {
+      "shot": "kingfall",
+      "mate": "crown",
+      "look": "dusk",
+      "seconds": 2.2
+    },
+    {
+      "shot": "kingfall",
+      "mate": "timestop",
+      "look": "neon",
+      "seconds": 2.2
+    },
+    {
+      "shot": "kingfall",
+      "mate": "meteor",
+      "look": "space",
+      "seconds": 2.2
+    },
+    {
+      "shot": "kingfall",
+      "mate": "slice",
+      "look": "mono",
+      "seconds": 2.2
+    },
+    {
+      "shot": "kingfall",
+      "mate": "ash",
+      "look": "retro",
+      "seconds": 2.2
+    },
+    {
+      "shot": "portal",
+      "text": "endgameking.com",
+      "seconds": 1.6,
+      "offset": 1.9
+    }
+  ]
+}

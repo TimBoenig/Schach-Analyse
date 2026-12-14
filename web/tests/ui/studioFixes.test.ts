@@ -6,7 +6,7 @@ import { buildAiPrompt, extractJson, importAiScript, toAiScript } from "../../sr
 import { compile } from "../../src/ui/studio/timeline";
 import { blankProject, headlineFade, headlineShown, normalizeProject } from "../../src/ui/studio/model";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

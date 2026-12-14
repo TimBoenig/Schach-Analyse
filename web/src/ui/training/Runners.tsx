@@ -143,7 +143,8 @@ function NextButton({ onNext, label }: { onNext: () => void; label: string }) {
 
 // ---------- puzzle from the player's own game ----------
 
-export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<PuzzleExercise>) {
+/** `clock`: seconds for the whole puzzle, after which it counts as missed. `note`: how to approach the drill. */
+export function PuzzleRunner({ ex, onResult, onNext, nextLabel, clock, note }: RunnerProps<PuzzleExercise> & { clock?: number; note?: string }) {
   // The line to play: own move, opponent reply, own move … (older puzzles: just the solution).
   const line = useMemo(() => (ex.moves?.length ? ex.moves : [ex.solution]), [ex.id]);
   const positions = useMemo(() => {
@@ -336,6 +337,19 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
     window.setTimeout(tick, 300);
   };
 
+  const [left, setLeft] = useState(clock ?? 0);
+  const over = solved || reveal;
+  useEffect(() => {
+    if (!clock || over) return;
+    if (left <= 0) {
+      setFeedback({ ok: false, text: t("Die Zeit ist abgelaufen.") });
+      showSolution();
+      return;
+    }
+    const id = window.setTimeout(() => setLeft((s) => s - 1), 1000);
+    return () => window.clearTimeout(id);
+  }, [left, over]);
+
   const next = player.line && player.step + 1 < player.line.length ? player.line[player.step + 1] : null;
   const arrows: Arrow[] = [];
   if (shown && next) arrows.push({ from: next.from, to: next.to, kind: "wrong" });
@@ -368,6 +382,11 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
           <div class="puzzle-turn">
             <span class={`turn-dot ${userWhite ? "w" : "b"}`} />
             <h3>{t("{n} am Zug", { n: userWhite ? t("Weiß") : t("Schwarz") })}</h3>
+            {clock ? (
+              <span class={`puzzle-clock tnum${left <= 10 && !over ? " low" : ""}`} role="timer" aria-label={t("Noch {left} Sekunden", { left })}>
+                0:{String(Math.max(0, left)).padStart(2, "0")}
+              </span>
+            ) : null}
             {steps > 1 && (
               <span class="puzzle-steps" aria-label={t("Zug {0} von {steps}", { 0: Math.min(ownStep, steps), steps })}>
                 {Array.from({ length: steps }, (_, i) => (
@@ -377,6 +396,7 @@ export function PuzzleRunner({ ex, onResult, onNext, nextLabel }: RunnerProps<Pu
             )}
           </div>
           <p style={{ marginTop: 0 }}>{ex.prompt}</p>
+          {note && !over && <p class="small muted">{note}</p>}
           {steps > 1 && at === 0 && !solved && <p class="small muted">{t("Diese Aufgabe hat {steps} Züge: Nach deinem Zug antwortet der Gegner.", { steps })}</p>}
           {ex.game_id && <p class="small muted puzzle-source">
             

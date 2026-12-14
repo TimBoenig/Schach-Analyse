@@ -1,0 +1,14 @@
+/* The Nova files the landing page uses (frontDoor.css), in index.css order. A rule the landing page
+   needs from a file left out here goes missing there: add the file (tests/ui/landingStyles.test.ts). */
+@import "./tokens.css";
+@import "./shell.css";
+@import "./kit.css";
+@import "./stage.css";
+@import "./training.css";
+@import "./moves.css";
+@import "./results.css";
+@import "./trophies.css";
+@import "./liga.css";
+@import "./calm.css";
+@import "./volt.css";
+@import "./thumb.css";

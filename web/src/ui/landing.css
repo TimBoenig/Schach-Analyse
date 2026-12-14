@@ -73,7 +73,8 @@
   font-size: 12.5px;
   line-height: 1.5;
 }
-.landing .sr-only {
+/* Global: the stage typewriter uses it too. */
+.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1136,7 +1137,7 @@
   line-height: 1.25;
 }
 .ld-priv-node span {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 12px;
   line-height: 1.3;
 }
@@ -1155,6 +1156,10 @@
 }
 .ld-priv-node.cloud {
   border-style: dashed;
+}
+/* Dim only the icon and title of the unused cloud, so the small text keeps 4.5:1. */
+.ld-priv-node.cloud:not(.live) svg,
+.ld-priv-node.cloud:not(.live) b {
   opacity: 0.6;
 }
 .ld-priv-node.cloud.live {
