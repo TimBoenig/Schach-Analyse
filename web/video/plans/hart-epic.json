@@ -1,0 +1,15 @@
+{
+  "about": "Tough edit, no story, no faces: an epic looking game in the black and white world. A queen lands and throws the board from frame 0, the stand-off, the laser cage, the burst, the glitch promotion, gravity, the address. Only text is the address. Render with --music sound.mp3 --on-beats --song-at 9.76.",
+  "grain": true,
+  "look": "mono",
+  "shots": [
+    {"shot": "ripple", "piece": "queen", "offset": 0.9, "fx": "shockwave", "seconds": 1.57},
+    {"shot": "standoff", "piece": "knight", "hero": "king", "seconds": 2.09},
+    {"shot": "lasergrid", "piece": "rook", "seconds": 2.09},
+    {"shot": "shatter", "piece": "queen", "hero": "rook", "fx": "impactframe", "seconds": 1.57},
+    {"shot": "glitchcam", "piece": "pawn", "hero": "queen", "seconds": 2.09},
+    {"shot": "zerog", "piece": "queen", "seconds": 2.09},
+    {"shot": "shatter", "piece": "king", "hero": "queen", "seconds": 1.57},
+    {"shot": "portal", "piece": "queen", "offset": 1.9, "text": "endgameking.com", "seconds": 2.61}
+  ]
+}

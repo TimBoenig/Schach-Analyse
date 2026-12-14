@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { TRAP_LIBRARY } from "../../src/ui/studio/trapLibrary";
-import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, POST_LEGENDS, puzzleDraft, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
-import { linkFacets } from "../../social/platforms";
+import { checkLimits, classicSource, isEasyPuzzle, isPromo, legendDraft, lichessSource, nextLibraryItem, nextReel, POST_LEGENDS, puzzleDraft, reelDraft, REELS, trapDraft, type Evaluate, type LichessPuzzle } from "../../social/content";
+import { enabledPlatforms, linkFacets } from "../../social/platforms";
 import { autoTarget, historyFrom, slotDue, issueBody, parseIssue, type Issue } from "../../social/queue";
 import { allTemplates, BANNED, pickText } from "../../social/texts";
 
@@ -123,6 +123,50 @@ describe("social drafts", () => {
     const d = await puzzleDraft(lichessSource(scholar), evaluate, []);
     d.posts.bluesky.main.text = "x".repeat(301);
     expect(checkLimits(d.posts)).toEqual(["bluesky main: 301/300 characters"]);
+  });
+});
+
+describe("reels", () => {
+  it("cycles through every recipe before repeating one, then takes a new seed", () => {
+    const keys: string[] = [];
+    for (let i = 0; i < Object.keys(REELS).length + 2; i++) {
+      const r = nextReel({ keys: new Set(keys), templates: [], formats: [] });
+      keys.unshift(`reel:${r.recipe}:${r.seed}`); // newest first, like the issue history
+    }
+    const n = Object.keys(REELS).length;
+    expect(new Set(keys.slice(2)).size).toBe(n);
+    expect(keys[1]).toBe(`reel:${keys[n + 1].split(":")[1]}:2`);
+  });
+
+  it("fits every platform with a video and no pictures, Instagram included", () => {
+    for (const recipe of Object.keys(REELS)) {
+      const d = reelDraft(recipe, 1, []);
+      expect(d.video).toEqual({ recipe, seed: 1 });
+      expect(d.posts.instagram.main.images).toEqual([]);
+      expect(checkLimits(d.posts, true)).toEqual([]);
+      expect(checkLimits(d.posts)).toEqual(["instagram: needs an image or a video"]);
+    }
+  });
+
+  it("keeps the video link through the approval issue", () => {
+    const d = reelDraft("hungqueen", 2, []);
+    const parsed = parseIssue(issueBody(d, [], "https://x/reel.mp4"))!;
+    expect(parsed.meta.video).toBe("https://x/reel.mp4");
+    expect(parsed.meta.format).toBe("reel");
+  });
+
+  it("does not count a reel as a trap or legend when alternating the library", () => {
+    const item = nextLibraryItem({ keys: new Set(), templates: [], formats: ["reel", "puzzle", "trap"] });
+    expect(item?.format).toBe("legend");
+  });
+});
+
+describe("platform switch", () => {
+  it("leaves out platforms named in SOCIAL_PLATFORMS_OFF", () => {
+    const env = { BLUESKY_HANDLE: "a", BLUESKY_APP_PASSWORD: "b", INSTAGRAM_PAGE_TOKEN: "t", INSTAGRAM_USER_ID: "1", FACEBOOK_PAGE_ID: "2" };
+    expect(enabledPlatforms(env)).toEqual(["instagram", "bluesky", "facebook"]);
+    expect(enabledPlatforms({ ...env, SOCIAL_PLATFORMS_OFF: "facebook" })).toEqual(["instagram", "bluesky"]);
+    expect(enabledPlatforms({ ...env, SOCIAL_PLATFORMS_OFF: "none" })).toEqual(["instagram", "bluesky", "facebook"]);
   });
 });
 
