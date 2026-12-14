@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { EN } from "../src/i18n/en";
+import { EN } from "../src/i18n/enAll";
 import { setLangNow } from "../src/i18n";
 import { TRAP_LIBRARY } from "../src/ui/studio/trapLibrary";
 import { fetchNews, newsDraft, newsKey, withPhotos } from "./news";

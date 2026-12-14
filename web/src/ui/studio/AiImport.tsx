@@ -90,7 +90,7 @@ export function AiImport({
   // The example of the prompt is written in the language of the video, so the English texts are needed even on a German page.
   const [dictReady, setDictReady] = useState(0);
   useEffect(() => {
-    if (language === "en") void loadDict().then(() => setDictReady((n) => n + 1));
+    if (language === "en") void loadDict(true).then(() => setDictReady((n) => n + 1));
   }, [language]);
   const [voice, setVoice] = useState(true);
   const [poll, setPoll] = useState(false);
