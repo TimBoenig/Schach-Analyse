@@ -6,7 +6,7 @@ import { importAiScript } from "../../src/ui/studio/aiScript";
 import { cueAlpha, cueAt, HARD_MIN, MIN_CUE, phrases, planCues, readSeconds, type CueScene } from "../../src/ui/studio/captionFlow";
 import { compile } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

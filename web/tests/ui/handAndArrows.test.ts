@@ -8,7 +8,7 @@ import { handAt, HAND_REST, type HandStep } from "../../src/ui/studio/hand";
 import { closeTemplate, reelTemplate, scene, START_FEN, type Scene, type StudioProject } from "../../src/ui/studio/model";
 import { compile, frameAt, squareXZ } from "../../src/ui/studio/timeline";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 
 beforeAll(() => setLangNow("de", EN));
 

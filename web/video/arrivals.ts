@@ -7,7 +7,7 @@ import type { PieceSymbol } from "chess.js";
 import { rgba } from "../src/ui/studio/draw2d";
 import { rnd, TAU } from "../src/ui/studio/motion/kit";
 import { piece, pieceOf } from "../src/ui/studio/motion/modelFx";
-import { lookAt, project, type Cam } from "../src/ui/studio/motion/worldFx";
+import { project, type Cam } from "../src/ui/studio/motion/worldFx";
 import type { Look, P3, PlanShot, Shot } from "./director";
 
 type RGB = [number, number, number];
@@ -17,6 +17,8 @@ export interface Kit {
   W: number;
   H: number;
   lens: number;
+  /** The director's camera (with its camera effects applied). */
+  lookAt: (x: number, y: number, z: number, tx: number, ty: number, tz: number, f: number) => Cam;
   stage: (cam: Cam, shot: PlanShot) => Look;
   pieces: (cam: Cam, list: P3[]) => void;
   glow: (x: number, y: number, r: number, col: string, a?: number) => void;
@@ -74,7 +76,7 @@ const HOT: RGB = [1, 0.45, 0.08];
 const WHITE_HOT: RGB = [1, 0.92, 0.7];
 
 export function arrivalShots(k: Kit): Record<string, Shot> {
-  const { ctx, W, H, lens, glow, pieces } = k;
+  const { ctx, W, H, lens, glow, pieces, lookAt } = k;
   const tall = (type: PieceSymbol, scale: number) => piece(type).tall * scale;
   const orbit = (t: number) => lookAt(Math.sin(0.5 + t * 0.55) * 3.3, 0.5, -Math.cos(0.5 + t * 0.55) * 3.3, 0, 1.1, 0, lens);
 

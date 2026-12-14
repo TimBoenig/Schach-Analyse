@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { BRAND_DOMAIN } from "../../src/brand";
 import { setLangNow } from "../../src/i18n";
-import { EN } from "../../src/i18n/en";
+import { EN } from "../../src/i18n/enAll";
 import { applyEditAnswer, buildEditPrompt, editDocument } from "../../src/ui/studio/aiEdit";
 import { autoEngage, engageText, newEngage } from "../../src/ui/studio/engage";
 import { normalizeProject, scene, START_FEN, type StudioProject } from "../../src/ui/studio/model";
