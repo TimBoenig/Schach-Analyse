@@ -416,14 +416,14 @@ export function ChatPlay({ query }: { query: string }) {
 
             {follow && (
               <div class="cp-follow" key={follow.id}>
-                <b>{follow.name}</b> {follow.boost ? `followed · vote counts 3x for ${FOLLOW_MOVES} moves` : "joined the team"}
+                <b>{follow.name}</b> {follow.boost ? `followed · vote counts 3x for ${FOLLOW_MOVES} move` : "joined the team"}
               </div>
             )}
 
             {/* What a follow and a Rose give, always in view under the table, so viewers know before they act. */}
             <div class="cp-perks">
               <span>
-                <b>FOLLOW</b> = 3x vote for {FOLLOW_MOVES} moves
+                <b>FOLLOW</b> = 3x vote for {FOLLOW_MOVES} move
               </span>
               <span class="rose">
                 <b>ROSE</b> = 3x vote + see the best moves
