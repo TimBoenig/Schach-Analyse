@@ -594,7 +594,7 @@ def selftest() -> None:
         assert mid == sorted(mid) and len(set(mid)) == 3 and sh[0]["text"][1] == sh[4]["text"][1]
         assert len({s["piece"] for s in sh[:4]}) == 1 and [s["act"] for s in sh] == ["hook", "build", "build", "build", "peak", "end"]
     assert {build(arc, seed)["shots"][0]["text"] for seed in range(12)} == {"x1", "x2"}
-    assert flow({"beats": [{**b, "act": a} for b, a in zip(arc["beats"], ["hook", "peak", "build", "end"])]}) == ["beat 3: act build after peak"]
+    assert flow({"beats": [{**b, "act": a} for b, a in zip(arc["beats"], ["hook", "peak", "build", "end"], strict=True)]}) == ["beat 3: act build after peak"]
     assert flow({"beats": [{"act": "hook", "shot": "a", "look": "ice", "seconds": 1}, {"act": "peak", "shot": "rewind", "look": "ice", "seconds": 1}, {"act": "end", "shot": "ascend", "seconds": 1}]}) == [
         "ascend has no look: the world changes there", "rewind must follow shatter"]
     assert flow({"beats": [{"shot": "a", "seconds": 1}]}) == ["every beat needs \"act\": one of hook, build, peak, end"]
