@@ -17,6 +17,8 @@ import { ELEMENTS, hitsOf, parseTrail, REACH, STEP, withSpeed, type Body } from 
 
 import { arrivalShots } from "./arrivals";
 
+import { mateShots } from "./mates";
+
 export interface PlanShot {
   shot: string;
   text?: string;
@@ -41,6 +43,8 @@ export interface PlanShot {
   play?: number[];
   /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
   fx?: string;
+  /** Shot "kingfall": how the king falls: "glass", "lightning", "abyss", "crown", "timestop", "meteor", "slice", "ash" (web/video/mates.ts). */
+  mate?: string;
   /** Shot "enter": how the piece arrives: "meteor", "inferno", "smoke", "teleport", "lightning", "rift", "assemble", "titan" (see web/video/arrivals.ts). */
   enter?: string;
   /** Shot "promote": how the pawn changes: "pillar", "burst", "spin", "forge", "ascend", "titan". */
@@ -3391,6 +3395,7 @@ const LIBRARY: Record<string, Shot> = {
 };
 Object.assign(SHOTS, LIBRARY);
 Object.assign(SHOTS, arrivalShots({ ctx, W, H, lens, lookAt, stage, pieces, glow, slam, words, white, speed, shake, vignette, fog, line3, sidesOf }));
+Object.assign(SHOTS, mateShots({ ctx, lens, lookAt, stage, pieces, sidesOf, words, glow, white, shake, speed, vignette, slam, line3 }));
 
 // ---------------------------------------------------------------- captures and duels: `piece` takes, `hero` is taken (any look, `who: "b"` swaps colours)
 
