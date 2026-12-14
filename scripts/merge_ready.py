@@ -130,7 +130,7 @@ def combine(tree: Path, prs: list[dict], skipped: list) -> list[dict]:
     for p in prs:
         if git("merge", "--no-edit", "-q", f"pr/{p['number']}", cwd=tree, check=False).returncode:
             git("merge", "--abort", cwd=tree, check=False)
-            skipped.append((p, "Konflikt mit einem anderen PR dieser Runde"))
+            skipped.append((p, "Konflikt beim lokalen Merge auf master (mit master oder einem anderen PR dieser Runde)"))
         else:
             kept.append(p)
     return kept
@@ -147,6 +147,8 @@ def local_check(prs: list[dict], skipped: list) -> list[dict]:
         git("worktree", "add", "-q", "--detach", str(tree), "origin/master")
         try:
             kept = combine(tree, prs, skipped)
+            if not kept:  # all conflicted locally: no build needed
+                return []
             names = ", ".join(f"#{p['number']}" for p in kept)
             print(f"Lokaler Build mit {names} ...")
             if build_ok(tree):
