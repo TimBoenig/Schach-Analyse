@@ -1,7 +1,7 @@
 // Video director for scripts/video.py (not part of the app). A video is a JSON plan (video/plans/*.json): shots of fixed
 // length with hard cuts between them. A shot is any studio motion style (the main text in "a; b; c" parts) or one of the
 // shots below. The duel shots play two giants "a" and "b": 3D pieces, or the plan's own pictures. The page paints one frame per call, so the same plan always gives the same frames.
-import type { PieceSymbol } from "chess.js";
+import { Chess, type Move, type PieceSymbol } from "chess.js";
 
 import { analyzeBeats } from "../src/ui/studio/beatDetect";
 import { rgba } from "../src/ui/studio/draw2d";
@@ -35,6 +35,10 @@ export interface PlanShot {
   hero?: string;
   /** Library shots: how many pieces the crowd has. */
   count?: number;
+  /** Shot game: a real game as SAN moves from the start ("e4 e5 Nf3 ..."). */
+  pgn?: string;
+  /** Shot game: the plies it plays, [from, to) counted from the start; negative numbers count from the end ([-1] = the last move). */
+  play?: number[];
   /** An effect laid over the shot from its first frame: any screen effect of the studio ("impactframe", "shockwave", "glitchbars", "strobe", "speedlines", "sparks", "embers" ...), several separated by spaces. */
   fx?: string;
   /** Shot "enter": how the piece arrives: "meteor", "inferno", "smoke", "teleport", "lightning", "rift", "assemble", "titan" (see web/video/arrivals.ts). */
@@ -3314,6 +3318,75 @@ const LIBRARY: Record<string, Shot> = {
     white(clamp((k - 0.8) / 0.18));
     vignette(0.5);
     words(text, age, -1, l.accent, H * 0.3);
+  },
+  // A real game ("pgn", "play"): each move a hard cut close on the piece as it lands, captures thrown off the board, then a cut out wide; a mate topples the king.
+  game: (age, life, text, shot) => {
+    const line = (shot.pgn ?? "e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#").replace(/\d+\.+/g, " ").trim().split(/\s+/);
+    const at = (i: number) => (i < 0 ? line.length + i : i);
+    const p = shot.play ?? [-1];
+    const a = at(p[0]);
+    const b = p.length > 1 ? (p[1] === 0 ? line.length : at(p[1])) : a + 1;
+    const n = Math.max(1, b - a);
+    const dt = life / n;
+    const i = Math.min(n - 1, Math.floor(age / dt));
+    const u = age - i * dt;
+    const g = new Chess();
+    for (let j = 0; j < a + i; j++) g.move(line[j]);
+    const mv: Move = g.move(line[a + i]);
+    const sq = (s: string): [number, number] => [s.charCodeAt(0) - 97.5 - 3, +s[1] - 4.5];
+    const [fx, fz] = sq(mv.from);
+    const [tx, tz] = sq(mv.to);
+    const mate = mv.san.endsWith("#");
+    const land = Math.min(0.22, dt * 0.3);
+    const k = clamp(u / land);
+    const t = u - land;
+    // Cut in close while it moves, cut out wide after the landing; a mate stays close on the king.
+    const out = !mate && u > dt * 0.6;
+    const side = (a + i) % 2 ? -1 : 1;
+    const kSq = sq(g.board().flat().find((q) => q?.type === "k" && q.color === g.turn())!.square);
+    const cam = mate && t > 0.35 ? lookAt(kSq[0] + 2.2, 1.6, kSq[1] - 2.4 * side, kSq[0], 0.4, kSq[1], lens)
+      : out ? (i % 2 ? lookAt(-7, 8.5, -7 * side, 0, 0, 0, lens) : lookAt(0, 10.5, -8.5 * side, 0, 0, 0.6 * side, lens))
+      : [
+        () => lookAt(tx + 2.4, 1.7, tz - 2.2 * side, (fx + tx) / 2, 0.4, (fz + tz) / 2, lens),
+        () => lookAt(tx - 2.6, 1.9, tz - 1.8 * side, tx, 0.4, tz, lens),
+        () => lookAt(tx + 0.9, 4.2, tz - 2.8 * side, tx, 0, tz + 0.4 * side, lens),
+      ][(a + i) % 3]();
+    ctx.save();
+    shake(age, t > 0 ? (mv.captured || mate ? 70 : 30) * clamp(1 - t / 0.35) : 6);
+    const l = stage(cam, shot);
+    for (const [p0, p1] of [[[-4, 0, -4], [4, 0, -4]], [[4, 0, -4], [4, 0, 4]], [[4, 0, 4], [-4, 0, 4]], [[-4, 0, 4], [-4, 0, -4]]] as [number, number, number][][]) line3(cam, p0, p1, l.accent, 5, 1);
+    if (mv.san.includes("+") || mate) square(cam, kSq[0] - 0.5, kSq[1] - 0.5, "#ff3b2e", 0.5 + 0.25 * Math.sin(age * 14));
+    square(cam, fx - 0.5, fz - 0.5, l.accent, 0.25);
+    square(cam, tx - 0.5, tz - 0.5, l.accent, 0.45);
+    if (t > 0) slam(cam, tx, tz, t, mv.captured || mate ? 1.3 : 0.7);
+    const yaw = (c: string) => (c === "w" ? Math.PI : 0);
+    const list: P3[] = [];
+    // The board after the move, minus the pieces that are still flying.
+    for (const q of g.board().flat()) {
+      if (!q || q.square === mv.to) continue;
+      const [x, z] = sq(q.square);
+      const fallen = mate && q.type === "k" && q.color === g.turn();
+      const f = fallen ? ease(clamp((t - 0.45) / 0.5)) : 0;
+      list.push({ type: q.type, x, z, color: q.color === "w" ? IVORY : BLACK, yaw: yaw(q.color), roll: f * 1.45 * side, y: f * 0.25, metal: fallen ? 1 : 0.5 });
+    }
+    if (mv.captured) {
+      const [cx, cz] = mv.flags.includes("e") ? [tx, fz] : [tx, tz];
+      const ft = Math.max(0, t);
+      const dx = Math.sign(tx - fx || 1);
+      list.push({ type: mv.captured, x: cx + dx * 3.5 * ft, y: 5 * ft - 6 * ft * ft, z: cz + side * 2 * ft, color: mv.color === "w" ? BLACK : IVORY, roll: ft * 9, pitch: ft * 6, alpha: clamp(1.6 - ft * 2) });
+    }
+    const jump = Math.sin(k * Math.PI) * (mv.piece === "n" ? 1.2 : 0.7);
+    const mx = fx + (tx - fx) * ease(k);
+    const mz = fz + (tz - fz) * ease(k);
+    if (mate || mv.captured) hero(cam, mv.promotion ?? mv.piece, mx, jump, mz, 1, age);
+    list.push({ type: mv.promotion ?? mv.piece, x: mx, y: jump, z: mz, color: mv.color === "w" ? IVORY : BLACK, yaw: yaw(mv.color), metal: 1 });
+    pieces(cam, list);
+    ctx.restore();
+    if (u < land) speed(age, l.accent, 0.5);
+    white(t > 0 && (mv.captured || mate) ? clamp(1 - t / 0.16) : 0);
+    if (mate) white(0.18 * clamp((t - 0.45) * 3) * (0.6 + 0.4 * Math.sin(age * 16)), "#ff2010");
+    vignette(0.6);
+    words(text, age, -1, l.accent, -H * 0.3);
   },
 };
 Object.assign(SHOTS, LIBRARY);
