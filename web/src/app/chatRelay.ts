@@ -13,7 +13,7 @@ export interface RelayChat {
   text: string;
 }
 
-export type RelayEvent = { type: "chat"; chat: RelayChat } | { type: "likes"; total: number } | { type: "follow"; name: string } | { type: "bridge"; on: boolean } | ({ type: "gift" } & Gift);
+export type RelayEvent = { type: "chat"; chat: RelayChat } | { type: "likes"; total: number } | { type: "follow"; name: string; user?: string } | { type: "bridge"; on: boolean } | ({ type: "gift" } & Gift);
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
@@ -42,7 +42,8 @@ export function readRelayEvent(p: unknown): RelayEvent | null {
   if (e.type === "likes") return typeof e.total === "number" && Number.isFinite(e.total) && e.total >= 0 ? { type: "likes", total: Math.floor(e.total) } : null;
   if (e.type === "follow") {
     const name = str(e.name, 64);
-    return name ? { type: "follow", name } : null;
+    const user = str(e.user, 64);
+    return name ? (user ? { type: "follow", name, user } : { type: "follow", name }) : null;
   }
   if (e.type === "gift") {
     const id = str(e.id, 64);

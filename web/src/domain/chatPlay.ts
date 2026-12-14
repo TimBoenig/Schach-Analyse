@@ -350,8 +350,12 @@ export const VOTE_WEIGHT = 3;
  * `sight` = moves the board shows the engine's best moves to everyone.
  */
 export function giftBoost(diamonds: number): { votes: number; sight: number } {
-  return [{ votes: 3, sight: 0 }, { votes: 10, sight: 0 }, { votes: 10, sight: 3 }, { votes: 10, sight: 8 }][giftTier(diamonds) - 1];
+  // Tim (2026-12-14): even a Rose shows the best moves, so gifting feels strong; a follow gives the small boost.
+  return [{ votes: 5, sight: 1 }, { votes: 10, sight: 2 }, { votes: 10, sight: 4 }, { votes: 10, sight: 8 }][giftTier(diamonds) - 1];
 }
+
+/** A new follower's vote counts 3x for this many chat moves (once per viewer and stream). */
+export const FOLLOW_MOVES = 3;
 
 /** The reward line under a gift's card, so viewers learn what gifts do without being asked for them. */
 export function boostText(diamonds: number): string {

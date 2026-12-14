@@ -15,6 +15,7 @@ describe("chat relay", () => {
     expect(readRelayEvent({ type: "chat", chat: { user: "u1", text: "x".repeat(5000) } })).toEqual({ type: "chat", chat: { user: "u1", text: "x".repeat(300) } });
     expect(readRelayEvent({ type: "likes", total: 12.7 })).toEqual({ type: "likes", total: 12 });
     expect(readRelayEvent({ type: "follow", name: "Anna" })).toEqual({ type: "follow", name: "Anna" });
+    expect(readRelayEvent({ type: "follow", name: "Anna", user: "anna_1" })).toEqual({ type: "follow", name: "Anna", user: "anna_1" });
     expect(readRelayEvent({ type: "bridge", on: true })).toEqual({ type: "bridge", on: true });
     expect(readRelayEvent({ type: "gift", id: "m1", user: "anna", name: "Anna", gift: "Rose", count: 5, diamonds: 5, extra: 1 })).toEqual({ type: "gift", id: "m1", user: "anna", name: "Anna", gift: "Rose", count: 5, diamonds: 5 });
   });

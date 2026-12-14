@@ -1936,13 +1936,13 @@ html.stream-page #app {
    its left part on a phone, so names and points are big. */
 .cp-lb {
   position: absolute;
-  top: 1226px;
+  top: 1216px;
   left: 110px;
   right: 110px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 20px 24px 22px;
+  gap: 6px;
+  padding: 14px 22px 16px;
   border-radius: 18px;
   background: rgba(16, 16, 16, 0.92);
   box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.08);
@@ -1950,7 +1950,7 @@ html.stream-page #app {
 }
 .cp-lb-title {
   margin-bottom: 4px;
-  font-size: 40px;
+  font-size: 34px;
   font-weight: 900;
   letter-spacing: 0.08em;
   color: var(--cp-chat);
@@ -1959,21 +1959,21 @@ html.stream-page #app {
   display: flex;
   align-items: center;
   gap: 18px;
-  height: 78px;
+  height: 58px;
   padding: 0 18px 0 10px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
-  font-size: 46px;
+  font-size: 36px;
 }
 .cp-lb-row i {
   flex: none;
   display: grid;
   place-items: center;
-  width: 58px;
-  height: 58px;
+  width: 46px;
+  height: 46px;
   border-radius: 10px;
   font-style: normal;
-  font-size: 36px;
+  font-size: 30px;
   font-weight: 900;
   color: var(--cp-ink);
   background: #cfd3de;
@@ -2597,4 +2597,36 @@ html.stream-page .cp-input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* What a follow and a Rose give, under the TOP CHAT card (Tim, 2026-12-14). */
+.cp-perks {
+  position: absolute;
+  top: 1620px;
+  left: 110px;
+  right: 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  white-space: nowrap;
+}
+.cp-perks span {
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(16, 16, 16, 0.92);
+  box-shadow: inset 0 0 0 3px var(--cp-chat);
+  color: #fff;
+  font-size: 32px;
+  font-weight: 800;
+  text-align: center;
+}
+.cp-perks b {
+  color: var(--cp-chat);
+  font-weight: 900;
+}
+.cp-perks .rose {
+  box-shadow: inset 0 0 0 3px #ff4f8b;
+}
+.cp-perks .rose b {
+  color: #ff4f8b;
 }
