@@ -137,7 +137,8 @@ tiktok.on(WebcastEvent.GIFT, (d) => {
 });
 tiktok.on(WebcastEvent.FOLLOW, (d) => {
   const n = d.user?.nickname || handle(d.user);
-  if (n) send({ type: "follow", name: n });
+  // The handle lets the board give this follower's votes their boost.
+  if (n) send({ type: "follow", name: n, user: String(handle(d.user)) });
 });
 // Connect failures are logged by connect(); this reports errors while reading a running LIVE.
 tiktok.on(ControlEvent.ERROR, (e) => live && console.log(`TikTok error: ${e?.exception?.message ?? e?.info ?? e}`));

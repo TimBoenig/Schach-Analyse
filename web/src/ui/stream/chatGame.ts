@@ -7,7 +7,7 @@ import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
 import { calculateMoveAccuracy } from "../../domain/math";
-import { addMoves, award, castVote, giftBoost, VOTE_WEIGHT, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { addMoves, award, castVote, FOLLOW_MOVES, giftBoost, VOTE_WEIGHT, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { addChatMove, addGame, addPoints, noteLikes, noteViewer, readBoard, regulars, streamLeader, streamTop, weekTop } from "../../domain/chatBoard";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
@@ -123,7 +123,7 @@ export interface ChatGameOptions {
   onChange: (v: ChatView) => void;
 }
 
-export function startChatGame(opts: ChatGameOptions): { chat: (user: string, name: string, text: string) => void; gift: (user: string, name: string, diamonds: number) => void; likes: (total: number) => void; fen: () => string; reset: () => void; stop: () => void } {
+export function startChatGame(opts: ChatGameOptions): { chat: (user: string, name: string, text: string) => void; gift: (user: string, name: string, diamonds: number) => void; follow: (user: string, name: string) => boolean; likes: (total: number) => void; fen: () => string; reset: () => void; stop: () => void } {
   let saved = load();
   let chess = new Chess();
   let history: PlayedMove[] = [];
@@ -158,6 +158,8 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   // Gift boosts (chat moves left), kept across games: a gift bought moves, not one game.
   // shortcut: in memory only, a page reload mid-stream drops running boosts; persist them if reloads happen live.
   const boosted = new Map<string, number>();
+  // Viewers who already got their follow boost this stream: unfollow and follow again gives nothing.
+  const followed = new Set<string>();
   let sight: { by: string; left: number } | null = null;
   let sightMoves: { uci: string; san: string }[] = [];
   const weight = (u: string) => (boosted.has(u) ? VOTE_WEIGHT : 1);
@@ -472,6 +474,15 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
         if (fresh && phase === "vote") loadSight();
       }
       emit();
+    },
+    /** A new follower: their vote counts 3x for a few moves; false when they already had it. */
+    follow(user, name) {
+      if (followed.has(user)) return false;
+      followed.add(user);
+      names.set(user, name);
+      boosted.set(user, addMoves(boosted.get(user) ?? 0, FOLLOW_MOVES, VOTES_CAP));
+      emit();
+      return true;
     },
     likes(total) {
       noteLikes(board, total);

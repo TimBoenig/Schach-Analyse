@@ -275,8 +275,8 @@ describe("troll filter", () => {
 describe("gifts", () => {
   const g = (id: string, diamonds: number) => ({ id, user: "anna", name: "Anna", gift: "Rose", count: 1, diamonds });
   it("gives longer 3x votes and the engine's best moves for bigger gifts", () => {
-    expect([1, 30, 299, 44999].map(giftBoost)).toEqual([{ votes: 3, sight: 0 }, { votes: 10, sight: 0 }, { votes: 10, sight: 3 }, { votes: 10, sight: 8 }]);
-    expect(boostText(1)).toBe("Vote counts 3x for 3 moves");
+    expect([1, 30, 299, 44999].map(giftBoost)).toEqual([{ votes: 5, sight: 1 }, { votes: 10, sight: 2 }, { votes: 10, sight: 4 }, { votes: 10, sight: 8 }]);
+    expect(boostText(1)).toBe("Vote counts 3x for 5 moves · best moves shown for 1");
     expect(boostText(5000)).toBe("Vote counts 3x for 10 moves · best moves shown for 8");
     expect(addMoves(28, 10, 30)).toBe(30);
   });

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { listenRoom, relayAvailable, roomSender, validRoom, type RelayEvent } from "../../app/chatRelay";
 import { BRAND_DOMAIN } from "../../brand";
 import { botById } from "../../domain/bots/roster";
-import { boostText, exampleMoves, firstGift, giftTier, LADDER, queueGift, RESIGN, screenName, VERDICT_TEXT, type Gift } from "../../domain/chatPlay";
+import { boostText, exampleMoves, FOLLOW_MOVES, firstGift, giftTier, LADDER, queueGift, RESIGN, screenName, VERDICT_TEXT, type Gift } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
 import { badgeFor, CLASS_COLOR } from "../labels";
 import { startChatGame, type ChatView } from "./chatGame";
@@ -71,7 +71,7 @@ export function ChatPlay({ query }: { query: string }) {
   const [online, setOnline] = useState<boolean | null>(null);
   const [bridge, setBridge] = useState<{ on: boolean; at: number } | null>(null);
   const [likes, setLikes] = useState(0);
-  const [follow, setFollow] = useState<{ name: string; id: number } | null>(null);
+  const [follow, setFollow] = useState<{ name: string; id: number; boost: boolean } | null>(null);
   const [evalOn, setEvalOn] = useState(false);
   const [intro, setIntro] = useState<number | null>(null);
   const [gifts, setGifts] = useState<Gift[]>([]);
@@ -94,7 +94,9 @@ export function ChatPlay({ query }: { query: string }) {
       }
       else if (e.type === "follow") {
         const name = screenName(String(e.name));
-        if (name) setFollow({ name, id: Date.now() });
+        // The boost needs the handle that chat votes carry; an older bridge sends only the name.
+        const boost = e.user ? g.follow(e.user, name ?? e.user) : false;
+        if (name) setFollow({ name, id: Date.now(), boost });
       } else if (e.type === "gift") {
         const name = screenName(e.name);
         if (!name || !firstGift(seenGifts.current, e.id)) return;
@@ -414,9 +416,19 @@ export function ChatPlay({ query }: { query: string }) {
 
             {follow && (
               <div class="cp-follow" key={follow.id}>
-                <b>{follow.name}</b> joined the team
+                <b>{follow.name}</b> {follow.boost ? `followed · vote counts 3x for ${FOLLOW_MOVES} moves` : "joined the team"}
               </div>
             )}
+
+            {/* What a follow and a Rose give, always in view under the table, so viewers know before they act. */}
+            <div class="cp-perks">
+              <span>
+                <b>FOLLOW</b> = 3x vote for {FOLLOW_MOVES} moves
+              </span>
+              <span class="rose">
+                <b>ROSE</b> = 3x vote + see the best moves
+              </span>
+            </div>
 
             <footer class="cp-foot">
               <div class="cp-likes">
@@ -464,6 +476,7 @@ function startDemoChat(g: { chat: (user: string, name: string, text: string) => 
     const n = Math.floor(Math.random() * DEMO_NAMES.length);
     g.chat(`demo${n}`, DEMO_NAMES[n], picks[Math.floor(Math.random() * Math.random() * picks.length)]);
     // Every ~11 s a demo gift, cycling through the four tiers.
+    if (tick % 12 === 6) onEvent({ type: "follow", user: `demo${n}`, name: DEMO_NAMES[n] });
     if (++tick % 12 === 0) {
       const [gift, diamonds] = DEMO_GIFTS[(tick / 12) % DEMO_GIFTS.length];
       onEvent({ type: "gift", id: `demo-${tick}`, user: `demo${n}`, name: DEMO_NAMES[n], gift, count: 1, diamonds });
