@@ -8,6 +8,7 @@ Stand: 2026-11-24. Häkchen = im Code erledigt und per Test abgesichert (`tests/
 - [x] `robots.txt`, `sitemap.xml` (App-Start plus sieben statische Landingpages)
 - [x] Statische Landingpages mit echten Adressen (`/schachanalyse`, `/schachpartien-analysieren`, `/chess-com-analyse`, `/lichess-analyse`, `/schach-training`, `/schach-eroeffnungen-analyse`, `/ueber-endgameking`) mit eigenem Titel, Beschreibung, FAQ-Daten und Brotkrumen; erzeugt mit `node scripts/build-seo-pages.mjs` (Inhalte dort ändern, nicht in den HTML-Dateien)
 - [x] Hash-Routen wie `#/profil` sind für Google keine eigenen Seiten; deshalb dienen die statischen Seiten als Einstiegspunkte
+- [x] `lastmod` je Landingpage in der Sitemap (ändert sich nur, wenn sich die Seite wirklich ändert) und IndexNow: `.github/workflows/indexnow.yml` meldet nach jedem Deploy mit geänderter Sitemap alle Adressen an Bing, Yandex, Seznam, Naver und Yep (Schlüsseldatei `public/7a2eb40b2574a175b2caf90c0ac4e2a3.txt`). Google nutzt das nicht, dort zählt die Search Console.
 - [x] JSON-LD (WebSite, WebApplication, kostenlos) – ohne Bewertungen oder Zitate
 - [x] Crawlbarer Text im ausgelieferten HTML (`<div id="app">` in `index.html`); die App ersetzt ihn beim Start
 - [x] Favicon, Apple-Touch-Icon, PWA-Manifest mit `id`, Kategorien, maskable Icon

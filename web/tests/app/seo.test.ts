@@ -52,6 +52,8 @@ describe("SEO basics", () => {
       expect(page.match(/<h1>/g)).toHaveLength(1);
       expect(() => JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1])).not.toThrow();
     }
+    // Each landing page carries a lastmod so search engines recrawl changed pages first.
+    expect(read("public/sitemap.xml").match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g)).toHaveLength(locs.length - 1);
   });
 
   it("serves the static pages without .html and keeps them out of the app's offline fallback", () => {

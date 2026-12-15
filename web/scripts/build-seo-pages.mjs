@@ -5,7 +5,7 @@
 // title and text. Run: npx vite-node scripts/build-seo-pages.mjs
 // (vite-node, so the opening pages can read the app's TypeScript opening book).
 // Rule as everywhere: nothing invented (no ratings, no user numbers, no quotes).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Chess } from "chess.js";
 import { OPENING_LIBRARY } from "../src/domain/training/library.ts";
@@ -594,14 +594,23 @@ ${page.start ? startForm(u) : `      <p><a class="cta" href="/">${u.again}</a></
 }
 
 mkdirSync(`${PUBLIC}opening`, { recursive: true });
-for (const page of PAGES) writeFileSync(`${PUBLIC}${page.slug}.html`, render(page));
+// lastmod moves only when a page's HTML really changed, so search engines can trust it and recrawl just those pages.
+const oldMap = existsSync(`${PUBLIC}sitemap.xml`) ? readFileSync(`${PUBLIC}sitemap.xml`, "utf8") : "";
+const oldMod = Object.fromEntries([...oldMap.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1], m[2]]));
+const today = new Date().toISOString().slice(0, 10);
+const lastmod = {};
+for (const page of PAGES) {
+  const file = `${PUBLIC}${page.slug}.html`, html = render(page), url = `${SITE_URL}/${page.slug}`;
+  lastmod[url] = existsSync(file) && readFileSync(file, "utf8") === html && oldMod[url] ? oldMod[url] : today;
+  writeFileSync(file, html);
+}
 
 const urls = [`${SITE_URL}/`, ...PAGES.map((p) => `${SITE_URL}/${p.slug}`)];
 writeFileSync(
   `${PUBLIC}sitemap.xml`,
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u, i) => `  <url>\n    <loc>${u}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>${i === 0 ? "1.0" : "0.8"}</priority>\n  </url>`).join("\n")}
+${urls.map((u, i) => `  <url>\n    <loc>${u}</loc>\n${lastmod[u] ? `    <lastmod>${lastmod[u]}</lastmod>\n` : ""}    <changefreq>monthly</changefreq>\n    <priority>${i === 0 ? "1.0" : "0.8"}</priority>\n  </url>`).join("\n")}
 </urlset>
 `,
 );
