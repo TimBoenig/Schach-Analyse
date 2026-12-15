@@ -1,7 +1,7 @@
 {
   "about": "A famous game as a tough edit, about 11.5 s, no story and no text: the mate first (song drop on frame 0), then the last moves on the beat with a hard cut close on every move, the decisive sacrifices on two beats, the mate again with the king toppling, the address. Set the game with --set pgn=\"e4 e5 ...\" (SAN from the start, must end in mate) and piece= the mating piece; render with --music SONG --on-beats --song-at DROP (Tim's duel sound: 9.7).",
   "grain": true,
-  "look": "mono",
+  "look": "hall",
   "seconds": 11.5,
   "words": {"pgn": "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#", "piece": "rook"},
   "beats": [

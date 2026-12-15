@@ -15,6 +15,7 @@ import { drawSoft } from "../src/ui/studio/motion/soft3d";
 import { lookAt as aim, project, type Cam } from "../src/ui/studio/motion/worldFx";
 import { board, boardAccent, place, setBoard } from "./boardfx";
 import { shoot, view } from "./camfx";
+import { depth, focus, grade, resetLens, shadow, soft, tile } from "./film";
 import { ELEMENTS, hitsOf, parseTrail, REACH, STEP, withSpeed, type Body } from "./elements";
 
 import { arrivalShots } from "./arrivals";
@@ -93,6 +94,8 @@ export interface Picture {
   glow?: string;
 }
 export interface Plan {
+  /** false = the bare drawn picture as before; otherwise every video gets the film look (web/video/film.ts). */
+  film?: boolean;
   /** Film grain and a white flash on every cut (dark videos). */
   grain?: boolean;
   /** Pictures that play the giants "a" and "b" instead of the 3D pieces. */
@@ -129,7 +132,10 @@ let plated = false;
 let now: PlanShot = { shot: "", seconds: 1 };
 /** True once stage() has painted this frame's world: only then do pieces cast shadows. */
 let staged = false;
-const detail = () => (staged ? (now.detail ?? 1) : 0);
+/** The film look (a plan turns it off with "film": false), and whether this frame has a board for shadows to fall on. */
+let film = true;
+let floored = false;
+const detail = () => (staged ? (now.detail ?? 1) : film && floored ? 1 : 0);
 const hex = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
 
 function glow(x: number, y: number, r: number, col: string, a = 1) {
@@ -171,6 +177,7 @@ function floor(cam: Cam, a: string, b: string, reach = 9, base = "#020204") {
   const hy = Math.max(-H / 2, Math.min(H / 2, -Math.tan(cam.pitch) * cam.f));
   ctx.fillStyle = base;
   ctx.fillRect(-W, hy, W * 2, H - hy);
+  floored = true;
   if (board(ctx, cam, a, b, reach)) return;
   const cx = Math.floor(cam.x);
   const cz = Math.floor(cam.z);
@@ -186,6 +193,7 @@ function floor(cam: Cam, a: string, b: string, reach = 9, base = "#020204") {
     ctx.beginPath();
     for (const p of q) ctx.lineTo(p!.x, p!.y);
     ctx.fill();
+    if (film && !dry) tile(ctx, q as { x: number; y: number }[], x, z);
   }
   ctx.globalAlpha = 1;
 }
@@ -263,10 +271,41 @@ function pieces(cam: Cam, list: P3[]) {
     ctx.fillRect(-r, -r, r * 2, r * 2);
     ctx.restore();
   }
+  const studio = film ? { ambient: 0.07, rim: 0.3, ground: 0.45 } : {};
+  if (film && items.length) {
+    const hero = items.find((i) => i.p === list[list.length - 1]) ?? items[items.length - 1];
+    focus(ctx, hero.s!.x, hero.s!.y, hero.s!.s * hero.k * hero.m.tall);
+  }
+  if (film && detail() && cam.y > 0 && cam.pitch > 0.02) {
+    const on = items.filter(({ p }) => (p.y ?? 0) >= 0 && (p.alpha ?? 1) > 0.3 && !(plated && (Math.abs(p.x) > 8 || p.z < -6 || p.z > 10)));
+    // Long soft shadows away from the light, fading as a piece flies up.
+    soft(ctx, 9, 0.62, (g) => {
+      g.fillStyle = "#000";
+      for (const { p, m, k } of on) {
+        g.globalAlpha = (p.alpha ?? 1) * clamp(1 - (p.y ?? 0) / (6 * m.tall * k));
+        shadow(g, cam, p.x, p.z, 0.3 * k, m.tall * k, p.y ?? 0);
+      }
+    });
+    // The polished board mirrors the pieces that stand near the camera.
+    // shortcut: only the 24 biggest pieces are mirrored so crowds stay cheap; raise it if a crowd shot shows the gap
+    const near = on.filter(({ p }) => (p.y ?? 0) < 3).sort((a, b) => b.s!.s * b.k - a.s!.s * a.k).slice(0, 24);
+    if (!plated) soft(ctx, 3, 0.2, (g) => {
+      for (const { p, m, k } of near) {
+        const s = project(cam, p.x, -(p.y ?? 0) - (m.tall * k) / 2, p.z);
+        if (!s) continue;
+        g.save();
+        g.translate(s.x, s.y);
+        g.scale(1, -1);
+        g.globalAlpha = p.alpha ?? 1;
+        drawSoft(g, m, { x: 0, y: 0, size: s.s * k, yaw: (p.yaw ?? 0) + cam.yaw, pitch: -cam.pitch - (p.pitch ?? 0), roll: -(p.roll ?? 0), color: p.color, metal: p.metal ?? 0.8, ...studio });
+        g.restore();
+      }
+    });
+  }
   for (const { p, m, k, s } of items) {
     ctx.save();
     ctx.globalAlpha = p.alpha ?? 1;
-    drawSoft(ctx, m, { x: s!.x, y: s!.y, size: s!.s * k, yaw: (p.yaw ?? 0) + cam.yaw, pitch: cam.pitch + (p.pitch ?? 0), roll: p.roll, color: p.color, metal: p.metal ?? 0.8 });
+    drawSoft(ctx, m, { x: s!.x, y: s!.y, size: s!.s * k, yaw: (p.yaw ?? 0) + cam.yaw, pitch: cam.pitch + (p.pitch ?? 0), roll: p.roll, color: p.color, metal: p.metal ?? 0.8, ...studio });
     ctx.restore();
   }
   for (const b of worn) for (const n of trail.names) ELEMENTS[n].over?.(env, b);
@@ -562,6 +601,7 @@ const SLATE: [string, string] = ["#3a4048", "#14171b"];
 function words(text: string, age: number, from: number, col: string, y: number) {
   front?.();
   front = undefined;
+  if (film && ctx === real) depth(ctx);
   const parts = text.split(";").map((s) => s.trim());
   const big = now.textSize ?? 1;
   y = Math.max(-H * 0.44, Math.min(H * 0.4, y + (now.textY ?? 0) * H));
@@ -1827,6 +1867,7 @@ function plate(cam: Cam, a: string, b: string, edge: string) {
     ctx.beginPath();
     for (const p of q) ctx.lineTo(p!.x, p!.y);
     ctx.fill();
+    if (film && !dry) tile(ctx, q as { x: number; y: number }[], x, z);
   }
   const rim = [project(cam, -8, 0, -6), project(cam, 8, 0, -6), project(cam, 8, 0, 10), project(cam, -8, 0, 10)];
   ctx.save();
@@ -2665,6 +2706,7 @@ const ALIVE: Record<string, (px: number, hy: number) => void> = {
 /** What floats in the air of each world: colour, climb in squares per second (negative falls), how many, and whether it blinks. */
 const AIR: Record<string, [string, number, number, boolean]> = {
   night: ["#ffffff", 0.05, 40, false],
+  hall: ["#ffdcae", 0.04, 45, false],
   dusk: ["#ffd58a", 0.12, 50, false],
   ice: ["#ffffff", -0.9, 90, false],
   fire: ["#ff9a3c", 0.9, 80, true],
@@ -2740,6 +2782,38 @@ function motes(cam: Cam, [col, vy, n, blink]: [string, number, number, boolean],
 }
 
 const LOOKS: Record<string, Look> = {
+  // A dark hall: one warm lamp above a board of cream marble and walnut, far lights out of focus behind it.
+  hall: {
+    sky: null, floor: ["#d8cfbd", "#3a2415"], sun: "rgba(255,186,120,0.22)", accent: "#e9c891", ground: "#040303",
+    back: (cam, hy) => {
+      const g = ctx.createLinearGradient(0, hy - H * 0.7, 0, hy);
+      g.addColorStop(0, "#020202");
+      g.addColorStop(1, "#1a110b");
+      ctx.fillStyle = g;
+      ctx.fillRect(-W, -H, W * 2, H + hy);
+      for (let i = 0; i < 14; i++) {
+        const x = wrap(-cam.yaw * 900 * 0.5 + (rnd(i, 501) - 0.5) * W * 2.4);
+        const r = 30 + 60 * rnd(i, 503);
+        ctx.fillStyle = rgba(i % 3 ? "#ffb878" : "#9db7d8", 0.05 + 0.07 * rnd(i, 504));
+        ctx.beginPath();
+        ctx.arc(x, hy - 40 - 420 * rnd(i, 502), r, 0, TAU);
+        ctx.fill();
+      }
+      // the lamp's cone through the dust
+      soft(ctx, 48, 1, (g) => {
+        const cone = g.createLinearGradient(0, hy - H * 0.9, 0, hy + H * 0.1);
+        cone.addColorStop(0, "rgba(255,214,160,0.16)");
+        cone.addColorStop(1, "rgba(255,214,160,0)");
+        g.fillStyle = cone;
+        g.beginPath();
+        g.moveTo(-W * 0.3, hy - H * 0.9);
+        g.lineTo(-W * 0.14, hy - H * 0.9);
+        g.lineTo(W * 0.42, hy + H * 0.1);
+        g.lineTo(-W * 0.4, hy + H * 0.1);
+        g.fill();
+      });
+    },
+  },
   night: { sky: null, floor: SLATE, sun: "rgba(255,60,40,0.3)", accent: LIME },
   dusk: { sky: ["#0d0724", "#5a2468", "#ff8a3c"], floor: ["#f2b77e", "#40204c"], sun: "rgba(255,200,120,0.9)", accent: "#ffd58a" },
   ice: { sky: ["#020a1c", "#0b3a6e", "#7fd6ff"], floor: ["#bfe6ff", "#0d2a4a"], sun: "rgba(170,230,255,0.85)", accent: "#7fd6ff" },
@@ -2791,7 +2865,7 @@ function grid(cam: Cam, col: string, reach = 16) {
 }
 /** Paints the shot's world (sky, light on the horizon, board) and returns its look. The shot's style options change it: accent, floor, zoom, tilt, detail. */
 function stage(cam: Cam, shot: PlanShot): Look {
-  const name = LOOKS[shot.look ?? ""] ? shot.look! : "night";
+  const name = LOOKS[shot.look ?? ""] ? shot.look! : film ? "hall" : "night";
   const l: Look = { ...LOOKS[name], accent: shot.accent ?? LOOKS[name].accent, floor: shot.floor ?? LOOKS[name].floor };
   cam.f *= shot.zoom ?? 1;
   ctx.rotate(((shot.tilt ?? 0) * Math.PI) / 180);
@@ -4209,6 +4283,8 @@ function replay(own: Shot, at: number, life: number, text: string) {
 /** Paints the plan at second t and returns the frame as a JPEG data URL. */
 export function frame(plan: Plan, t: number, quality = 0.92): string {
   clock = t;
+  film = plan.film !== false;
+  resetLens();
   let start = 0;
   let shot = plan.shots[plan.shots.length - 1];
   let before: PlanShot | undefined;
@@ -4227,6 +4303,7 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   const paint = (s: PlanShot, a: number) => {
     now = merged(s);
     staged = false;
+    floored = false;
     const pace = now.speed ?? 1;
     const off = s.offset ?? 0;
     setBoard(now, a * pace);
@@ -4254,8 +4331,9 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
   if (cams.length) shoot(cams, { c, ctx, a: t - start, life: shot.seconds, beat: now.beat, draw: (a) => paint(shot, a), prev: before && (() => paint(before, before.seconds - 1 / 60)) });
   else paint(shot, t - start);
   now = merged(shot);
-  for (const fx of (shot.fx ?? "").split(" ").filter(Boolean)) paintMotion(fx, { ctx, main: "", sub: "", w: W, h: H, u: 1, accent: "#c6ff3d", age, life: shot.seconds });
+  for (const fx of (shot.fx ?? "").split(" ").filter(Boolean)) paintMotion(fx, { ctx, main: "", sub: "", w: W, h: H, u: 1, accent: film ? "#ffe2b8" : "#c6ff3d", age, life: shot.seconds });
   ctx.restore();
+  if (film) depth(ctx);
   if (now.tint) {
     ctx.save();
     ctx.globalCompositeOperation = "soft-light";
@@ -4263,9 +4341,10 @@ export function frame(plan: Plan, t: number, quality = 0.92): string {
     ctx.fillRect(-W / 2, -H / 2, W, H);
     ctx.restore();
   }
+  if (film) grade(ctx, t);
   if (plan.grain) {
     const n = Math.floor(t * 30);
-    for (let i = 0; i < 500; i++) {
+    if (!film) for (let i = 0; i < 500; i++) {
       ctx.fillStyle = `rgba(255,255,255,${0.05 * rnd(i, n)})`;
       ctx.fillRect((rnd(i, n + 1) - 0.5) * W, (rnd(i, n + 2) - 0.5) * H, 3, 3);
     }
