@@ -1,0 +1,34 @@
+# Tells Bing, Yandex, Seznam, Naver and Yep (IndexNow) about the landing pages
+# right after a deploy that changed them, instead of waiting for their next crawl.
+# Google does not take IndexNow; it reads the sitemap via Search Console.
+# The key file web/public/7a2eb40b2574a175b2caf90c0ac4e2a3.txt proves the site is ours; no secret needed.
+name: IndexNow
+
+on:
+  push:
+    branches: [master]
+    paths: [web/public/sitemap.xml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for the deploy, then submit every sitemap URL
+        run: |
+          key=7a2eb40b2574a175b2caf90c0ac4e2a3
+          site=https://endgameking.com
+          for i in $(seq 1 30); do
+            curl -fsS "$site/sitemap.xml" | cmp -s - web/public/sitemap.xml && curl -fsS "$site/$key.txt" | grep -qx "$key" && break
+            echo "Deploy not live yet ($i/30)"; sleep 30
+          done
+          urls=$(grep -o '<loc>[^<]*' web/public/sitemap.xml | sed 's/<loc>//' | jq -R . | jq -cs .)
+          body=$(jq -cn --arg k "$key" --argjson u "$urls" '{host:"endgameking.com",key:$k,keyLocation:"https://endgameking.com/\($k).txt",urlList:$u}')
+          status=$(curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json; charset=utf-8" -d "$body" https://api.indexnow.org/indexnow)
+          echo "IndexNow HTTP $status"
+          test "$status" -lt 300
