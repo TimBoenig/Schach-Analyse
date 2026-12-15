@@ -53,6 +53,11 @@ export interface Pose {
   color: [number, number, number];
   /** 0 = matte, 1 = polished metal with a hard highlight. */
   metal?: number;
+  /** Studio light for a filmed look: `ambient` = light in the shade (default 0.2), `rim` = light on edges that turn away
+   *  (default 0.18), `ground` = how much the model darkens toward its foot, where the floor blocks the light (default 0). */
+  ambient?: number;
+  rim?: number;
+  ground?: number;
   /** Sticker look: a border of this many pixels in this colour around the model's silhouette. */
   outline?: [number, string];
 }
@@ -125,12 +130,15 @@ export function drawSoft(ctx: CanvasRenderingContext2D, m: Soft, p: Pose): numbe
   // Light per corner, once: neighbouring triangles then agree along their shared edge and the surface reads as round.
   if (m.lit.length !== tn.length) m.lit = new Float32Array(tn.length);
   const lit = m.lit;
+  const amb = p.ambient ?? 0.2;
+  const ground = p.ground ?? 0;
   for (let i = 0; i < tn.length; i += 3) {
     const nz = tn[i + 2];
-    lit[i] = 0.2 + 0.8 * Math.max(0, tn[i] * L[0] + tn[i + 1] * L[1] + nz * L[2]);
+    lit[i] = amb + (1 - amb) * Math.max(0, tn[i] * L[0] + tn[i + 1] * L[1] + nz * L[2]);
+    if (ground) lit[i] *= 1 - ground * Math.pow(1 - Math.min(1, (m.pos[i + 1] / m.tall + 0.5) / 0.4), 2);
     lit[i + 1] = Math.pow(Math.max(0, tn[i] * HV[0] + tn[i + 1] * HV[1] + nz * HV[2]), 26) * metal;
     // Edges that turn away from the viewer catch a little light from behind, which lifts the model off a dark picture.
-    lit[i + 1] += Math.pow(1 - Math.max(0, nz), 3) * 0.18;
+    lit[i + 1] += Math.pow(1 - Math.max(0, nz), 3) * (p.rim ?? 0.18);
   }
   const colour = (k: number, add: number) => {
     const ch = (v: number) => Math.min(255, Math.round((v * k + add) * 255));

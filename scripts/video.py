@@ -504,6 +504,8 @@ def sung_at(lines: list[dict], sing: str, after: float = -1) -> float | None:
 
 
 def selftest() -> None:
+    # the film look: its default world exists and the two recipes that moved into it name it
+    assert re.search(r"^  hall: \{", (WEB / "video" / "director.ts").read_text(encoding="utf-8"), re.M) and all('"hall"' in (WEB / "video" / "recipes" / f"{r}.json").read_text(encoding="utf-8") for r in ("classic", "kingfall"))
     plan = {"shots": [{"shot": "graveyard", "text": "x", "seconds": 2}, {"shot": "kingsign", "seconds": 1.5}]}
     assert plan_errors(plan, {"graveyard", "kingsign"}) == []
     assert plan_errors(plan, {"graveyard"}) == ['shot 2: unknown shot "kingsign"']
@@ -707,7 +709,7 @@ def main() -> int:
     ap.add_argument("--who", help="try: a or b")
     ap.add_argument("--piece", help="try: the piece (rook, queen ...)")
     ap.add_argument("--hero", help="try: the second piece of a library shot")
-    ap.add_argument("--look", help="try: the world of a library shot (night, dusk, ice, fire, neon, mono, space, xmas, jungle, retro, deep, stadium)")
+    ap.add_argument("--look", help="try: the world of a library shot (hall, night, dusk, ice, fire, neon, mono, space, xmas, jungle, retro, deep, stadium)")
     ap.add_argument("--count", type=int, help="try: how many pieces a library shot's crowd has")
     ap.add_argument("--mate", help="try: how the king falls in shot kingfall (see `video.py shots mate`)")
     ap.add_argument("--text", help="try: the shot's text")
