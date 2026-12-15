@@ -2,7 +2,7 @@
 // (ms) so the optional cloud sync can merge devices last-writer-wins;
 // deletions are soft (`deleted: true`) so they propagate too.
 import { platformGameKey } from "../domain/gameKey";
-import { listedAt, parseFinishedAt } from "../domain/metrics/played";
+import { listedAt } from "../domain/metrics/played";
 import type { PvLine, StoredGame } from "../domain/types";
 
 const DB_NAME = "schach-analyse";
@@ -89,17 +89,14 @@ function broadcast(): void {
 
 /**
  * Newest first by `listedAt`: imported PGNs and undated games count from their
- * import, so they start on top and slide down later. Other games whose
- * analysis finished after they were played sit at that moment. `timestamp`
- * is when a game was saved, and imports arrive in archive order, so it only
- * breaks ties.
+ * import, so they start on top and slide down later. When a game was analysed
+ * does not move it: friends' games analysed in the background weeks later
+ * pushed recent games out of the first page and split the month headers.
+ * `timestamp` is when a game was saved, and imports arrive in archive order,
+ * so it only breaks ties.
  */
 export function sortGames(games: StoredGame[]): StoredGame[] {
-  const keyed = games.map((g) => {
-    const played = parseFinishedAt(g);
-    const listed = listedAt(g) ?? 0;
-    return { g, key: listed !== played ? listed : (g.summary_json?.analysed_at ?? listed) };
-  });
+  const keyed = games.map((g) => ({ g, key: listedAt(g) ?? 0 }));
   keyed.sort((a, b) => (a.key === b.key ? b.g.timestamp - a.g.timestamp : b.key - a.key));
   return keyed.map((k) => k.g);
 }
