@@ -19,6 +19,11 @@ describe("listed at import", () => {
     expect(sortGames([undated, later, oldPgn]).map((x) => x.id)).toEqual(["later", "old", "nodate"]);
   });
 
+  it("keeps a late-analysed friend game at its played day", () => {
+    const friendOld = g("friend", { date: "2026.11.02", pgn: '[UTCDate "2026.11.02"]', timestamp: T(2026, 12, 9), summary_json: { analysed_at: T(2026, 12, 14) } as StoredGame["summary_json"] });
+    expect(sortGames([friendOld, chesscom]).map((x) => x.id)).toEqual(["cc", "friend"]);
+  });
+
   it("dates them by the import day and keeps the real day as a hint", () => {
     expect(finishedDate(undated)).toBe("2026.12.11");
     expect(playedOtherDay(undated)).toBeNull();
