@@ -11,10 +11,16 @@ export type BoardRead =
   | { kind: "same" }
   /** The board shows the game after this legal move. */
   | { kind: "move"; uci: string }
+  /** The board shows the position before the last move again: the person took it back on the board. */
+  | { kind: "back" }
   /** One of the mover's pieces is lifted, nothing else changed. */
   | { kind: "lifted"; from: string }
   /** Anything else: these squares differ (a move in progress, or a mistake). */
   | { kind: "diff"; squares: string[] };
+
+export type Reaction = "fast" | "normal" | "safe";
+/** How long the board must stand still before a move counts: slower is safer against pieces slid across or held above a square. */
+export const REACTION_MS: Record<Reaction, number> = { fast: 450, normal: 1000, safe: 1600 };
 
 /** LED patterns, one bit per time slot (b7 first). */
 export const LED = { steady: 0xff, from: 0xf0, to: 0x0f, fast: 0xcc, flicker: 0xaa } as const;
@@ -30,11 +36,15 @@ export function diffSquares(a: string, b: string): string[] {
 /** A pawn on its last rank counts as a queen: without a spare queen people promote with the pawn itself. */
 export const normalizePromotions = (real: string): string => real.slice(0, 8).replace(/P/g, "Q") + real.slice(8, 56) + real.slice(56).replace(/p/g, "q");
 
-/** What the board (`real`, FEN order) says about the game at `fen`. Moves are only read when `canMove`. */
-export function readBoard(fen: string, real: string, canMove: boolean): BoardRead {
+/**
+ * What the board (`real`, FEN order) says about the game at `fen`. Moves are only read when `canMove`.
+ * `undoFen`: the position a take-back would return to; the board showing it reads as "back".
+ */
+export function readBoard(fen: string, real: string, canMove: boolean, undoFen?: string | null): BoardRead {
   const game = placementOf(fen);
   const seen = normalizePromotions(real);
   if (seen === game) return { kind: "same" };
+  if (undoFen && seen === placementOf(undoFen)) return { kind: "back" };
   const diff = diffSquares(game, seen);
   if (canMove) {
     for (const m of new Chess(fen).moves({ verbose: true })) {
@@ -80,7 +90,7 @@ export interface LightPlan {
  */
 export function boardLights(p: LightPlan): Record<string, number> {
   const { read } = p;
-  if (read.kind === "same" || read.kind === "move") return {};
+  if (read.kind === "same" || read.kind === "move" || read.kind === "back") return {};
   const squares = read.kind === "diff" ? read.squares : [read.from];
   const game = placementOf(p.fen);
   const out: Record<string, number> = {};
