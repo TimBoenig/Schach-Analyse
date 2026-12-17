@@ -7,12 +7,15 @@ import { Chess } from "chess.js";
 import { flashLeds, flashSquares } from "../../../app/eboard";
 import { lineScoreWhite } from "../../../domain/analyzer";
 import { isBigMoment } from "../../../domain/eboard/duel";
-import { waveLeds } from "../../../domain/eboard/sync";
+import { waveLeds, type Reaction } from "../../../domain/eboard/sync";
 import { getWinProbability } from "../../../domain/math";
 import type { MoveData } from "../../../domain/types";
 import { t } from "../../../i18n";
 import { BrilliantFx } from "../../BrilliantFx";
+import { EvalBar } from "../../EvalBar";
+import { IconClose } from "../../icons";
 import { badgeFor, classLabel, formatEval } from "../../labels";
+import { formatClock } from "../parts";
 import { usePositionLines } from "../../useLive";
 import type { BoardSync } from "./useBoardSync";
 
@@ -30,10 +33,15 @@ export interface FunPrefs {
   points: boolean;
   /** Light show on the real board for brilliant moves and blunders. */
   lightShow: boolean;
+  /** How long the board must stand still before a move counts. */
+  reaction: Reaction;
+  /** Board mode: the phone shows no board, only a big clock, evaluation and the last move. */
+  focus: boolean;
 }
 
+
 const KEY = "schach.eboard.fun";
-export const DEFAULT_FUN: FunPrefs = { evalBar: true, ratings: "all", bestMove: false, assist: "off", threats: false, points: true, lightShow: true };
+export const DEFAULT_FUN: FunPrefs = { evalBar: true, ratings: "all", bestMove: false, assist: "off", threats: false, points: true, lightShow: true, reaction: "normal", focus: false };
 
 export function loadFun(): FunPrefs {
   try {
@@ -97,8 +105,84 @@ export function RatingPop({ verdict, prefs, flipped, board }: { verdict: MoveDat
 /** One line on what the real board needs from the person, or nothing while all is well. */
 export function boardStatus(sync: BoardSync, atStart: boolean): string | null {
   if (!sync.on || !sync.read || sync.read.kind === "same" || sync.read.kind === "move") return null;
+  if (sync.read.kind === "back") return t("Zug wird zurückgenommen …");
   if (sync.behind && atStart) return t("Stelle die Grundstellung auf: die blinkenden Felder stimmen noch nicht.");
   if (sync.behind) return t("Führe den Zug auf dem Brett aus, die Lichter zeigen ihn.");
   if (sync.wrong) return t("Das Brett stimmt nicht mit der Partie überein. Stelle die blinkenden Felder richtig.");
   return null;
+}
+
+/** "12." before a White move, "12…" before a Black one. */
+export const moveNoOf = (fenBefore: string): string => (Number(fenBefore.split(" ")[5]) || 1) + (fenBefore.split(" ")[1] === "b" ? "…" : ".");
+
+export interface FocusClock {
+  name: string;
+  /** Time left, or null without a clock for this side. */
+  ms: number | null;
+  /** This side is to move. */
+  active: boolean;
+}
+
+/**
+ * Board mode: the phone lies beside the real board and shows no board of its own,
+ * only what is read from across the table: a big evaluation bar, big clocks and the
+ * last move filling the screen. Tapping the cross brings the normal screen back.
+ */
+export function FocusView({ san, moveNo, verdict, prefs, ev, flipped, clocks, status, result, onClose }: {
+  san: string | null;
+  /** "12." or "12…" before the move. */
+  moveNo: string;
+  verdict: MoveData | null | undefined;
+  prefs: FunPrefs;
+  ev: { wc: number | null; label: string };
+  flipped: boolean;
+  /** Top and bottom player. */
+  clocks: [FocusClock, FocusClock];
+  status: string | null;
+  /** The game is over: the headline instead of the move. */
+  result: string | null;
+  onClose: () => void;
+}) {
+  const rated = showsRating(prefs, verdict) ? verdict : null;
+  const badge = rated ? badgeFor(rated.classification) : null;
+  const clock = (c: FocusClock, pos: "top" | "bottom") => (
+    <div class={`eb-focus-clock ${pos}${c.active ? " active" : ""}${c.ms !== null && c.ms < 10_000 ? " low" : ""}`}>
+      <span class="eb-focus-name">{c.name}</span>
+      {c.ms !== null && <span class="eb-focus-time">{formatClock(c.ms)}</span>}
+    </div>
+  );
+  return (
+    <div class="eb-focus" role="dialog" aria-label={t("Brett-Modus")}>
+      <div class="eb-focus-side">
+        <button class="btn icon eb-focus-close" onClick={onClose} aria-label={t("Brett auf dem Bildschirm zeigen")} title={t("Brett auf dem Bildschirm zeigen")}>
+          <IconClose />
+        </button>
+        {prefs.evalBar && <EvalBar wc={ev.wc} flipped={flipped} label={ev.label} hold={ev.wc === null} />}
+      </div>
+      <div class="eb-focus-main">
+        {clock(clocks[0], "top")}
+        <div class="eb-focus-move" aria-live="polite">
+          {result ? (
+            <strong class="eb-focus-result">{result}</strong>
+          ) : san ? (
+            // The key replays the zoom for every new move.
+            <div class={`eb-focus-san${rated ? ` cls-${rated.classification.toLowerCase()}` : ""}`} key={moveNo + san}>
+              <span class="eb-focus-no">{moveNo}</span>
+              <strong>{san}</strong>
+              {rated && (
+                <span class="eb-focus-rate">
+                  {badge && <img src={badge} alt="" />}
+                  {classLabel(rated.classification)}
+                </span>
+              )}
+            </div>
+          ) : (
+            <span class="eb-focus-wait">{t("Zieh auf dem Brett, um zu beginnen.")}</span>
+          )}
+          {status && <p class="eb-focus-status">{status}</p>}
+        </div>
+        {clock(clocks[1], "bottom")}
+      </div>
+    </div>
+  );
 }

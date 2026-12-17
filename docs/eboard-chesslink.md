@@ -47,6 +47,16 @@ the slot time is in units of 4.096 ms. A square lights its four corners, so neig
 03 = report interval, 04 = LED brightness (0 dim … 15). We only write 04 (brightness slider)
 and leave the report mode as the board has it; when no report comes for 1.5 s we ask with `S`.
 
+## Reading moves
+
+The sensors see a piece held just above a square, and a piece slid across the board
+passes squares that are legal moves. So a move counts only after the board has stood
+still for the reaction time (extras: 0.45 s / 1 s default / 1.6 s); every new report
+starts the wait again. The clock stops at the moment the move first appeared. Putting
+the last move back (for the computer game: both moves) and leaving it takes it back,
+but only once the board had shown that move. During a game the screen stays on (Screen
+Wake Lock); board mode shows no board, only big clocks, evaluation and the last move.
+
 ## Orientation
 
 The board reports in its own frame, which depends on how it lies on the table

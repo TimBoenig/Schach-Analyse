@@ -24,7 +24,8 @@ import { usePositionLines, useVerdicts } from "../../useLive";
 import { Captured, formatClock, Me } from "../parts";
 import { playSound } from "../sounds";
 import { timeControlByKey, type TimeControl } from "../timeControls";
-import { boardStatus, RatingPop, showsRating, useEval, type FunPrefs } from "./extras";
+import { REACTION_MS } from "../../../domain/eboard/sync";
+import { boardStatus, FocusView, moveNoOf, RatingPop, showsRating, useEval, type FunPrefs } from "./extras";
 import { useBoardSync } from "./useBoardSync";
 
 export interface SavedDuel {
@@ -127,6 +128,7 @@ export function DuelScreen({ config, prefs, onExit, onRematch }: { config: DuelC
   const [, setTick] = useState(0);
   const bump = () => setTick((n) => n + 1);
   const [flipped, setFlipped] = useState(false);
+  const [focus, setFocus] = useState(prefs.focus);
   const [confirm, setConfirm] = useState<"resign" | "draw" | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -163,7 +165,8 @@ export function DuelScreen({ config, prefs, onExit, onRematch }: { config: DuelC
     bump();
   };
 
-  const applyMove = (uci: string): boolean => {
+  /** `at`: when the move was made (a board move is confirmed only after a short wait; the clock stops at the move). */
+  const applyMove = (uci: string, at?: number): boolean => {
     if (r.outcome) return false;
     const fenBefore = r.chess.fen();
     const mover = turn;
@@ -173,7 +176,7 @@ export function DuelScreen({ config, prefs, onExit, onRematch }: { config: DuelC
     } catch {
       return false;
     }
-    const now = performance.now();
+    const now = Math.max(at ?? performance.now(), r.since ?? 0);
     if (r.since !== null && !r.paused && tc[mover]) r.ms[mover] = Math.max(0, r.ms[mover] - (now - r.since)) + tc[mover]!.inc * 1000;
     // The clocks start with White's first move; a move also ends a pause.
     r.paused = false;
@@ -262,6 +265,9 @@ export function DuelScreen({ config, prefs, onExit, onRematch }: { config: DuelC
     fen,
     canMove: live,
     onMove: applyMove,
+    settleMs: REACTION_MS[prefs.reaction],
+    undoFen: last?.fenBefore,
+    onUndo: takeBack,
     last: last ? { fenBefore: last.fenBefore, uci: last.uci } : null,
     assistFor: (from) => {
       const key = fen + from;
@@ -355,6 +361,24 @@ export function DuelScreen({ config, prefs, onExit, onRematch }: { config: DuelC
       navigate({ view: "analysis", gameId: id });
     }
   };
+
+  if (focus && sync.on) {
+    const fc = (c: PlayColor) => ({ name: names[c], ms: tc[c] ? remaining(c) : null, active: live && turn === c });
+    return (
+      <FocusView
+        san={last?.san ?? null}
+        moveNo={last ? moveNoOf(last.fenBefore) : ""}
+        verdict={lastVerdict}
+        prefs={prefs}
+        ev={ev}
+        flipped={flipped}
+        clocks={[fc(top), fc(bottom)]}
+        status={status}
+        result={o ? (o.winner === null ? t("Remis") : t("{name} gewinnt", { name: names[o.winner] })) : null}
+        onClose={() => setFocus(false)}
+      />
+    );
+  }
 
   return (
     <div class="pl-game eb-duel">
@@ -472,6 +496,11 @@ export function DuelScreen({ config, prefs, onExit, onRematch }: { config: DuelC
             <button class="btn small icon" onClick={() => setFlipped((f) => !f)} aria-label={t("Brett drehen")} title={t("Brett drehen")}>
               <IconFlip />
             </button>
+            {sync.on && (
+              <button class="btn small" onClick={() => setFocus(true)}>
+                {t("Brett-Modus")}
+              </button>
+            )}
             {live && !confirm && (
               <>
                 <button class="btn small" onClick={() => setConfirm("draw")} disabled={n < 2}>

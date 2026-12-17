@@ -16,7 +16,7 @@ import {
   type Orientation,
 } from "../../src/domain/eboard/chesslink";
 import { tally } from "../../src/domain/eboard/duel";
-import { LED, boardLights, moveSquares, readBoard, waveLeds } from "../../src/domain/eboard/sync";
+import { LED, REACTION_MS, boardLights, moveSquares, readBoard, waveLeds } from "../../src/domain/eboard/sync";
 import type { MoveData } from "../../src/domain/types";
 
 const text = (bytes: Uint8Array) => String.fromCharCode(...bytes.map((b) => b & 0x7f));
@@ -119,6 +119,22 @@ describe("reading the board", () => {
     expect(readBoard(promo, pawnOnTop, true)).toEqual({ kind: "move", uci: "e7e8q" });
     // Later the stand-in pawn still counts as the queen.
     expect(readBoard(play(promo, "e7e8q"), pawnOnTop, false)).toEqual({ kind: "same" });
+  });
+
+  it("reads a move put back on the board as a take-back, and only when asked to", () => {
+    const after = play(START, "e2e4");
+    expect(readBoard(after, START_PLACEMENT, false, START)).toEqual({ kind: "back" });
+    // Without a take-back position the old picture is just squares to correct.
+    expect(readBoard(after, START_PLACEMENT, false).kind).toBe("diff");
+    expect(boardLights({ read: { kind: "back" }, fen: after, guide: null, urgent: true })).toEqual({});
+  });
+
+  it("sees every square a slid rook passes as a legal move, which is why a move must settle first", () => {
+    const rook = "4k3/8/8/8/8/8/8/R3K3 w - - 0 1";
+    const passing = ["a1b1", "a1c1", "a1d1"].map((uci) => readBoard(rook, placementOf(play(rook, uci)), true));
+    expect(passing).toEqual([{ kind: "move", uci: "a1b1" }, { kind: "move", uci: "a1c1" }, { kind: "move", uci: "a1d1" }]);
+    expect(REACTION_MS.fast).toBeLessThan(REACTION_MS.normal);
+    expect(REACTION_MS.normal).toBeLessThan(REACTION_MS.safe);
   });
 
   it("guides a computer move with opposite beats, flashes wrong squares, stays dark during a move", () => {

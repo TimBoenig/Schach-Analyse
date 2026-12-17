@@ -13,7 +13,8 @@ import { Board, type Arrow, type Promotion } from "../Board";
 import { EngineWait } from "../EngineWait";
 import { EvalBar } from "../EvalBar";
 import { useVerdicts } from "../useLive";
-import { boardStatus, loadFun, RatingPop, showsRating, useEval } from "./eboard/extras";
+import { REACTION_MS } from "../../domain/eboard/sync";
+import { boardStatus, FocusView, loadFun, moveNoOf, RatingPop, showsRating, useEval } from "./eboard/extras";
 import { useBoardSync } from "./eboard/useBoardSync";
 import { IconFlip, IconPrev } from "../icons";
 import { OpeningLine } from "../OpeningLine";
@@ -161,7 +162,8 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
   };
 
   /** Plays a move on the board for `by`; false when it is illegal. */
-  const applyMove = (uci: string, by: "me" | "opp"): boolean => {
+  /** `at`: when the move was made (a real board confirms a move only after a short wait; the clock stops at the move). */
+  const applyMove = (uci: string, by: "me" | "opp", at?: number): boolean => {
     if (r.outcome) return false;
     const fenBefore = r.chess.fen();
     let san: string;
@@ -175,7 +177,7 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
     }
     const mover = by === "me" ? myColor : other(myColor);
     if (r.since !== null && tc) {
-      const now = performance.now();
+      const now = Math.max(at ?? performance.now(), r.since);
       r.ms[mover] = Math.max(0, r.ms[mover] - (now - r.since)) + tc.inc * 1000;
       r.since = now;
     }
@@ -267,14 +269,21 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
 
   // A real board: the person's moves come from it, the opponent's moves light up on it.
   const lastPlayed = r.moves[r.moves.length - 1];
+  const fun = useMemo(loadFun, []);
+  const [focus, setFocus] = useState(fun.focus);
   const sync = useBoardSync({
     fen,
     canMove: live && myTurn && !r.pending,
-    onMove: (uci) => void tryMove(uci.slice(0, 2), uci.slice(2, 4), uci[4] as Promotion | undefined),
+    onMove: (uci, at) => {
+      if (!r.outcome && myTurn && !r.pending) applyMove(uci, "me", at);
+    },
+    settleMs: REACTION_MS[fun.reaction],
+    // Taking back on the board returns to the person's own turn, as the take-back button does.
+    undoFen: (myTurn ? r.moves[r.moves.length - 2] : lastPlayed)?.fenBefore,
+    onUndo: () => takeBack(),
     last: lastPlayed ? { fenBefore: lastPlayed.fenBefore, uci: lastPlayed.uci } : null,
   });
   // The board extras (evaluation bar, move ratings) only with a real board, so play on screen stays as it was.
-  const fun = useMemo(loadFun, []);
   const extras = sync.on;
   const ev = useEval(fen, extras && fun.evalBar);
   const verdicts = useVerdicts(extras && fun.ratings !== "off" ? r.moves.map((m) => ({ fenBefore: m.fenBefore, uci: m.uci, fenAfter: m.fenAfter })) : []);
@@ -397,6 +406,24 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
   const PanelComp = def.Panel;
   const canDraw = live && r.moves.length >= 2 && !r.pending && r.moves.length >= r.drawBlockedUntil;
 
+  if (focus && sync.on) {
+    const fc = (c: PlayColor) => ({ name: isOpp(c) ? def.name : t("Du"), ms: tc ? remaining(c) : null, active: live && turn === c });
+    return (
+      <FocusView
+        san={last?.san ?? null}
+        moveNo={last ? moveNoOf(last.fenBefore) : ""}
+        verdict={lastVerdict}
+        prefs={fun}
+        ev={ev}
+        flipped={flipped}
+        clocks={[fc(top), fc(bottom)]}
+        status={error ?? statusText}
+        result={o ? headline : null}
+        onClose={() => setFocus(false)}
+      />
+    );
+  }
+
   return (
     <div class="pl-game">
       <div class="pl-board-col">
@@ -500,6 +527,11 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
             <button class="btn small icon" onClick={() => setFlipped((f) => !f)} aria-label={t("Brett drehen")} title={t("Brett drehen")}>
               <IconFlip />
             </button>
+            {sync.on && (
+              <button class="btn small" onClick={() => setFocus(true)}>
+                {t("Brett-Modus")}
+              </button>
+            )}
             {live &&
               (confirmResign ? (
                 <span class="pl-confirm">

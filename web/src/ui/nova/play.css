@@ -1508,3 +1508,156 @@
     animation: none;
   }
 }
+
+/* Board mode: the phone beside a real board, read from across the table. Always dark and calm. */
+.eb-focus {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  gap: clamp(12px, 3vw, 28px);
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: #0b0c0f;
+  color: #e9ebef;
+}
+.eb-focus-side {
+  flex: 0 0 clamp(46px, 12vw, 84px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.eb-focus-side > .evalbar {
+  flex: 1;
+  border-radius: 14px;
+}
+.eb-focus-side .evalbar > span {
+  font-size: clamp(14px, 3.6vw, 22px);
+  font-weight: 800;
+}
+.eb-focus-side .eval-long {
+  display: inline;
+}
+.eb-focus-side .eval-short {
+  display: none;
+}
+.eb-focus-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.eb-focus-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: #15171c;
+  color: #8a8f99;
+  transition: background 0.2s, color 0.2s;
+}
+.eb-focus-clock.active {
+  background: #1d2028;
+  color: #f4f5f7;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.eb-focus-clock.low.active {
+  box-shadow: inset 0 0 0 2px var(--blunder);
+  color: var(--blunder);
+}
+.eb-focus-name {
+  font-size: clamp(14px, 3.4vw, 20px);
+  font-weight: 600;
+}
+.eb-focus-time {
+  font-size: clamp(56px, min(19vw, 15vh), 160px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.eb-focus-move {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 0;
+}
+.eb-focus-san {
+  --c: #f4f5f7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--c);
+  animation: eb-focus-in 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.eb-focus-san strong {
+  font-size: clamp(72px, min(30vw, 22vh), 240px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.eb-focus-no {
+  font-size: clamp(16px, 4vw, 26px);
+  color: #8a8f99;
+}
+.eb-focus-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: clamp(18px, 4.4vw, 30px);
+  font-weight: 700;
+}
+.eb-focus-rate img {
+  width: 1.5em;
+  height: 1.5em;
+}
+.eb-focus-san.cls-great { --c: var(--great); }
+.eb-focus-san.cls-good,
+.eb-focus-san.cls-book { --c: var(--good); }
+.eb-focus-san.cls-inaccuracy { --c: var(--inacc); }
+.eb-focus-san.cls-mistake { --c: var(--mistake); }
+.eb-focus-san.cls-miss,
+.eb-focus-san.cls-blunder { --c: var(--blunder); }
+.eb-focus-result {
+  font-size: clamp(40px, 12vw, 110px);
+  line-height: 1.05;
+}
+.eb-focus-wait {
+  font-size: clamp(18px, 5vw, 30px);
+  color: #8a8f99;
+}
+.eb-focus-status {
+  margin: 14px 0 0;
+  font-size: clamp(16px, 4vw, 22px);
+  font-weight: 600;
+  color: var(--accent);
+}
+.eb-focus .eb-focus-close {
+  flex: 0 0 46px;
+  min-height: 46px;
+  border: 0;
+  background: #15171c;
+  color: #c4c8d0;
+}
+@keyframes eb-focus-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eb-focus-san {
+    animation: none;
+  }
+}

@@ -231,6 +231,20 @@ function ExtrasCard({ prefs, onChange }: { prefs: FunPrefs; onChange: (p: FunPre
         ]}
         onChange={(assist) => set({ assist })}
       />
+      <Seg
+        label={t("Reaktionszeit des Bretts")}
+        value={prefs.reaction}
+        options={[
+          { key: "fast", label: t("Schnell") },
+          { key: "normal", label: t("Zuverlässig") },
+          { key: "safe", label: t("Sehr sicher") },
+        ]}
+        onChange={(reaction) => set({ reaction })}
+      />
+      <p class="muted small">{t("Ein Zug zählt erst, wenn das Brett so lange ruhig steht. Langsamer verhindert, dass eine über ein Feld gehaltene oder darüber geschobene Figur als Zug gilt. Stellst du eine Figur zurück, wird der Zug zurückgenommen.")}</p>
+      <Toggle checked={prefs.focus} onChange={(focus) => set({ focus })} title={t("Brett-Modus")}>
+        {t("Das Handy zeigt kein Brett, nur große Uhr, Bewertung und den letzten Zug. Der Bildschirm bleibt an, solange das Brett verbunden ist.")}
+      </Toggle>
       <Toggle checked={prefs.evalBar} onChange={(evalBar) => set({ evalBar })} title={t("Bewertungsleiste")}>
         {t("Wer steht besser, live neben dem Brett.")}
       </Toggle>
