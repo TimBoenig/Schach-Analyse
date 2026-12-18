@@ -48,8 +48,10 @@ describe("social drafts", () => {
     // problem + 2 solver moves (mate in 2) + closing card
     expect(d.slides.map((x) => x.kind)).toEqual(["board", "board", "board", "cta"]);
     const [, first, second] = d.slides;
-    expect(first.kind === "board" && first.title).toBe("16. Qb8+");
-    expect(first.kind === "board" && first.sub).toBe("Check. The opponent has to respond.");
+    // The opponent's reply shows as an arrow on the same slide: no move happens unseen between slides.
+    expect(first.kind === "board" && first.title).toBe("16. Qb8+ Nxb8");
+    expect(first.kind === "board" && first.sub).toBe("Check. The opponent has to respond. Black answers Nxb8.");
+    expect(first.kind === "board" && first.arrows?.map((a) => a.kind)).toEqual(["best", "played"]);
     expect(second.kind === "board" && second.title).toBe("16. Qb8+ Nxb8 17. Rd8#");
     expect(second.kind === "board" && second.badge).toBe("Checkmate");
     expect(d.posts.x.reply?.images).toEqual([1, 2]);

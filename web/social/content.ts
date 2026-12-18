@@ -174,33 +174,38 @@ export function classicSource(line: LibraryLine): PuzzleSource {
 const playAny = (chess: Chess, m: string) => (/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m) ? chess.move(uciMove(m)) : chess.move(m));
 
 export async function puzzleDraft(p: PuzzleSource, evaluate: Evaluate, recent: string[], promo = true): Promise<Draft> {
-  const { chess } = play(p.moves);
+  const { chess, last } = play(p.moves);
   const startFen = chess.fen();
   const white = chess.turn() === "w";
   const sans: string[] = [];
   const fullmove = Number(startFen.split(" ")[5]);
   // One slide per solver move: the position after it, the line so far and one plain fact about the move.
+  // The opponent's reply is drawn as an arrow on that slide, so no move happens off-screen between slides.
   const steps: BoardSlide[] = [];
-  for (const [i, m] of p.solution.entries()) {
-    const mv = playAny(chess, m); // throws on a solution that does not fit the position
+  for (let i = 0; i < p.solution.length; i += 2) {
+    const mv = playAny(chess, p.solution[i]); // throws on a solution that does not fit the position
     sans.push(mv.san);
-    if (i % 2 !== 0) continue;
+    const fen = chess.fen();
+    const note = stepNote(mv.captured, chess);
+    const mate = chess.isCheckmate();
+    const reply = p.solution[i + 1] !== undefined ? playAny(chess, p.solution[i + 1]) : undefined;
+    if (reply) sans.push(reply.san);
     steps.push({
       kind: "board",
-      fen: chess.fen(),
+      fen,
       flipped: !white,
       lastMove: { from: mv.from, to: mv.to },
-      badge: chess.isCheckmate() ? "Checkmate" : "Best",
-      arrows: [{ from: mv.from, to: mv.to, kind: "best" }],
-      score: await evaluate(chess.fen()),
+      badge: mate ? "Checkmate" : "Best",
+      arrows: [{ from: mv.from, to: mv.to, kind: "best" }, ...(reply ? [{ from: reply.from, to: reply.to, kind: "played" as const }] : [])],
+      score: await evaluate(fen),
       chip: p.chip,
       title: lineText(sans, white, fullmove),
-      sub: stepNote(mv.captured, chess),
+      sub: [note, reply && `${sideName(!white)} answers ${reply.san}.`].filter(Boolean).join(" ") || undefined,
     });
   }
   const line = lineText(sans, white, fullmove);
   const slides: Slide[] = [
-    { kind: "board", fen: startFen, flipped: !white, chip: p.chip, title: `${sideName(white)} to move`, sub: `Find the move: ${p.goal}.` },
+    { kind: "board", fen: startFen, flipped: !white, lastMove: last && { from: last.from, to: last.to }, chip: p.chip, title: `${sideName(white)} to move`, sub: `Find the move: ${p.goal}.` },
     ...steps,
     ctaSlide("puzzle"),
   ];
