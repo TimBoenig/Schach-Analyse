@@ -337,21 +337,31 @@ export interface Gift {
   diamonds: number;
 }
 
-/** How big the board's answer is: 1 Rose-size (1-9 diamonds), 2 from 10, 3 from 100, 4 from 1,000. */
-export const giftTier = (diamonds: number): 1 | 2 | 3 | 4 => (diamonds >= 1000 ? 4 : diamonds >= 100 ? 3 : diamonds >= 10 ? 2 : 1);
+/** How big the board's answer is: 1 Rose-size (1-9 diamonds), 2 from 10, 3 from 100, 4 from 1,000, 5 from 5,000. */
+export const giftTier = (diamonds: number): 1 | 2 | 3 | 4 | 5 =>
+  diamonds >= 5000 ? 5 : diamonds >= 1000 ? 4 : diamonds >= 100 ? 3 : diamonds >= 10 ? 2 : 1;
 
 export const GIFT_QUEUE = 6;
 
-/** A gifter's vote counts this many times. */
+/** A follower's vote counts this many times. */
 export const VOTE_WEIGHT = 3;
 
+/** A caller's vote outweighs any chat: the move they name is played. */
+export const CALL_WEIGHT = 1000;
+
 /**
- * What a gift is worth in the game, in chat moves: `votes` = moves the sender's vote counts 3x,
- * `sight` = moves the board shows the engine's best moves to everyone.
+ * What a gift is worth in the game, in chat moves: `votes` = moves the sender's vote counts `weight` times,
+ * `sight` = moves the board shows the engine's best moves to everyone, `calls` = moves the sender decides alone.
  */
-export function giftBoost(diamonds: number): { votes: number; sight: number } {
-  // Tim (2026-12-14): even a Rose shows the best moves, so gifting feels strong; a follow gives the small boost.
-  return [{ votes: 5, sight: 1 }, { votes: 10, sight: 2 }, { votes: 10, sight: 4 }, { votes: 10, sight: 8 }][giftTier(diamonds) - 1];
+export function giftBoost(diamonds: number): { votes: number; weight: number; sight: number; calls: number } {
+  // Tim (2026-12-14): even a Rose shows the best moves; (2026-12-18): bigger gifts must feel clearly bigger.
+  return [
+    { votes: 5, weight: 3, sight: 1, calls: 0 },
+    { votes: 10, weight: 3, sight: 2, calls: 0 },
+    { votes: 10, weight: 5, sight: 4, calls: 0 },
+    { votes: 10, weight: 5, sight: 8, calls: 1 },
+    { votes: 10, weight: 10, sight: 8, calls: 3 },
+  ][giftTier(diamonds) - 1];
 }
 
 /** A new follower's vote counts 3x for this many chat moves (Tim: 3 was too much) (once per viewer and stream). */
@@ -360,8 +370,8 @@ export const FOLLOW_MOVES = 1;
 /** The reward line under a gift's card, so viewers learn what gifts do without being asked for them. */
 export function boostText(diamonds: number): string {
   const b = giftBoost(diamonds);
-  const vote = `Vote counts ${VOTE_WEIGHT}x for ${b.votes} moves`;
-  return b.sight ? `${vote} · best moves shown for ${b.sight}` : vote;
+  const lead = b.calls ? `Calls the next ${b.calls === 1 ? "move" : `${b.calls} moves`}` : `Vote counts ${b.weight}x for ${b.votes} moves`;
+  return `${lead} · best moves shown for ${b.sight}`;
 }
 
 /** Adds moves to a running boost; capped so one big gift cannot own a whole stream. */

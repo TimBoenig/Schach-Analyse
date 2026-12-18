@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { listenRoom, relayAvailable, roomSender, validRoom, type RelayEvent } from "../../app/chatRelay";
 import { BRAND_DOMAIN } from "../../brand";
 import { botById } from "../../domain/bots/roster";
-import { boostText, exampleMoves, FOLLOW_MOVES, firstGift, giftTier, LADDER, queueGift, RESIGN, screenName, VERDICT_TEXT, type Gift } from "../../domain/chatPlay";
+import { boostText, CALL_WEIGHT, exampleMoves, FOLLOW_MOVES, firstGift, giftTier, LADDER, queueGift, RESIGN, screenName, VERDICT_TEXT, type Gift } from "../../domain/chatPlay";
 import { Board, type Arrow } from "../Board";
 import { badgeFor, CLASS_COLOR } from "../labels";
 import { startChatGame, type ChatView } from "./chatGame";
@@ -21,8 +21,8 @@ const PIECE_FILE = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen",
 /** How long the round intro covers the stage. */
 const INTRO_MS = 3600;
 // How long each gift tier holds the screen; gifts play one after another.
-const GIFT_MS = [0, 2500, 3000, 4000, 6500];
-const GIFT_SFX = [null, "pop", "good", "leader", "win"] as const;
+const GIFT_MS = [0, 2500, 3000, 4000, 6500, 9000];
+const GIFT_SFX = [null, "pop", "good", "leader", "win", "win"] as const;
 const W = 1080;
 const H = 1920;
 /** Like goals in order; reaching one shows the evaluation bar for the rest of the stream. */
@@ -247,7 +247,7 @@ export function ChatPlay({ query }: { query: string }) {
                     {view.votes.slice(0, 3).map((v, i) => (
                       <span class={`cp-chip v${i}`} key={v.uci}>
                         {san(view.fen, v.uci)}
-                        <em>{v.count}</em>
+                        <em>{v.count >= CALL_WEIGHT ? "CALLED" : v.count}</em>
                       </span>
                     ))}
                   </p>
@@ -257,7 +257,7 @@ export function ChatPlay({ query }: { query: string }) {
                   {view.hero ? (
                     <>
                       {view.hero.assisted ? "Lucena played" : "Chat played"} <b>{view.hero.san}</b>
-                      {!view.hero.assisted && ` · ${view.hero.count} ${view.hero.count === 1 ? "vote" : "votes"}`} ·{" "}
+                      {view.hero.caller ? ` · called by ${view.hero.caller}` : !view.hero.assisted && ` · ${view.hero.count} ${view.hero.count === 1 ? "vote" : "votes"}`} ·{" "}
                     </>
                   ) : null}
                   {view.botName} is thinking<span class="cp-dots" />
@@ -266,7 +266,7 @@ export function ChatPlay({ query }: { query: string }) {
             </section>
 
             {/* Two equal shake animations, swapped per gift, so back-to-back gifts shake again. */}
-            <div class="cp-board" style={tier >= 2 ? { animation: `cp-shake-${giftsPlayed.current % 2} ${tier === 2 ? 0.5 : 0.8}s ease-out ${tier === 4 ? 3 : 1}` } : undefined}>
+            <div class="cp-board" style={tier >= 2 ? { animation: `cp-shake-${giftsPlayed.current % 2} ${tier === 2 ? 0.5 : 0.8}s ease-out ${tier >= 4 ? tier - 1 : 1}` } : undefined}>
               {evalOn && view.chatWp !== null && !view.result && (
                 <div class="cp-evalv" aria-hidden="true">
                   <i style={{ height: `${Math.round(view.chatWp * 100)}%` }} />
@@ -309,7 +309,7 @@ export function ChatPlay({ query }: { query: string }) {
                     </p>
                   )}
                   <p class="cp-site">
-                    Check your own games: <b>endgameking.com</b>
+                    Your own games rated like this, free: <b>endgameking.com</b>
                   </p>
                   <p class="cp-next">
                     Next opponent: <b>{view.result.next}</b>
@@ -326,18 +326,23 @@ export function ChatPlay({ query }: { query: string }) {
                 { title: "THIS STREAM", rows: view.stream, unit: "pts" },
                 { title: "THIS WEEK", rows: view.week, unit: "pts" },
                 { title: "REGULARS", rows: view.regulars, unit: "streams" },
+                { title: "TOP SUPPORTERS", rows: view.gifters, unit: "coins" },
               ].filter((t, i) => i === 0 || t.rows.length > 0);
               const tb = tables[page % tables.length];
               return (
                 <div class="cp-lb" key={tb.title}>
                   <span class="cp-lb-title">
                     {tb.title}
-                    {view.boosts.sight ? (
+                    {view.boosts.caller ? (
+                      <em class="cp-boost sight">
+                        {view.boosts.caller.by} calls the next {view.boosts.caller.left === 1 ? "move" : `${view.boosts.caller.left} moves`}
+                      </em>
+                    ) : view.boosts.sight ? (
                       <em class="cp-boost sight">
                         Best moves shown: {view.boosts.sight.left} more, from {view.boosts.sight.by}
                       </em>
                     ) : view.boosts.voters.length > 0 ? (
-                      <em class="cp-boost">3x vote: {view.boosts.voters.join(", ")}</em>
+                      <em class="cp-boost">Boosted: {view.boosts.voters.join(", ")}</em>
                     ) : (
                       <em class="cp-boost">Best +2 · Great +3 · Brilliant +5</em>
                     )}
@@ -386,8 +391,8 @@ export function ChatPlay({ query }: { query: string }) {
             {gift && (
               <div class={`cp-gift t${tier}`} key={gift.id} aria-hidden="true">
                 {tier >= 3 && <div class="cp-gift-flash" />}
-                {tier === 4 &&
-                  Array.from({ length: 28 }, (_, i) => (
+                {tier >= 4 &&
+                  Array.from({ length: tier === 5 ? 48 : 28 }, (_, i) => (
                     <i
                       key={i}
                       class="cp-gift-rain"
@@ -398,6 +403,14 @@ export function ChatPlay({ query }: { query: string }) {
                       }}
                     />
                   ))}
+                {/* The biggest gifts take the whole stage for a moment: giant king and the sender's name. */}
+                {tier === 5 && (
+                  <div class="cp-throne">
+                    <i style={{ backgroundImage: `url(/pieces/${view.chatColor}-king.svg)` }} />
+                    <b>{gift.name}</b>
+                    <span>RULES THE BOARD</span>
+                  </div>
+                )}
                 <div class="cp-gift-card">
                   <span>
                     <b>{gift.name}</b> sent {gift.count > 1 ? `${gift.count}x ` : ""}
@@ -420,13 +433,16 @@ export function ChatPlay({ query }: { query: string }) {
               </div>
             )}
 
-            {/* What a follow and a Rose give, always in view under the table, so viewers know before they act. */}
+            {/* What a follow, a Rose and a big gift give, always in view under the table, so viewers know before they act. */}
             <div class="cp-perks">
               <span>
-                <b>FOLLOW</b> = 3x vote for {FOLLOW_MOVES} move
+                <b>FOLLOW</b> = 3x vote
               </span>
               <span class="rose">
-                <b>ROSE</b> = 3x vote + see the best moves
+                <b>ROSE</b> = 3x + best moves
+              </span>
+              <span class="big">
+                <b>1,000+ COINS</b> = you call the next move
               </span>
             </div>
 
@@ -458,7 +474,7 @@ export function ChatPlay({ query }: { query: string }) {
 const DEMO_NAMES = ["knightrider", "pawnstorm", "queenie", "rookie_42", "castle_king", "blitzfan", "endgamer", "e4_enjoyer", "gambit_guy", "tactics_tom", "chesslover", "mate_in_2"];
 
 /** Fake chat for the preview: a dozen viewers vote, mostly for the first of three candidate moves. */
-const DEMO_GIFTS: [string, number][] = [["Rose", 1], ["Doughnut", 30], ["Corgi", 299], ["Universe", 44999]];
+const DEMO_GIFTS: [string, number][] = [["Rose", 1], ["Doughnut", 30], ["Corgi", 299], ["Fireworks", 1088], ["Universe", 44999]];
 
 function startDemoChat(g: { chat: (user: string, name: string, text: string) => void; fen: () => string }, onEvent: (e: RelayEvent) => void): () => void {
   let fen = "";
@@ -475,7 +491,7 @@ function startDemoChat(g: { chat: (user: string, name: string, text: string) => 
     if (!picks.length) return;
     const n = Math.floor(Math.random() * DEMO_NAMES.length);
     g.chat(`demo${n}`, DEMO_NAMES[n], picks[Math.floor(Math.random() * Math.random() * picks.length)]);
-    // Every ~11 s a demo gift, cycling through the four tiers.
+    // Every ~11 s a demo gift, cycling through the five tiers.
     if (tick % 12 === 6) onEvent({ type: "follow", user: `demo${n}`, name: DEMO_NAMES[n] });
     if (++tick % 12 === 0) {
       const [gift, diamonds] = DEMO_GIFTS[(tick / 12) % DEMO_GIFTS.length];

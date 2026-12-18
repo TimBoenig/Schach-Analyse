@@ -7,7 +7,7 @@ import { judgeTried, positionLines } from "../../app/liveEval";
 import { botSearch, newPlayGame } from "../../app/playEngine";
 import { loadBookData } from "../../domain/book";
 import { calculateMoveAccuracy } from "../../domain/math";
-import { addMoves, award, castVote, FOLLOW_MOVES, giftBoost, VOTE_WEIGHT, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
+import { addMoves, award, castVote, FOLLOW_MOVES, CALL_WEIGHT, giftBoost, VOTE_WEIGHT, chatIsLost, isMuted, noteVote, gameStats, RESIGN, readChatVote, type ChatMoveStat, type GameStat, LADDER, nextLevel, ranking, screenName, tally, tipText, type Leader, type Tally, type Vote } from "../../domain/chatPlay";
 import { addChatMove, addGame, addPoints, noteLikes, noteViewer, readBoard, regulars, streamLeader, streamTop, weekTop } from "../../domain/chatBoard";
 import { createBot, type BotPlayer } from "../../domain/bots/engineBot";
 import { botById } from "../../domain/bots/roster";
@@ -39,6 +39,7 @@ const JUDGE_CAP = 6;
 // Caps on gift boosts, in chat moves, so one big gifter cannot own the stream.
 const VOTES_CAP = 30;
 const SIGHT_CAP = 15;
+const CALLS_CAP = 6;
 
 export type Phase = "vote" | "bot" | "over";
 
@@ -48,6 +49,8 @@ export interface Hero {
   count: number;
   /** The engine played because nobody voted. */
   assisted: boolean;
+  /** A gifter called this move: their name, shown instead of the vote count. */
+  caller?: string;
 }
 
 export interface ChatView {
@@ -79,8 +82,10 @@ export interface ChatView {
   leaders: Leader[];
   /** A short pop-up line while it shows, else null. */
   tip: string | null;
-  /** Gift boosts: screen names whose vote counts 3x, and the engine view (best moves, chat moves left). */
-  boosts: { voters: string[]; sight: { by: string; left: number; moves: { uci: string; san: string }[] } | null };
+  /** Gift boosts: screen names whose vote counts more, the engine view (best moves, chat moves left) and who calls the next move. */
+  boosts: { voters: string[]; sight: { by: string; left: number; moves: { uci: string; san: string }[] } | null; caller: { by: string; left: number } | null };
+  /** TOP SUPPORTERS: gift coins per viewer this stream. */
+  gifters: Leader[];
   /** Viewers with the most points this stream and this week (kept in localStorage, `BOARD_KEY`). */
   stream: Leader[];
   week: Leader[];
@@ -157,12 +162,20 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   let tips = 0;
   // Gift boosts (chat moves left), kept across games: a gift bought moves, not one game.
   // shortcut: in memory only, a page reload mid-stream drops running boosts; persist them if reloads happen live.
-  const boosted = new Map<string, number>();
+  const boosted = new Map<string, { left: number; weight: number }>();
+  // Big gifts: the sender's vote decides this many of the moves they vote on.
+  const calls = new Map<string, number>();
+  // shortcut: in memory only like the boosts; move into chatBoard.ts if TOP SUPPORTERS should survive a reload.
+  const coins = new Map<string, number>();
+  const boost = (user: string, moves: number, w: number) => {
+    const b = boosted.get(user);
+    boosted.set(user, { left: addMoves(b?.left ?? 0, moves, VOTES_CAP), weight: Math.max(b?.weight ?? 1, w) });
+  };
   // Viewers who already got their follow boost this stream: unfollow and follow again gives nothing.
   const followed = new Set<string>();
   let sight: { by: string; left: number } | null = null;
   let sightMoves: { uci: string; san: string }[] = [];
-  const weight = (u: string) => (boosted.has(u) ? VOTE_WEIGHT : 1);
+  const weight = (u: string) => (calls.has(u) ? CALL_WEIGHT : (boosted.get(u)?.weight ?? 1));
   let say: string | null = null;
   let hero: Hero | null = null;
   let chatWp: number | null = null;
@@ -208,7 +221,12 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       leaders: ranking(gamePts, names, 5),
       chatPts,
       tip,
-      boosts: { voters: [...boosted.keys()].map((u) => screenName(names.get(u) ?? u) ?? "").filter(Boolean).slice(0, 3), sight: sight && { ...sight, moves: sightMoves } },
+      boosts: {
+        voters: [...boosted.keys()].map((u) => screenName(names.get(u) ?? u) ?? "").filter(Boolean).slice(0, 3),
+        sight: sight && { ...sight, moves: sightMoves },
+        caller: [...calls].map(([u, left]) => ({ by: screenName(names.get(u) ?? u) ?? "a viewer", left }))[0] ?? null,
+      },
+      gifters: ranking(coins, names, 5),
       stream: streamTop(board, 5),
       week: weekTop(board, 5),
       regulars: regulars(board, 5),
@@ -230,7 +248,12 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
   };
   // Boosts run down by one per chat move.
   const spendBoosts = () => {
-    for (const [u, n] of boosted) n > 1 ? boosted.set(u, n - 1) : boosted.delete(u);
+    for (const [u, b] of boosted) b.left > 1 ? boosted.set(u, { ...b, left: b.left - 1 }) : boosted.delete(u);
+    // A call is spent only on a move the caller voted on, so a slow caller does not lose it.
+    for (const u of votes.keys()) {
+      const n = calls.get(u);
+      if (n) n > 1 ? calls.set(u, n - 1) : calls.delete(u);
+    }
     sight = sight && sight.left > 1 ? { ...sight, left: sight.left - 1 } : null;
     sightMoves = [];
   };
@@ -326,6 +349,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       const legal = chess.moves({ verbose: true });
       uci = lines[0]?.pv[0] && legal.some((m) => uciOf(m) === lines[0].pv[0]) ? lines[0].pv[0] : uciOf(legal[Math.floor(Math.random() * legal.length)]);
     }
+    const caller = backers.find((u) => calls.has(u));
     const san = play(uci, "me");
     spendBoosts();
     addChatMove(board);
@@ -355,7 +379,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       saveBoard();
       emit();
     });
-    hero = { name: assisted ? "Lucena" : (screenName(names.get(by) ?? by) ?? "Chat"), san, count, assisted };
+    hero = { name: assisted ? "Lucena" : (screenName(names.get(by) ?? by) ?? "Chat"), san, count, assisted, caller: caller && (screenName(names.get(caller) ?? caller) ?? "a viewer") };
     say = null;
     emit();
     await step();
@@ -463,11 +487,13 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       }
       emit();
     },
-    /** A gift: the sender's vote counts 3x, big ones show everyone the engine's best moves. Never changes a cast vote. */
+    /** A gift: the sender's vote counts more, gifts show everyone the engine's best moves, the biggest let the sender call moves. */
     gift(user, name, diamonds) {
       const b = giftBoost(diamonds);
       names.set(user, name);
-      boosted.set(user, addMoves(boosted.get(user) ?? 0, b.votes, VOTES_CAP));
+      boost(user, b.votes, b.weight);
+      if (b.calls) calls.set(user, addMoves(calls.get(user) ?? 0, b.calls, CALLS_CAP));
+      coins.set(user, (coins.get(user) ?? 0) + diamonds);
       if (b.sight) {
         const fresh = !sight;
         sight = { by: screenName(name) ?? "a viewer", left: addMoves(sight?.left ?? 0, b.sight, SIGHT_CAP) };
@@ -480,7 +506,7 @@ export function startChatGame(opts: ChatGameOptions): { chat: (user: string, nam
       if (followed.has(user)) return false;
       followed.add(user);
       names.set(user, name);
-      boosted.set(user, addMoves(boosted.get(user) ?? 0, FOLLOW_MOVES, VOTES_CAP));
+      boost(user, FOLLOW_MOVES, VOTE_WEIGHT);
       emit();
       return true;
     },

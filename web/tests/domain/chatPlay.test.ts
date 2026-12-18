@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 
-import { addMoves, award, boostText, giftBoost, firstGift, giftTier, queueGift, gameStats, castVote, isMuted, noteVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
+import { addMoves, award, boostText, CALL_WEIGHT, giftBoost, firstGift, giftTier, queueGift, gameStats, castVote, isMuted, noteVote, LADDER, ranking, tipText, nextLevel, readChatMove, screenName, tally, VERDICT_TEXT, type Vote } from "../../src/domain/chatPlay";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 // After 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6: White can castle short, the c4 bishop can take on f7.
@@ -275,9 +275,12 @@ describe("troll filter", () => {
 describe("gifts", () => {
   const g = (id: string, diamonds: number) => ({ id, user: "anna", name: "Anna", gift: "Rose", count: 1, diamonds });
   it("gives longer 3x votes and the engine's best moves for bigger gifts", () => {
-    expect([1, 30, 299, 44999].map(giftBoost)).toEqual([{ votes: 5, sight: 1 }, { votes: 10, sight: 2 }, { votes: 10, sight: 4 }, { votes: 10, sight: 8 }]);
+    expect([1, 30, 299, 1088, 44999].map((d) => giftBoost(d).weight)).toEqual([3, 3, 5, 5, 10]);
+    expect([1, 30, 299, 1088, 44999].map((d) => giftBoost(d).calls)).toEqual([0, 0, 0, 1, 3]);
     expect(boostText(1)).toBe("Vote counts 3x for 5 moves · best moves shown for 1");
-    expect(boostText(5000)).toBe("Vote counts 3x for 10 moves · best moves shown for 8");
+    expect(boostText(299)).toBe("Vote counts 5x for 10 moves · best moves shown for 4");
+    expect(boostText(1000)).toBe("Calls the next move · best moves shown for 8");
+    expect(boostText(5000)).toBe("Calls the next 3 moves · best moves shown for 8");
     expect(addMoves(28, 10, 30)).toBe(30);
   });
   it("counts a gifter's vote three times", () => {
@@ -289,8 +292,14 @@ describe("gifts", () => {
     const t = tally(votes, (u) => (u === "c" ? 3 : 1));
     expect(t.map((x) => [x.uci, x.count])).toEqual([["d2d4", 3], ["e2e4", 2]]);
   });
-  it("sorts gifts into four tiers by diamonds", () => {
-    expect([1, 9, 10, 99, 100, 999, 1000, 44999].map(giftTier)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+  it("lets a caller's vote outweigh the whole chat", () => {
+    const votes = new Map<string, Vote>();
+    for (let i = 0; i < 50; i++) castVote(votes, `v${i}`, "e2e4", i);
+    castVote(votes, "rich", "d2d4", 99);
+    expect(tally(votes, (u) => (u === "rich" ? CALL_WEIGHT : 1))[0].uci).toBe("d2d4");
+  });
+  it("sorts gifts into five tiers by diamonds", () => {
+    expect([1, 9, 10, 99, 100, 999, 1000, 4999, 5000, 44999].map(giftTier)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
   });
   it("lets each gift id count once", () => {
     const seen = new Set<string>();
