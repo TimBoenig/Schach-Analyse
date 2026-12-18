@@ -23,7 +23,7 @@ const OG_IMAGE = `${SITE_URL}/icons/og-image.png`;
 // EndGameKing Plus starts (legal-audit 2026-12-13), then edit only these lines.
 const OFFER = {
   en: { free: "free", limit: "no daily limit", short: "Free, no daily limit", title: "Free Chess Game Review – No Daily Limit" },
-  de: { free: "kostenlos", limit: "ohne Tageslimit", short: "Kostenlos, ohne Tageslimit", title: "Partieanalyse kostenlos – ohne Tageslimit" },
+  de: { free: "kostenlos", limit: "ohne Tageslimit", short: "Kostenlos, ohne Tageslimit", title: "Schach Partieanalyse kostenlos – ohne Tageslimit" },
 };
 
 // Fixed words of the page frame per language.
@@ -45,9 +45,10 @@ const UI = {
 const PAGES = [
   {
     slug: "schachanalyse",
-    title: "Schachanalyse kostenlos – Partien online analysieren",
+    start: true,
+    title: "Schachanalyse online kostenlos – ohne Limit und Anmeldung",
     description:
-      "Schachanalyse ohne Limit: Partien von chess.com und Lichess prüfen, Fehler erkennen und gezielt trainieren. Die Engine rechnet auf deinem Gerät.",
+      "Schachanalyse online und kostenlos: Benutzernamen von chess.com oder Lichess eingeben, alle Partien prüfen lassen und Fehlermuster sehen. Ohne Anmeldung.",
     label: "Schachanalyse",
     h1: "Schachanalyse kostenlos und ohne Limit",
     lead: "Eine gute Schachanalyse zeigt nicht nur, welchen Zug du in einer Partie verpasst hast, sondern was sich über viele Partien wiederholt. Genau das macht EndGameKing.",
@@ -83,9 +84,9 @@ const PAGES = [
   },
   {
     slug: "schachpartien-analysieren",
-    title: "Schachpartien analysieren – Schritt für Schritt erklärt",
+    title: "Schachpartien analysieren: 4 Schritte zu deinen Fehlern",
     description:
-      "Schachpartien analysieren, die eigenen Fehler finden und daraus lernen: So gehst du vor und so hilft dir EndGameKing, ohne Anmeldung.",
+      "Schachpartien richtig analysieren: Partien sammeln, Züge bewerten, Muster finden, gezielt üben. Mit kostenloser Engine-Analyse ohne Anmeldung.",
     label: "Partien analysieren",
     h1: "Schachpartien analysieren: so findest du deine echten Fehler",
     lead: "Die meisten Spieler schauen sich nach einer Niederlage den größten Patzer an und machen weiter. Wer seine Partien systematisch analysiert, findet die Fehler, die er immer wieder macht.",
@@ -123,11 +124,12 @@ const PAGES = [
   },
   {
     slug: "chess-com-analyse",
-    title: "chess.com Partien analysieren – unbegrenzt und kostenlos",
+    start: true,
+    title: "chess.com Analyse kostenlos – alle Partien ohne Limit",
     description:
-      "chess.com Partien kostenlos analysieren: Benutzername eingeben, alle Partien laden, Fehlermuster und Eröffnungen auswerten. Ohne Limit.",
+      "chess.com Analyse ohne Tageslimit: Benutzernamen eingeben, alle Partien laden und Fehlermuster, Eröffnungen und Genauigkeit auswerten. Kostenlos.",
     label: "chess.com Analyse",
-    h1: "chess.com Partien analysieren, ohne Limit",
+    h1: "chess.com Analyse: alle Partien ohne Limit",
     lead: "Du spielst auf chess.com und willst mehr wissen als die Genauigkeit einer einzelnen Partie? EndGameKing lädt deine Partien und wertet sie gemeinsam aus.",
     sections: [
       {
@@ -161,9 +163,9 @@ const PAGES = [
   },
   {
     slug: "lichess-analyse",
-    title: "Lichess Partien analysieren – Fehlermuster erkennen",
+    title: "Lichess Analyse: alle Partien auf einmal auswerten",
     description:
-      "Lichess Partien analysieren und daraus ein persönliches Profil bauen: Stärken, Schwächen, Eröffnungen und Training. Kostenlos, ohne Anmeldung.",
+      "Lichess Partien kostenlos analysieren: Benutzernamen eingeben, alle Partien auf einmal prüfen und sehen, wo du immer wieder Punkte verlierst.",
     label: "Lichess Analyse",
     h1: "Lichess Partien analysieren und Muster finden",
     lead: "Lichess zeigt dir jede Partie einzeln. EndGameKing wertet alle deine Lichess-Partien zusammen aus und zeigt, wo du regelmäßig Punkte verlierst.",
@@ -198,9 +200,9 @@ const PAGES = [
   },
   {
     slug: "schach-training",
-    title: "Schach verbessern: Training aus deinen eigenen Fehlern",
+    title: "Schachtraining kostenlos: Aufgaben aus deinen Partien",
     description:
-      "Schach verbessern mit Aufgaben aus den eigenen Partien statt zufälligen Rätseln: Tagesplan, Wiederholung und Fortschritt. Kostenlos.",
+      "Schachtraining online und kostenlos: Aufgaben aus deinen eigenen Fehlern, Tagesplan, Puzzles und Endspiel-Übungen. Ohne Werbung, ohne Anmeldung.",
     label: "Schach Training",
     h1: "Schach verbessern mit Aufgaben aus deinen eigenen Partien",
     lead: "Zufällige Taktikaufgaben trainieren, was ein Aufgabenbuch für wichtig hält. Wer besser werden will, übt besser das, was in den eigenen Partien schiefgeht.",
@@ -220,7 +222,7 @@ const PAGES = [
       {
         h: "Endspiele und Eröffnungen",
         p: [
-          "Endspiel-Grundlagen und Gewinnstellungen spielst du gegen die Engine zu Ende. Für deine Eröffnungen übst du die eigene Hauptvariante, in der typische Fehler durch den Engine-Zug ersetzt sind.",
+          "In der Endspiel-Schule spielst du 25 Lehrstellungen gegen die Engine zu Ende, von den Grundmatts bis zu Lucena und Philidor. Für deine Eröffnungen übst du die eigene Hauptvariante, in der typische Fehler durch den Engine-Zug ersetzt sind.",
         ],
       },
     ],
@@ -231,9 +233,9 @@ const PAGES = [
   },
   {
     slug: "schach-eroeffnungen-analyse",
-    title: "Eröffnungen analysieren – dein Repertoire auswerten",
+    title: "Schach-Eröffnungen analysieren: was läuft, was nicht",
     description:
-      "Schach-Eröffnungen aus den eigenen Partien auswerten: Ergebnisse, Eröffnungsbaum und die Stellen, an denen du Punkte verlierst. Kostenlos.",
+      "Deine Schach-Eröffnungen kostenlos auswerten: Ergebnis je Eröffnung mit Weiß und Schwarz, eigener Eröffnungsbaum und die Züge, die dich Punkte kosten.",
     label: "Eröffnungen",
     h1: "Eröffnungen analysieren: welche laufen, welche nicht",
     lead: "Du spielst seit Jahren dieselben Eröffnungen, aber läuft das Repertoire wirklich? Die eigenen Partien geben die Antwort.",
@@ -260,6 +262,46 @@ const PAGES = [
     faq: [
       ["Brauche ich dafür eine Analyse jeder Partie?", "Die Ergebnisse je Eröffnung stehen schon nach dem Import fest, die Bewertung der Züge kommt mit der Analyse dazu."],
       ["Gibt es ein Eröffnungsbuch?", "Ja, ein Eröffnungsbuch ist in die App eingebaut und funktioniert auch offline."],
+    ],
+  },
+  {
+    // Search Console 2026-12-18: "schach endspiel übungen" had impressions but no page for it.
+    slug: "schach-endspiel-uebungen",
+    title: "Schach Endspiel Übungen: 25 Lektionen gegen die Engine",
+    description:
+      "Schach-Endspiele üben: 25 Lektionen von Grundmatts über Opposition bis Lucena und Philidor, gegen die Engine zu Ende gespielt. Kostenlos im Browser.",
+    label: "Endspiel-Übungen",
+    h1: "Schach-Endspiele üben: vom Grundmatt bis Lucena",
+    lead: "Viele Partien werden im Endspiel verschenkt: ein Patt statt Matt, die falsche Opposition, der Turm auf dem falschen Feld. Die Endspiel-Schule von EndGameKing übt genau diese Stellungen, und zwar am Brett gegen die Engine statt mit Lesen.",
+    sections: [
+      {
+        h: "Fünf Kapitel, 25 Lektionen",
+        ul: [
+          "Grundmatts: Matt mit der Dame, mit dem Turm, mit zwei Türmen und mit zwei Läufern",
+          "Bauernendspiele: Quadratregel, Opposition, Fernopposition, Randbauer, Bauerndurchbruch, entfernter Freibauer und Rétis Wunder",
+          "Turmendspiele: Lucena-Stellung, Philidor-Verteidigung, König abschneiden, Vancura-Verteidigung und mehr",
+          "Dame und Leichtfiguren: Dame gegen Bauer auf der 7. Reihe, der falsche Läufer, ungleichfarbige Läufer",
+          "Meisterprüfung: Saavedra-Studie, Dame gegen Turm und Matt mit Läufer und Springer",
+        ],
+      },
+      {
+        h: "So läuft eine Übung",
+        p: [
+          "Jede Lektion ist eine Stellung mit einer klaren Aufgabe: gewinnen, in einer Zugzahl mattsetzen oder Remis halten. Du spielst sie gegen die Engine zu Ende, die sich bestmöglich wehrt. Erst wenn das Ergebnis stimmt, gilt die Lektion als gelöst.",
+          "Mit jeder gelösten Lektion steigst du im Rang, vom Bauern bis zum Endspielkönig. Alle Stellungen sind mit der Engine geprüft, damit die Aufgabe auch wirklich zu schaffen ist.",
+        ],
+      },
+      {
+        h: "Endspiele aus deinen eigenen Partien",
+        p: [
+          "Wenn du deine Partien von chess.com oder Lichess analysieren lässt, zeigt EndGameKing auch, wie viele Punkte du im Endspiel verlierst. Endspielstellungen, in denen du danebengegriffen hast, landen als Aufgaben in deinem Tagesplan.",
+        ],
+      },
+    ],
+    faq: [
+      ["Sind die Endspiel-Übungen kostenlos?", "Ja. Die Endspiel-Schule ist wie Analyse und Training kostenlos und ohne Werbung."],
+      ["Brauche ich ein Konto?", "Nein. Dein Fortschritt wird auf deinem Gerät gespeichert. Ein Konto ist nur nötig, wenn du ihn zwischen Geräten abgleichen willst."],
+      ["Für welche Spielstärke sind die Übungen?", "Die ersten Kapitel sind für Einsteiger, die Turmendspiele und die Meisterprüfung fordern auch Vereinsspieler."],
     ],
   },
   {
