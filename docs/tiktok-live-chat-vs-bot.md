@@ -131,21 +131,26 @@ nach Gesamtwert (Diamanten × Anzahl) mehr:
 | 1-9 | Rose | nur die Karte |
 | 10-99 | Doughnut (30) | Brett wackelt |
 | 100-999 | Corgi (299) | Blitz + starkes Wackeln |
-| ab 1.000 | Lion, Universe | Blitze, Wackeln, Figurenregen |
+| 1.000-4.999 | Fireworks (1.088) | Blitze, langes Wackeln, Figurenregen |
+| ab 5.000 | Lion, Universe | Bühne wird dunkel, riesiger König mit dem Namen „RULES THE BOARD“, doppelter Figurenregen, 9 s |
 
 Dazu bringt jedes Geschenk einen Vorteil im Spiel (gezählt in Chat-Zügen, läuft auch über
 die nächste Partie weiter):
 
 | Diamanten | Vorteil |
 |---|---|
-| 1-9 | Stimme des Schenkers zählt 3x, 3 Züge lang |
-| 10-99 | Stimme zählt 3x, 10 Züge lang |
-| 100-999 | dazu zeigt das Brett allen 3 Züge lang die 3 besten Engine-Züge als Pfeile |
-| ab 1.000 | dazu 8 Züge lang die besten Züge |
+| 1-9 | Stimme zählt 3x, 5 Züge lang; 1 Zug lang die 3 besten Engine-Züge als Pfeile für alle |
+| 10-99 | Stimme zählt 3x, 10 Züge; beste Züge 2 Züge lang |
+| 100-999 | Stimme zählt 5x, 10 Züge; beste Züge 4 Züge lang |
+| 1.000-4.999 | **bestimmt den nächsten Zug allein** (seine Stimme gewinnt), dazu 5x-Stimme und 8 Züge beste Züge |
+| ab 5.000 | bestimmt die nächsten **3 Züge** allein, Stimme zählt 10x, 8 Züge beste Züge |
 
-Unter der Geschenk-Karte steht der Vorteil („Vote counts 3x for 3 moves“), so lernen die
-Zuschauer, was Geschenke bringen, ohne dass jemand darum bittet. Laufende Vorteile stehen
-klein in der Zeile „TOP CHAT“. Obergrenzen: 30 Züge 3x-Stimme, 15 Züge beste Züge.
+„Bestimmen“ wird nur verbraucht, wenn der Schenker wirklich mitstimmt; die Stimmleiste zeigt
+dann „CALLED“, die Zeile über dem Brett „called by Name“. Unter der Geschenk-Karte steht der
+Vorteil, unter der Tabelle stehen fest FOLLOW / ROSE / 1,000+ COINS, so lernen die Zuschauer,
+was Geschenke bringen, ohne dass jemand darum bittet. Die Tabelle wechselt jetzt auch auf
+„TOP SUPPORTERS“ (Münzen pro Zuschauer in diesem Stream, nur im Speicher). Obergrenzen:
+30 Züge Stimm-Bonus, 15 Züge beste Züge, 6 Züge bestimmen.
 
 - Eine Rosen-Serie zählt einmal, wenn sie endet (nicht jeder Tipp einzeln).
 - Jedes Geschenk wirkt nur einmal, auch wenn TikTok es doppelt schickt; Geschenke älter als

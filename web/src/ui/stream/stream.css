@@ -2266,7 +2266,8 @@ html.stream-page .cp-input {
   animation: cp-pop-x 0.3s ease-out;
 }
 .cp-gift.t3 .cp-gift-card,
-.cp-gift.t4 .cp-gift-card {
+.cp-gift.t4 .cp-gift-card,
+.cp-gift.t5 .cp-gift-card {
   background: var(--cp-chat);
   font-size: 46px;
 }
@@ -2279,6 +2280,69 @@ html.stream-page .cp-input {
 }
 .cp-gift.t4 .cp-gift-flash {
   animation: cp-gift-flash 0.45s ease-out 3;
+}
+.cp-gift.t5 .cp-gift-flash {
+  animation: cp-gift-flash 0.45s ease-out 5;
+}
+/* 5,000+ diamonds: the stage goes dark, a giant king rises with the sender's name, inside the safe band. */
+.cp-throne {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 300px;
+  background: radial-gradient(circle at 50% 38%, rgba(16, 16, 16, 0.55), rgba(0, 0, 0, 0.92) 70%);
+  animation: cp-throne 9s ease-out both;
+}
+.cp-throne i {
+  width: 380px;
+  height: 380px;
+  background: center / contain no-repeat;
+  filter: drop-shadow(0 0 40px var(--cp-chat));
+  animation: cp-throne-king 1.2s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.cp-throne b {
+  max-width: 860px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 110px;
+  font-weight: 900;
+  color: var(--cp-chat);
+  animation: cp-throne-pop 0.4s ease-out 0.6s both;
+}
+.cp-throne span {
+  font-size: 54px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #fff;
+  animation: cp-throne-pop 0.4s ease-out 0.9s both;
+}
+@keyframes cp-throne {
+  0% {
+    opacity: 0;
+  }
+  6%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes cp-throne-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes cp-throne-king {
+  from {
+    transform: translateY(400px) scale(0.3) rotate(-20deg);
+    opacity: 0;
+  }
 }
 .cp-gift-rain {
   position: absolute;
@@ -2328,7 +2392,8 @@ html.stream-page .cp-input {
 }
 @media (prefers-reduced-motion: reduce) {
   .cp-gift-rain,
-  .cp-gift-flash {
+  .cp-gift-flash,
+  .cp-throne i {
     display: none;
   }
   .cp-board {
@@ -2599,16 +2664,19 @@ html.stream-page .cp-input {
   text-overflow: ellipsis;
 }
 
-/* What a follow and a Rose give, under the TOP CHAT card (Tim, 2026-12-14). */
+/* What a follow, a Rose and a big gift give, under the TOP CHAT card (Tim, 2026-12-14, 2026-12-18). */
 .cp-perks {
   position: absolute;
   top: 1620px;
   left: 110px;
   right: 110px;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
   white-space: nowrap;
+}
+.cp-perks .big {
+  grid-column: 1 / -1;
 }
 .cp-perks span {
   padding: 8px 14px;
@@ -2629,4 +2697,10 @@ html.stream-page .cp-input {
 }
 .cp-perks .rose b {
   color: #ff4f8b;
+}
+.cp-perks .big {
+  box-shadow: inset 0 0 0 3px #ffc83d;
+}
+.cp-perks .big b {
+  color: #ffc83d;
 }
