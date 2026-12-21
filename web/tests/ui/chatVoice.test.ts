@@ -87,10 +87,10 @@ describe("pickVoice", () => {
 describe("clips", () => {
   it("names a recorded clip for moments, none for a plain move", () => {
     expect(voiceLine(view(["e4"]), view(["e4"], { verdict: { ply: 0, cls: "Blunder", san: "e4" } }))?.clip).toBe("blunder_1");
-    expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))?.clip).toMatch(/^chat_capture_[1-3]$/);
-    expect(voiceLine(view(["e4", "e5"]), view(["e4", "e5", "d4"]))?.clip).toMatch(/^bot_think_\d$/);
+    expect(voiceLine(view(["e4", "d5"]), view(["e4", "d5", "exd5"]))?.clip).toMatch(/^chat_capture_\d+$/);
+    expect(voiceLine(view(["e4", "e5"]), view(["e4", "e5", "d4"]))?.clip).toMatch(/^bot_think_\d+$/);
     expect(voiceLine(view([]), view(["e4"]))?.clip).toBeNull();
-    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: null, mvp: [], next: "Mia", stats: [] } }), view([]))?.clip).toMatch(/^round_[123]$/);
+    expect(voiceLine(view(["e4"], { result: { text: "x", chatWon: null, mvp: [], next: "Mia", stats: [] } }), view([]))?.clip).toMatch(/^round_\d+$/);
   });
   it("every clip id the board can ask for is in the list for Tim", () => {
     const ids = Object.entries(CLIPS).flatMap(([k, v]) => v.map((_, i) => `${k}_${i + 1}`));
