@@ -9,6 +9,7 @@ import { fenAfter, movesText, type OpeningNode, openingParts, type TreeGame } fr
 import { MIN_LINE_GAMES } from "../../domain/profile/evidence";
 import { type Arrow, Board } from "../Board";
 import { StackBar } from "../charts";
+import { IconFirst, IconNext, IconPrev } from "../icons";
 import { formatDate } from "../labels";
 import { navigate } from "../router";
 import { useBook } from "../useBook";
@@ -61,7 +62,7 @@ function GameRow({ g }: { g: TreeGame }) {
   return (
     <button class="op-game" onClick={() => navigate({ view: "analysis", gameId: g.id })}>
       <span class={`op-result ${g.score === 1 ? "win" : g.score === 0 ? "loss" : g.score === 0.5 ? "draw" : ""}`}>
-        {g.score === 1 ? "S" : g.score === 0 ? "N" : g.score === 0.5 ? "R" : "–"}
+        {g.score === 1 ? t("S") : g.score === 0 ? t("N") : g.score === 0.5 ? t("R") : "–"}
       </span>
       <span class="op-opp">
         {g.opponent || t("Gegner")}
@@ -132,13 +133,13 @@ export function Explorer({
         />
         <div class="explorer-nav">
           <button class="btn small ghost" onClick={() => onPath([])} disabled={!at.length} aria-label={t("Zum Anfang")}>
-            ⏮
+            <IconFirst />
           </button>
           <button class="btn small ghost" onClick={() => onPath(at.slice(0, -1))} disabled={!at.length} aria-label={t("Einen Zug zurück")}>
-            ◀
+            <IconPrev />
           </button>
           <button class="btn small ghost" onClick={() => kids[0] && go(kids[0].san)} disabled={!kids.length} aria-label={t("Häufigster Zug")}>
-            ▶
+            <IconNext />
           </button>
           <span class="spacer" />
           <button class="btn small" onClick={() => navigate({ view: "board", fen })}>

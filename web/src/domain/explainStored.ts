@@ -5,8 +5,8 @@ import type { MoveData } from "./types";
 
 const explanations = new Map<string, Explanation>();
 
-/** Concrete reasons for a stored game move: what it does, stops or allows. */
-export function explainStored(move: MoveData, next: MoveData | undefined, previous: MoveData | undefined): Explanation {
+/** Concrete reasons for a stored game move: what it does, stops or allows. `byOpponent`: told as "Dein Gegner …" instead of "Du …". */
+export function explainStored(move: MoveData, next: MoveData | undefined, previous: MoveData | undefined, byOpponent = false): Explanation {
   const white = move.fen_before.split(" ")[1] !== "b";
   const input = {
     fenBefore: move.fen_before,
@@ -19,8 +19,9 @@ export function explainStored(move: MoveData, next: MoveData | undefined, previo
     previousMove: previous ? { uci: previous.uci, san: previous.san } : undefined,
     winBefore: white ? move.win_chance_before : 1 - move.win_chance_before,
     winAfter: white ? move.win_chance_after : 1 - move.win_chance_after,
+    byOpponent,
   };
-  const key = `${previous?.uci ?? ""}|${input.fenBefore}|${input.uci}|${input.classification}|${input.bestPv.slice(0, 6).join(" ")}|${input.replyPv.slice(0, 8).join(" ")}|${input.winBefore.toFixed(2)}|${input.winAfter.toFixed(2)}`;
+  const key = `${byOpponent}|${previous?.uci ?? ""}|${input.fenBefore}|${input.uci}|${input.classification}|${input.bestPv.slice(0, 6).join(" ")}|${input.replyPv.slice(0, 8).join(" ")}|${input.winBefore.toFixed(2)}|${input.winAfter.toFixed(2)}`;
   let hit = explanations.get(key);
   if (!hit) {
     hit = explainMoveDetailed(input);

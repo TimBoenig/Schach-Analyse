@@ -580,26 +580,6 @@ html.motion .game-list .game-item {
 }
 
 /* ---------- openings ---------- */
-
-.op-arena-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 2px 0 16px;
-}
-.op-arena-bar .color-switch {
-  margin-right: auto;
-}
-.op-arena-facts {
-  margin-top: 16px;
-}
-.op-arena-facts .coach-bubble {
-  background: var(--surface-2);
-}
-.op-arena-facts .coach-bubble::before {
-  border-top-color: var(--surface-2);
-}
 .ar-stat-value.good {
   color: var(--win);
 }

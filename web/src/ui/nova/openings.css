@@ -1,0 +1,152 @@
+/* Openings page: the list of openings beside the explorer board. */
+
+.op-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 40px;
+}
+.op-top-main {
+  flex: 1 1 380px;
+}
+.op-top h2 {
+  margin: 14px 0 4px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.15;
+}
+.op-top h2 button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.op-top p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--text-2);
+}
+.op-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+}
+.op-figures .stat-value {
+  font-family: var(--font-display);
+  font-size: 24px;
+}
+
+.op-work {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.op-tree {
+  min-width: 0;
+  scroll-margin: 12px;
+}
+.op-tree .op-detail {
+  margin: 20px 0 0;
+}
+.op-list {
+  display: grid;
+  gap: 10px;
+}
+.op-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.op-list-head h3 {
+  margin: 0;
+}
+.op-list-head select {
+  width: auto;
+}
+.op-line {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 66px;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.op-line.on {
+  background: var(--surface-3);
+}
+@media (hover: hover) {
+  .op-line:hover {
+    background: var(--surface-2);
+  }
+  .op-line.on:hover {
+    background: var(--surface-3);
+  }
+}
+.op-line strong {
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+.op-line-score {
+  text-align: right;
+  font-weight: 700;
+}
+.op-line.tone-good .op-line-score {
+  color: var(--win);
+}
+.op-line.tone-bad .op-line-score {
+  color: var(--loss);
+}
+.op-line.tone-thin .op-line-score,
+.op-line-games {
+  color: var(--text-3);
+}
+.op-line-games {
+  font-size: 12.5px;
+  text-align: right;
+}
+
+@media (max-width: 1180px) {
+  .op-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 641px) and (max-width: 1180px) {
+  .op-lines-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 20px;
+  }
+}
+@media (max-width: 640px) {
+  .op-top h2 {
+    font-size: 22px;
+  }
+  .op-top .color-switch {
+    display: flex;
+  }
+  .op-top .color-switch button {
+    flex: 1 1 0;
+  }
+  .op-top-main,
+  .op-figures {
+    flex: 1 1 100%;
+  }
+  .op-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

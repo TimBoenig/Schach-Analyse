@@ -9,7 +9,9 @@
 // other side move twice in a row (a "null move"), so this needs no extra engine
 // search and works for stored games, side lines and the free board alike.
 //
-// Everything is phrased from the mover's view ("du" = side that played the move).
+// Everything is phrased from the mover's view ("du" = side that played the move),
+// unless `byOpponent` is set: then "du" is the other side and the mover is "dein
+// Gegner" (sentences in explainOpponent.ts).
 
 import {
   type Board as TBoard,
@@ -31,7 +33,8 @@ import { PIECE_VALUES, TacticalTheme } from "./tactics/constants";
 import { getHangingPieces } from "./tactics/hanging";
 import { detectTacticalMotifs } from "./tactics/motifs";
 import { staticExchangeEvaluation } from "./tactics/see";
-import { lang, t } from "../i18n";
+import { OPPONENT_TEXTS } from "./explainOpponent";
+import { lang, t as say } from "../i18n";
 
 export interface ExplainInput {
   fenBefore: string;
@@ -54,7 +57,13 @@ export interface ExplainInput {
   /** Winning chance (0..1) from the mover's view before and after the move; lets an error without a concrete cause say how the position shifted. */
   winBefore?: number;
   winAfter?: number;
+  /** The reader's opponent played the move: "Dein Gegner schlägt …" instead of "Du schlägst …". */
+  byOpponent?: boolean;
 }
+
+// Set for the length of one (synchronous) explainMoveDetailed() call.
+let opponentMoves = false;
+const t = (de: string, params?: Record<string, unknown>) => (opponentMoves && OPPONENT_TEXTS[de] ? OPPONENT_TEXTS[de](params) : say(de, params));
 
 const ERROR_CLASSES = new Set(["Inaccuracy", "Mistake", "Miss", "Blunder"]);
 // A threat to win material counts from two pawns' worth upwards (a knight for a
@@ -77,23 +86,25 @@ const NAMES: Record<PieceType, { nom: string; acc: string; of: string; gen: "m" 
 const en = () => lang() === "en";
 const fem = (tk: PieceType) => NAMES[tk].gen === "f";
 // i18n: grammar
-const yourNom = (tk: PieceType) => (en() ? `your ${NAMES[tk].nom}` : `${fem(tk) ? "deine" : "dein"} ${NAMES[tk].nom}`);
-// i18n: grammar
-const yourAcc = (tk: PieceType) => (en() ? `your ${NAMES[tk].acc}` : `${fem(tk) ? "deine" : "deinen"} ${NAMES[tk].acc}`);
-// i18n: grammar
-const theirNom = (tk: PieceType) => (en() ? `their ${NAMES[tk].nom}` : `${fem(tk) ? "seine" : "sein"} ${NAMES[tk].nom}`);
-// i18n: grammar
-const yourOf = (tk: PieceType) => (en() ? `your ${NAMES[tk].of}` : `${fem(tk) ? "deiner" : "deines"} ${NAMES[tk].of}`);
-// i18n: grammar
-const theirAcc = (tk: PieceType) => (en() ? `their ${NAMES[tk].acc}` : `${fem(tk) ? "seine" : "seinen"} ${NAMES[tk].acc}`);
+const possessive = (tk: PieceType, mine: boolean, form: "nom" | "acc" | "of", ending: [m: string, f: string]) => {
+  // "mine" = the mover's piece; when the opponent moved, that is "sein Turm" and the reader's is "dein Turm".
+  const your = mine !== opponentMoves;
+  if (en()) return `${your ? "your" : "their"} ${NAMES[tk][form]}`;
+  // i18n: grammar
+  return `${your ? "dein" : "sein"}${ending[fem(tk) ? 1 : 0]} ${NAMES[tk][form]}`;
+};
+const yourNom = (tk: PieceType) => possessive(tk, true, "nom", ["", "e"]);
+const yourAcc = (tk: PieceType) => possessive(tk, true, "acc", ["en", "e"]);
+const yourOf = (tk: PieceType) => possessive(tk, true, "of", ["es", "er"]);
+const theirNom = (tk: PieceType) => possessive(tk, false, "nom", ["", "e"]);
+const theirAcc = (tk: PieceType) => possessive(tk, false, "acc", ["en", "e"]);
 /** Dative after "mit": "mit deinem Springer", "mit einem Bauern". */
-// i18n: grammar
-const withPiece = (tk: PieceType) => (tk === PAWN ? t("einem Bauern") : en() ? `your ${NAMES[tk].nom}` : `${fem(tk) ? "deiner" : "deinem"} ${NAMES[tk].nom}`);
+const withPiece = (tk: PieceType) => (tk === PAWN ? t("einem Bauern") : possessive(tk, true, "nom", ["em", "er"]));
 // i18n: grammar
 const pronoun = (tk: PieceType) => (en() ? "it" : fem(tk) ? "sie" : "er");
 /** Article or relative pronoun that follows the piece's gender in German. */
 // i18n: grammar
-const ARTICLE_EN: Record<string, string> = { die: "which", der: "which", den: "which", Die: "The", Der: "The", "deine ungedeckte": "your undefended", "deinen ungedeckten": "your undefended", "die ungedeckte": "the undefended", "den ungedeckten": "the undefended" };
+const ARTICLE_EN: Record<string, string> = { die: "which", der: "which", den: "which", Die: "The", Der: "The", "deine ungedeckte": "your undefended", "deinen ungedeckten": "your undefended", "seine ungedeckte": "their undefended", "seinen ungedeckten": "their undefended", "die ungedeckte": "the undefended", "den ungedeckten": "the undefended" };
 const art = (de: string) => (en() ? (ARTICLE_EN[de] ?? de) : de);
 
 function material(board: TBoard, color: Color): number {
@@ -364,7 +375,7 @@ function replyNote(afterMove: TBoard, reply: Move, replySan: string, me: Color, 
     const free = legalDefenders(afterMove, me, reply.to).length === 0;
     const capturer = afterMove.pieceAt(reply.from);
     // A recapturable trade is no loss; only free pieces or captures by a cheaper piece are.
-    if (free) return note(t("Dein Gegner schlägt mit {replySan} {1} {acc}.", { replySan, 1: art(fem(tk) ? "deine ungedeckte" : "deinen ungedeckten"), acc: NAMES[tk].acc }), marks);
+    if (free) return note(t("Dein Gegner schlägt mit {replySan} {1} {acc}.", { replySan, 1: art(opponentMoves ? (fem(tk) ? "seine ungedeckte" : "seinen ungedeckten") : fem(tk) ? "deine ungedeckte" : "deinen ungedeckten"), acc: NAMES[tk].acc }), marks);
     if (capturer && PIECE_VALUES[capturer.type] < PIECE_VALUES[tk]) return note(t("Dein Gegner schlägt mit {replySan} {yourAcc} und gewinnt Material, auch wenn du zurückschlägst.", { replySan, yourAcc: yourAcc(tk) }), marks);
   }
   return null;
@@ -385,14 +396,15 @@ function standingWords(p: number): string {
 /** The shift of the position in words, when it crossed a threshold; null otherwise. */
 function shiftNote(input: ExplainInput): Note | null {
   if (input.winBefore === undefined || input.winAfter === undefined) return null;
-  const a = standingWords(input.winBefore);
-  const b = standingWords(input.winAfter);
+  const reader = (p: number) => standingWords(opponentMoves ? 1 - p : p);
+  const a = reader(input.winBefore);
+  const b = reader(input.winAfter);
   if (a !== b) return note(t("Die Stellung war {a}, jetzt ist sie {b}.", { a, b }));
   return note(t("Die Stellung bleibt zwar {a}, aber der Zug war nicht der genaueste.", { a }));
 }
 
-/** The idea of a move as a clause that follows "Mit Nf3 …" / "Damit …" (verb first, "du" as subject). */
-function ideaClause(idea: Idea): string {
+/** The idea of a move as a clause that follows "Mit Nf3 …" / "Damit …" (verb first, "du" as subject); null when the move only goes somewhere. */
+function ideaClause(idea: Idea): string | null {
   const listed = (types: { type: PieceType; square: string }[]) => {
     const parts = types.map((x) => t("{piece} auf {square}", { piece: theirAcc(x.type), square: x.square }));
     return parts.length > 1 ? t("{list} und {last}", { list: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] }) : parts[0];
@@ -422,10 +434,8 @@ function ideaClause(idea: Idea): string {
       return t("stellst du {yourAcc} zentral auf {square}, wo {pronoun} mehr Felder kontrolliert", { yourAcc: yourAcc(idea.piece), square: idea.square, pronoun: pronoun(idea.piece) });
     case "retreat":
       return t("ziehst du {yourAcc} nach {square} aus dem Angriff", { yourAcc: yourAcc(idea.piece), square: idea.square });
-    case "king":
-      return t("ziehst du deinen König nach {square}", { square: idea.square });
     default:
-      return t("ziehst du {yourAcc} nach {square}", { yourAcc: yourAcc(idea.piece), square: idea.square });
+      return null;
   }
 }
 
@@ -574,8 +584,9 @@ function explainGood(before: TBoard, move: Move, san: string, input: ExplainInpu
   if (!out.length && piece.type === KING && Math.abs(move.to - move.from) === 2) {
     out.push(note(t("Du rochierst: Dein König steht sicherer und dein Turm kommt ins Spiel.")));
   }
-  // A quiet move: still say what it is about instead of staying silent.
-  if (!out.length && !move.promotion) out.push(note(t("Mit {san} {clause}.", { san, clause: ideaClause(describeIdea(before, move)) })));
+  // A quiet move: say what it is about, but not that a piece went to a square everyone sees.
+  const clause = !out.length && !move.promotion ? ideaClause(describeIdea(before, move)) : null;
+  if (clause) out.push(note(t("Mit {san} {clause}.", { san, clause })));
   if (move.promotion === QUEEN) out.push(note(t("Du wandelst deinen Bauern in eine Dame um.")));
   else if (move.promotion === KNIGHT) out.push(note(t("Du wandelst in einen Springer um – genau das richtige Stück für diese Stellung.")));
   return out;
@@ -665,7 +676,8 @@ function explainError(before: TBoard, move: Move, input: ExplainInput, playedBes
       } else if (bestMotifs.includes(TacticalTheme.SKEWER)) {
         out.push(betterNote(t("Besser war {bSan} mit einem Spieß.", { bSan }), true));
       } else {
-        out.push(betterNote(t("Besser war {bSan}: Damit {clause}.", { bSan, clause: ideaClause(describeIdea(before, bm)) })));
+        const clause = ideaClause(describeIdea(before, bm));
+        out.push(clause ? betterNote(t("Besser war {bSan}: Damit {clause}.", { bSan, clause })) : betterNote(t("Besser war {bSan}.", { bSan }), true));
       }
     }
   }
@@ -690,8 +702,10 @@ export function explainMoveDetailed(input: ExplainInput): Explanation {
   }
   if (!before.legalMoves().some((x) => x.from === move.from && x.to === move.to)) return EMPTY;
   const playedBest = input.bestPv[0]?.slice(0, 4) === input.uci.slice(0, 4);
+  opponentMoves = Boolean(input.byOpponent);
   const good = input.classification ? !ERROR_CLASSES.has(input.classification) : playedBest;
   const notes = (good ? explainGood(before, move, before.san(move), input) : explainError(before, move, input, playedBest)).slice(0, 3);
+  opponentMoves = false;
   return {
     lines: notes.map((n) => n.text),
     betterMove: notes.some((n) => n.better),

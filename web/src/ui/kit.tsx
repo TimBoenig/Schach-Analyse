@@ -338,7 +338,7 @@ export interface RibbonGame {
   title: string;
 }
 
-const RIBBON: Record<string, { cls: string; ch: string }> = { "1": { cls: "win", ch: "S" }, "0.5": { cls: "draw", ch: "R" }, "0": { cls: "loss", ch: "N" } };
+const RIBBON: Record<string, { cls: string; ch: string }> = { "1": { cls: "win", ch: t("S") }, "0.5": { cls: "draw", ch: t("R") }, "0": { cls: "loss", ch: t("N") } };
 
 /** The last results as tiles, oldest left, each one a way into its game. */
 export function ResultRibbon({ games, onPick }: { games: RibbonGame[]; onPick: (id: string) => void }) {

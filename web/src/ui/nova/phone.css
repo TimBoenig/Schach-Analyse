@@ -299,7 +299,7 @@
   min-height: 34px;
   padding: 0 13px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--text-2);
@@ -1133,12 +1133,6 @@
   .an-page.phone .board-area > .player-line.pl-bot {
     grid-row: 4 !important;
   }
-  .an-page.phone .board-area > .pc-banner {
-    grid-column: 2;
-    grid-row: 6;
-    align-self: end;
-    margin-bottom: 6px;
-  }
   .an-page.phone .board-area > .pc-controls {
     grid-row: 7 !important;
   }
@@ -1206,13 +1200,6 @@
 }
 
 /* Board controls on PC and tablet: the rarely used buttons sit behind ⋯, which opens upwards because the row is at the bottom of the board. */
-.controls .controls-more {
-  flex: 0 0 auto;
-}
-.controls .controls-more .more-pop {
-  top: auto;
-  bottom: calc(100% + 6px);
-}
 
 /* ---------- Tippflächen auf Handy und Tablet ----------
    Text-kleine Schalter (18 bis 22 px hoch) bekommen eine unsichtbare, größere Trefferfläche; das Layout bleibt gleich. */

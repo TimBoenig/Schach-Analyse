@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { explainMove, explainMoveDetailed } from "../../src/domain/explain";
+import { OPPONENT_TEXTS } from "../../src/domain/explainOpponent";
 import { setLangNow } from "../../src/i18n";
 import { EN } from "../../src/i18n/enAll";
 
@@ -78,6 +79,30 @@ describe("explainMove", () => {
     const text = explainMove({ fenBefore: FORK_THREAT, uci: "d1d8", bestPv: ["d1d8"], replyPv: [], classification: "Good" });
     expect(text.join(" ")).not.toContain("verhinderst");
   });
+});
+
+describe("explainMove: the opponent's move", () => {
+  const FORK_THREAT = "6k1/5pp1/7p/8/6n1/8/PP4PP/3Q1R1K w - - 0 1";
+
+  it("tells it as the opponent's, with the reader as the side that answers", () => {
+    const input = { fenBefore: FORK_THREAT, uci: "a2a3", bestPv: ["d1d2"], replyPv: ["g4e3", "d1d2", "e3f1"], classification: "Mistake", byOpponent: true };
+    expect(explainMove(input)[0]).toBe("Dein Gegner hat die Drohung übersehen: Du kannst Ne3 antworten und mit einer Gabel seine Dame und seinen Turm gleichzeitig angreifen.");
+    // The next call is about an own move again.
+    expect(explainMove({ ...input, byOpponent: false })[0]).toContain("deine Dame");
+  });
+
+  it("has a version without the reader as the mover for every sentence", () => {
+    for (const [own, say] of Object.entries(OPPONENT_TEXTS)) {
+      const text = say();
+      expect(text).not.toBe(own);
+      expect(text.match(/\{\w+\}/g)?.sort()).toEqual(own.match(/\{\w+\}/g)?.sort());
+    }
+  });
+});
+
+it("does not say that a piece went to its square", () => {
+  const text = explainMove({ fenBefore: "4k3/8/8/8/8/8/P7/K7 w - - 0 1", uci: "a2a3", bestPv: ["a2a3"], replyPv: [], classification: "Good" });
+  expect(text).toEqual([]);
 });
 
 describe("explainMove: causes without a tactic", () => {

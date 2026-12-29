@@ -1,12 +1,10 @@
-// Visual blocks of the openings page: repertoire cards with the opening's
-// typical position, the repertoire map (how often vs. how well) and the
+// Visual blocks of the openings page: the list of openings, the repertoire map (how often vs. how well) and the
 // theory timeline (where theory ends and where the first serious error comes).
 import { useState } from "preact/hooks";
 
 import { movesText, type OpeningStat, openingLabel } from "../../domain/profile";
 import { MIN_LINE_GAMES } from "../../domain/profile/evidence";
 import { StackBar, useWidth } from "../charts";
-import { MiniBoard } from "./MiniBoard";
 import { t } from "../../i18n";
 
 const pctText = (v: number | null) => (v === null ? "–" : `${Math.round(v)} %`);
@@ -18,62 +16,23 @@ export function scoreTone(v: number | null, games: number): "good" | "bad" | "mi
 
 const TONE_COLOR = { good: "var(--win)", bad: "var(--loss)", mid: "var(--draw)", thin: "var(--text-3)" } as const;
 
-/** Score as a ring: the share of points the player took in this opening. */
-function ScoreRing({ value, tone }: { value: number | null; tone: keyof typeof TONE_COLOR }) {
-  const r = 22;
-  const c = 2 * Math.PI * r;
-  const v = value ?? 0;
+/** One opening of the list beside the board: how often, how it went, share of points. */
+export function OpeningRow({ o, selected, onSelect }: { o: OpeningStat; selected: boolean; onSelect: () => void }) {
+  const games = o.games === 1 ? t("1 Partie") : t("{games} Partien", { games: o.games });
   return (
-    <svg class="score-ring" viewBox="0 0 56 56" aria-hidden="true">
-      <circle cx="28" cy="28" r={r} style={{ fill: "none", stroke: "var(--surface-3)", strokeWidth: 6 }} />
-      <circle
-        cx="28"
-        cy="28"
-        r={r}
-        transform="rotate(-90 28 28)"
-        style={{ fill: "none", stroke: TONE_COLOR[tone], strokeWidth: 6, strokeLinecap: "round", strokeDasharray: `${(c * v) / 100} ${c}` }}
+    <button class={`op-line tone-${scoreTone(o.score_pct, o.games)}${selected ? " on" : ""}`} onClick={onSelect} aria-pressed={selected} title={movesText(o.line.slice(0, 8))}>
+      <strong>{openingLabel(o.name)}</strong>
+      <span class="op-line-score tnum">{pctText(o.score_pct)}</span>
+      <StackBar
+        height={4}
+        legend={false}
+        segments={[
+          { label: t("Siege"), value: o.wins, color: "var(--win)" },
+          { label: t("Remis"), value: o.draws, color: "var(--draw)" },
+          { label: t("Niederlagen"), value: o.losses, color: "var(--loss)" },
+        ]}
       />
-      <text x="28" y="32.5" text-anchor="middle" class="score-ring-text">
-        {value === null ? "–" : Math.round(value)}
-      </text>
-    </svg>
-  );
-}
-
-export function OpeningCard({ o, selected, onSelect }: { o: OpeningStat; selected: boolean; onSelect: () => void }) {
-  const tone = scoreTone(o.score_pct, o.games);
-  return (
-    <button class={`rep-card tone-${tone}${selected ? " selected" : ""}`} onClick={onSelect} aria-pressed={selected}>
-      <div class="rep-card-board">
-        <MiniBoard fen={o.fen} flipped={o.color === "black"} label={t("Typische Stellung: {openingLabel}", { openingLabel: openingLabel(o.name) })} />
-      </div>
-      <div class="rep-card-body">
-        <div class="rep-card-top">
-          <div class="rep-card-title">
-            <strong>{openingLabel(o.name)}</strong>
-            <span class="small faint">
-              {o.eco && <span class="op-eco">{o.eco}</span>} {o.games === 1 ? t("1 Partie") : t("{games} Partien", { games: o.games })}
-            </span>
-          </div>
-          <ScoreRing value={o.score_pct} tone={tone} />
-        </div>
-        <div class="rep-card-line small muted">{movesText(o.line.slice(0, 8)) || "–"}</div>
-        <StackBar
-          height={6}
-          legend={false}
-          segments={[
-            { label: t("Siege"), value: o.wins, color: "var(--win)" },
-            { label: t("Remis"), value: o.draws, color: "var(--draw)" },
-            { label: t("Niederlagen"), value: o.losses, color: "var(--loss)" },
-          ]}
-        />
-        <div class="rep-card-foot small faint">
-          <span>
-            {o.wins} S · {o.draws} R · {o.losses} N
-          </span>
-          {o.book_exit_move !== null && <span>{t("Theorie bis Zug {n}", { n: Math.round(o.book_exit_move) })}</span>}
-        </div>
-      </div>
+      <span class="op-line-games">{games}</span>
     </button>
   );
 }

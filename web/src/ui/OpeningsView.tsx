@@ -15,13 +15,15 @@ import { PageHeader } from "./Layout";
 import { GuideButton, usePageGuide } from "./stage/PageGuide";
 import { BarList, Legend } from "./charts";
 import type { BarRow } from "./charts";
+import { IconClose } from "./icons";
 import { formatDate } from "./labels";
 import { navigate } from "./router";
 import { Coach, NeedNames } from "./Coach";
-import { CountUp, Hero, HeroStat } from "./kit";
+import { CountUp } from "./kit";
+import { Stat } from "./viz/Bars";
 import { Explorer } from "./openings/Explorer";
 import { type MiniArrow, MiniBoard } from "./openings/MiniBoard";
-import { OpeningCard, RepertoireMap, TheoryTimeline } from "./openings/Repertoire";
+import { OpeningRow, RepertoireMap, TheoryTimeline } from "./openings/Repertoire";
 import { Section, type StatSection } from "./StatsLayout";
 import { FilterBar, filtersActive, useProfile } from "./useProfile";
 import { t, tj, dec } from "../i18n";
@@ -65,7 +67,7 @@ function OpeningDetail({ o, overallWp, onClose }: { o: OpeningStat; overallWp: n
             {games ? t("Partien ausblenden") : t("Partien zeigen")}
           </button>
           <button class="btn small ghost" onClick={onClose} aria-label={t("Eröffnung abwählen")}>
-            ✕
+            <IconClose />
           </button>
         </span>
       </div>
@@ -110,7 +112,7 @@ function OpeningDetail({ o, overallWp, onClose }: { o: OpeningStat; overallWp: n
         {o.recent.map((g) => (
           <button key={g.id} class="op-game" onClick={() => navigate({ view: "analysis", gameId: g.id })}>
             <span class={`op-result ${g.score === 1 ? "win" : g.score === 0 ? "loss" : g.score === 0.5 ? "draw" : ""}`}>
-              {g.score === 1 ? "S" : g.score === 0 ? "N" : g.score === 0.5 ? "R" : "–"}
+              {g.score === 1 ? t("S") : g.score === 0 ? t("N") : g.score === 0.5 ? t("R") : "–"}
             </span>
             <span class="op-opp">
               {g.opponent || t("Gegner")}
@@ -187,7 +189,7 @@ function sortLines(lines: OpeningStat[], key: SortKey): OpeningStat[] {
   return [...lines].sort((a, b) => v(b) - v(a) || b.games - a.games || a.name.localeCompare(b.name));
 }
 
-const CARDS = 6;
+const CARDS = 8;
 
 function squares(fen: string, san: string | null): { from: string; to: string } | null {
   if (!san) return null;
@@ -257,7 +259,7 @@ export function OpeningsView() {
   const [allCards, setAllCards] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [path, setPath] = useState<string[]>([]);
-  const explorerRef = useRef<HTMLElement>(null);
+  const explorerRef = useRef<HTMLDivElement>(null);
   // A colour chosen in the shared filter bar wins, so switch and filter never disagree.
   const filterColor = filters.color === "White" ? "white" : filters.color === "Black" ? "black" : null;
   const color = filterColor ?? savedPick;
@@ -275,7 +277,8 @@ export function OpeningsView() {
   const showInTree = (p: string[], name: string | null = null) => {
     setSelected(name);
     setPath(p);
-    explorerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Beside the list the board is already in view; only the stacked layout has to go there.
+    explorerRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
   const ready = Boolean(profile && profile.total_games > 0);
@@ -354,149 +357,94 @@ export function OpeningsView() {
   const cards = allCards ? sorted : sorted.slice(0, CARDS);
   const chosen = lines.find((l) => l.name === selected) ?? null;
   const leaks = o.tree.leaks.filter((l) => l.color === color).slice(0, 4);
-  const mood = scorePct === null ? "think" : scorePct >= 55 ? "wow" : scorePct < 45 ? "think" : "happy";
 
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
       {header}
       <div class="dash">
-        <Hero
-          class="op-arena"
-          kicker={t("Eröffnungen mit {colorDe} · {plural}", { colorDe, plural: plural(games, t("Partie"), t("Partien")) })}
-          title={
-            best ? (
-              <>
-                <em>{t("Deine Waffe mit {colorDe}:", { colorDe })}</em> {openingLabel(best.name)}
-              </>
-            ) : worst ? (
-              <>
-                <em>{t("Dein Sorgenkind mit {colorDe}:", { colorDe })}</em> {openingLabel(worst.name)}
-              </>
-            ) : (
-              t("Dein Repertoire mit {colorDe}", { colorDe })
-            )
-          }
-          sub={
-            best || worst ? (
-              <>
-                {t("{n}{n2}", { n: best && t("{pctText} der Punkte aus {plural}. ", { pctText: pctText(best.score_pct), plural: plural(best.games, t("Partie"), t("Partien")) }), n2: worst && t("{0} {1}{pctText} aus {plural}.", { 0: best ? t("Am meisten kostet dich") : t("Hier holst du nur"), 1: best ? `${openingLabel(worst.name)}: ` : "", pctText: pctText(worst.score_pct), plural: plural(worst.games, t("Partie"), t("Partien")) }) })}
-              </>
-            ) : (
-              t("Noch sticht keine Eröffnung klar heraus. Ab etwa {MIN_GAMES} Partien je Eröffnung werden die Befunde belastbar.", { MIN_GAMES })
-            )
-          }
-          aside={<HeroStat big={<CountUp value={scorePct} format={(v) => `${Math.round(v)} %`} />} label={t("Punkte-Quote")} sub={t("mit {color}", { color: colorDe })} />}
-        >
-          <div class="op-arena-bar">
+        <section class="card span-12 op-top">
+          <div class="op-top-main">
             <div class="segmented color-switch" role="tablist" aria-label={t("Farbe")}>
               {(["white", "black"] as const).map((c) => (
                 <button key={c} role="tab" aria-selected={color === c} class={color === c ? "active" : ""} onClick={() => pickColor(c)}>
-                  <span class={`side-dot ${c}`} />  {tj("Mit {n}{x}", { n: c === "white" ? t("Weiß") : t("Schwarz"), x: <span class="faint small"> {(c === "white" ? o.white : o.black).reduce((n, l) => n + l.games, 0)}</span> })}
+                  <span class={`side-dot ${c}`} /> {tj("Mit {n}{x}", { n: c === "white" ? t("Weiß") : t("Schwarz"), x: <span class="faint small"> {(c === "white" ? o.white : o.black).reduce((n, l) => n + l.games, 0)}</span> })}
                 </button>
               ))}
             </div>
-            {best && (
-              <button class="chip" onClick={() => showInTree(best.line, best.name)}>
-                
-                {t("Waffe im Baum zeigen")}
+            <h2>
+              {best
+                ? tj("Deine Waffe: {x}", { x: <button onClick={() => showInTree(best.line, best.name)}>{openingLabel(best.name)}</button> })
+                : worst
+                  ? tj("Dein Sorgenkind: {x}", { x: <button onClick={() => showInTree(worst.line, worst.name)}>{openingLabel(worst.name)}</button> })
+                  : t("Dein Repertoire mit {colorDe}", { colorDe })}
+            </h2>
+            <p>
+              {best || worst
+                ? t("{n}{n2}", { n: best && t("{pctText} der Punkte aus {plural}. ", { pctText: pctText(best.score_pct), plural: plural(best.games, t("Partie"), t("Partien")) }), n2: worst && t("{0} {1}{pctText} aus {plural}.", { 0: best ? t("Am meisten kostet dich") : t("Hier holst du nur"), 1: best ? `${openingLabel(worst.name)}: ` : "", pctText: pctText(worst.score_pct), plural: plural(worst.games, t("Partie"), t("Partien")) }) })
+                : t("Noch sticht keine Eröffnung klar heraus. Ab etwa {MIN_GAMES} Partien je Eröffnung werden die Befunde belastbar.", { MIN_GAMES })}
+            </p>
+          </div>
+          <div class="op-figures">
+            <Stat label={t("Punkte-Quote")} value={<CountUp value={scorePct} format={(v) => `${Math.round(v)} %`} />} />
+            <Stat label={t("Nach der Eröffnung")} value={<CountUp value={wpAfter} format={(v) => `${Math.round(v)} %`} />} title={t("deine Ø Gewinnchance")} />
+            <Stat label={t("Theorie verlassen")} value={<CountUp value={bookExit} format={(v) => t("Zug {0}", { 0: Math.round(v) })} />} title={t("im Schnitt")} />
+            <Stat label={t("Baustellen")} value={<CountUp value={leaks.length} />} title={leaks.length ? t("Züge, die immer wieder schiefgehen") : t("keine wiederkehrenden Fehler")} />
+          </div>
+        </section>
+
+        <section class="card span-12 op-work">
+          <div class="op-list">
+            <div class="op-list-head">
+              <h3>{plural(lines.length, t("Eröffnung"), t("Eröffnungen"))}</h3>
+              <select value={sort} onChange={(e) => setSort(e.currentTarget.value as SortKey)} aria-label={t("Sortierung")}>
+                {SORTS.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {lines.length ? (
+              <div class="op-lines-list">
+                {cards.map((l) => (
+                  <OpeningRow key={l.name} o={l} selected={selected === l.name} onSelect={() => showInTree(l.line, l.name)} />
+                ))}
+              </div>
+            ) : (
+              <p class="muted small">{t("Noch keine Partien mit dieser Farbe.")}</p>
+            )}
+            {lines.length > CARDS && (
+              <button class="btn small ghost" onClick={() => setAllCards(!allCards)}>
+                {allCards ? t("Weniger anzeigen") : t("Alle {length} Eröffnungen", { length: lines.length })}
               </button>
             )}
-            {worst && (
-              <button class="chip" onClick={() => showInTree(worst.line, worst.name)}>
-                
-                {t("Sorgenkind im Baum zeigen")}
-              </button>
-            )}
+            <Legend items={RESULT_LEGEND} />
           </div>
-          <div class="ar-stat-row">
-            <div class="ar-stat">
-              <span class="kpi-label">{t("Eröffnungen")}</span>
-              <span class="ar-stat-value">
-                <CountUp value={lines.length} />
-              </span>
-              <span class="small faint">{t("{length} mit genug Partien", { length: lines.filter((l) => l.games >= MIN_GAMES).length })}</span>
-            </div>
-            <div class="ar-stat">
-              <span class="kpi-label">{t("Nach der Eröffnung")}</span>
-              <span class={`ar-stat-value ${scoreClass(wpAfter)}`}>
-                <CountUp value={wpAfter} format={(v) => `${Math.round(v)} %`} />
-              </span>
-              <span class="small faint">{t("deine Ø Gewinnchance")}</span>
-            </div>
-            <div class="ar-stat">
-              <span class="kpi-label">{t("Theorie verlassen")}</span>
-              <span class="ar-stat-value">
-                <CountUp value={bookExit} format={(v) => t("Zug {0}", { 0: Math.round(v) })} />
-              </span>
-              <span class="small faint">{t("im Schnitt")}</span>
-            </div>
-            <div class="ar-stat">
-              <span class="kpi-label">{t("Baustellen")}</span>
-              <span class={`ar-stat-value${leaks.length ? " bad" : ""}`}>
-                <CountUp value={leaks.length} />
-              </span>
-              <span class="small faint">{leaks.length ? t("Züge, die immer wieder schiefgehen") : t("keine wiederkehrenden Fehler")}</span>
-            </div>
+          <div class="op-tree" ref={explorerRef} id="eroeffnungsbaum">
+            <Explorer root={o.tree[color]} color={color} path={path} onPath={setPath} />
+            {chosen && <OpeningDetail o={chosen} overallWp={o.wp_after_opening} onClose={() => setSelected(null)} />}
           </div>
-          {facts.length > 0 && (
-            <div class="op-arena-facts">
-              <Coach mood={mood} size={48} title={t("Das Wichtigste zu deinen Eröffnungen")}>
-                <ol class="fact-list compact">
-                  {facts.map((f) => (
-                    <li key={f}>{f}</li>
-                  ))}
-                </ol>
-              </Coach>
+        </section>
+
+        <Section section={MORE} phoneOnly>
+        {facts.length > 0 && (
+          <section class="card tile span-12">
+            <div class="tile-head">
+              <h3>{t("Das Wichtigste zu deinen Eröffnungen")}</h3>
+              <span class="spacer" />
               {colorFacts.length > 3 && (
                 <button class="btn small ghost" onClick={() => setShowAllFacts(!showAllFacts)}>
                   {showAllFacts ? t("Weniger") : t("Alle {length} Befunde", { length: colorFacts.length })}
                 </button>
               )}
             </div>
-          )}
-        </Hero>
-
-        <section class="card tile span-12">
-          <div class="tile-head">
-            <h3>{t("Dein Repertoire mit {colorDe}", { colorDe })}</h3>
-            <span class="spacer" />
-            <div class="segmented small-seg rep-sort-seg" role="tablist" aria-label={t("Sortierung")}>
-              {SORTS.map((s) => (
-                <button key={s.key} role="tab" aria-selected={sort === s.key} class={sort === s.key ? "active" : ""} onClick={() => setSort(s.key)}>
-                  {s.label}
-                </button>
+            <ol class="fact-list compact">
+              {facts.map((f) => (
+                <li key={f}>{f}</li>
               ))}
-            </div>
-          </div>
-          {lines.length ? (
-            <div class="rep-cards">
-              {cards.map((l) => (
-                <OpeningCard key={l.name} o={l} selected={selected === l.name} onSelect={() => showInTree(l.line, l.name)} />
-              ))}
-            </div>
-          ) : (
-            <p class="muted small">{t("Noch keine Partien mit dieser Farbe.")}</p>
-          )}
-          <div class="rep-cards-foot">
-            <Legend items={RESULT_LEGEND} />
-            {lines.length > CARDS && (
-              <button class="btn small ghost" onClick={() => setAllCards(!allCards)}>
-                {allCards ? t("Weniger anzeigen") : t("Alle {length} Eröffnungen", { length: lines.length })}
-              </button>
-            )}
-          </div>
-        </section>
-
-        <section class="card tile span-12" ref={explorerRef} id="eroeffnungsbaum">
-          <div class="tile-head">
-            <h3>{t("Dein Eröffnungsbaum")}</h3>
-            <span class="tile-sub">{t("Zug antippen oder am Brett ziehen · nur deine eigenen Partien")}</span>
-          </div>
-          {chosen && <OpeningDetail o={chosen} overallWp={o.wp_after_opening} onClose={() => setSelected(null)} />}
-          <Explorer root={o.tree[color]} color={color} path={path} onPath={setPath} />
-        </section>
-
-        <Section section={MORE} phoneOnly>
+            </ol>
+          </section>
+        )}
         <section class="card tile span-7">
           <div class="tile-head">
             <h3>{t("Repertoire-Landkarte")}</h3>

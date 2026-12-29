@@ -146,13 +146,9 @@
   }
 
   /* ---------- games filters ---------- */
-  /* Selects pair up; the tick box and the search take a full row, so no cell stays empty. */
+  /* Selects pair up; the tick box takes a full row, so no cell stays empty. */
   :root .gl-filters .check-chip {
-    order: 1;
     grid-column: 1 / -1;
-  }
-  :root .gl-filters .gl-search {
-    order: 2;
   }
   :root .gl-filters select:last-of-type:nth-of-type(odd) {
     grid-column: 1 / -1;
