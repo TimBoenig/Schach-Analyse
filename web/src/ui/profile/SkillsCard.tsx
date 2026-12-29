@@ -4,7 +4,7 @@
 // and the exercise that trains it. The web on the left shows the shape.
 import { useState } from "preact/hooks";
 
-import { ELO_SCALE_LABEL, MIN_STRENGTH_GAMES, skillCategory, STRENGTH_MAX, STRENGTH_MIN, typicalLabel, type PlayerProfile, type SkillScore } from "../../domain/profile";
+import { ELO_SCALE_LABEL, MIN_STRENGTH_GAMES, skillCategory, STRENGTH_MAX, STRENGTH_MIN, typicalLabel, vsTypical, type PlayerProfile, type SkillScore } from "../../domain/profile";
 import type { SkillStrength } from "../../domain/profile/strength";
 import { CATEGORIES } from "../../domain/training";
 import { IconChevron, IconPlay } from "../icons";
@@ -42,11 +42,6 @@ function ratioText(ratio: number): string {
 
 type Verdict = { tone: "good" | "bad" | "accent"; text: string; diff: number | null };
 
-// Closer than this to the reference counts as "about the same"; a wider
-// margin of the score itself widens the band, so a row is only coloured when
-// the difference is more than the measurement can wobble.
-const SAME_BAND = 3;
-
 /**
  * How a skill stands against the reference (the opponents of the same games,
  * or the rough value for the rating). The score itself is absolute: at 900
@@ -59,7 +54,7 @@ function verdictOf(s: SkillScore): Verdict {
   if (s.typical === null || s.typical === undefined) return { tone: s.score >= 65 ? "good" : s.score < 50 ? "bad" : "accent", text: s.grade, diff: null };
   const diff = s.score - s.typical;
   const opp = s.typical_from === "opponents";
-  if (Math.abs(diff) < Math.max(SAME_BAND, s.margin ?? 0)) return { tone: "accent", text: opp ? t("wie deine Gegner") : t("am Richtwert"), diff };
+  if (vsTypical(s) === 0) return { tone: "accent", text: opp ? t("wie deine Gegner") : t("am Richtwert"), diff };
   if (opp) return { tone: diff > 0 ? "good" : "bad", text: t("{0} als deine Gegner", { 0: diff > 0 ? t("stärker") : t("schwächer") }), diff };
   return { tone: diff > 0 ? "good" : "bad", text: diff > 0 ? t("über dem Richtwert") : t("unter dem Richtwert"), diff };
 }

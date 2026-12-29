@@ -63,7 +63,6 @@ function Intro({ s }: { s: IntroSlide }) {
   return (
     <div class="wr-center">
       <In d={0} class="wr-orb-big">
-        <span class="wr-halo" aria-hidden="true" />
         {pic ? (
           // The player's own picture, Lucena beside it: this report is about you.
           <span class="wr-me">
@@ -80,7 +79,7 @@ function Intro({ s }: { s: IntroSlide }) {
         <Kicker>{t("Dein Spielerbericht")}</Kicker>
       </In>
       <In d={420}>
-        <h2 class={`wr-mega grad${s.title.length > 6 ? " long" : ""}`}>{s.title}</h2>
+        <h2 class={`wr-mega${s.title.length > 6 ? " long" : ""}`}>{s.title}</h2>
       </In>
       <In d={700}>
         <p class="wr-lead">
@@ -367,7 +366,7 @@ function Style({ s }: { s: StyleSlide }) {
       <In d={150} class="wr-type">
         {pic && <Face account={me} name={me?.username ?? ""} size={64} cls="wr-type-face" />}
         <div>
-          <h2 class="wr-title grad">{s.label}</h2>
+          <h2 class="wr-title">{s.label}</h2>
           {(s.subtitle || s.certainty) && (
             <div class="wr-type-sub">
               {s.subtitle && <span>{s.subtitle}</span>}
@@ -644,7 +643,7 @@ function Twin({ s }: { s: TwinSlide }) {
           <Face account={me} name={me?.username ?? t("Du")} size={40} cls="wr-twin-me" />
         </div>
         <div>
-          <h2 class="wr-title grad">{m.legend.name}</h2>
+          <h2 class="wr-title">{m.legend.name}</h2>
           <span class="wr-twin-known">{m.legend.known}</span>
           <span class="wr-twin-pct tnum">
             {t("{pct} Stil-Nähe", { pct: pct(m.closeness) })}
@@ -812,20 +811,4 @@ export const SLIDE_SECONDS: Record<WrappedSlide["kind"], number> = {
 };
 
 /** Background tone per slide: iris, teal, coral and the cooler shades between them. */
-export const SLIDE_TONE: Record<WrappedSlide["kind"], string> = {
-  intro: "iris",
-  volume: "cyan",
-  results: "teal",
-  records: "cyan",
-  rating: "iris",
-  accuracy: "cyan",
-  style: "violet",
-  strengths: "teal",
-  weaknesses: "coral",
-  openings: "iris",
-  errors: "coral",
-  shine: "violet",
-  upsets: "teal",
-  twin: "violet",
-  outro: "iris",
-};
+export const SLIDE_TONE: Partial<Record<WrappedSlide["kind"], "coral">> = { weaknesses: "coral", errors: "coral" };

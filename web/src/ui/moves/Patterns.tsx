@@ -164,7 +164,8 @@ export function PatternsSection({ patterns }: { patterns: ErrorPatterns | null |
   const rows = patterns?.rows ?? [];
   const [key, setKey] = useState<string | null>(null);
   const narrow = useNarrow();
-  if (!patterns || !rows.length) return null;
+  // The chapter "Fehler" starts here, so its anchor stays even without a pattern.
+  if (!patterns || !rows.length) return <div class="section-anchor span-12" id="s-patterns" />;
   const say = remark(patterns);
   const sel = rows.find((r) => r.key === key) ?? say.row ?? rows[0];
   const max = Math.max(...rows.map((r) => r.share), 0.01);

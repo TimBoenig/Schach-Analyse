@@ -241,16 +241,8 @@ function findings(p: Omit<PrecisionStats, "facts">): [number, string][] {
     if (gap >= 12 && scoreDeviation(weaker, weaker.expected_pct, Z95, MIN_GAMES) < 0) facts.push([gap * 0.8, t("Gegen schwächere Gegner lässt du Punkte liegen: {de} % statt erwarteter {de2} %.", { de: de(weaker.score_pct), de2: de(weaker.expected_pct) })]);
   }
 
-  // Thrown wins in percent of all winning positions.
+  // Thrown wins are named by personalFeedback (evolution.ts), together with what to do about them.
   const tk = p.turnarounds;
-  if (tk.winning >= MIN_SITUATIONS) {
-    const lostShare = (tk.lost_from_winning / tk.winning) * 100;
-    // Everybody throws away a won position now and then; only a share that is
-    // high (20 %) and, with confidence, above 10 % is worth a remark.
-    if (lostShare >= 20 && shareAtLeast(tk.lost_from_winning, tk.winning, 0.1)) {
-      facts.push([lostShare / 2, t("Aus {winning} klar gewonnenen Stellungen hast du {lost_from_winning} noch verloren ({de} %).", { winning: tk.winning, lost_from_winning: tk.lost_from_winning, de: de(lostShare) })]);
-    }
-  }
   if (tk.losing >= MIN_SITUATIONS) {
     const savedShare = (tk.saved / tk.losing) * 100;
     if (savedShare >= 35 && shareAtLeast(tk.saved, tk.losing, 0.2)) facts.push([savedShare / 4, t("Du gibst nicht auf: {de} % deiner klar verlorenen Stellungen hast du noch gerettet.", { de: de(savedShare) })]);

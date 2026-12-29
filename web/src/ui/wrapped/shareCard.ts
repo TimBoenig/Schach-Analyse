@@ -108,19 +108,16 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
 
-  // Night background with the two Lucena colours as light from the corners.
-  ctx.fillStyle = "#07080d";
+  // Black with the corner of a chessboard, as in the report itself.
+  ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, W, H);
-  const glow = (x: number, y: number, r: number, c: string) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, c);
-    g.addColorStop(1, "rgba(7,8,13,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-  };
-  glow(140, 180, 900, "rgba(111,127,255,0.55)");
-  glow(1000, 1250, 900, "rgba(63,210,234,0.32)");
-  glow(300, 1800, 700, "rgba(160,110,255,0.28)");
+  const sq = 180;
+  for (let cx = 0; cx < 6; cx++)
+    for (let cy = 0; cy < 6; cy++) {
+      if ((cx + cy) % 2) continue;
+      ctx.fillStyle = `rgba(198,242,78,${Math.max(0, 0.1 - (cx + cy) * 0.014)})`;
+      ctx.fillRect(W - (cx + 1) * sq, H - (cy + 1) * sq, sq, sq);
+    }
 
   const x0 = 90;
   const inner = W - 2 * x0;
@@ -140,13 +137,10 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
   ctx.fillText(t("Spielerbericht von {name}", { name }), x0, 320);
   if (meImg) drawFace(ctx, meImg, W - x0 - 80, 290, 80);
 
-  // The style as the headline, in the Lucena gradient.
+  // The style as the headline, in lime.
   const style = s.style ?? t("Schachspieler");
   const size = fit(ctx, style, 760, 150, inner);
-  const grad = ctx.createLinearGradient(x0, 0, x0 + inner, 0);
-  grad.addColorStop(0, "#aeb7ff");
-  grad.addColorStop(1, "#5fe3f3");
-  ctx.fillStyle = grad;
+  ctx.fillStyle = "#c6f24e";
   ctx.font = font(760, size);
   ctx.fillText(style, x0, 320 + size + 20);
   if (s.styleSub) {
@@ -155,7 +149,7 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
     ctx.fillText(s.styleSub, x0, 320 + size + 90);
   }
 
-  // Six facts in a grid of glass tiles.
+  // Six facts in a grid of panels.
   const facts: [string, string][] = [
     [t("Partien"), int(s.games)],
     [t("Punkte"), `${Math.round(s.scorePct)} %`],
@@ -166,14 +160,14 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
   if (s.brilliant) facts.push([t("Brillante Züge"), int(s.brilliant)]);
   const tiles = facts.slice(0, 6);
   const top = s.styleSub ? 640 : 600;
-  const gap = 24;
+  const gap = 8;
   const tw = (inner - gap) / 2;
   const th = 190;
   tiles.forEach(([k, v], i) => {
     const x = x0 + (i % 2) * (tw + gap);
     const y = top + Math.floor(i / 2) * (th + gap);
-    roundRect(ctx, x, y, tw, th, 36);
-    ctx.fillStyle = "rgba(255,255,255,0.07)";
+    roundRect(ctx, x, y, tw, th, 8);
+    ctx.fillStyle = "#161616";
     ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.12)";
     ctx.lineWidth = 2;
@@ -211,7 +205,7 @@ export async function drawShareCard(s: OutroSlide, name: string, pics: CardPictu
   ctx.font = font(620, 40);
   ctx.textAlign = "center";
   ctx.fillText(t("Deinen eigenen Bericht gibt es auf"), W / 2, H - 170);
-  ctx.fillStyle = "#aeb7ff";
+  ctx.fillStyle = "#c6f24e";
   ctx.font = font(720, 52);
   ctx.fillText(BRAND_DOMAIN, W / 2, H - 100);
   ctx.textAlign = "left";

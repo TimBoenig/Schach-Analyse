@@ -52,6 +52,7 @@ import { useStreak } from "../streak/useStreak";
 import { DEFAULT_FILTERS, FilterBar, useAllTimeProfile, useProfile } from "../useProfile";
 import { Level, Stat } from "../viz/Bars";
 import { Delta } from "../viz/Range";
+import { EvolutionTiles } from "./Evolution";
 import { WrappedCard } from "../wrapped/WrappedCard";
 
 const VISITS_KEY = "schach.stats.visits";
@@ -60,6 +61,8 @@ const GOALS_KEY = "stats.goals";
 const de = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
 /** Below this many analysed games an average is not shown at all. */
 const SHOW_ANALYZED = 3;
+/** A rating change below this is one or two games and gets no colour. */
+const RATING_NOISE = 15;
 
 // ---------- shared helpers ----------
 
@@ -222,7 +225,6 @@ function BalanceCard({ trends }: { trends: Trends | null }) {
       if (cur.analyzed < SHOW_ANALYZED) return t("erst {n} analysiert", { n: cur.analyzed });
       return c.key === "accuracy" ? t("aus {n} analysierten Partien", { n: cur.analyzed }) : undefined;
     }
-    if (c.key === "rating") return pool ?? undefined;
     return undefined;
   };
 
@@ -241,6 +243,7 @@ function BalanceCard({ trends }: { trends: Trends | null }) {
           ))}
         </div>
       </div>
+      <p class={`pg-verdict ${verdict.tone}`}>{verdict.text}</p>
       <div class="pg-recap-grid">
         {changes
           .filter((c) => c.key !== "rating" || pool)
@@ -252,11 +255,11 @@ function BalanceCard({ trends }: { trends: Trends | null }) {
                 {showDelta && (
                   <Delta
                     value={c.key === "blunders" ? Math.round((c.delta as number) * 100) / 100 : c.key === "accuracy" ? Math.round((c.delta as number) * 10) / 10 : Math.round(c.delta as number)}
-                    unit={c.key === "score" ? " %" : ""}
+                    unit={c.key === "score" ? t(" Punkte") : ""}
                     lowerIsBetter={c.key === "blunders"}
                     digits={c.key === "blunders" ? 2 : undefined}
-                    // Green or red only where the change passed the test; the rating is a measured fact.
-                    neutral={c.key !== "rating" && c.verdict === null}
+                    // Green or red only where the change passed the test; a rating wobbles by a game or two.
+                    neutral={c.key === "rating" ? Math.abs(c.delta as number) < RATING_NOISE : c.verdict === null}
                   />
                 )}
               </Stat>
@@ -271,9 +274,6 @@ function BalanceCard({ trends }: { trends: Trends | null }) {
             <span class="pg-col-label">{days === 7 ? shortDay(p.from) : shortDay(p.to)}</span>
           </div>
         ))}
-      </div>
-      <div class={`pg-verdict ${verdict.tone}`}>
-        <p>{verdict.text}</p>
       </div>
       <Foot>
         {t("Die Zeiträume enden heute und sind gleich lang, so ist ein laufender Zeitraum nie im Nachteil. Säulen: Partien je Abschnitt, die letzten beiden sind die verglichenen. „Klar besser“ oder „klar schlechter“ steht nur da, wenn beide Zeiträume mindestens {g} Partien (für die Genauigkeit {a} analysierte) haben und der Unterschied größer ist als der Zufall erklären kann. Genauigkeit und Patzer erscheinen ab {s} analysierten Partien. Die Wertung ist die Bedenkzeit, die du zuletzt am meisten spielst.", {
@@ -313,7 +313,7 @@ function DirectionCards({ current, previous, label }: { current: PlayerProfile; 
   }
   return (
     <>
-      <section class="card span-6 pg-pair">
+      <section class={`card ${weak ? "span-6" : "span-12"} pg-pair`}>
         <header class="card-head">
           <div>
             <h3>{t("Veränderte Fähigkeiten")}</h3>
@@ -335,7 +335,9 @@ function DirectionCards({ current, previous, label }: { current: PlayerProfile; 
         ) : (
           <p class="small muted">{changeEmpty}</p>
         )}
+        {!weak && <p class="small muted">{weakEmpty}</p>}
       </section>
+      {weak && (
       <section class="card span-6 pg-pair">
         <header class="card-head">
           <div>
@@ -343,8 +345,6 @@ function DirectionCards({ current, previous, label }: { current: PlayerProfile; 
             <p class="card-sub">{t("Was dich am meisten Punkte kostet ({label})", { label })}</p>
           </div>
         </header>
-        {weak ? (
-          <>
             {weakChange && (
               <span class={`pg-tag ${(weakChange.delta as number) > 0 ? "good" : "bad"}`}>
                 {(weakChange.delta as number) > 0 ? t("wird besser: +{n}", { n: Math.round(weakChange.delta as number) }) : t("wird schwächer: {n}", { n: Math.round(weakChange.delta as number) })}
@@ -357,11 +357,8 @@ function DirectionCards({ current, previous, label }: { current: PlayerProfile; 
             <button class="btn primary small" style={{ alignSelf: "flex-start" }} onClick={() => navigate(cat ? { view: "training", tab: "uebungen", category: cat } : { view: "training" })}>
               <IconPlay /> {t("Gezielt üben")}
             </button>
-          </>
-        ) : (
-          <p class="small muted">{weakEmpty}</p>
-        )}
       </section>
+      )}
     </>
   );
 }
@@ -563,6 +560,11 @@ export function DevelopmentView() {
         {comparison && !comparison.current.is_empty && (
           <Section section={sectionOf("development", "richtung")}>
             <DirectionCards current={comparison.current} previous={comparison.previous} label={comparison.label} />
+          </Section>
+        )}
+        {full.profile?.deep && full.profile.deep.evolution.blocks.length >= 2 && (
+          <Section section={sectionOf("development", "blocks")}>
+            <EvolutionTiles d={full.profile.deep} />
           </Section>
         )}
         <Section section={sectionOf("development", "ziele")}>

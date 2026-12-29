@@ -55,14 +55,12 @@ button.liga-row:hover,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.liga-name .ar-wdl {
-  max-width: 180px;
-}
 .liga-event.me .liga-name > :first-child {
   font-weight: 650;
 }
 .liga-value {
-  font-size: 18px;
+  font-family: var(--font-display);
+  font-size: 24px;
   font-weight: 700;
 }
 .liga-row.me .liga-value {
@@ -112,7 +110,8 @@ button.liga-row:hover,
 .liga-duel-score {
   display: flex;
   gap: 8px;
-  font-size: 20px;
+  font-family: var(--font-display);
+  font-size: 26px;
   font-weight: 700;
 }
 .liga-duel-score .lead {
@@ -130,7 +129,7 @@ button.liga-row:hover,
 .liga-side {
   display: flex;
   flex-direction: column;
-  gap: var(--gap, 16px);
+  gap: var(--seam, 16px);
   min-width: 0;
 }
 .liga-goals {
@@ -224,7 +223,7 @@ button.liga-row:hover,
 
 /* ---------- Liga 2.0: the race, honours, duels and the rules ---------- */
 
-/* A table row is a lane: the fill is as long as the player's share of the leader's points. */
+/* Under every row runs a lane as long as the player's share of the leader's points. */
 .liga-row {
   position: relative;
   grid-template-columns: 22px auto minmax(0, 1fr) auto auto;
@@ -235,11 +234,9 @@ button.liga-row:hover,
 }
 .liga-lane {
   position: absolute;
-  inset: 0 auto 0 0;
-  min-width: 4px;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 8%, transparent), color-mix(in srgb, var(--tone) 30%, transparent));
-  box-shadow: inset -3px 0 0 var(--tone);
+  inset: auto auto 0 0;
+  height: 4px;
+  background: var(--tone);
   transform-origin: left;
   animation: liga-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -332,7 +329,8 @@ button.liga-row:hover,
   align-items: flex-end;
   justify-content: center;
   gap: 10px;
-  margin: 26px 0 0;
+  flex: 0 1 420px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -368,7 +366,7 @@ button.liga-row:hover,
   gap: 2px;
   width: 100%;
   height: 58px;
-  border-radius: 14px 14px 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
   background: var(--surface-2);
   font-size: 15px;
   transform-origin: bottom;
@@ -385,8 +383,9 @@ button.liga-row:hover,
   animation-delay: 0.12s;
 }
 .liga-step-rank {
-  font-size: 24px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
   line-height: 1;
 }
 .liga-step.me .liga-step-name {
@@ -417,8 +416,9 @@ button.liga-row:hover,
 }
 .liga-rule-big {
   color: var(--accent);
-  font-size: 34px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 700;
   line-height: 1.1;
 }
 
@@ -437,7 +437,7 @@ button.liga-row:hover,
   gap: 10px;
   padding: 8px 14px 8px 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: inherit;
   font: inherit;
@@ -455,7 +455,7 @@ button.liga-row:hover,
 /* A duel with every friend. */
 .liga-duels {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -481,6 +481,10 @@ button.liga-row:hover,
 }
 .liga-duel-card.rival {
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* Four cards in a row leave no room for the number of games under each name. */
+.liga-duel-card .liga-name .faint {
+  display: none;
 }
 .liga-duel-card .lg-kicker svg {
   width: 14px;
@@ -532,8 +536,8 @@ button.liga-row:hover,
   opacity: 0.5;
 }
 .liga-mine {
-  max-height: 420px;
-  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
 }
 
 /* The week day by day. */
@@ -607,6 +611,16 @@ button.liga-row:hover,
     display: none;
   }
 }
+@media (max-width: 760px) {
+  .liga-hero .lg-hero-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .liga-hero .lg-hero-text,
+  .liga-stage {
+    flex-basis: auto;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .liga-lane,
   .liga-crown,
@@ -650,7 +664,7 @@ button.liga-row:hover,
   align-items: center;
   text-align: left;
   gap: 14px;
-  border-left: 3px solid var(--loss);
+  box-shadow: inset 0 0 0 1px var(--loss);
 }
 .liga-passed .liga-name {
   flex: 1;
@@ -668,7 +682,7 @@ button.liga-row:hover,
 /* The league notice can hold a long name: it wraps instead of pushing its buttons off screen. */
 .update-notice.liga-notice {
   width: max-content;
-  border-radius: 20px;
+  border-radius: var(--radius-sm);
 }
 .liga-notice .update-notice-text {
   min-width: 0;

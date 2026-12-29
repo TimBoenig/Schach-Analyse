@@ -481,11 +481,14 @@ function linePick(name: string, them: PlayerProfile, l: OpeningStat, my: Opening
   };
 }
 
+/** Points in a hundred a line has to be worth before it is named. */
+const MIN_PICK_VALUE = 5;
+
 function rank(picks: OpeningPick[]): OpeningPick[] {
-  // Only lines where the player scores below the usual level even after
+  // Only lines where the player scores clearly below the usual level even after
   // shrinking: a line they handle as well as any other is no line to steer into.
   return picks
-    .filter((p) => p.games >= MIN_LINE_GAMES && p.value > 0)
+    .filter((p) => p.games >= MIN_LINE_GAMES && p.value >= MIN_PICK_VALUE)
     .sort((a, b) => b.value - a.value || b.games - a.games)
     .slice(0, MAX_PICKS);
 }
@@ -493,7 +496,7 @@ function rank(picks: OpeningPick[]): OpeningPick[] {
 function openingTip(side: "white" | "black", picks: OpeningPick[]): ScoutTip | null {
   // Only a line where the player clearly underperforms the usual level (beyond
   // chance, and the best of several lines is picked, hence two-sided 95 %) is worth steering into.
-  const best = picks.find((p) => p.value >= 5 && scoreDeviation({ games: p.games, score_pct: p.their_score_pct }, p.usual_pct, Z95) < 0);
+  const best = picks.find((p) => scoreDeviation({ games: p.games, score_pct: p.their_score_pct }, p.usual_pct, Z95) < 0);
   if (!best) return null;
   return {
     key: `opening_${side}`,

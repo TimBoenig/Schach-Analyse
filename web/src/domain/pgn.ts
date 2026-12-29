@@ -603,7 +603,8 @@ function toGameAnalysis(game: RawGame): GameAnalysis {
     white: headers.White ?? "?",
     black: headers.Black ?? "?",
     event: headers.Event ?? "?",
-    date: headers.Date ?? "?",
+    // Without a known Date tag the start in UTC names the day.
+    date: (headers.Date?.startsWith("?") ? headers.UTCDate : null) ?? headers.Date ?? "?",
     result: headers.Result ?? "*",
     headers,
     white_elo: h("WhiteElo"),
