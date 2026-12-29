@@ -25,6 +25,18 @@ jobs:
           gradle-version: '8.14.3'
       - run: gradle --no-daemon lintRelease assembleRelease
         working-directory: android
+      # Start the finished APK once: a build that crashes on launch must not be handed out.
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: bash android/start-test.sh
       # Unsigned on purpose: the repository is public, the signing key is not in it (android/README.md).
       # A draft release is only visible to people who can write to the repository.
       - name: Put the APK on the draft release "android"
