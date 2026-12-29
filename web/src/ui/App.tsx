@@ -362,7 +362,7 @@ export function App() {
           {overlay === "palette" && <CommandPalette onClose={() => setOverlay(null)} onShortcuts={() => setOverlay("keys")} />}
           {overlay === "keys" && <ShortcutHelp onClose={() => setOverlay(null)} />}
         </ErrorBoundary>
-        <ChatHost view={route.view} />
+        <ChatHost />
         <StageHost />
         <ErrorBoundary area={t("Der Hinweis")}>
           <SocialNote view={route.view} />

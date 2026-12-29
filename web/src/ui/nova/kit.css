@@ -121,15 +121,6 @@ textarea:focus {
   border-color: var(--border);
 }
 
-/* ---------- section heads ---------- */
-
-.section-head h2,
-.dash > .section-head h2 {
-  font-family: var(--font);
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
 
 /* ---------- Lucena in small ---------- */
 
@@ -160,10 +151,6 @@ textarea:focus {
   color: var(--text-2);
   box-shadow: inset 0 0 0 1px var(--border);
 }
-.guide-btn .orb-mini {
-  width: 18px;
-  height: 18px;
-}
 @media (max-width: 560px) {
   .guide-btn {
     width: 38px;
@@ -184,7 +171,7 @@ textarea:focus {
 .coach-bubble,
 .card .coach-bubble {
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   box-shadow: none;
 }
@@ -203,7 +190,7 @@ textarea:focus {
 .palette,
 .dialog,
 dialog {
-  border-radius: 18px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
@@ -220,7 +207,7 @@ dialog {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   columns: auto;
-  gap: 16px;
+  gap: var(--seam);
   align-items: stretch;
 }
 .settings-cols > .card {
@@ -257,8 +244,6 @@ dialog {
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .set-foot {
   margin-top: auto;
@@ -273,7 +258,7 @@ dialog {
 .settings-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--seam);
   min-width: 0;
 }
 .settings-stack > .card {

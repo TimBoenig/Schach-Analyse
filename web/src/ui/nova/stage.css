@@ -13,6 +13,11 @@ html.stage-open {
   z-index: 300;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Her show uses the app's own accent; only her orb keeps its colours. */
+  --ai: var(--cta);
+  --ai-a: var(--accent);
+  --ai-b: var(--accent);
+  --ai-soft: var(--accent-soft);
   background: var(--bg);
   color: var(--text);
   outline: none;
@@ -25,40 +30,12 @@ html.stage-open {
   }
 }
 
-/* Two slow lights in Lucena's colours and a fine dot grid behind her. */
+/* A fine dot grid behind her. */
 .stage-bg {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-}
-.stage-blob {
-  position: absolute;
-  width: 78vmax;
-  height: 78vmax;
-  border-radius: 50%;
-}
-.stage-blob.a {
-  left: -30vmax;
-  top: -38vmax;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--ai-a) 30%, transparent), transparent);
-  animation: stage-drift-a 22s ease-in-out infinite alternate;
-}
-.stage-blob.b {
-  right: -34vmax;
-  bottom: -44vmax;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--ai-b) 22%, transparent), transparent);
-  animation: stage-drift-b 26s ease-in-out infinite alternate;
-}
-@keyframes stage-drift-a {
-  to {
-    transform: translate(9vmax, 6vmax);
-  }
-}
-@keyframes stage-drift-b {
-  to {
-    transform: translate(-8vmax, -7vmax);
-  }
 }
 .stage-grid {
   position: absolute;
@@ -84,7 +61,7 @@ html.stage-open {
   gap: 9px;
   font-size: 14.5px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 .stage-brand img {
   width: 26px;
@@ -201,7 +178,7 @@ html.stage-open {
   margin-left: auto;
   padding: 7px 8px 7px 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text-2);
   font-size: 13px;
@@ -302,27 +279,22 @@ html.stage-open {
 }
 .stage-kicker {
   width: fit-content;
-  background: var(--ai);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
   animation: stage-rise 0.5s var(--ease) both;
 }
 .stage-say {
   margin: 0;
-  font-size: clamp(27px, 2.7vw, 40px);
+  font-family: var(--font-display);
+  font-size: clamp(32px, 3.4vw, 50px);
   font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.12;
+  line-height: 1.04;
   text-wrap: balance;
 }
 .stage-center .stage-say {
   max-width: 20ch;
-  font-size: clamp(32px, 3.6vw, 52px);
+  font-size: clamp(38px, 4.6vw, 66px);
 }
 .typed-rest {
   opacity: 0;
@@ -403,7 +375,7 @@ html.stage-open {
   gap: 7px;
   padding: 10px 14px 10px 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-2);
   font-size: 14px;
@@ -427,21 +399,15 @@ html.stage-open {
 .stage-actions .btn {
   min-height: 48px;
   padding: 0 22px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   font-size: 15px;
 }
 .stage-actions .btn.primary {
-  background: var(--ai);
-  box-shadow: 0 12px 30px -12px color-mix(in srgb, var(--ai-a) 70%, transparent);
-  color: #ffffff;
-}
-.stage-actions .btn.primary:hover:not(:disabled) {
-  background: var(--ai);
-  filter: brightness(1.08);
+  background: var(--cta);
+  color: var(--accent-text);
 }
 .stage-actions .btn.primary:disabled {
   opacity: 0.45;
-  box-shadow: none;
 }
 .stage-actions .btn.primary svg {
   width: 17px;
@@ -462,7 +428,7 @@ html.stage-open {
 
 .stage-panel {
   padding: 20px 22px;
-  border-radius: 20px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
   text-align: left;
@@ -472,7 +438,7 @@ html.stage-open {
    every few seconds while the import or the engine runs. */
 .stage-thought {
   padding: 16px 20px;
-  border-radius: 18px;
+  border-radius: var(--radius-sm);
   background: var(--ai-soft);
   text-align: left;
 }
@@ -530,7 +496,7 @@ html.stage-open {
   display: grid;
   gap: 14px;
   padding: 20px 22px;
-  border-radius: 20px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow:
     inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent),
@@ -594,7 +560,7 @@ html.stage-open {
   width: 100%;
   padding: 16px 18px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--text);
@@ -618,7 +584,7 @@ html.stage-open {
   width: 42px;
   height: 42px;
   flex-shrink: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--accent);
   font-size: 17px;
@@ -659,7 +625,7 @@ html.stage-open {
   min-height: 56px;
   padding: 0 20px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   box-shadow: inset 0 0 0 1px var(--border-strong);
   color: var(--text);
@@ -727,7 +693,7 @@ html.stage-open {
   flex-direction: column;
   gap: 2px;
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
   text-align: left;
@@ -735,7 +701,7 @@ html.stage-open {
 .stage-stat b {
   font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.01em;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
@@ -813,7 +779,7 @@ html.stage-open {
   flex-direction: column;
   gap: 10px;
   padding: 22px;
-  border-radius: 22px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   box-shadow:
     inset 0 0 0 1px var(--border),
@@ -844,7 +810,7 @@ html.stage-open {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   animation: illus-in 0.6s var(--ease) both;
 }
@@ -1013,7 +979,7 @@ html.stage-open {
   grid-template-columns: repeat(4, 1fr);
   width: 176px;
   height: 176px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .illus-board i {
@@ -1058,7 +1024,7 @@ html.stage-open {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   animation: illus-in 0.6s var(--ease) both;
 }
@@ -1109,7 +1075,7 @@ html.stage-open {
   gap: 12px;
   height: 42px;
   padding: 0 14px;
-  border-radius: 13px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .illus-rank-row:nth-child(1) {
@@ -1316,7 +1282,7 @@ html.stage-open {
 .stage-chip {
   padding: 8px 14px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--ai-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-a) 50%, transparent);
   color: var(--text);
@@ -1354,7 +1320,7 @@ html.stage-open {
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
 }

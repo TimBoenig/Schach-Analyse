@@ -53,9 +53,12 @@
   --glow-a: transparent;
   --glow-b: transparent;
   --sheen: transparent;
-  --radius: 20px;
-  --radius-sm: 12px;
-  --radius-xs: 8px;
+  /* Panels are laid edge to edge like squares on a board (--seam between
+     them), so their corners stay tight; controls are a little rounder. */
+  --radius: 4px;
+  --radius-sm: 8px;
+  --radius-xs: 5px;
+  --seam: 4px;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --ring: 0 0 0 1px var(--border);
   --shadow: 0 0 0 1px var(--border);
@@ -64,7 +67,7 @@
   --eval-light: #ededea;
   --eval-dark: #2b2b2b;
   --sq-last: rgba(198, 242, 78, 0.5);
-  --font-display: var(--font);
+  --font-display: "Archivo Display", "Arial Narrow", var(--font);
   --gutter: 36px;
   --side-w: 76px;
   --nav-h: 68px;
@@ -201,6 +204,16 @@ h4,
 .coach-title {
   font-family: var(--font);
   letter-spacing: -0.02em;
+}
+/* The narrow display cut carries titles and figures: long German words and
+   five-digit numbers fit without shrinking. Card titles stay in the text face. */
+h1,
+h2,
+.ph-title,
+.stat-value,
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.005em;
 }
 :focus-visible {
   outline: 2px solid var(--accent);

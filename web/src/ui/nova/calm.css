@@ -84,13 +84,12 @@ h2,
 
 .hm-title,
 .mv-title,
-.home-greeting > span:first-child,
 .page-head h1,
 .pf-hero h2,
 .sec-head h2,
 .section-head h2 {
-  font-weight: 620;
-  letter-spacing: -0.022em;
+  font-weight: 700;
+  letter-spacing: -0.005em;
 }
 
 /* Win/loss chips of the form row: a quiet letter, the tone in the text. */

@@ -23,7 +23,7 @@
   min-width: 214px;
   max-width: min(300px, calc(100vw - 24px));
   padding: 6px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
 }
@@ -252,7 +252,7 @@
 .rp-grade.tiny {
   width: 46px;
   height: 46px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   flex: none;
 }
 .rp-grade.tiny strong {
@@ -331,7 +331,7 @@
 .pr-sum-top .rp-grade {
   width: 58px;
   height: 58px;
-  border-radius: 15px;
+  border-radius: var(--radius-sm);
 }
 .pr-sum-top .rp-grade strong {
   font-size: 22px;
@@ -495,7 +495,7 @@
   min-width: 0;
   padding: 11px 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--tone) 8%, var(--surface-2));
   color: var(--text);
   font: inherit;
@@ -655,7 +655,7 @@
 .ph-stack {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--seam);
 }
 .phone-home .ph-stack > .card,
 .phone-home .fold-body .card {
@@ -693,7 +693,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 10px 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .ph-today-text {
@@ -739,10 +739,10 @@
   gap: 8px;
 }
 .ph-rating-num strong {
-  font-size: 34px;
-  font-weight: 750;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
 }
 .ph-ribbon {
   display: flex;
@@ -1014,26 +1014,6 @@
   }
 }
 
-/* ---------- info marks instead of explanation texts (phone) ---------- */
-
-@media (max-width: 640px) {
-  /* Lucena's button: orb and a word, easy to hit. */
-  .guide-btn {
-    width: auto;
-    gap: 6px;
-    padding: 0 11px 0 8px;
-    border-radius: 999px;
-    background: var(--ai-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-a) 45%, transparent);
-    color: var(--text);
-  }
-  .guide-btn-text {
-    display: inline;
-    font-size: 12.5px;
-    font-weight: 650;
-  }
-}
-
 /* ---------- game page, second pass: the board is the page ---------- */
 .pc-lupe {
   width: 100%;
@@ -1055,7 +1035,7 @@
   min-height: 44px;
   padding: 6px 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--tone, var(--text-3)) 10%, var(--surface));
   color: var(--text);
   font: inherit;

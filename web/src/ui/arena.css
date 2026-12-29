@@ -151,7 +151,7 @@ html.motion .card:not([data-in]) .ring svg {
 }
 .lg-hero-place .unit {
   font-size: 0.5em;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--text-2);
 }
 
@@ -332,7 +332,7 @@ html.motion .card:not([data-in]) .ring svg {
 .ar-stat-value {
   font-weight: 750;
   line-height: 1.1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.01em;
 }
 .ar-stat-row {
   display: grid;
@@ -426,7 +426,7 @@ button.ar-stat:hover {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .league-teaser-icon svg {
@@ -469,7 +469,7 @@ button.ar-stat:hover {
   align-content: start;
   gap: 10px;
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .finder-auto {
@@ -485,7 +485,7 @@ button.ar-stat:hover {
   align-content: center;
   gap: 8px;
   padding: 18px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   transition:
     background 0.3s,
@@ -506,7 +506,7 @@ button.ar-stat:hover {
   font-size: 44px;
   font-weight: 750;
   line-height: 1;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.01em;
 }
 .finder-score .lg-slider-delta {
   letter-spacing: 0;
@@ -629,7 +629,7 @@ html.motion .game-list .game-item {
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;

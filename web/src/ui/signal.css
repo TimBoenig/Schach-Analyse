@@ -57,25 +57,6 @@
   font-size: 13px;
 }
 
-/* ---------- start page greeting ---------- */
-
-.home-greeting > span:first-child {
-  font-family: var(--font);
-  font-size: 26px;
-  line-height: 1.15;
-  background: none;
-  color: var(--text);
-  padding: 0;
-}
-.home-greeting {
-  gap: 2px;
-}
-@media (max-width: 760px) {
-  .home-greeting > span:first-child {
-    font-size: 22px;
-  }
-}
-
 /* ---------- type: smaller, denser ---------- */
 
 .lg-hero {
@@ -87,7 +68,7 @@
 .lg-hero-title {
   font-size: clamp(22px, 2.3vw, 32px);
   line-height: 1.08;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.01em;
   margin: 6px 0 6px;
 }
 .lg-hero-sub {
@@ -100,11 +81,11 @@
 }
 .lg-hero-me {
   padding: 8px 16px 8px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
 }
 .ar-stat {
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
 .ar-stat-value {
   font-size: 23px;
@@ -237,12 +218,6 @@
   color: var(--text-3);
 }
 
-.players-section .section-head h2,
-.dash > .section-head h2 {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
 
 /* ---------- phones: smaller, tighter, less to read ---------- */
 
@@ -250,7 +225,7 @@
   .card,
   .card.tile {
     padding: 14px;
-    border-radius: 14px;
+    border-radius: var(--radius-sm);
   }
   .lg-hero {
     padding: 16px 14px 14px;
