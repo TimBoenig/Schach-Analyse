@@ -21,7 +21,6 @@
 .ph-eyebrow,
 .mv-ph-head,
 .tp-th,
-.month-head,
 .ex-cat,
 .explorer-label,
 .rp-grade-label,
@@ -75,16 +74,6 @@
 }
 
 /* ---------- shapes ---------- */
-
-.link-chip {
-  border-radius: var(--radius-sm);
-}
-.card {
-  box-shadow: none;
-}
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
 h1,
 h2,
 .card h3 {
@@ -95,20 +84,15 @@ h2,
 
 .hm-title,
 .mv-title,
-.home-greeting > span:first-child,
 .page-head h1,
 .pf-hero h2,
 .sec-head h2,
 .section-head h2 {
-  font-weight: 620;
-  letter-spacing: -0.022em;
+  font-weight: 700;
+  letter-spacing: -0.005em;
 }
 
 /* Win/loss chips of the form row: a quiet letter, the tone in the text. */
-.form-chip,
-.hm-form-chip {
-  box-shadow: none;
-}
 
 /* New version notice (UpdateNotice.tsx): above the phone tab bar, out of the way on large screens. */
 .update-notice {

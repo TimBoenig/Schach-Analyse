@@ -151,7 +151,7 @@ html.motion .card:not([data-in]) .ring svg {
 }
 .lg-hero-place .unit {
   font-size: 0.5em;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--text-2);
 }
 
@@ -324,18 +324,15 @@ html.motion .card:not([data-in]) .ring svg {
 .ar-stat {
   display: grid;
   gap: 2px;
-  padding: 14px 16px;
-  border-radius: 16px;
   background: var(--surface-2);
 }
 .ar-stat .kpi-label {
   margin: 0;
 }
 .ar-stat-value {
-  font-size: 28px;
   font-weight: 750;
   line-height: 1.1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.01em;
 }
 .ar-stat-row {
   display: grid;
@@ -358,32 +355,6 @@ button.ar-stat:hover {
 }
 
 /* The sentence a what-if or a picked marker answers with. */
-.ar-answer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding: 13px 16px;
-  border-radius: 16px;
-  font-size: 15px;
-  background: var(--surface-2);
-}
-.ar-answer.on {
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-  animation: lg-rise 0.3s var(--ease) both;
-}
-.ar-answer .pos {
-  color: var(--win);
-}
-.ar-answer .neg {
-  color: var(--loss);
-}
-.ar-answer p {
-  margin: 0;
-  flex: 1 1 280px;
-}
 
 .ar-block {
   display: grid;
@@ -412,8 +383,7 @@ button.ar-stat:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ar-ribbon-tile,
-  .ar-answer.on {
+  .ar-ribbon-tile {
     animation: none !important;
   }
   .ar-meter-fill,
@@ -423,30 +393,6 @@ button.ar-stat:hover {
 }
 
 /* ---------- 3. pages: start ---------- */
-
-.card.lg-hero.home-hero {
-  display: block;
-  padding: 26px 26px 22px;
-}
-.home-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.home-kicker .coach-avatar {
-  flex-shrink: 0;
-}
-.home-today {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 12px;
-  margin-top: 18px;
-  align-items: stretch;
-}
-.home-today .today-strip {
-  margin-top: 0;
-  border-radius: 16px;
-}
 .journey .lg-track {
   margin-top: 4px;
 }
@@ -462,13 +408,6 @@ button.ar-stat:hover {
   padding: 0;
   font-size: 17px;
   line-height: 1;
-}
-.form-card {
-  display: grid;
-  gap: 14px;
-}
-.form-card .tile-head {
-  margin-bottom: 0;
 }
 .league-teaser .lg-track {
   margin-top: 26px;
@@ -487,7 +426,7 @@ button.ar-stat:hover {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .league-teaser-icon svg {
@@ -504,15 +443,6 @@ button.ar-stat:hover {
 }
 .league-teaser-text p {
   margin-top: 4px;
-}
-
-@media (max-width: 900px) {
-  .home-today {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .card.lg-hero.home-hero {
-    padding: 22px 16px 18px;
-  }
 }
 
 /* ---------- pages: profile ---------- */
@@ -539,7 +469,7 @@ button.ar-stat:hover {
   align-content: start;
   gap: 10px;
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .finder-auto {
@@ -555,7 +485,7 @@ button.ar-stat:hover {
   align-content: center;
   gap: 8px;
   padding: 18px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   transition:
     background 0.3s,
@@ -576,7 +506,7 @@ button.ar-stat:hover {
   font-size: 44px;
   font-weight: 750;
   line-height: 1;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.01em;
 }
 .finder-score .lg-slider-delta {
   letter-spacing: 0;
@@ -594,39 +524,12 @@ button.ar-stat:hover {
   height: 14px;
 }
 
-.cost-rows {
-  display: grid;
-  gap: 10px;
-}
-.cost-row {
-  display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 62px 96px;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
-}
-.cost-row strong {
-  font-size: 18px;
-  letter-spacing: -0.02em;
-  text-align: right;
-}
-.lg-hero .tally-share {
-  margin: 0 0 14px;
-}
-
 @media (max-width: 900px) {
   .finder-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .player-card .lg-track {
     margin: 0 34px;
-  }
-  .cost-row {
-    grid-template-columns: 96px minmax(0, 1fr) 54px;
-  }
-  .cost-row .faint {
-    grid-column: 2 / -1;
-    margin-top: -8px;
   }
 }
 
@@ -641,20 +544,10 @@ button.ar-stat:hover {
 }
 
 /* ---------- games ---------- */
-
-.games-hero .ar-ribbon {
-  margin: 4px 0 16px;
-}
 .game-item .right:has(.game-spark) {
   flex-direction: row;
   align-items: center;
   gap: 14px;
-}
-.game-item .acc-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
 }
 .game-spark {
   flex: none;
@@ -716,14 +609,6 @@ html.motion .game-list .game-item {
 
 /* ---------- training ---------- */
 /* Long labels under the dots: keep the outermost ones inside the card. */
-.track-wide {
-  margin: 0 72px;
-}
-@media (max-width: 720px) {
-  .track-wide {
-    margin: 0 58px;
-  }
-}
 
 /* A marker is a full-width row shifted along the track, so its box reaches past
    the card on the right. Clipping at the card keeps the page from scrolling sideways. */
@@ -744,7 +629,7 @@ html.motion .game-list .game-item {
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -768,9 +653,6 @@ button.ar-row:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.track-wide:has(.ar-rows) {
-  margin: 0;
 }
 .player-card .ar-rows {
   margin: 0 0 12px;
@@ -807,24 +689,8 @@ button.ar-row:hover {
 
 /* ---------- legal links: reachable from every page (Impressum, § 5 DDG) ---------- */
 
-.nav-legal {
-  display: block;
-  text-align: center;
-  padding: 2px 0 0;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-3);
-  text-decoration: none;
-}
-
-.nav-legal:hover,
-.nav-legal:focus-visible {
-  color: var(--text);
-}
-
 .page-legal {
   display: none;
-  text-align: center;
   padding: 28px 0 0;
 }
 
@@ -870,15 +736,6 @@ button.ar-row:hover {
   z-index: -1;
   pointer-events: none;
 }
-.home-hello {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-.home-kicker .coach-avatar {
-  margin: -8px 0 -8px -6px;
-}
 
 /* ---------- league: movement and next goal ---------- */
 
@@ -890,13 +747,5 @@ button.ar-row:hover {
   to {
     opacity: 1;
     transform: scale(1);
-  }
-}
-@keyframes lg-glow {
-  0% {
-    box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
-  }
-  100% {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 0 14px transparent;
   }
 }

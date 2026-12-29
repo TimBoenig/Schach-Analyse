@@ -1,6 +1,7 @@
 // Lucena explains one page, fullscreen: what it shows, how to read it and
 // what to do with it. It opens by itself on the first visit and again from
 // the "Erklären" button in the page header.
+import { IconInfo } from "../icons";
 import { useContext, useEffect, useState } from "preact/hooks";
 
 import { IconChevron } from "../icons";
@@ -96,7 +97,7 @@ export function usePageGuide(id: GuideId, ready: boolean): void {
 export function GuideButton({ id }: { id: GuideId }) {
   return (
     <button class="btn ghost guide-btn" onClick={() => openStage({ kind: "page", subject: id })} title={t("Lucena erklärt dir diese Seite")}>
-      <span class="orb-mini" aria-hidden="true" />
+      <IconInfo />
       <span class="guide-btn-text">{t("Erklären")}</span>
     </button>
   );

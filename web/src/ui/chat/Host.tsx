@@ -1,21 +1,16 @@
-// Lucena's chat in the shell: the floating button on phones (tablets and
-// desktops have her button in the rail) and the chat itself once it is open.
+// Lucena's chat in the shell. Her button sits in the navigation (Shell.tsx)
+// and, on phones, in the page header (Layout.tsx).
 import type { ComponentType } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { recoverFromChunkError } from "../../app/chunkReload";
-import { t } from "../../i18n";
 import { ErrorBoundary } from "../ErrorBoundary";
-import type { Route } from "../router";
 import { setChatOpen, subscribeChat } from "./store";
 
 type ChatView = ComponentType<{ onClose: () => void }>;
 let chatView: ChatView | null = null;
 
-/** Pages where the floating button would sit on a board or on a page's own bottom bar. */
-const FAB_VIEWS: readonly Route["view"][] = ["home", "games", "profile", "development", "insights", "openings", "moves", "players", "trophies"];
-
-export function ChatHost({ view }: { view: Route["view"] }) {
+export function ChatHost() {
   const [open, setOpen] = useState(false);
   const [View, setView] = useState<ChatView | null>(() => chatView);
   useEffect(() => subscribeChat(setOpen), []);
@@ -37,11 +32,6 @@ export function ChatHost({ view }: { view: Route["view"] }) {
       alive = false;
     };
   }, [open, View]);
-  if (!open)
-    return FAB_VIEWS.includes(view) ? (
-      <button class="chat-fab" onClick={() => setChatOpen(true)} aria-label={t("Lucena fragen")} title={t("Lucena fragen")}>
-        <span class="orb-mini big" aria-hidden="true" />
-      </button>
-    ) : null;
+  if (!open) return null;
   return <ErrorBoundary area="Lucena">{View && <View onClose={() => setChatOpen(false)} />}</ErrorBoundary>;
 }

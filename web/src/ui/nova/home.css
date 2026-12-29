@@ -11,17 +11,6 @@
   flex-direction: column;
   gap: 2px;
 }
-.home-greeting > span:first-child {
-  font-size: 30px;
-  font-weight: 650;
-  letter-spacing: -0.035em;
-}
-.home-date {
-  color: var(--text-3);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
 .home-head .ph-tools.narrow .segmented {
   width: 100%;
 }
@@ -46,8 +35,6 @@
   max-width: 24ch;
   margin: 2px 0 0;
   font-size: clamp(26px, 2.7vw, 40px);
-  font-weight: 650;
-  letter-spacing: -0.04em;
   line-height: 1.08;
   text-wrap: balance;
 }
@@ -70,7 +57,7 @@
   gap: 14px 18px;
   margin-top: auto;
   padding: 18px 20px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--cta);
   color: var(--accent-text);
 }
@@ -181,9 +168,9 @@
   gap: 8px 10px;
 }
 .hm-rating-num > strong {
-  font-size: clamp(48px, 4.6vw, 68px);
-  font-weight: 650;
-  letter-spacing: -0.05em;
+  font-size: clamp(56px, 5.4vw, 80px);
+  font-family: var(--font-display);
+  font-weight: 700;
   line-height: 0.95;
 }
 .hm-rating-top:hover .hm-rating-num > strong {
@@ -544,11 +531,6 @@
 }
 .cal .cal-day.l3 {
   background: color-mix(in srgb, var(--accent) 58%, var(--surface-2));
-  color: var(--text);
-}
-.cal .cal-day.l4 {
-  background: color-mix(in srgb, var(--accent) 80%, var(--surface-2));
-  color: var(--text);
 }
 .cal .cal-day.today {
   outline: 1.5px solid var(--text-2);
@@ -648,7 +630,7 @@
 .hm-welcome-card h1 {
   margin: 6px 0 0;
   font-size: 30px;
-  letter-spacing: -0.035em;
+  
 }
 .hm-welcome-lead {
   max-width: 44ch;
@@ -729,9 +711,6 @@
   }
 }
 @media (max-width: 640px) {
-  .home-greeting > span:first-child {
-    font-size: 22px;
-  }
   .hm-hero,
   .hm-rating {
     padding: 18px 16px;
