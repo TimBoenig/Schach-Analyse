@@ -123,16 +123,6 @@
   mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
 }
 
-@media (max-width: 560px) {
-  .area-tabs-row button,
-  .area-tabs-row button:first-child {
-    padding: 8px 14px;
-    font-size: 14px;
-    white-space: nowrap;
-  }
-
-}
-
 /* Filters fold into one line that says what is shown (useProfile.FilterBar). */
 .filter-fold {
   border-radius: 20px;
@@ -207,22 +197,17 @@
 /* The rating journey as one bar (home/Journey.tsx, phones). */
 .journey-bar {
   display: grid;
-  gap: 10px;
-  margin: 14px 0 4px;
 }
 
 .journey-bar-track {
   position: relative;
-  height: 10px;
   border-radius: 999px;
-  background: var(--surface-3);
 }
 
 .journey-bar-fill {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 999px;
-  background: var(--text);
 }
 
 .journey-bar-me,
@@ -234,34 +219,10 @@
   border-radius: 50%;
 }
 
-.journey-bar-me {
-  width: 20px;
-  height: 20px;
-  background: var(--text);
-  box-shadow: 0 0 0 4px var(--surface-2);
-}
-
-.journey-bar-peak {
-  width: 8px;
-  height: 8px;
-  background: var(--inaccuracy, #f0b54a);
-  box-shadow: 0 0 0 2px var(--surface-2);
-}
-
-.journey-bar-goal {
-  width: 14px;
-  height: 14px;
-  /* The goal sits on the bar's end: keep the dot inside the track. */
-  margin-left: -7px;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 3px var(--best, #5fbf6a);
-}
-
 .journey-bar-labels {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
   color: var(--text-2);
 }
 
@@ -275,18 +236,6 @@
 
 @media (max-width: 560px) {
   /* Recent games: result, opponent and accuracy on one line each, nothing cut. */
-  .recent-row {
-    grid-template-columns: 82px minmax(0, 1fr) auto;
-    gap: 10px;
-    min-height: 56px;
-    padding: 8px 2px;
-  }
-  .recent-row .pill {
-    justify-self: stretch;
-    padding-left: 0;
-    padding-right: 0;
-    text-align: center;
-  }
   .recent-acc {
     grid-column: auto;
     display: grid;
@@ -294,25 +243,12 @@
     text-align: right;
     line-height: 1.35;
   }
-  .recent-sep {
-    display: none;
-  }
 }
 
 /* ---------- games list ---------- */
 
 .game-item .players.versus {
   gap: 8px;
-}
-
-.game-item .players.versus .versus-name {
-  font-size: 15.5px;
-}
-
-.game-item .players.versus .versus-elo {
-  flex: none;
-  font-weight: 500;
-  overflow: visible;
 }
 
 @media (max-width: 560px) {
@@ -327,27 +263,6 @@
     flex: none;
   }
   /* Search first, then the quick filter; the selects pair up below. */
-  .games-filters > input[type="search"] {
-    order: -2;
-  }
-  .games-filters > .segmented {
-    order: -1;
-  }
-  .games-filters > select:last-of-type:nth-of-type(odd) {
-    grid-column: auto;
-  }
-  .games-filters > .check-chip {
-    justify-content: center;
-    min-height: 38px;
-  }
-  .games-filters > .check-chip input {
-    width: 18px;
-    height: 18px;
-  }
-  .recent-row .pill {
-    display: flex;
-    justify-content: center;
-  }
 }
 
 /* ---------- charts ---------- */
@@ -379,13 +294,7 @@
 @media (max-width: 560px) {
   /* Result tiles in even rows of seven instead of a ragged wrap. */
   .ar-ribbon {
-    display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .ar-ribbon-tile {
-    width: auto;
-    height: 36px;
   }
 
   /* Two selects side by side: the longest option still has to fit. */
@@ -414,9 +323,6 @@
   .segmented:not(.full):not(.stacked) button {
     flex: 0 0 auto;
     white-space: nowrap;
-  }
-  .segmented button {
-    min-height: 36px;
   }
   /* Two-way switches fill the row so both halves are easy to hit. */
   .color-switch,
@@ -462,25 +368,6 @@
   }
 
   /* Brilliant moves: the move and the opponent get the row, the date moves under them. */
-  .op-game.hl-move {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "badge move phase"
-      "badge date phase";
-    row-gap: 0;
-  }
-  .op-game.hl-move > :nth-child(1) {
-    grid-area: badge;
-  }
-  .op-game.hl-move > :nth-child(2) {
-    grid-area: move;
-  }
-  .op-game.hl-move > :nth-child(3) {
-    grid-area: date;
-  }
-  .op-game.hl-move > :nth-child(4) {
-    grid-area: phase;
-  }
 }
 
 /* ---------- finger-sized tap targets ---------- */
@@ -552,13 +439,6 @@
 
 /* ---------- the narrowest phones (Galaxy Fold, small Androids) ---------- */
 
-@media (max-width: 560px) {
-  /* The greeting scales with the screen, so search and settings stay beside it. */
-  .home-greeting > span:first-child {
-    font-size: clamp(30px, 11vw, 44px);
-  }
-}
-
 @media (max-width: 380px) {
   /* Games list: a slimmer accuracy box leaves the name and the meta line their room. */
   .game-item .meta {
@@ -569,14 +449,8 @@
     column-gap: 9px;
     padding-right: 10px;
   }
-  .game-item .acc-box {
-    padding: 8px 6px;
-  }
   .game-item .acc {
     font-size: 22px;
-  }
-  .game-item .acc-label {
-    font-size: 10.5px;
   }
   /* Start: the date may wrap and the greeting shrinks before the buttons drop a line. */
   .home-head .page-title .home-greeting {
@@ -596,15 +470,5 @@
     padding-left: 10px;
     padding-right: 6px;
     font-size: 12.5px;
-  }
-}
-
-@media (max-width: 560px) {
-  /* 3D objects and Lucena shrink with the page; the canvases just scale down. */
-  .home-hello {
-    gap: 8px;
-  }
-  .home-hello .model3d {
-    --model-size: 60px !important;
   }
 }

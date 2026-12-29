@@ -34,7 +34,6 @@ body {
 }
 .tnum,
 .stat-value,
-.kpi-value,
 .card h3 + .big,
 table {
   font-variant-numeric: tabular-nums;
@@ -59,7 +58,6 @@ p {
 .plan-num,
 .fact-list li::before,
 .benefit-list.done .benefit-tick,
-.rank-badge.gold,
 .cal .cal-day.l4,
 .cal-day.l4,
 .switch-pill input:checked,

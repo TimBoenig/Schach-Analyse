@@ -321,8 +321,6 @@
 }
 .ph-eyebrow {
   color: var(--text-3);
-  font-size: 13px;
-  font-weight: 550;
 }
 .ph-title {
   display: flex;

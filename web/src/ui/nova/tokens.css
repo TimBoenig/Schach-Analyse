@@ -184,7 +184,6 @@ html {
   background: var(--bg);
 }
 body {
-  font-size: 14.5px;
   line-height: 1.5;
   background: var(--bg);
   color: var(--text);
@@ -199,7 +198,6 @@ h2,
 h3,
 h4,
 .page-title,
-.home-hero h1,
 .coach-title {
   font-family: var(--font);
   letter-spacing: -0.02em;
@@ -225,9 +223,3 @@ a {
 }
 
 /* Lucena's gradient as text. */
-.ai-text {
-  background: var(--ai);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}

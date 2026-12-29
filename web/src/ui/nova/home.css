@@ -13,14 +13,6 @@
 }
 .home-greeting > span:first-child {
   font-size: 30px;
-  font-weight: 650;
-  letter-spacing: -0.035em;
-}
-.home-date {
-  color: var(--text-3);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0;
 }
 .home-head .ph-tools.narrow .segmented {
   width: 100%;
@@ -46,8 +38,6 @@
   max-width: 24ch;
   margin: 2px 0 0;
   font-size: clamp(26px, 2.7vw, 40px);
-  font-weight: 650;
-  letter-spacing: -0.04em;
   line-height: 1.08;
   text-wrap: balance;
 }
@@ -544,11 +534,6 @@
 }
 .cal .cal-day.l3 {
   background: color-mix(in srgb, var(--accent) 58%, var(--surface-2));
-  color: var(--text);
-}
-.cal .cal-day.l4 {
-  background: color-mix(in srgb, var(--accent) 80%, var(--surface-2));
-  color: var(--text);
 }
 .cal .cal-day.today {
   outline: 1.5px solid var(--text-2);

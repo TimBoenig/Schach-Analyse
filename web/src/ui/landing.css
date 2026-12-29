@@ -136,9 +136,6 @@
   flex: none;
 }
 @media (max-width: 760px) {
-  .ld-nav {
-    display: none;
-  }
   .ld-open {
     margin-left: auto;
   }
@@ -174,7 +171,6 @@
   z-index: 1;
 }
 .ld-hero h1 {
-  max-width: 12ch;
   font-size: clamp(42px, 6.4vw, 88px);
   font-weight: 660;
   line-height: 0.98;
@@ -183,22 +179,6 @@
 .ld-hero .ld-lead {
   margin-top: 24px;
   max-width: 46ch;
-}
-.ld-cta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 34px;
-}
-.ld-cta.btn.big {
-  min-height: 54px;
-  padding: 0 26px;
-  font-size: 16px;
-}
-.ld-ghost.btn.big {
-  min-height: 54px;
-  background: none;
-  font-size: 16px;
 }
 .ld-assure {
   display: flex;
@@ -220,11 +200,6 @@
   }
   .ld-hero::before {
     top: 30%;
-  }
-}
-@media (max-width: 520px) {
-  .ld-cta-row .btn {
-    flex: 1 1 100%;
   }
 }
 
@@ -272,18 +247,6 @@
   overflow: hidden;
   box-shadow: var(--shadow-lg);
   animation: sp-in 0.7s 0.15s var(--ease) both;
-}
-.ld-stage-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 32px;
-  color: var(--text-3);
-  font-size: 13px;
-}
-.ld-stage-foot .btn svg {
-  width: 15px;
-  height: 15px;
 }
 @keyframes ld-orb-in {
   from {
@@ -637,7 +600,6 @@
     grid-column: 2 / -1;
   }
 }
-
 
 /* ---------- one game or many ---------- */
 
@@ -1558,39 +1520,6 @@
   height: 16px;
   color: var(--win);
 }
-.ld-free {
-  display: grid;
-  grid-template-columns: auto repeat(4, minmax(0, 1fr));
-  align-items: center;
-  gap: 8px 26px;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 18px var(--ld-pad);
-  border-block: 1px solid var(--border);
-}
-.ld-free h2 {
-  font-size: 17px;
-  letter-spacing: -0.01em;
-}
-.ld-free ul {
-  display: contents;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ld-free li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-2);
-  font-size: 14.5px;
-}
-.ld-free li svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--win);
-}
 .ld-cmp-block h3 {
   margin: 0 0 12px;
   font-size: 17px;
@@ -1606,12 +1535,6 @@
   display: none;
 }
 @media (max-width: 760px) {
-  .ld-free {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .ld-free h2 {
-    grid-column: 1 / -1;
-  }
   .ld-reel-clips button {
     font-size: 11px;
   }
