@@ -1,0 +1,35 @@
+name: Android app
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: APK (unsigned)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - run: gradle --no-daemon lintRelease assembleRelease
+        working-directory: android
+      # Unsigned on purpose: the repository is public, the signing key is not in it (android/README.md).
+      # A draft release is only visible to people who can write to the repository.
+      - name: Put the APK on the draft release "android"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --draft --title "Android app (unsigned build)" --notes "Built by the Android app workflow, see android/README.md."
+          gh release upload android android/app/build/outputs/apk/release/app-release-unsigned.apk --clobber

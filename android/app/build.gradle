@@ -1,0 +1,27 @@
+plugins {
+    id "com.android.application" version "8.13.0"
+}
+
+android {
+    namespace "com.endgameking.app"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.endgameking.app"
+        minSdk 24
+        targetSdk 36
+        // Raise both for every APK that is handed out: Android only installs a higher versionCode over an old one.
+        versionCode 1
+        versionName "1.0"
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+        }
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+}

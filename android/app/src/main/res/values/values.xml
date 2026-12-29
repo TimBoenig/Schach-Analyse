@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#000000</color>
+    <string name="app_name" translatable="false">EndGameKing</string>
+    <!-- The app vouches for the site; the site vouches for the app in web/public/.well-known/assetlinks.json. -->
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://endgameking.com\"}}]</string>
+</resources>

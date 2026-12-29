@@ -30,6 +30,8 @@
   :root .engine-line,
   :root .social-links a,
   :root .crumb,
+  :root .fb-load > summary,
+  :root .eb-extras > summary,
   :root .pl-dock-text {
     min-height: 46px;
   }
@@ -40,8 +42,9 @@
     min-height: 46px;
   }
   :root .segmented button,
-  :root .card .segmented button {
-    min-height: 40px;
+  :root .card .segmented button,
+  :root .an-page.phone .move-strip button {
+    min-height: 46px;
   }
   :root .btn.small,
   :root .segmented button {
@@ -103,7 +106,11 @@
   :root .filter-fold-hint,
   :root .pl-elo,
   :root .pl-label,
-  :root .sk-head > span {
+  :root .sk-head > span,
+  :root .op-result,
+  :root .pl-avatar.sm,
+  :root .liga-medal,
+  :root .lg-fame-title {
     font-size: 12px;
   }
   :root .gl-sub-text,
@@ -122,6 +129,9 @@
   :root .tn-row-title small {
     font-size: 13px;
   }
+  :root .board .coord {
+    font-size: 11px;
+  }
   /* Axis labels inside charts are SVG text. */
   :root .card svg text {
     font-size: 12px;
@@ -138,6 +148,14 @@
 
 @media (max-width: 640px) {
   /* ---------- page header ---------- */
+  /* A long title breaks into two lines instead of pushing the icons under it. */
+  :root .ph-titles {
+    flex: 1 1 0;
+    min-width: min-content;
+  }
+  :root .ph-spacer {
+    display: none;
+  }
   /* Two or more text buttons do not fit beside the title: they get a row of their own, equally wide. */
   :root .ph-row:has(> .btn:not(.icon):not(.guide-btn):not(.small) ~ .btn:not(.icon):not(.guide-btn):not(.small)) > .btn:not(.icon):not(.guide-btn):not(.small) {
     order: 3;
@@ -154,7 +172,15 @@
     grid-column: 1 / -1;
   }
 
+  /* An empty left half still took its gap and pushed the main button of Lucena's shows off centre. */
+  :root .stage-foot > :empty {
+    display: none;
+  }
+
   /* ---------- stat tiles in pairs ---------- */
+  :root .pf-stats .stat:nth-child(odd) {
+    padding-right: 12px;
+  }
   /* Both tiles of the second row share one top line (the third used to sit higher than the fourth). */
   :root .pf-stats .stat:nth-child(n + 3) {
     padding-top: 14px;
