@@ -20,6 +20,7 @@ import type { BoardHint } from "../../../domain/eboard/support";
 import { t } from "../../../i18n";
 import { Toggle } from "../../AnalysisSettingsCard";
 import { Board } from "../../Board";
+import { IconChevron } from "../../icons";
 import { Foot } from "../../kit";
 import { PageHeader } from "../../Layout";
 import { navigate } from "../../router";
@@ -208,8 +209,11 @@ function Seg<T extends string>({ label, value, options, onChange }: { label: str
 function ExtrasCard({ prefs, onChange }: { prefs: FunPrefs; onChange: (p: FunPrefs) => void }) {
   const set = (patch: Partial<FunPrefs>) => onChange({ ...prefs, ...patch });
   return (
-    <div class="card eb-extras">
-      <h3>{t("Extras")}</h3>
+    <details class="card eb-extras">
+      <summary>
+        <h3>{t("Extras")}</h3>
+        <IconChevron />
+      </summary>
       <p class="muted small">{t("Gelten für beide Modi. Gegen den Computer nur mit verbundenem Brett.")}</p>
       <Seg
         label={t("Zugbewertung")}
@@ -260,7 +264,7 @@ function ExtrasCard({ prefs, onChange }: { prefs: FunPrefs; onChange: (p: FunPre
       <Toggle checked={prefs.lightShow} onChange={(lightShow) => set({ lightShow })} title={t("Lichtshow auf dem Brett")}>
         {t("Brillante Züge lassen eine Welle über das Brett laufen, Patzer flackern.")}
       </Toggle>
-    </div>
+    </details>
   );
 }
 
@@ -323,8 +327,7 @@ export function BoardPage() {
         <div class="eb-col">
           <ConnectCard />
           <div class="card eb-mode">
-            <span class="pl-kicker">{t("Gegen den Computer")}</span>
-            <h3>{t("Bots, Engine oder Lucena am echten Brett")}</h3>
+            <h3>{t("Gegen den Computer")}</h3>
             <p class="muted small">
               {eb.status === "on"
                 ? t("Der Computerzug blinkt auf dem Brett: Figur vom blinkenden Feld nehmen und auf das andere stellen. Deinen Zug liest das Brett selbst.")
@@ -359,8 +362,7 @@ export function BoardPage() {
             </div>
           )}
           <div class="card eb-mode eb-duel-setup">
-            <span class="pl-kicker">{t("Zwei Spieler")}</span>
-            <h3>{t("Gegeneinander am Brett")}</h3>
+            <h3>{t("Zwei Spieler")}</h3>
             <div class="eb-names">
               <label class="pl-field">
                 <span class="pl-label">{t("Weiß")}</span>
@@ -373,7 +375,7 @@ export function BoardPage() {
             </div>
             <TimeChips label={t("Bedenkzeit Weiß")} value={setup.tcWhite} onChange={(tcWhite) => setSetup({ ...setup, tcWhite })} />
             <TimeChips label={t("Bedenkzeit Schwarz")} value={setup.tcBlack} same onChange={(tcBlack) => setSetup({ ...setup, tcBlack })} />
-            <button class="btn primary big pl-start" onClick={start}>
+            <button class={`btn big pl-start${eb.status === "on" || !(eboardSupport().ble || eboardSupport().usb) ? " primary" : ""}`} onClick={start}>
               {eb.status === "on" ? t("Partie am Brett starten") : t("Partie am Bildschirm starten")}
             </button>
           </div>

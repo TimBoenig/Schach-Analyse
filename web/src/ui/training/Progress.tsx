@@ -12,6 +12,7 @@ import {
   DECK_GROUPS,
   type DeckGroup,
   deckGroups,
+  errorDeck,
   type Direction,
   LIBRARY_GROUPS,
   logTotals,
@@ -33,7 +34,7 @@ import { MiniBoard } from "../openings/MiniBoard";
 import { navigate } from "../router";
 import { Level, SplitBar, Stat } from "../viz/Bars";
 import { TrendChart, type TrendPoint } from "../viz/TrendChart";
-import { dayDate, dayShort, Ladder, pct, plural, type StartSession } from "./shared";
+import { dayDate, dayShort, Ladder, LEARNING_COLOR, pct, plural, type StartSession, weekdayShort } from "./shared";
 import { PuzzleProgressCards } from "./Puzzles";
 import type { TrainingState } from "./useTraining";
 import { t, tj, dec } from "../../i18n";
@@ -47,7 +48,7 @@ const OPENING_ROWS = 8;
 const MONTH_SHORT = [t("Jan"), t("Feb"), t("Mär"), t("Apr"), t("Mai"), t("Jun"), t("Jul"), t("Aug"), t("Sep"), t("Okt"), t("Nov"), t("Dez")];
 
 // Cards shown per group before "show all": a deck grows with every analysed game.
-const DECK_ROWS = 12;
+const DECK_ROWS = 6;
 const GROUP_LABEL: Record<DeckGroup, string> = { due: t("Fällig"), fresh: t("Neu"), learning: t("Im Aufbau"), mastered: t("Sitzt") };
 
 const comma = (v: number, digits = 1) => v.toFixed(digits).replace(".", dec());
@@ -69,7 +70,7 @@ function Summary({ t: tk }: { t: TrainingState }) {
         <SplitBar
           parts={[
             { key: "mastered", label: t("Sicher"), value: pool.mastered, color: "var(--win)" },
-            { key: "learning", label: t("Im Aufbau"), value: pool.learning, color: "var(--accent)" },
+            { key: "learning", label: t("Im Aufbau"), value: pool.learning, color: LEARNING_COLOR },
             { key: "fresh", label: t("Neu"), value: pool.fresh, color: "var(--surface-3)" },
           ]}
           height={8}
@@ -343,7 +344,7 @@ function AreasCard({ t: tk }: { t: TrainingState }) {
                 <SplitBar
                   parts={[
                     { key: "mastered", label: t("Sicher"), value: r.mastered, color: "var(--win)" },
-                    { key: "learning", label: t("Im Aufbau"), value: r.learning, color: "var(--accent)" },
+                    { key: "learning", label: t("Im Aufbau"), value: r.learning, color: LEARNING_COLOR },
                     { key: "fresh", label: t("Neu"), value: r.fresh, color: "var(--surface-3)" },
                   ]}
                   height={8}
@@ -378,6 +379,8 @@ function ErrorDeckSection({ t: tk, start }: { t: TrainingState; start: StartSess
   const total = DECK_GROUPS.reduce((n, g) => n + groups[g].length, 0);
   if (!total) return null;
   const cards = groups[group];
+  const { forecast } = errorDeck(tk.pool, tk.progress, tk.today);
+  const peak = Math.max(1, ...forecast.map((f) => f.n));
   const shown = all ? cards : cards.slice(0, DECK_ROWS);
   return (
     <section class="card span-12 tp-deck">
@@ -387,6 +390,15 @@ function ErrorDeckSection({ t: tk, start }: { t: TrainingState; start: StartSess
           <p class="card-sub">{t("Jede Stellung aus deinen Partien, in der du danebengegriffen hast. Tippe eine an, um sie zu üben.")}</p>
         </div>
       </header>
+      <div class="tn-deck-plan" role="img" aria-label={t("Wiederholungen der nächsten 7 Tage: {0}", { 0: forecast.map((f) => f.n).join(", ") })}>
+        {forecast.map((f, i) => (
+          <span key={f.date} class={`tn-deck-day${i === 0 ? " today" : ""}`}>
+            <b class="tnum">{f.n || ""}</b>
+            <i style={{ height: `${Math.max(f.n ? 8 : 2, (f.n / peak) * 48)}px` }} />
+            <small>{i === 0 ? t("heute") : weekdayShort(f.date)}</small>
+          </span>
+        ))}
+      </div>
       <div class="ar-choice" role="group" aria-label={t("Stand der Karten")}>
         {DECK_GROUPS.map((g) => (
           <button key={g} class={`chip${g === group ? " on" : ""}`} aria-pressed={g === group} onClick={() => (setPick(g), setAll(false))}>

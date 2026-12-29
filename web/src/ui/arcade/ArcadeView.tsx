@@ -19,7 +19,6 @@ import {
   medalOf,
   MEDALS,
   MIN_DECK,
-  ROUND_SECONDS,
   standings,
   withRound,
   withScore,
@@ -33,21 +32,12 @@ import { PageHeader } from "../Layout";
 import { navigate } from "../router";
 import { playSound } from "../play/sounds";
 import { loadPuzzles } from "../training/Puzzles";
+import { useFocusMode } from "../training/Session";
 import { loadFullProfile } from "../training/useTraining";
 import { GameArt } from "./art";
 import { GAME_VIEWS } from "./games";
-import { clock, type RoundResult, useRound } from "./round";
-
-// text: what the game is, on the cards. how: the rules in short, also shown above the board while playing.
-const INFO: Record<ArcadeGame, { name: string; text: string; how: string }> = {
-  storm: { name: t("Sturm"), text: t("Taktik im Eiltempo: Finde in jeder Stellung den besten Zug."), how: t("Zieh den besten Zug auf dem Brett, ein Zug reicht. Die ersten Aufgaben sind ganz leicht, jede weitere etwas schwerer. 3 Fehler beenden die Runde.") },
-  eval: { name: t("Wer steht besser?"), text: t("Stellungen aus deinen Partien: Schätze, wer besser steht."), how: t("Schau kurz aufs Material und die Drohungen, dann tippe Weiß, Ausgeglichen oder Schwarz. 3 Fehler beenden die Runde.") },
-  hanging: { name: t("Was hängt?"), text: t("Stellungen aus deinen Partien: Tippe die Figur, die sich gewinnen lässt."), how: t("Eine Figur der Seite, die nicht am Zug ist, ist ungedeckt oder zu schwach gedeckt. Tippe sie an. 3 Fehler beenden die Runde.") },
-  checks: { name: t("Schach-Zähler"), text: t("Der erste Schritt jedes Blunder-Checks: Zähle alle Schachgebote."), how: t("Zähle alle Züge der Seite am Zug, die Schach geben, auch Schlagzüge und Matt. Dann tippe die Zahl. 3 Fehler beenden die Runde.") },
-  squares: { name: t("Brettblick"), text: t("Tippe so viele genannte Felder wie möglich. Ohne Koordinaten am Rand."), how: t("Rechts steht ein Feld wie e4. Tippe es auf dem Brett an, die Ränder haben keine Buchstaben. Ein falscher Tipp kostet nur Zeit.") },
-  knight: { name: t("Springerjagd"), text: t("Jage den Springer Sprung für Sprung von Zielfeld zu Zielfeld."), how: t("Tippe ein Feld, auf das der Springer springen kann. So hüpft er Sprung für Sprung zum markierten Feld. Jedes erreichte Ziel gibt einen Punkt, ein falscher Tipp kostet nur Zeit.") },
-  colors: { name: t("Farbenblitz"), text: t("Hell oder dunkel? Sag die Farbe eines Feldes, ohne das Brett zu sehen."), how: t("Du siehst nur den Namen eines Feldes, zum Beispiel f5. Tippe Hell oder Dunkel. Tipp: a1 ist dunkel. 3 Fehler beenden die Runde.") },
-};
+import { ARCADE_INFO } from "./info";
+import { type RoundResult, useRound } from "./round";
 
 const MEDAL_CLS = ["", "bronze", "silver", "gold"] as const;
 const MEDAL_NAME = ["", t("Bronze"), t("Silber"), t("Gold")];
@@ -141,6 +131,7 @@ function Result({ game, result, best, place, onAgain, onExit }: { game: ArcadeGa
 }
 
 function Play({ game, pool, puzzles, best, place, onResult, onAgain, onExit }: { game: ArcadeGame; pool: Exercise[]; puzzles: LichessPuzzle[]; best: number; place: Place | null; onResult: (r: RoundResult) => void; onAgain: () => void; onExit: () => void }) {
+  useFocusMode();
   const [result, setResult] = useState<RoundResult | null>(null);
   const round = useRound(game, (r) => {
     setResult(r);
@@ -153,10 +144,10 @@ function Play({ game, pool, puzzles, best, place, onResult, onAgain, onExit }: {
         <button class="btn small ghost" onClick={onExit}>
           {t("Zur Übersicht")}
         </button>
-        <h2>{INFO[game].name}</h2>
+        <h2>{ARCADE_INFO[game].name}</h2>
         <Medals game={game} score={Math.max(best, round.score)} />
       </div>
-      {!result && <p class="arc-how">{INFO[game].how}</p>}
+      {!result && <p class="arc-how">{ARCADE_INFO[game].how}</p>}
       {result && <Result game={game} result={result} best={best} place={place} onAgain={onAgain} onExit={onExit} />}
       <div class={`arc-stage${round.count ? " wait" : ""}${round.over ? " done" : ""}`}>
         <Game pool={pool} puzzles={puzzles} round={round} />
@@ -179,10 +170,10 @@ function Board({ rows, signedIn, joined, name, busy, error, onJoin, onLeave }: {
   const [tab, setTab] = useState<ArcadeGame | "all">("all");
   if (!signedIn) {
     return (
-      <div class="card arc-board">
+      <div class="card span-12 arc-board">
         <div class="arc-board-head">
           <div>
-            <span class="arc-kicker">{t("Rangliste")}</span>
+            <span class="eyebrow">{t("Rangliste")}</span>
             <h3>{t("Tritt gegen alle an")}</h3>
             <p>{t("Mit einem kostenlosen Konto landen deine Rekorde in der Rangliste aller Spieler.")}</p>
           </div>
@@ -209,10 +200,10 @@ function Board({ rows, signedIn, joined, name, busy, error, onJoin, onLeave }: {
     </li>
   );
   return (
-    <div class="card arc-board">
+    <div class="card span-12 arc-board">
       <div class="arc-board-head">
         <div>
-          <span class="arc-kicker">{t("Rangliste")}</span>
+          <span class="eyebrow">{t("Rangliste")}</span>
           <h3>{me ? t("Platz {rank} von {n}", { rank: me.rank, n: table.length }) : t("{n} Spieler", { n: table.length })}</h3>
           <p>{tab === "all" ? t("Gesamt: pro Spiel zählt dein Rekord, Gold-Niveau gibt 100 Punkte.") : t("Bester Wert pro Spieler.")}</p>
         </div>
@@ -231,7 +222,7 @@ function Board({ rows, signedIn, joined, name, busy, error, onJoin, onLeave }: {
       <div class="arc-board-tabs" role="tablist">
         {(["all", ...ARCADE_GAMES] as const).map((g) => (
           <button key={g} role="tab" aria-selected={tab === g} class={`chip${tab === g ? " on" : ""}`} onClick={() => setTab(g)}>
-            {g === "all" ? t("Gesamt") : INFO[g].name}
+            {g === "all" ? t("Gesamt") : ARCADE_INFO[g].name}
           </button>
         ))}
       </div>
@@ -330,7 +321,6 @@ export function ArcadeView() {
     const pos = mine.find((s) => s.me);
     return (
       <div>
-        <PageHeader />
         <Play key={run.n} game={run.game} pool={pool ?? []} puzzles={puzzles ?? []} best={run.best} place={pos ? { rank: pos.rank, of: mine.length } : null} onResult={(r) => onResult(run.game, r)} onAgain={() => start(run.game)} onExit={() => setRun(null)} />
       </div>
     );
@@ -339,75 +329,77 @@ export function ArcadeView() {
   const medals = ARCADE_GAMES.reduce((n, g) => n + medalOf(g, best[g] ?? 0), 0);
   const rounds = ARCADE_GAMES.flatMap((g) => history[g] ?? []);
   const daily = gameOfDay(today);
-  // Games that still need analysed games come last.
-  const order = [...ARCADE_GAMES].sort((a, b) => Number(ready[b]) - Number(ready[a]));
+  // Games that still need analysed games come last; the game of the day stands on top.
+  const order = ARCADE_GAMES.filter((g) => g !== daily).sort((a, b) => Number(ready[b]) - Number(ready[a]));
+  const waiting = (g: ArcadeGame) => (
+    <small>{(g === "storm" ? puzzles : pool) === null ? t("Lädt …") : g === "storm" ? t("Die Aufgaben laden gerade nicht. Bist du offline?") : t("Braucht analysierte Partien")}</small>
+  );
 
   return (
     <div>
       <PageHeader />
-      <div class="arc-hero">
-        <div class="arc-hero-daily">
+      <div class="dash">
+        <section class="card span-12 arc-hero">
           <GameArt game={daily} />
-          <div>
-            <span class="arc-kicker">{t("Spiel des Tages")}</span>
-            <h2>{INFO[daily].name}</h2>
-            <p>{INFO[daily].text}</p>
-            <p class="arc-how">{INFO[daily].how}</p>
-            {ready[daily] && (
+          <div class="arc-hero-text">
+            <span class="eyebrow">{t("Spiel des Tages")}</span>
+            <h2>{ARCADE_INFO[daily].name}</h2>
+            <p>{ARCADE_INFO[daily].text}</p>
+            {ready[daily] ? (
               <button class="btn primary big" onClick={() => start(daily)}>
                 {t("Jetzt spielen")}
               </button>
-            )}
-          </div>
-        </div>
-        <div class="arc-hero-stats">
-          <div class="arc-num">
-            <strong class="own">
-              {medals}
-              <small>/{ARCADE_GAMES.length * 3}</small>
-            </strong>
-            <span>{t("Medaillen")}</span>
-          </div>
-          <div class="arc-num">
-            <strong>{rounds.filter((r) => r.day === today).length}</strong>
-            <span>{t("Runden heute")}</span>
-          </div>
-        </div>
-      </div>
-      {syncAvailable() && me !== undefined && <Board rows={rows} signedIn={me !== null} joined={joined} name={me?.name ?? ""} busy={busy} error={boardError} onJoin={() => void join(true)} onLeave={() => void join(false)} />}
-      <div class="arc-lobby">
-        {order.map((g) => (
-          <div key={g} class={`card arc-card arc-${g}${ready[g] ? "" : " locked"}`}>
-            <div class="arc-card-top">
-              <GameArt game={g} />
-              <span class="arc-secs">{clock(ROUND_SECONDS[g])}</span>
-            </div>
-            <h3>{INFO[g].name}</h3>
-            <p>{INFO[g].text}</p>
-            <p class="arc-how">{INFO[g].how}</p>
-            <div class="arc-card-score">
-              <div class="arc-num">
-                <strong class="own">{best[g] ?? "–"}</strong>
-                <span>{t("Rekord")}</span>
-              </div>
-              <Spark scores={(history[g] ?? []).map((r) => r.score)} />
-              <Medals game={g} score={best[g] ?? 0} />
-            </div>
-            {ready[g] ? (
-              <button class="btn primary" onClick={() => start(g)}>
-                {t("Los")}
-              </button>
-            ) : (g === "storm" ? puzzles : pool) === null ? (
-              <div class="skeleton" style={{ height: "40px" }} />
-            ) : g === "storm" ? (
-              <span class="muted small">{t("Die Aufgaben laden gerade nicht. Bist du offline?")}</span>
             ) : (
-              <button class="btn" onClick={() => navigate({ view: "games" })}>
-                {t("Braucht analysierte Partien")}
-              </button>
+              waiting(daily)
             )}
           </div>
-        ))}
+          <div class="arc-hero-stats">
+            <div class="arc-num">
+              <strong class="own">{best[daily] ?? "–"}</strong>
+              <span>{t("Rekord")}</span>
+              <Medals game={daily} score={best[daily] ?? 0} />
+            </div>
+            <div class="arc-num">
+              <strong>
+                {medals}
+                <small>/{ARCADE_GAMES.length * 3}</small>
+              </strong>
+              <span>{t("Medaillen")}</span>
+            </div>
+            <div class="arc-num">
+              <strong>{rounds.filter((r) => r.day === today).length}</strong>
+              <span>{t("Runden heute")}</span>
+            </div>
+          </div>
+        </section>
+        <div class="span-12 arc-lobby">
+          {order.map((g) => (
+            <button key={g} class={`card arc-card${ready[g] ? "" : " locked"}`} disabled={!ready[g]} onClick={() => start(g)}>
+              <GameArt game={g} />
+              <span class="arc-card-text">
+                <strong>{ARCADE_INFO[g].name}</strong>
+                <span>{ARCADE_INFO[g].text}</span>
+                {!ready[g] && waiting(g)}
+              </span>
+              {ready[g] && (
+                <span class="arc-card-foot">
+                  <span class="tnum">{best[g] === undefined ? t("noch nie gespielt") : t("Rekord {n}", { n: best[g]! })}</span>
+                  <Spark scores={(history[g] ?? []).map((r) => r.score)} />
+                  <Medals game={g} score={best[g] ?? 0} />
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        {!ready.eval && pool !== null && (
+          <div class="card span-12 arc-more">
+            <span>{t("Drei Spiele nutzen Stellungen aus deinen Partien. Dafür braucht es ein paar analysierte Partien.")}</span>
+            <button class="btn" onClick={() => navigate({ view: "games" })}>
+              {t("Zu den Partien")}
+            </button>
+          </div>
+        )}
+        {syncAvailable() && me !== undefined && <Board rows={rows} signedIn={me !== null} joined={joined} name={me?.name ?? ""} busy={busy} error={boardError} onJoin={() => void join(true)} onLeave={() => void join(false)} />}
       </div>
     </div>
   );

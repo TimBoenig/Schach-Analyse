@@ -1,17 +1,28 @@
 // The player picks which opening to drill: an own line (errors from the
 // games already corrected) or one from the library. Openings are never
 // assigned by the daily plan.
+import { Chess } from "chess.js";
 import { useState } from "preact/hooks";
 
 import { openingLabel } from "../../domain/profile";
-import { exerciseState, isMastered, OPENING_LIBRARY, type RepertoireExercise } from "../../domain/training";
-import { IconPlay } from "../icons";
+import { exerciseState, isMastered, type LibraryOpening, OPENING_LIBRARY, type RepertoireExercise } from "../../domain/training";
+import { IconChevron, IconPlay } from "../icons";
+import { MiniBoard } from "../openings/MiniBoard";
 import { Ladder, plural, type StartSession, StateTag } from "./shared";
 import type { TrainingState } from "./useTraining";
 import { t } from "../../i18n";
 
 type Source = "own" | "library";
 type Side = "white" | "black";
+
+/** The position the lines of an opening share, as its picture. */
+function openingFen(o: LibraryOpening): string {
+  const lines = o.lines.map((l) => l.moves.split(" "));
+  const chess = new Chess();
+  // A single line shares all its moves; ten plies show the opening, not its middlegame.
+  for (let i = 0; i < 10 && lines[0][i] && lines.every((l) => l[i] === lines[0][i]); i++) chess.move(lines[0][i]);
+  return chess.fen();
+}
 
 export function OpeningPick({ t: tk, start }: { t: TrainingState; start: StartSession }) {
   const drills = tk.pool.filter((e): e is RepertoireExercise => e.kind === "repertoire");
@@ -90,47 +101,57 @@ export function OpeningPick({ t: tk, start }: { t: TrainingState; start: StartSe
   }
 
   const openings = OPENING_LIBRARY.filter((o) => o.color === color);
-  const lib = new Map(drills.filter((d) => d.library).map((d) => [d.id, d]));
+  const lineIds = (o: LibraryOpening) => o.lines.map((_, i) => `lib:${o.key}:${i}`);
   return (
     <div class="op">
       {switches}
       <div class="op-lib">
         {openings.map((o) => {
-          const ids = o.lines.map((_, i) => `lib:${o.key}:${i}`).filter((id) => lib.has(id));
-          const sure = ids.filter((id) => isMastered(tk.progress[id])).length;
+          const ids = lineIds(o);
+          const open = picked === o.key;
           return (
-            <article key={o.key} class="op-card">
-              <header>
-                <strong>{o.name}</strong>
-                <small>{t(o.group)}</small>
-              </header>
-              <p>{o.idea}</p>
-              <details class="op-plans">
-                <summary>{t("Pläne der Varianten")}</summary>
-                {o.lines.map((l) => l.plan && (
-                  <p key={l.name} class="small">
-                    <strong>{l.name}:</strong> {l.plan}
-                  </p>
-                ))}
-              </details>
-              <div class="op-lines">
-                {ids.map((id, i) => (
-                  <button key={id} class="tn-row" onClick={() => start({ title: `${o.name}: ${o.lines[i].name}`, ids: [id] })}>
-                    <span class="tn-row-title">
-                      {o.lines[i].name}
-                      <small class="muted tnum"> · {t("{n} Züge", { n: Math.ceil(o.lines[i].moves.split(" ").length / 2) })}</small>
-                    </span>
-                    <StateTag state={exerciseState(tk.progress[id], tk.today)} />
-                  </button>
-                ))}
-              </div>
-              <footer>
+            <article key={o.key} class={`op-card${open ? " on" : ""}`}>
+              <button class="op-card-head" aria-expanded={open} onClick={() => setPicked(open ? null : o.key)}>
+                <MiniBoard fen={openingFen(o)} flipped={o.color === "black"} label={o.name} />
+                <span class="op-name">
+                  <strong>{o.name}</strong>
+                  <small>{t(o.group)}</small>
+                </span>
                 <span class="tnum op-sure">
-                  {t("{sure} von {length} sicher", { sure, length: ids.length })}</span>
-                <button class="btn small" onClick={() => start({ title: o.name, ids })}>
-                  <IconPlay /> {ids.length === 1 ? t("Linie lernen") : t("Alle {length} lernen", { length: ids.length })}
-                </button>
-              </footer>
+                  {ids.filter((id) => isMastered(tk.progress[id])).length}/{ids.length}
+                </span>
+                <IconChevron />
+              </button>
+              {open && (
+                <>
+                  <p>{o.idea}</p>
+                  <div class="op-lines">
+                    {ids.map((id, i) => (
+                      <button key={id} class="tn-row" onClick={() => start({ title: `${o.name}: ${o.lines[i].name}`, ids: [id] })}>
+                        <span class="tn-row-title">
+                          {o.lines[i].name}
+                          <small>{t("{n} Züge", { n: Math.ceil(o.lines[i].moves.split(" ").length / 2) })}</small>
+                        </span>
+                        <StateTag state={exerciseState(tk.progress[id], tk.today)} />
+                      </button>
+                    ))}
+                  </div>
+                  <details class="op-plans">
+                    <summary>{t("Pläne der Varianten")}</summary>
+                    {o.lines.map(
+                      (l) =>
+                        l.plan && (
+                          <p key={l.name}>
+                            <strong>{l.name}:</strong> {l.plan}
+                          </p>
+                        ),
+                    )}
+                  </details>
+                  <button class="btn primary" onClick={() => start({ title: o.name, ids })}>
+                    <IconPlay /> {ids.length === 1 ? t("Linie lernen") : t("Alle {length} lernen", { length: ids.length })}
+                  </button>
+                </>
+              )}
             </article>
           );
         })}

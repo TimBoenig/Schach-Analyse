@@ -32,15 +32,6 @@
   color: var(--text-3);
   font-size: 11.5px;
   font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.arc-kicker {
-  color: var(--accent);
-  font-size: 11.5px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* ---------- medals and history ---------- */
@@ -87,130 +78,162 @@
 /* ---------- lobby ---------- */
 
 .arc-art {
-  width: 96px;
-  height: 96px;
-  border-radius: 16px;
-  background: var(--surface-2);
-  color: var(--text);
+  width: 72px;
+  height: 72px;
   flex: none;
+  color: var(--text);
 }
 .arc-hero {
   display: flex;
-  align-items: stretch;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.arc-hero-daily {
-  position: relative;
-  flex: 1;
-  display: flex;
   align-items: center;
-  gap: 28px;
-  padding: 28px 32px;
-  border-radius: 24px;
-  background:
-    radial-gradient(70% 140% at 0% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 60%),
-    var(--surface);
-  overflow: hidden;
+  gap: 36px;
+  padding: 28px;
 }
-.arc-hero-daily .arc-art {
-  width: 168px;
-  height: 168px;
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  animation: arc-float 5s ease-in-out infinite;
+.arc-hero .arc-art {
+  width: 190px;
+  height: 190px;
 }
-.arc-hero-daily h2 {
-  margin: 6px 0 6px;
-  font-size: 40px;
+.arc-hero-text {
+  flex: 1;
+  min-width: 0;
+}
+.arc-hero h2 {
+  margin: 6px 0;
+  font-size: 38px;
   line-height: 1.05;
-  letter-spacing: -0.03em;
 }
-.arc-hero-daily p {
-  margin: 0 0 18px;
+.arc-hero p {
+  margin: 0 0 20px;
   max-width: 44ch;
   color: var(--text-2);
 }
 .arc-hero-stats {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 22px;
-  min-width: 190px;
-  padding: 28px;
-  border-radius: 24px;
-  background: var(--surface);
+  gap: 18px;
+  min-width: 150px;
 }
-.arc-hero-stats .arc-num strong {
-  font-size: 44px;
+.arc-hero-stats .arc-medals {
+  margin-top: 8px;
 }
-
 .arc-lobby {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--seam, 16px);
 }
 .arc-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px;
-  transition: transform 0.2s var(--ease, ease);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 16px 18px;
+  margin: 0;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
 }
-.arc-card:hover {
-  transform: translateY(-3px);
+.arc-card:hover:not(:disabled) {
+  background: var(--surface-2);
 }
-.arc-card:hover .arc-art {
-  color: var(--accent);
+.arc-card.locked {
+  cursor: default;
 }
-.arc-card.locked .arc-art {
+.arc-card.locked .arc-art,
+.arc-card.locked strong {
   opacity: 0.45;
 }
-.arc-card-top {
+.arc-card-text {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-.arc-lobby .arc-card h3 {
-  margin: 6px 0 0;
-  font-size: 22px;
-  letter-spacing: -0.02em;
-}
-.arc-card p {
-  margin: 0;
-  flex: 1;
+  flex-direction: column;
+  gap: 5px;
   color: var(--text-2);
   font-size: 13.5px;
-  line-height: 1.45;
+  line-height: 1.4;
 }
-/* The rules in short: under the card text, and above the board while playing. */
-p.arc-how {
-  margin: 0 0 14px;
-  max-width: 70ch;
-  color: var(--text-3);
-  font-size: 13px;
-  line-height: 1.45;
-}
-.arc-card p:not(.arc-how) {
-  flex: 0 0 auto;
-}
-.arc-card-score {
-  display: flex;
-  align-items: flex-end;
-  gap: 14px;
-  margin: 6px 0 4px;
-}
-.arc-card-score .arc-medals {
-  padding-bottom: 4px;
-}
-.arc-secs {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12px;
+.arc-card-text strong {
+  color: var(--text);
+  font-size: 18px;
   font-weight: 650;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.arc-card small {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.arc-card-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  align-self: end;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.arc-card-foot .arc-spark {
+  height: 22px;
+  justify-content: flex-end;
+}
+.arc-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  color: var(--text-2);
+}
+/* The rules in short, above the board while playing. */
+.arc-how {
+  margin: 0 0 14px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+@media (max-width: 1100px) {
+  .arc-lobby {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .arc-hero {
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 18px 16px;
+  }
+  .arc-hero .arc-art {
+    width: 92px;
+    height: 92px;
+  }
+  .arc-hero-text {
+    display: contents;
+  }
+  .arc-hero .eyebrow,
+  .arc-hero p {
+    display: none;
+  }
+  .arc-hero h2 {
+    flex: 1;
+    font-size: 30px;
+  }
+  .arc-hero .btn {
+    order: 3;
+    width: 100%;
+  }
+  .arc-hero-stats {
+    order: 2;
+    flex-direction: row;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .arc-lobby {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arc-card {
+    padding: 14px 16px;
+    gap: 10px 16px;
+  }
 }
 
 /* ---------- a running round ---------- */
@@ -265,7 +288,7 @@ p.arc-how {
 .arc-streak {
   align-self: center;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--accent-text);
   font-size: 13px;
@@ -330,7 +353,7 @@ p.arc-how {
   flex: 1;
   min-height: 52px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
@@ -402,11 +425,6 @@ p.arc-how {
   padding: 28px 32px;
   animation: arc-rise 0.35s var(--ease, ease) both;
 }
-.arc-over.record {
-  background:
-    radial-gradient(60% 160% at 0% 0%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 62%),
-    var(--surface);
-}
 .arc-over-main {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -417,7 +435,7 @@ p.arc-how {
   grid-column: 1 / -1;
   justify-self: start;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--accent-text);
   font-size: 13px;
@@ -491,11 +509,6 @@ p.arc-how {
     transform: translateX(5px);
   }
 }
-@keyframes arc-float {
-  50% {
-    transform: translateY(-6px) rotate(-2deg);
-  }
-}
 /* ---------- online leaderboard ---------- */
 
 .arc-board {
@@ -542,7 +555,7 @@ p.arc-how {
   align-items: center;
   gap: 12px;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
 .arc-board-row + .arc-board-row {
   border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
@@ -587,7 +600,6 @@ p.arc-how {
   font-size: 12px;
   font-style: normal;
   font-weight: 750;
-  text-transform: uppercase;
 }
 .arc-board-row strong {
   font-size: 18px;
@@ -595,7 +607,6 @@ p.arc-how {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arc-hero-daily .arc-art,
   .arc-num strong.pop,
   .arc-streak,
   .arc-target,
@@ -607,50 +618,8 @@ p.arc-how {
 }
 
 @media (max-width: 860px) {
-  .arc-hero {
-    flex-direction: column;
-  }
-  .arc-hero-daily {
-    gap: 16px;
-    padding: 20px;
-  }
-  .arc-hero-daily .arc-art {
-    width: 96px;
-    height: 96px;
-    align-self: flex-start;
-  }
-  .arc-hero-daily h2 {
-    font-size: 28px;
-  }
-  .arc-hero-stats {
-    flex-direction: row;
-    gap: 36px;
-    padding: 18px 20px;
-  }
   .arc-board-head {
     flex-direction: column;
-  }
-  .arc-lobby {
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-  .arc-card {
-    padding: 14px;
-  }
-  .arc-card .arc-art {
-    width: 64px;
-    height: 64px;
-    border-radius: 12px;
-  }
-  .arc-lobby .arc-card h3 {
-    font-size: 17px;
-  }
-  .arc-card p,
-  .arc-card .arc-spark {
-    display: none;
-  }
-  .arc-card-score {
-    justify-content: space-between;
   }
   .arc-target {
     font-size: 56px;
@@ -675,24 +644,4 @@ p.arc-how {
   .arc-over-actions .btn {
     flex: 1;
   }
-}
-
-/* Training > Heute: the way into the arcade. */
-.arc-teaser {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.arc-teaser .arc-art {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-}
-.arc-teaser > div {
-  flex: 1;
-  min-width: 0;
-}
-.arc-teaser h3,
-.arc-teaser p {
-  margin: 0;
 }
