@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.endgameking.app",
+      "sha256_cert_fingerprints": ["64:9C:E5:01:67:7C:3E:E4:9C:F9:F6:24:E3:AB:91:CC:2B:E0:79:43:99:35:C2:D1:29:70:C1:52:0A:EC:F3:9B"]
+    }
+  }
+]

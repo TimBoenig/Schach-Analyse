@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { isStandalone } from "../app/install";
 import { getSetting, listGames, onDataChanged } from "../storage/db";
 import { SocialNote } from "./social/SocialNote";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -137,8 +138,8 @@ function go(view: Route["view"]): void {
   navigate({ view } as Route);
 }
 
-/** A device that has never seen the app opens on the front door (the landing page) at "/". */
-export const opensOnFrontDoor = (r: Route): boolean => r.view === "home" && !wasSeen("onboarding") && !wasSeen("landing");
+/** A device that has never seen the app opens on the front door (the landing page) at "/"; the installed app goes straight to Lucena's guided start. */
+export const opensOnFrontDoor = (r: Route): boolean => r.view === "home" && !isStandalone() && !wasSeen("onboarding") && !wasSeen("landing");
 
 export function App() {
   const route = useRoute();

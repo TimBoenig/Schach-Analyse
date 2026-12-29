@@ -1,0 +1,29 @@
+name: Android app
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: APK (unsigned)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - run: gradle --no-daemon lintRelease assembleRelease
+        working-directory: android
+      # Unsigned on purpose: the repository is public, the signing key is not in it (android/README.md).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: endgameking-unsigned
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
