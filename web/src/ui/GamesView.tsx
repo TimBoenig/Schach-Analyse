@@ -3,19 +3,18 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { autoAnalyze, cancelAll, enqueue, subscribeQueue, type QueueState } from "../app/analysisService";
 import { PageHeader, ShellContext } from "./Layout";
 import { LiveDepth } from "./LiveDepth";
-import { importPgnText, type ImportResult } from "../api/import";
-import { importAccount, quickImportChesscom } from "../app/accountImport";
-import { parsePgnTextDetailed } from "../domain/pgn";
+import { quickImportChesscom } from "../app/accountImport";
 import { EXCLUDE_BOTS_KEY, extractGameTimestamp, getUserColor, hasBotOpponent, inDateFilter, isBulletGame } from "../domain/metrics";
 import { trFilter } from "../domain/i18n";
 import { PAGE_PERIODS, settleByCount } from "../domain/periods";
-import type { GameAnalysis, StoredGame } from "../domain/types";
-import { failedMonthsNote, quickImportMessage } from "../domain/quickImport";
-import { gameExists, getSetting, listGames, onDataChanged, setSetting } from "../storage/db";
-import { storeImported } from "../storage/rows";
-import { IconPlay, IconPlus, IconStop, IconSync } from "./icons";
+import type { StoredGame } from "../domain/types";
+import { quickImportMessage } from "../domain/quickImport";
+import { getSetting, listGames, onDataChanged, setSetting } from "../storage/db";
+import { IconFilter, IconPlay, IconPlus, IconStop, IconSync } from "./icons";
 import { GameRows, GamesSummary, status, summarize } from "./games/GameList";
+import { ImportDialog } from "./games/ImportDialog";
 import { SPEED_DE } from "./labels";
+import { MoreMenu } from "./MoreMenu";
 import { isTyping } from "./keys";
 import { navigate } from "./router";
 import { CoachAvatar } from "./Coach";
@@ -26,195 +25,7 @@ import { PeriodSelect } from "./useProfile";
 import { ENGINE_NAME } from "../engine/info";
 import { t, tj } from "../i18n";
 
-type Source = "chesscom" | "lichess" | "pgn";
 type Filter = "all" | "analyzed" | "open";
-
-function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: (ids: string[]) => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [source, setSource] = useState<Source>("chesscom");
-  const [user, setUser] = useState("");
-  const [months, setMonths] = useState("3");
-  const [count, setCount] = useState("100");
-  const [pgn, setPgn] = useState("");
-  const [color, setColor] = useState<"" | "white" | "black">("");
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState("");
-  const [result, setResult] = useState<ImportResult | null>(null);
-  const [error, setError] = useState("");
-  const abort = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    ref.current?.showModal();
-    void getSetting<Record<string, string>>("import.lastUser", {}).then((u) => setUser(u.chesscom ?? ""));
-  }, []);
-
-  const changeSource = async (s: Source) => {
-    setSource(s);
-    setResult(null);
-    setError("");
-    if (s !== "pgn") setUser((await getSetting<Record<string, string>>("import.lastUser", {}))[s] ?? "");
-  };
-
-  const run = async () => {
-    setBusy(true);
-    setError("");
-    setResult(null);
-    abort.current = new AbortController();
-    const ids: string[] = [];
-    const onBatch = async (games: GameAnalysis[]) => {
-      ids.push(...games.map((g) => g.game_id));
-      await storeImported(games);
-    };
-    try {
-      let res: ImportResult;
-      if (source === "pgn") {
-        // A pasted game only shows up under "Meine Partien" once one of its player names is one of mine,
-        // so the chosen colour tells us which name that is.
-        const names = await getSetting<string[]>("usernames", []);
-        const parsed = parsePgnTextDetailed(pgn).games;
-        const known = (n: string) => names.some((x) => x.toLowerCase() === n.toLowerCase());
-        const mine = new Set<string>();
-        if (color) for (const g of parsed) mine.add((color === "white" ? g.metadata.white : g.metadata.black).trim());
-        const anyKnown = parsed.some((g) => known(g.metadata.white) || known(g.metadata.black));
-        if (!color && !anyKnown && parsed.length) {
-          setError(t("Bitte wähle, mit welcher Farbe du gespielt hast, damit die Partie in „Meine Partien“ erscheint."));
-          return;
-        }
-        const fresh = [...mine].filter((n) => n && n !== "?" && !known(n));
-        if (fresh.length) await setSetting("usernames", [...names, ...fresh]);
-        const batch = await importPgnText(pgn, gameExists, "file");
-        await onBatch(batch.games);
-        res = batch.result;
-      } else {
-        const done = await importAccount(source, user, {
-          months: months === "all" ? null : Number(months),
-          count: Number(count),
-          signal: abort.current.signal,
-          onProgress: setProgress,
-        });
-        ids.push(...done.games.map((g) => g.game_id));
-        res = done.result;
-      }
-      setResult(res);
-      onImported(ids);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-      setProgress("");
-    }
-  };
-
-  const readFile = async (f: File) => setPgn(await f.text());
-
-  return (
-    <dialog ref={ref} onClose={onClose}>
-      <h3 style={{ marginTop: 0 }}>{t("Partien importieren")}</h3>
-      <div class="segmented" style={{ marginBottom: "14px" }}>
-        {(
-          [
-            ["chesscom", "Chess.com"],
-            ["lichess", "Lichess"],
-            ["pgn", "PGN"],
-          ] as const
-        ).map(([k, l]) => (
-          <button key={k} class={source === k ? "active" : ""} onClick={() => changeSource(k)} disabled={busy}>
-            {l}
-          </button>
-        ))}
-      </div>
-      {source !== "pgn" ? (
-        <>
-          <label class="field">
-            <span>{t("Benutzername auf {n}", { n: source === "chesscom" ? "Chess.com" : "Lichess" })}</span>
-            <input type="text" autocapitalize="off" autocorrect="off" value={user} onInput={(e) => setUser(e.currentTarget.value)} />
-          </label>
-          {source === "chesscom" ? (
-            <label class="field">
-              <span>{t("Zeitraum")}</span>
-              <select value={months} onChange={(e) => setMonths(e.currentTarget.value)}>
-                <option value="1">{t("Letzter Monat")}</option>
-                <option value="3">{t("Letzte 3 Monate")}</option>
-                <option value="6">{t("Letzte 6 Monate")}</option>
-                <option value="12">{t("Letztes Jahr")}</option>
-                <option value="all">{t("Alle Partien")}</option>
-              </select>
-            </label>
-          ) : (
-            <label class="field">
-              <span>{t("Anzahl der letzten Partien")}</span>
-              <select value={count} onChange={(e) => setCount(e.currentTarget.value)}>
-                {["20", "50", "100", "300", "1000"].map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </>
-      ) : (
-        <>
-          <label class="field">
-            <span>{t("PGN einfügen (eine oder mehrere Partien)")}</span>
-            <textarea value={pgn} onInput={(e) => setPgn(e.currentTarget.value)} placeholder='[Event "..."]' />
-          </label>
-          <div class="field">
-            <span>{t("Mit welcher Farbe hast du gespielt?")}</span>
-            <div class="segmented">
-              {(
-                [
-                  ["white", t("Weiß")],
-                  ["black", t("Schwarz")],
-                ] as const
-              ).map(([k, l]) => (
-                <button key={k} type="button" class={color === k ? "active" : ""} onClick={() => setColor(color === k ? "" : k)} disabled={busy}>
-                  {l}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label class="btn" style={{ marginBottom: "12px" }}>
-            
-            {t("PGN-Datei wählen")}
-            <input
-              type="file"
-              accept=".pgn,text/plain,application/x-chess-pgn"
-              style={{ display: "none" }}
-              onChange={(e) => {
-                const f = e.currentTarget.files?.[0];
-                if (f) void readFile(f);
-              }}
-            />
-          </label>
-        </>
-      )}
-      {progress && <p class="small muted">{progress}</p>}
-      {error && <p class="error small">{error}</p>}
-      {result && (
-        <div class="notice" style={{ marginBottom: "12px" }}>
-          {t("{n} importiert{n2}.{n3}{failedMonthsNote}", { n: result.imported === 1 ? t("1 neue Partie") : t("{imported} neue Partien", { imported: result.imported }), n2: result.already_known ? t(", {already_known} schon vorhanden", { already_known: result.already_known }) : "", n3: result.skipped.length > 0 &&
-            t(" {0} in der App noch nicht unterstützt.", { 0: result.skipped.length === 1 ? t("1 Partie (Chess960 oder Variante) wird") : t("{length} Partien (Chess960 oder Varianten) werden", { length: result.skipped.length }) }), failedMonthsNote: failedMonthsNote(result.failed_months) })}
-        </div>
-      )}
-      <div class="row" style={{ justifyContent: "flex-end" }}>
-        {busy ? (
-          <button class="btn" onClick={() => abort.current?.abort()}>
-            
-            {t("Abbrechen")}
-          </button>
-        ) : (
-          <button class="btn" onClick={() => ref.current?.close()}>
-            {result ? t("Fertig") : t("Schließen")}
-          </button>
-        )}
-        <button class="btn primary" disabled={busy || (source === "pgn" ? !pgn.trim() : !user.trim())} onClick={run}>
-          {busy ? t("Importiere …") : t("Importieren")}
-        </button>
-      </div>
-    </dialog>
-  );
-}
 
 const HIDE_BULLET_KEY = "games.hideBullet";
 export function GamesView({ openImport = false }: { openImport?: boolean }) {
@@ -247,6 +58,10 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
   const [justImported, setJustImported] = useState<string[]>([]);
   const [hideBullet, setHideBulletState] = useState(false);
   const narrow = useNarrow();
+  const compactHead = useNarrow(1023);
+  const [filterOpen, setFilterOpen] = useState(false);
+  // Shown on the closed filter button of a phone, so a short list explains itself.
+  const activeFilters = [filter !== "all", speed !== "all", scope !== "mine", pickedPeriod !== null, hideBullet].filter(Boolean).length;
   const [quick, setQuick] = useState<{ busy: boolean; text: string; error?: boolean } | null>(null);
   useEffect(() => void getSetting<boolean>(HIDE_BULLET_KEY, false).then(setHideBulletState), []);
   const setHideBullet = (v: boolean) => {
@@ -312,6 +127,8 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
     }
   };
   const busy = Boolean(queue?.current) || (queue?.queued.length ?? 0) > 0;
+  const analyseOpen = () => void enqueue(open);
+  const analyseLabel = t("Alle analysieren ({length})", { length: open.length });
   const remaining = (queue?.queued.length ?? 0) + (queue?.current ? 1 : 0);
 
   return (
@@ -319,14 +136,10 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
       <PageHeader
         actions={
           <>
-        {busy ? (
-          <button class="btn" onClick={cancelAll}>
-            <IconStop />  {t("Stoppen ({remaining})", { remaining })}</button>
-        ) : (
-          open.length > 0 && (
-            <button class="btn" onClick={() => void enqueue(open)} title={t("Die neuesten Partien zuerst")}>
-              <IconPlay />  {t("Alle analysieren ({length})", { length: open.length })}</button>
-          )
+        {!compactHead && !busy && open.length > 0 && (
+          <button class="btn" onClick={analyseOpen} title={t("Die neuesten Partien zuerst")}>
+            <IconPlay /> {analyseLabel}
+          </button>
         )}
         <button
           class="btn primary"
@@ -339,6 +152,7 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
         <button class="btn" onClick={() => setShowImport(true)}>
           <IconPlus />  {t("Importieren")}
         </button>
+        {compactHead && !busy && open.length > 0 && <MoreMenu items={[{ label: analyseLabel, icon: <IconPlay />, onSelect: analyseOpen }]} />}
         {games && games.length > 0 && <GuideButton id="games" />}
           </>
         }
@@ -384,12 +198,16 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
                 {t("· {n}noch {remaining} {n2}", { n: queue.current ? t("{done}/{total} Züge · ", { done: queue.done, total: queue.total }) : "", remaining, n2: remaining === 1 ? t("Partie") : t("Partien") })}
               </span>
             </span>
-            {queue.current && (
-              <button class="btn small" onClick={() => navigate({ view: "analysis", gameId: queue.current! })}>
-                
-                {t("Ansehen")}
+            <span class="row">
+              {queue.current && (
+                <button class="btn small" onClick={() => navigate({ view: "analysis", gameId: queue.current! })}>
+                  {t("Ansehen")}
+                </button>
+              )}
+              <button class="btn small" onClick={cancelAll}>
+                <IconStop /> {t("Stoppen")}
               </button>
-            )}
+            </span>
           </div>
           <div class="progress">
             <div style={{ width: `${Math.round((queue.done / Math.max(1, queue.total)) * 100)}%` }} />
@@ -403,6 +221,21 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
 
       {games && games.length > 0 && (
         <div class="gl-filters">
+          <input
+            ref={searchRef}
+            type="search"
+            placeholder={narrow ? t("Spieler oder Eröffnung suchen") : t("Spieler oder Eröffnung suchen  ( / )")}
+            value={search}
+            onInput={(e) => setSearch(e.currentTarget.value)}
+            class="gl-search"
+          />
+          {narrow && (
+            <button class={`btn gl-filter-btn${filterOpen ? " on" : ""}`} aria-expanded={filterOpen} onClick={() => setFilterOpen((v) => !v)}>
+              <IconFilter /> {activeFilters ? t("Filter ({n})", { n: activeFilters }) : t("Filter")}
+            </button>
+          )}
+          {(!narrow || filterOpen) && (
+            <>
           <div class="segmented">
             {(
               [
@@ -444,14 +277,8 @@ export function GamesView({ openImport = false }: { openImport?: boolean }) {
               {t("Bot-Partien ausblenden ({botCount})", { botCount })}</label>
           )}
           <PeriodSelect value={period} onChange={setPeriod} />
-          <input
-            ref={searchRef}
-            type="search"
-            placeholder={narrow ? t("Spieler oder Eröffnung suchen") : t("Spieler oder Eröffnung suchen  ( / )")}
-            value={search}
-            onInput={(e) => setSearch(e.currentTarget.value)}
-            class="gl-search"
-          />
+            </>
+          )}
         </div>
       )}
 

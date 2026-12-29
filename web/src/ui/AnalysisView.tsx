@@ -3,23 +3,22 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { enqueue, cancelCurrent, subscribeQueue, type QueueState } from "../app/analysisService";
 import { LiveDepth } from "./LiveDepth";
-import { DEPTH_PRESETS, PRESET_ORDER, deeperPreset, settingsLabel, type DepthPreset } from "../domain/analysisDepth";
-import { lineScoreWhite, pvToSan } from "../domain/analyzer";
+import { DEPTH_PRESETS, PRESET_ORDER } from "../domain/analysisDepth";
+import { lineScoreWhite } from "../domain/analyzer";
 import { explainStored } from "../domain/explainStored";
 import { getWinProbability } from "../domain/math";
 import { getUserColor } from "../domain/metrics";
-import { glanzzuege, nextStop, stopsOf, type JumpSide } from "../domain/moveJump";
-import { buildGameReview, classifyErrorMotif, openingParts, ownStanding, sameSpeedAccuracies, type Standing } from "../domain/profile";
+import { glanzzuege } from "../domain/moveJump";
+import { buildGameReview, classifyErrorMotif, ownStanding, sameSpeedAccuracies, type Standing } from "../domain/profile";
 import { MOTIF_LABELS } from "./moves/motifs";
 import { bookKey } from "../domain/book";
 import { SERIOUS_ERROR_CLASSES } from "../domain/profile/features";
-import type { Classification, GameAnalysis, MoveData, PvLine, StoredGame } from "../domain/types";
+import type { MoveData, PvLine, StoredGame } from "../domain/types";
 import { recordReview } from "./streak/useStreak";
 import { deleteGame, getGame, getSetting, listGames, onDataChanged } from "../storage/db";
 import { fromStoredGame } from "../storage/rows";
 import { BrilliantFx } from "./BrilliantFx";
 import { EvalBar } from "./EvalBar";
-export { EvalBar };
 import { Board, type Arrow, type Promotion } from "./Board";
 import { IconArrow, IconBack, IconBolt, IconSpark, IconChevron, IconFreeBoard, IconFirst, IconFlip, IconInfo, IconLast, IconNext, IconPlay, IconPrev, IconSearch, IconStop, IconTrash } from "./icons";
 import { useHoldRepeat } from "./hold";
@@ -28,7 +27,6 @@ import { ClipLauncher, clipsAvailable } from "./studio/clipEntry";
 import { useNarrow } from "./useNarrow";
 import { PhoneReport, type SheetPart } from "./report/PhoneReport";
 import {
-  CLASSIFICATION_ORDER,
   accClass,
   badgeFor,
   CLASS_COLOR,
@@ -36,6 +34,7 @@ import {
   formatDate,
   formatEval,
   moveVerdict,
+  outcomeFor,
   resultText,
   shortOpening,
   SPEED_DE,
@@ -46,11 +45,15 @@ import { usePositionLines, useVerdicts } from "./useLive";
 import { navigate } from "./router";
 import { OpeningLine } from "./OpeningLine";
 import { GradeBadge, ReportPanel } from "./report/ReportPanel";
+import { ClassTable, BookNote, DepthNote } from "./analysis/GameNotes";
+import { EngineLines } from "./analysis/EngineLines";
+import { EvalGraph, winChanceAt } from "./analysis/EvalGraph";
+import { ERROR_CLASSES, MoveList, MoveStrip } from "./analysis/MoveList";
 import { usePageGuide } from "./stage/PageGuide";
 import { REPORT_INTRO } from "./stage/ReportStory";
 import { currentShow, markSeen, openStage, takeAuto, wasSeen } from "./stage/store";
 import { useBook } from "./useBook";
-import { activeIn, extendLine, lineMoveNumber, mergeLine, resumeLine, startLine, threatFen, type Explore } from "./sideLines";
+import { activeIn, extendLine, mergeLine, resumeLine, startLine, threatFen, type Explore } from "./sideLines";
 import { ENGINE_NAME } from "../engine/info";
 import { EngineWait } from "./EngineWait";
 import { dec, t, tj, tStored } from "../i18n";
@@ -90,17 +93,6 @@ function sq(uci: string | null | undefined) {
   return uci && uci.length >= 4 ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null;
 }
 
-/** White win chance (0..1) after `idx` moves have been played. */
-function winChanceAt(moves: MoveData[], idx: number): number | null {
-  if (idx === 0) {
-    const m = moves[0];
-    return m && (m.eval_before_cp !== null || m.eval_before_mate !== null) ? getWinProbability(m.eval_before_cp, m.eval_before_mate) : null;
-  }
-  const m = moves[idx - 1];
-  if (!m?.classification) return null;
-  return m.win_chance_after;
-}
-
 /** Clock of `side` after `idx` moves: the time left after that side's last move. */
 function clockAt(moves: MoveData[], idx: number, side: Side): number | null {
   for (let k = idx - 1; k >= 0; k--) {
@@ -119,296 +111,8 @@ function formatClock(s: number | null): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-const ERROR_CLASSES = new Set(["Blunder", "Mistake", "Miss", "Inaccuracy"]);
 // Moves at least as good as the engine's choice: no "better was" hint, no best-move arrow.
 const TOP_CLASSES = new Set(["Best", "Great", "Brilliant"]);
-
-
-
-
-
-/**
- * The line of winning chance. It is a picture, not a slider: tapping or
- * dragging it never moves the game (a touch on a tablet used to skip dozens of
- * moves at once). A marker and a label only say which move the board shows.
- */
-export function EvalGraph({ moves, idx, userColor, readonly = false }: { moves: MoveData[]; idx: number; userColor: Side | null; readonly?: boolean }) {
-  const n = moves.length;
-  if (!n) return null;
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= n; i++) {
-    const wc = winChanceAt(moves, i);
-    if (wc !== null) pts.push([i, wc]);
-  }
-  if (pts.length < 2) return null;
-  const W = 400;
-  const H = 120;
-  const x = (i: number) => (i / n) * W;
-  const y = (wc: number) => (1 - wc) * H;
-  const line = pts.map(([i, wc], k) => `${k ? "L" : "M"}${x(i).toFixed(2)},${y(wc).toFixed(2)}`).join(" ");
-  const area = `M0,${H} ` + pts.map(([i, wc]) => `L${x(i).toFixed(2)},${y(wc).toFixed(2)}`).join(" ") + ` L${x(pts[pts.length - 1][0])},${H} Z`;
-  const errors = moves
-    .map((m, i) => ({ m, i }))
-    .filter(({ m }) => m.classification === "Blunder" || m.classification === "Mistake" || m.classification === "Miss");
-  const bookEnd = moves.findIndex((m) => m.classification && m.classification !== "Book");
-  // The index can outlive a switch to a shorter game (palette, links), so clamp it.
-  const shown = Math.max(0, Math.min(n, idx));
-  const hm = shown > 0 ? moves[shown - 1] : null;
-  const hwc = winChanceAt(moves, shown);
-  const userSide = userColor === "black" ? "b" : "w";
-  return (
-    <div class={`eval-graph-wrap${readonly ? " ro" : ""}`}>
-      <svg class="eval-graph" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={t("Bewertungsverlauf")}>
-        <rect class="eg-bg" x="0" y="0" width={W} height={H} />
-        <path class="eg-area" d={area} />
-        <path class="eg-line" d={line} />
-        <line class="eg-mid" x1="0" y1={H / 2} x2={W} y2={H / 2} />
-        {bookEnd > 0 && <line class="eg-book" x1={x(bookEnd)} y1="0" x2={x(bookEnd)} y2={H} />}
-        {errors.map(({ m, i }) => (
-          <circle
-            key={i}
-            cx={x(i + 1)}
-            cy={y(m.win_chance_after)}
-            r={m.fen_before.split(" ")[1] === userSide ? 4 : 3}
-            class={`eg-dot ${m.classification.toLowerCase()}${m.fen_before.split(" ")[1] === userSide ? " own" : ""}`}
-          />
-        ))}
-        <line class="eg-cursor" x1={x(shown)} y1="0" x2={x(shown)} y2={H} />
-      </svg>
-      {!readonly && (
-        <div class="eg-tip" style={{ left: `${Math.max(12, Math.min(88, (shown / n) * 100))}%` }}>
-          <strong>{hm ? `${hm.move_number}${hm.fen_before.split(" ")[1] === "w" ? "." : "..."} ${hm.san}` : t("Start")}</strong>
-          {hm?.classification && hm.classification !== "Book" ? ` · ${classLabel(hm.classification)}` : ""}
-          {hwc !== null && <span class="faint">  {t("· Weiß {n} %", { n: Math.round(hwc * 100) })}</span>}
-        </div>
-      )}
-      <div class="eg-legend faint">
-        <span>{t("Gewinnchance Weiß")}</span>
-        {bookEnd > 0 && <span>{t("┆ Ende der Theorie")}</span>}
-        <span>
-          <i class="eg-key blunder" />  {t("Patzer")} <i class="eg-key mistake" />  {t("Fehler")}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Counts per classification for both sides. Each number is a button: it jumps
- * to that move on the board, and further clicks walk through the others.
- */
-function ClassTable({ game, idx, onJump }: { game: GameAnalysis; idx: number; onJump: (stop: number) => void }) {
-  const w = game.summary.white;
-  const b = game.summary.black;
-  if (!w || !b) return null;
-  const cell = (c: Classification, side: JumpSide, count: number) => {
-    const stops = stopsOf(game.moves, [c], side);
-    const cls = side === "white" ? "w" : "b";
-    if (!stops.length) return <span class={cls} style={{ color: CLASS_COLOR[c] }}>{count}</span>;
-    const at = stops.indexOf(idx);
-    const who = side === "white" ? t("Weiß") : t("Schwarz");
-    return (
-      <button
-        class={`${cls} cls-jump${at >= 0 ? " on" : ""}`}
-        style={{ color: CLASS_COLOR[c] }}
-        onClick={() => onJump(nextStop(stops, idx)!)}
-        title={t("Zum Zug springen")}
-        aria-label={t("{classLabel}, {who}: {count}. Zum {3}Zug springen", { classLabel: classLabel(c), who, count, 3: at >= 0 && stops.length > 1 ? t("nächsten ") : "" })}
-      >
-        {at >= 0 && stops.length > 1 ? `${at + 1}/${stops.length}` : count}
-      </button>
-    );
-  };
-  return (
-    <div class="class-wrap">
-      <div class="class-table">
-        <span class="muted small">{t("Zugbewertung")}</span>
-        <span class="w muted small">{t("Weiß")}</span>
-        <span />
-        <span class="b muted small">{t("Schwarz")}</span>
-        {CLASSIFICATION_ORDER.map((c) => (
-          <>
-            <span>{classLabel(c)}</span>
-            {cell(c, "white", Number(w[c] ?? 0))}
-            <img src={badgeFor(c) ?? ""} alt="" />
-            {cell(c, "black", Number(b[c] ?? 0))}
-          </>
-        ))}
-      </div>
-      <p class="faint small class-hint">{t("Tippe auf eine Zahl, um zu diesen Zügen zu springen.")}</p>
-    </div>
-  );
-}
-
-interface VariationProps {
-  lines: Explore[];
-  active: { line: Explore; ply: number } | null;
-  onPick: (line: Explore, ply: number) => void;
-  onDrop: (line: Explore) => void;
-}
-
-/** One kept side line, shown under the game move it replaces (lichess move tree style). */
-function VariationRow({ line, active, onPick, onDrop }: { line: Explore } & Omit<VariationProps, "lines">) {
-  const isActive = active?.line === line;
-  return (
-    <div class={`variation${isActive ? " current" : ""}`}>
-      <span class="var-moves">
-        {line.sans.map((san, k) => {
-          const num = lineMoveNumber(line, k);
-          return (
-            <button key={k} class={isActive && active!.ply === k ? "active" : ""} onClick={() => onPick(line, k)} data-var-ply={isActive ? k : undefined}>
-              {num && <span class="faint">{num}</span>}
-              {san}
-            </button>
-          );
-        })}
-      </span>
-      <button class="var-drop" onClick={() => onDrop(line)} aria-label={t("Variante entfernen")} title={t("Variante entfernen")}>
-        ×
-      </button>
-    </div>
-  );
-}
-
-function MoveList({ moves, idx, onPick, variations }: { moves: MoveData[]; idx: number; onPick: (i: number) => void; variations: VariationProps }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const rows = [];
-  const startBlack = moves[0] && moves[0].fen_before.split(" ")[1] === "b";
-  const items: (MoveData | null)[] = startBlack ? [null, ...moves] : [...moves];
-  for (let r = 0; r < items.length; r += 2) {
-    const num = (moves[0]?.move_number ?? 1) + r / 2;
-    rows.push(
-      <span class="num" key={`n${r}`}>
-        {num}.
-      </span>,
-    );
-    for (const k of [r, r + 1]) {
-      const m = items[k];
-      if (!m) {
-        rows.push(<span key={`e${k}`} />);
-        continue;
-      }
-      const moveIdx = startBlack ? k : k + 1;
-      const badge = badgeFor(m.classification);
-      rows.push(
-        <button
-          key={`m${k}`}
-          class={`${moveIdx === idx ? "active" : ""}${ERROR_CLASSES.has(m.classification) ? ` err ${m.classification.toLowerCase()}` : ""}`}
-          onClick={() => onPick(moveIdx)}
-          data-ply={moveIdx}
-        >
-          {badge && <img src={badge} alt={classLabel(m.classification)} />}
-          {m.san}
-        </button>,
-      );
-    }
-    // Side lines branch off before a game move: list them under that move's row.
-    for (const k of [r, r + 1]) {
-      const base = startBlack ? k - 1 : k;
-      for (const line of variations.lines.filter((l) => l.base === base && items[k])) {
-        rows.push(<VariationRow key={`v${base}-${line.ucis.join("")}`} line={line} active={variations.active} onPick={variations.onPick} onDrop={variations.onDrop} />);
-      }
-    }
-  }
-  useEffect(() => {
-    // Scroll inside the list only; scrollIntoView would also scroll the page on phones.
-    const list = ref.current;
-    const el = list?.querySelector<HTMLElement>(".variation.current button.active") ?? list?.querySelector<HTMLElement>(`[data-ply="${idx}"]`);
-    if (!list || !el) return;
-    const top = el.offsetTop - list.offsetTop;
-    if (top < list.scrollTop || top + el.offsetHeight > list.scrollTop + list.clientHeight) {
-      list.scrollTop = top - list.clientHeight / 2;
-    }
-  }, [idx, variations.active?.ply, variations.active?.line]);
-  return (
-    <div class="movelist" ref={ref}>
-      {rows}
-    </div>
-  );
-}
-
-export function EngineLines({
-  fen,
-  lines,
-  label,
-  onPlay,
-  max = 2,
-  head,
-}: {
-  fen: string;
-  lines: PvLine[];
-  label?: string;
-  onPlay?: (pv: string[]) => void;
-  max?: number;
-  /** Replaces the default heading (used for the live engine switches). */
-  head?: preact.ComponentChildren;
-}) {
-  if (!lines.length && !head) return null;
-  return (
-    <div class="engine-lines">
-      {head}
-      {!head && label && (
-        <div class="faint small engine-head">
-          <span>{label}</span>
-          {onPlay && <span>{t("Antippen zum Nachspielen")}</span>}
-        </div>
-      )}
-      {lines.slice(0, max).map((l, k) => {
-        const s = lineScoreWhite(fen, l);
-        const whiteBetter = s.mate !== null ? s.mate > 0 : (s.cp ?? 0) >= 0;
-        const body = (
-          <>
-            <span class={`ev ${whiteBetter ? "w" : "b"}`}>{formatEval(s.cp, s.mate)}</span>
-            <span class="pv">{l.pv_san ?? pvToSan(fen, l.pv)}</span>
-            {l.depth ? <span class="depth faint">T{l.depth}</span> : null}
-          </>
-        );
-        return onPlay && l.pv.length ? (
-          <button class="engine-line" key={k} onClick={() => onPlay(l.pv)} title={t("Variante auf dem Brett nachspielen")}>
-            {body}
-          </button>
-        ) : (
-          <div class="engine-line" key={k}>
-            {body}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Horizontal strip of moves under the board on tablets and phones (the full list sits further down). */
-function MoveStrip({ moves, idx, onPick }: { moves: MoveData[]; idx: number; onPick: (i: number) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const list = ref.current;
-    const el = list?.querySelector<HTMLElement>(`[data-ply="${idx}"]`);
-    if (!list) return;
-    if (!el) {
-      list.scrollLeft = 0;
-      return;
-    }
-    list.scrollLeft = el.offsetLeft - list.clientWidth / 2 + el.offsetWidth / 2;
-  }, [idx]);
-  return (
-    <div class="move-strip" ref={ref}>
-      {moves.map((m, k) => {
-        const white = m.fen_before.split(" ")[1] === "w";
-        return (
-          <button
-            key={k}
-            data-ply={k + 1}
-            class={`${k + 1 === idx ? "active" : ""}${ERROR_CLASSES.has(m.classification) ? ` err ${m.classification.toLowerCase()}` : ""}`}
-            onClick={() => onPick(k + 1)}
-          >
-            {white || k === 0 ? <span class="faint">{m.move_number}{white ? "." : "..."}</span> : null}
-            {m.san}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number }) {
   const narrow = useNarrow();
@@ -819,7 +523,8 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
   const shownSideLines = explore ? mergeLine(sideLines, explore) : sideLines;
   // Concrete reasons: the opponent's refutation and the better move for an error,
   // the fork, saved piece or stopped threat for a good move.
-  const detail = move && !explore && move.classification && move.classification !== "Book" ? explainStored(move, nextMove, game.moves[i - 2]) : null;
+  const byOpponent = Boolean(move && userColor && (move.fen_before.split(" ")[1] === "b") !== (userColor === "black"));
+  const detail = move && !explore && move.classification && move.classification !== "Book" ? explainStored(move, nextMove, game.moves[i - 2], byOpponent) : null;
   const reasons = detail?.lines ?? [];
   // The pattern behind a serious error ("Gabel zugelassen"), the same one the
   // statistics count under "Häufigste Fehler"; plain positional errors get none.
@@ -865,27 +570,33 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
                 </>
   );
 
+  // Phone: the shown move with its reason under the board; a tap opens the sheet with everything.
   const phoneBanner = explore ? (
-
-                <div class="an-banner">
-                  <span class="pill accent">{t("Eigene Variante")}</span>
-                  <span class="an-banner-text">{explore.sans.slice(-3).join(" ")}</span>
-                  <button class="btn small" onClick={leaveLine}>
-                    {t("Zurück")}
-                  </button>
-                </div>
-              ) : move && move.classification ? (
-                <button class="an-banner" style={{ "--tone": CLASS_COLOR[move.classification] ?? "var(--text-3)" }} onClick={() => openSheet("move")}>
-                  {badgeFor(move.classification) && <img src={badgeFor(move.classification)!} alt="" width={22} height={22} />}
-                  <span class="an-banner-text">{moveVerdict(move)}</span>
-                  <IconChevron />
-                </button>
-              ) : review ? (
-                <button class="an-banner" onClick={() => openSheet("sum")}>
-                  <GradeBadge grade={review.grade} size="tiny" />
-                  <span class="an-banner-text">{review.headline}</span>
-                  <IconChevron />
-                </button>
+    <div class="an-banner">
+      <span class="pill accent">{t("Eigene Variante")}</span>
+      <span class="an-banner-text">{explore.sans.slice(-3).join(" ")}</span>
+      <button class="btn small" onClick={leaveLine}>
+        {t("Zurück")}
+      </button>
+    </div>
+  ) : move && move.classification ? (
+    <button class="an-banner" style={{ "--tone": CLASS_COLOR[move.classification] ?? "var(--text-3)" }} onClick={() => openSheet("move")}>
+      {badgeFor(move.classification) && <img src={badgeFor(move.classification)!} alt="" width={26} height={26} />}
+      <span class="an-banner-text">
+        <strong>{moveVerdict(move)}</strong>
+        <span class="an-banner-why">{reasons.join(" ") || move.opening_name || tStored(move.explanation)}</span>
+      </span>
+      <IconChevron />
+    </button>
+  ) : review ? (
+    <button class="an-banner" onClick={() => openSheet("sum")}>
+      <GradeBadge grade={review.grade} size="tiny" />
+      <span class="an-banner-text">
+        <strong>{review.headline}</strong>
+        <span class="an-banner-why">{t("Bericht ansehen")}</span>
+      </span>
+      <IconChevron />
+    </button>
   ) : null;
 
   const statusCard = (
@@ -975,9 +686,8 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
                       </ul>
                     )}
                     {motif && (
-                      <div class="an-motif">
-                        <span class="an-motif-label">{MOTIF_LABELS[motif].label}</span>
-                        <span>{MOTIF_LABELS[motif].text}</span>
+                      <div class="an-motif" title={MOTIF_LABELS[motif].text}>
+                        {tj("Muster: {x}", { x: <strong>{MOTIF_LABELS[motif].label}</strong> })}
                       </div>
                     )}
                     {move.classification && move.classification !== "Book" && <MoveFacts move={move} />}
@@ -1073,6 +783,27 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
     onSelect: () => void enqueue([row.id], { front: true, restart: true, settings: DEPTH_PRESETS[p].settings }),
   }));
 
+  const removeGame = () => {
+    if (confirm(t("Partie {white} – {black} löschen?", { white: game.metadata.white, black: game.metadata.black }))) void deleteGame(row.id).then(() => navigate({ view: "games" }, true));
+  };
+  const gameItems: MenuItem[] = [
+    { label: t("Seite erklären"), icon: <IconSpark />, onSelect: () => openStage({ kind: "page", subject: "analysis" }) },
+    ...depthItems,
+    { label: t("Partie löschen"), icon: <IconTrash />, danger: true, divider: true, onSelect: removeGame },
+  ];
+  // The player's own result, or both names for a game between others (the board names both players).
+  const outcome = outcomeFor(game.metadata.result, userColor);
+  const opponent = nameOf(userColor === "black" ? "white" : "black");
+  const title =
+    outcome === "win"
+      ? t("Sieg gegen {opponent}", { opponent })
+      : outcome === "loss"
+        ? t("Niederlage gegen {opponent}", { opponent })
+        : outcome === "draw"
+          ? t("Remis gegen {opponent}", { opponent })
+          : `${game.metadata.white} – ${game.metadata.black}`;
+  const facts = [resultText(game.metadata.result), row.speed_category ? (SPEED_DE[row.speed_category] ?? row.speed_category) : null, formatDate(game.metadata.date), shortOpening(game.metadata.opening)].filter(Boolean).join(" · ");
+
   return (
     <div class={`an-page${narrow ? " phone" : ""}${narrow && tab === "report" ? " sheet" : ""}`}>
       {narrow ? (
@@ -1081,10 +812,8 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
             <IconBack />
           </button>
           <div class="an-bar-title">
-            <strong class="an-result tnum">{resultText(game.metadata.result)}</strong>
-            <span class="an-bar-sub">
-              {[row.speed_category ? (SPEED_DE[row.speed_category] ?? row.speed_category) : null, formatDate(game.metadata.date), shortOpening(game.metadata.opening)].filter(Boolean).join(" · ")}
-            </span>
+            <strong>{title}</strong>
+            <span class="an-bar-sub">{facts}</span>
           </div>
           <MoreMenu
             label={t("Mehr zur Partie")}
@@ -1099,17 +828,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
               { label: t("Zum Ende"), icon: <IconLast />, onSelect: () => goTo(n) },
               { label: t("Im Analysebrett"), icon: <IconFreeBoard />, divider: true, onSelect: () => navigate({ view: "board", fen }) },
               canClip && { label: t("TikTok-Clip erstellen"), icon: <IconPlay />, onSelect: () => setClipOpen(true) },
-              { label: t("Seite erklären"), icon: <IconSpark />, onSelect: () => openStage({ kind: "page", subject: "analysis" }) },
-              ...depthItems,
-              {
-                label: t("Partie löschen"),
-                icon: <IconTrash />,
-                danger: true,
-                divider: true,
-                onSelect: () => {
-                  if (confirm(t("Partie {white} – {black} löschen?", { white: game.metadata.white, black: game.metadata.black }))) void deleteGame(row.id).then(() => navigate({ view: "games" }, true));
-                },
-              },
+              ...gameItems,
             ]}
           />
         </header>
@@ -1119,22 +838,8 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
           <IconBack />
         </button>
         <div class="an-head-title">
-          <h1>
-            <span class="an-player">
-              <span class="side-dot white" />
-              {game.metadata.white}
-              {game.metadata.white_elo ? <span class="faint tnum">{game.metadata.white_elo}</span> : null}
-            </span>
-            <span class="an-result tnum">{resultText(game.metadata.result)}</span>
-            <span class="an-player">
-              <span class="side-dot black" />
-              {game.metadata.black}
-              {game.metadata.black_elo ? <span class="faint tnum">{game.metadata.black_elo}</span> : null}
-            </span>
-          </h1>
-          <p class="an-head-sub">
-            {[row.speed_category ? (SPEED_DE[row.speed_category] ?? row.speed_category) : null, formatDate(game.metadata.date), shortOpening(game.metadata.opening)].filter(Boolean).join(" · ")}
-          </p>
+          <h1>{title}</h1>
+          <p class="an-head-sub">{facts}</p>
         </div>
         <span class="spacer" />
         <div class="an-head-actions">
@@ -1148,19 +853,7 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
           </button>
           <MoreMenu
             label={t("Mehr zur Partie")}
-            items={[
-              { label: t("Seite erklären"), icon: <IconSpark />, onSelect: () => openStage({ kind: "page", subject: "analysis" }) },
-              ...depthItems,
-              {
-                label: t("Partie löschen"),
-                icon: <IconTrash />,
-                danger: true,
-                divider: true,
-                onSelect: () => {
-                  if (confirm(t("Partie {white} – {black} löschen?", { white: game.metadata.white, black: game.metadata.black }))) void deleteGame(row.id).then(() => navigate({ view: "games" }, true));
-                },
-              },
-            ]}
+            items={gameItems}
           />
         </div>
       </header>
@@ -1188,7 +881,13 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
             )}
           </div>
           {playerLine(bottom, 3)}
-          {narrow && tab !== "report" && phoneBanner ? <div class="pc-banner">{phoneBanner}</div> : null}
+          {narrow && tab !== "report" ? (
+            <div class="pc-info">
+              {phoneBanner}
+              <EvalGraph moves={game.moves} idx={explore ? explore.base : i} userColor={userColor} readonly />
+              <MoveStrip moves={game.moves} idx={explore ? explore.base : i} onPick={goTo} />
+            </div>
+          ) : null}
           {narrow ? (
             <div class="pc-controls" style={{ gridRow: 4 }}>
               <button class="btn pc-step" aria-label={t("Zug zurück")} disabled={!canStep(-1)} {...holdBack}>
@@ -1209,14 +908,23 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
             </div>
           ) : (
           <div class="controls" style={{ gridRow: 4 }}>
-            <button class="btn" aria-label={t("Zug zurück")} {...holdBack}>
+            <button class="btn" onClick={() => goTo(0)} disabled={!explore && i === 0} aria-label={t("Zum Anfang")} title={t("Zum Anfang")}>
+              <IconFirst />
+            </button>
+            <button class="btn" aria-label={t("Zug zurück")} disabled={!canStep(-1)} {...holdBack}>
               <IconPrev />
             </button>
             <button class="btn" aria-label={t("Zug vor")} disabled={!canStep(1)} {...holdNext}>
               <IconNext />
             </button>
+            <button class="btn" onClick={() => goTo(n)} disabled={!explore && i === n} aria-label={t("Zum Ende")} title={t("Zum Ende")}>
+              <IconLast />
+            </button>
             <button class="btn" onClick={() => setFlipped((f) => !f)} aria-label={t("Brett drehen")} title={t("Brett drehen (F)")}>
               <IconFlip />
+            </button>
+            <button class={`btn${showArrows ? " on" : ""}`} onClick={() => setShowArrows((v) => !v)} aria-pressed={showArrows} aria-label={t("Pfeile zeigen")} title={t("Pfeile zeigen (A)")}>
+              <IconArrow />
             </button>
             {errorPlies.length > 0 && !explore && (
               <div class="error-nav" role="group" aria-label={t("Eigene Fehler")}>
@@ -1231,15 +939,6 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
                 </button>
               </div>
             )}
-            <MoreMenu
-              class="controls-more"
-              label={t("Mehr zur Brettsteuerung")}
-              items={[
-                { label: t("Zum Anfang"), icon: <IconFirst />, onSelect: () => goTo(0) },
-                { label: t("Zum Ende"), icon: <IconLast />, onSelect: () => goTo(n) },
-                { label: t("Pfeile zeigen"), icon: <IconArrow />, checked: showArrows, divider: true, onSelect: () => setShowArrows((v) => !v) },
-              ]}
-            />
           </div>
           )}
           <div class="strip-row" style={{ gridRow: 5 }}>
@@ -1337,52 +1036,6 @@ export function AnalysisView({ gameId, ply }: { gameId?: string; ply?: number })
         </div>
       </div>
       {clipOpen && row && <ClipLauncher game={row} side={userColor === "white" || userColor === "black" ? userColor : null} onClose={() => setClipOpen(false)} />}
-    </div>
-  );
-}
-
-/** A theory move: the opening it belongs to and the known continuations. */
-function BookNote({ move, next }: { move: MoveData; next: [string, string, string[]] | undefined }) {
-  // The live book wins over the stored name, which older analyses got wrong.
-  const name = next?.[1] || move.opening_name;
-  const parts = name ? openingParts(name) : null;
-  const continuations = next?.[2] ?? move.candidate_continuations ?? [];
-  return (
-    <div>
-      {parts ? (
-        <>
-          
-          {tj("Theorie: {main}", { main: <strong>{parts.main}</strong> })}
-          {parts.variation && <span class="muted"> · {parts.variation}</span>}
-        </>
-      ) : (
-        t("Ein bekannter Eröffnungszug.")
-      )}
-      {continuations.length > 0 && (
-        <div class="small muted" style={{ marginTop: "4px" }}>
-          
-          {t("Bekannte Fortsetzungen: {n}{n2}", { n: continuations.slice(0, 6).join(", "), n2: continuations.length > 6 ? " …" : "" })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Which depth the game was analysed with, and a deeper re-run for close calls. */
-function DepthNote({ game, queued, onDeeper }: { game: GameAnalysis; queued: boolean; onDeeper: (p: DepthPreset) => void }) {
-  const depth = Number(game.summary.analysis_depth) || null;
-  const movetimeMs = Number(game.summary.analysis_movetime_ms) || null;
-  // Games analysed before the depth was stored count as "Normal".
-  const next = deeperPreset({ depth: depth ?? DEPTH_PRESETS.normal.settings.depth });
-  if (!depth && !next) return null;
-  return (
-    <div class="analysis-depth-note small">
-      <span class="faint">{depth && movetimeMs ? t("Analysiert mit {settingsLabel}", { settingsLabel: settingsLabel({ depth, movetimeMs }) }) : t("Analysetiefe nicht gespeichert")}</span>
-      {next && (
-        <button class="btn small" disabled={queued} onClick={() => onDeeper(next)}>
-          {queued ? t("In der Warteschlange") : t("Genauer: {name} (Tiefe {depth})", { name: DEPTH_PRESETS[next].name, depth: DEPTH_PRESETS[next].settings.depth })}
-        </button>
-      )}
     </div>
   );
 }

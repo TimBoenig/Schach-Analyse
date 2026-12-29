@@ -9,7 +9,7 @@ import { IconChevron, IconPlay, IconStop } from "../icons";
 import { CountUp, ResultRibbon } from "../kit";
 import { accClass, badgeFor, balanceText, classLabel, formatDate, monthLabel, outcomeFor, resultText, SPEED_DE, shortOpening, streakText } from "../labels";
 import { navigate } from "../router";
-import { SplitBar, Stat } from "../viz/Bars";
+import { Stat } from "../viz/Bars";
 import { t, dec } from "../../i18n";
 
 export type AnalysisStatus = "completed" | "paused" | "not_started";
@@ -55,7 +55,7 @@ export function summarize(games: StoredGame[], usernames: string[]): Summary {
   return s;
 }
 
-const RIBBON_GAMES = 14;
+const RIBBON_GAMES = 10;
 const OUTCOME_SCORE = { win: 1, draw: 0.5, loss: 0 } as const;
 const OUTCOME_WORD = { win: t("Sieg"), draw: t("Remis"), loss: t("Niederlage") } as const;
 
@@ -68,7 +68,7 @@ function formHeadline(recent: (keyof typeof OUTCOME_SCORE)[]): string {
   return streakText(scores) ?? t("{de} {1} aus den letzten {length} Partien", { de: de(points, points % 1 ? 1 : 0), 1: points === 1 ? t("Punkt") : t("Punkte"), length: last.length });
 }
 
-/** The figures of everything the filters show, the current run and the last results as tiles. */
+/** The current run with the last results as tiles, and four figures of everything the filters show: one slim strip, so the list starts on the first screen. */
 export function GamesSummary({ s, games, usernames, period }: { s: Summary; games: StoredGame[]; usernames: string[]; period: string }) {
   const decided = s.wins + s.draws + s.losses;
   // `games` is newest first; only decided own games count for the run.
@@ -78,11 +78,9 @@ export function GamesSummary({ s, games, usernames, period }: { s: Summary; game
     .slice(0, RIBBON_GAMES);
   return (
     <section class="card gl-summary">
-      <header class="gl-summary-head">
-        <div>
-          <span class="eyebrow">{t("Deine Partien · {period}", { period })}</span>
-          <h2>{formHeadline(recent.map((x) => x.o))}</h2>
-        </div>
+      <div class="gl-form">
+        <span class="gl-period">{period}</span>
+        <h2>{formHeadline(recent.map((x) => x.o))}</h2>
         {recent.length > 0 && (
           <ResultRibbon
             games={[...recent].reverse().map(({ g, o }) => {
@@ -92,28 +90,12 @@ export function GamesSummary({ s, games, usernames, period }: { s: Summary; game
             onPick={(id) => navigate({ view: "analysis", gameId: id })}
           />
         )}
-      </header>
-      <div class="stat-row" style={{ "--cols": 4 }}>
-        <Stat label={t("Partien")} value={<CountUp value={s.games} />} sub={t("{analyzed} davon analysiert", { analyzed: s.analyzed })} />
-        <Stat
-          label={t("Punkte-Quote")}
-          value={decided ? `${Math.round(((s.wins + s.draws / 2) / decided) * 100)} %` : "–"}
-          sub={
-            <>
-              <SplitBar
-                height={6}
-                parts={[
-                  { key: "w", label: t("Siege"), value: s.wins, color: "var(--win)" },
-                  { key: "d", label: t("Remis"), value: s.draws, color: "var(--draw)" },
-                  { key: "l", label: t("Niederlagen"), value: s.losses, color: "var(--loss)" },
-                ]}
-              />
-              {balanceText(s.wins, s.draws, s.losses)}
-            </>
-          }
-        />
-        <Stat label={t("Ø Genauigkeit")} value={s.accuracy !== null ? de(s.accuracy) : "–"} sub={s.analyzed ? t("über {analyzed} analysierte Partien", { analyzed: s.analyzed }) : t("noch keine Partie analysiert")} />
-        <Stat label={t("Patzer pro Partie")} value={s.analyzed ? de(s.blunders / s.analyzed, 2) : "–"} sub={s.analyzed ? t("{blunders} Patzer in {analyzed} Partien", { blunders: s.blunders, analyzed: s.analyzed }) : undefined} />
+      </div>
+      <div class="gl-figures">
+        <Stat label={t("Partien")} value={<CountUp value={s.games} />} title={t("{analyzed} davon analysiert", { analyzed: s.analyzed })} />
+        <Stat label={t("Punkte-Quote")} value={decided ? `${Math.round(((s.wins + s.draws / 2) / decided) * 100)} %` : "–"} title={balanceText(s.wins, s.draws, s.losses)} />
+        <Stat label={t("Ø Genauigkeit")} value={s.accuracy !== null ? de(s.accuracy) : "–"} title={s.analyzed ? t("über {analyzed} analysierte Partien", { analyzed: s.analyzed }) : t("noch keine Partie analysiert")} />
+        <Stat label={t("Patzer pro Partie")} value={s.analyzed ? de(s.blunders / s.analyzed) : "–"} title={s.analyzed ? t("{blunders} Patzer in {analyzed} Partien", { blunders: s.blunders, analyzed: s.analyzed }) : undefined} />
       </div>
     </section>
   );
@@ -185,7 +167,7 @@ function CancelButton({ id, label }: { id: string; label: string }) {
   );
 }
 
-const RES_CH = { win: "S", draw: "R", loss: "N" } as const;
+const RES_CH = { win: t("S"), draw: t("R"), loss: t("N") } as const;
 
 export function GameRow({ g, usernames, queue }: { g: StoredGame; usernames: string[]; queue: QueueState | null }) {
   const color = getUserColor(g, usernames);
@@ -222,17 +204,17 @@ export function GameRow({ g, usernames, queue }: { g: StoredGame; usernames: str
           <span class="gl-sub">
             {color && <span class={`side-dot ${color}`} title={color === "white" ? t("Du hattest Weiß") : t("Du hattest Schwarz")} />}
             {/* The month header above already names the year. */}
-            <span class="gl-sub-text">{[speed, formatDate(finishedDate(g)).replace(/\.\d{4}$/, "."), opening].filter(Boolean).join(" · ")}</span>
+            <span class="gl-sub-text">{[speed, formatDate(finishedDate(g)).replace(/\.\d{4}$/, ".")].filter(Boolean).join(" · ")}</span>
             {playedOtherDay(g) && <span class="faint" title={t("Importiert, nach dem Import-Tag einsortiert")}> · {t("gespielt am {d}", { d: formatDate(playedOtherDay(g)!) })}</span>}
           </span>
         </span>
+        <span class="gl-opening">{opening}</span>
         {analysed ? (
           <>
             <Marks side={side ?? {}} />
             {color ? <GameSpark g={g} color={color} /> : <span class="game-spark" />}
-            <span class="gl-acc">
-              <strong class={`tnum ${accClass(acc)}`}>{de(acc)}</strong>
-              <span>{t("Genauigkeit")}</span>
+            <span class={`gl-acc tnum ${accClass(acc)}`} title={t("Genauigkeit")}>
+              {de(acc)}
             </span>
           </>
         ) : (
@@ -298,6 +280,7 @@ export function GameRows({ games, all, usernames, queue }: { games: StoredGame[]
             <span class="faint">
               {t("{n} {n2}", { n: totals.get(m) ?? list.length, n2: (totals.get(m) ?? list.length) === 1 ? t("Partie") : t("Partien") })}
             </span>
+            {list.some((g) => status(g) === "completed") && <span class="faint gl-col-acc">{t("Genauigkeit")}</span>}
           </h3>
           <ul class="gl-rows">
             {list.map((g) => (

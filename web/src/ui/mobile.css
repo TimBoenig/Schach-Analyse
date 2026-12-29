@@ -325,8 +325,7 @@
     white-space: nowrap;
   }
   /* Two-way switches fill the row so both halves are easy to hit. */
-  .color-switch,
-  .op-arena-bar .color-switch {
+  .color-switch {
     display: flex;
     width: 100%;
     margin-right: 0;

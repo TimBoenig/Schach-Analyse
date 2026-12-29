@@ -57,6 +57,10 @@ interface Props {
   edit?: { tap: (square: string) => void; move: (from: string, to: string | null) => void };
 }
 
+// The 32 dark squares as one path. A CSS gradient left ragged edges at board
+// sizes that do not divide by eight; crispEdges snaps every square to pixels.
+const DARK_SQUARES = Array.from({ length: 32 }, (_, i) => `M${(i % 4) * 2 + 1 - (Math.floor(i / 4) % 2)} ${Math.floor(i / 4)}h1v1h-1z`).join("");
+
 type Brush = { color: string; opacity: number; width: number };
 
 // Colours are CSS custom properties, so board themes and light/dark mode stay in
@@ -407,6 +411,10 @@ export function Board({ fen, flipped = false, lastMove, arrows = [], badge, onMo
         if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe(dx < 0 ? "left" : "right");
       }}
     >
+      <svg class="board-squares" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="8" height="8" style={{ fill: "var(--sq-light)" }} />
+        <path d={DARK_SQUARES} style={{ fill: "var(--sq-dark)" }} />
+      </svg>
       <div class="board-squares" aria-hidden="true">
         {squareMarks}
         {coords}

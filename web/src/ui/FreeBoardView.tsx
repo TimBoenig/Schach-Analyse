@@ -5,8 +5,11 @@ import { lineScoreWhite } from "../domain/analyzer";
 import { getWinProbability } from "../domain/math";
 import { PageHeader } from "./Layout";
 import { Board, type Arrow, type Promotion } from "./Board";
-import { EngineLines, EvalBar, EvalGraph } from "./AnalysisView";
+import { EngineLines } from "./analysis/EngineLines";
+import { EvalGraph } from "./analysis/EvalGraph";
+import { EvalBar } from "./EvalBar";
 import { IconArrow, IconFirst, IconFlip, IconLast, IconNext, IconPause, IconPlay, IconPrev, IconReset } from "./icons";
+import { MoreMenu } from "./MoreMenu";
 import { isTyping } from "./keys";
 import { formatEval } from "./labels";
 import { LineMoves, VerdictCard } from "./LiveLine";
@@ -16,6 +19,7 @@ import { PositionEditor } from "./board/PositionEditor";
 import { BOARD_TEMPLATES, lineFromPgn, lineToPgn } from "../domain/positionEditor";
 import { OpeningLine } from "./OpeningLine";
 import { useBook } from "./useBook";
+import { useNarrow } from "./useNarrow";
 import { useDeepLines, useVerdicts } from "./useLive";
 import { ENGINE_NAME } from "../engine/info";
 import { EngineWait } from "./EngineWait";
@@ -131,6 +135,7 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
   const verdicts = useVerdicts(eng.on ? ucis.map((uci, k) => ({ fenBefore: fens[k], uci, fenAfter: fens[k + 1] })) : []);
   const board = useMemo(() => new Chess(fen), [fen]);
   const book = useBook();
+  const narrow = useNarrow();
 
   const play = (uci: string) => {
     // Re-playing the move that already follows keeps the rest of the line.
@@ -211,16 +216,27 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
   }
 
   return (
-    <div>
+    <div class="fb-page">
       <PageHeader
         actions={
           <>
-            <button class="btn small" onClick={() => setEditing(true)}>
-              {t("Stellung aufbauen")}
-            </button>
-            <button class="btn small" onClick={() => reset()}>
-              <IconReset />  {t("Startstellung")}
-            </button>
+            {narrow ? (
+              <MoreMenu
+                items={[
+                  { label: t("Stellung aufbauen"), onSelect: () => setEditing(true) },
+                  { label: t("Startstellung"), icon: <IconReset />, onSelect: () => reset() },
+                ]}
+              />
+            ) : (
+              <>
+                <button class="btn small" onClick={() => setEditing(true)}>
+                  {t("Stellung aufbauen")}
+                </button>
+                <button class="btn small" onClick={() => reset()}>
+                  <IconReset /> {t("Startstellung")}
+                </button>
+              </>
+            )}
             <GuideButton id="board" />
           </>
         }
@@ -278,22 +294,6 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
           <OpeningLine fens={fens.slice(0, n + 1)} book={book} />
           {(line.tags || sans.length >= 10) && <GameReport tags={line.tags} verdicts={verdicts} on={eng.on} cursor={n} onJump={go} />}
           <div class="card">
-            <h3>{t("Bewertung")}</h3>
-            {!eng.on ? (
-              <p class="muted small" style={{ margin: 0 }}>
-                {t("Engine pausiert: Züge werden nicht bewertet.")}
-              </p>
-            ) : n > 0 ? (
-              <VerdictCard san={sans[n - 1]} verdict={verdict} />
-            ) : (
-              <p class="muted small" style={{ margin: 0 }}>
-                
-                {t("Ziehe eine Figur (antippen oder ziehen). Jeder Zug wird sofort von {ENGINE_NAME} bewertet, mit konkreter Begründung.", { ENGINE_NAME })}
-              </p>
-            )}
-          </div>
-
-          <div class="card">
             <div class="tile-head">
               <h3>{ENGINE_NAME}</h3>
               <span class="tile-sub">
@@ -325,6 +325,13 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
                 ))}
               </select>
             </div>
+            {!eng.on ? (
+              <p class="muted small">{t("Engine pausiert: Züge werden nicht bewertet.")}</p>
+            ) : n > 0 ? (
+              <VerdictCard san={sans[n - 1]} verdict={verdict} />
+            ) : (
+              <p class="muted small">{t("Ziehe eine Figur (antippen oder ziehen). Jeder Zug wird sofort von {ENGINE_NAME} bewertet, mit konkreter Begründung.", { ENGINE_NAME })}</p>
+            )}
             {eng.on && live.busy ? (
               <p class="muted small" style={{ marginBottom: 0 }}>
                 <span class="dot-wait" /> <EngineWait>{t("{ENGINE_NAME} rechnet …", { ENGINE_NAME })}</EngineWait>
@@ -334,23 +341,20 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
             )}
           </div>
 
+          {sans.length > 0 && (
           <div class="card">
             <div class="tile-head">
               <h3>{t("Deine Variante")}</h3>
-              {sans.length > 0 && <span class="tile-sub">{t("{length} Halbzüge", { length: sans.length })}</span>}
+              <span class="tile-sub">{t("{length} Halbzüge", { length: sans.length })}</span>
             </div>
-            {sans.length ? (
               <LineMoves startFen={line.start} sans={sans} verdicts={verdicts} cursor={n} onPick={go} />
-            ) : (
-              <p class="muted small" style={{ margin: 0 }}>
-                
-                {t("Noch keine Züge.")}
-              </p>
-            )}
           </div>
+          )}
 
-          <div class="card">
-            <h3>{t("Stellung laden")}</h3>
+          <details class="card fb-load">
+            <summary>
+              {t("Laden und teilen")} <IconNext />
+            </summary>
             <form
               class="fen-form"
               onSubmit={(e) => {
@@ -412,7 +416,7 @@ export function FreeBoardView({ fen: initialFen }: { fen?: string }) {
                 {t("Eigene Partie öffnen")}
               </button>
             </div>
-          </div>
+          </details>
         </div>
       </div>
     </div>

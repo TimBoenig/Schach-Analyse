@@ -37,10 +37,10 @@ export function positionLines(fen: string, multiPv = LIVE_LIMITS.multiPv, limits
   return remember(lines, key, p);
 }
 
-/** Classifies a move tried in `fenBefore` (cached), e.g. "Exzellent" or "Fehler". */
 /** A judged move plus the engine's best answer to it, for showing a refutation on the board. */
 export type TriedMove = MoveData & { reply_pv: string[] };
 
+/** Classifies a move tried in `fenBefore` (cached), e.g. "Exzellent" or "Fehler". */
 export function judgeTried(fenBefore: string, uci: string, fenAfter: string, multiPv = LIVE_LIMITS.multiPv, limits = LIVE_LIMITS): Promise<TriedMove | null> {
   const key = `${fenBefore}|${uci}|${multiPv}|${limits.depth}|${limits.movetimeMs}`;
   const hit = verdicts.get(key);
@@ -67,6 +67,8 @@ export function judgeTried(fenBefore: string, uci: string, fenAfter: string, mul
     if (reasons.length) move.explanation = reasons.join(" ");
     return { ...move, reply_pv: child[0]?.pv ?? [] };
   })();
+  // An engine hiccup is no verdict: ask again the next time the move is shown.
+  void p.then((v) => v || verdicts.delete(key));
   return remember(verdicts, key, p);
 }
 

@@ -1435,21 +1435,6 @@ button.engine-line:hover {
   background: var(--mistake);
 }
 
-.eg-tip {
-  position: absolute;
-  top: 2px;
-  transform: translate(-50%, -100%);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  padding: 4px 8px;
-  font-size: 12px;
-  white-space: nowrap;
-  box-shadow: var(--shadow);
-  pointer-events: none;
-  z-index: 2;
-}
-
 .eg-legend {
   display: flex;
   gap: 12px;
@@ -3164,112 +3149,6 @@ button.line-move:hover {
 }
 
 /* Repertoire cards: the opening's typical position next to its numbers. */
-.rep-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
-}
-
-.rep-card {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 14px;
-  align-items: stretch;
-  text-align: left;
-  color: inherit;
-  background: var(--surface-2);
-  border: 2px solid transparent;
-  border-radius: var(--radius);
-  padding: 10px;
-  transition: border-color 0.15s, transform 0.15s, background 0.15s;
-}
-
-@media (hover: hover) {
-  .rep-card:hover {
-    border-color: var(--border-strong);
-    transform: translateY(-1px);
-  }
-}
-
-.rep-card.selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
-}
-
-.rep-card.tone-thin .score-ring,
-.rep-card.tone-thin .stack-bar {
-  opacity: 0.55;
-}
-
-.rep-card-board .mini-board {
-  border-radius: 6px;
-}
-
-.rep-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.rep-card-top {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.rep-card-title {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.rep-card-title strong {
-  font-size: 15px;
-  line-height: 1.25;
-}
-
-.rep-card-title .op-eco {
-  margin-left: 0;
-}
-
-.rep-card-line {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.rep-card-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: auto;
-}
-
-.rep-cards-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-
-.score-ring {
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-}
-
-.score-ring-text {
-  fill: var(--text);
-  font-size: 15px;
-  font-weight: 800;
-}
 
 .mini-board {
   display: block;
@@ -3278,16 +3157,6 @@ button.line-move:hover {
   aspect-ratio: 1;
   border-radius: 4px;
   overflow: hidden;
-}
-
-@media (max-width: 420px) {
-  .rep-cards {
-    grid-template-columns: 1fr;
-  }
-  .rep-card {
-    grid-template-columns: 92px minmax(0, 1fr);
-    gap: 10px;
-  }
 }
 
 /* Opening explorer: board left, moves and games right. */

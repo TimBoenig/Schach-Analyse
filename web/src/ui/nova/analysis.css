@@ -18,35 +18,12 @@
   min-width: 0;
 }
 .an-head h1 {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
   margin: 0;
-  font-size: 20px;
+  font-family: var(--font-display);
+  font-size: 26px;
   font-weight: 700;
-  letter-spacing: -0.025em;
-}
-.an-player {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.an-player .faint {
-  font-size: 15px;
-  font-weight: 550;
-}
-.an-player .side-dot {
-  width: 11px;
-  height: 11px;
-}
-.an-result {
-  padding: 2px 9px;
-  border-radius: 7px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.1;
 }
 .an-head-sub {
   margin: 0;
@@ -98,7 +75,7 @@
 .rp-grade.small {
   width: 64px;
   height: 64px;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
 }
 .rp-grade.small strong {
   font-size: 24px;
@@ -111,30 +88,33 @@
   margin-top: 2px;
 }
 
-/* ---------- one move's verdict ---------- */
+/* ---------- one move's verdict: plain text on the card, only the headline carries the rating's colour ---------- */
 
-.an-verdict {
+.an-page .an-verdict {
   --tone: var(--text-3);
-  margin-bottom: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--tone) 9%, var(--surface-2));
-  box-shadow: inset 3px 0 0 var(--tone);
+  margin-bottom: 12px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
 .an-verdict-head {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .an-verdict-head img {
   flex-shrink: 0;
 }
 .an-verdict-head strong {
   color: color-mix(in srgb, var(--tone) 70%, var(--text));
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 700;
-  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.an-page .engine-lines {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 .an-verdict-body {
   display: flex;
@@ -156,12 +136,6 @@
 }
 
 @media (max-width: 640px) {
-  .an-head h1 {
-    font-size: 17px;
-  }
-  .an-player .faint {
-    font-size: 13px;
-  }
   .an-head-title {
     flex: 1 1 200px;
   }
@@ -171,4 +145,161 @@
 }
 .an-head .spacer {
   flex: 1;
+}
+
+.an-page .an-motif {
+  margin: 0;
+}
+.an-page .an-better {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* ---------- controls under the board ---------- */
+
+@media (min-width: 641px) {
+  .controls {
+    flex-wrap: nowrap;
+  }
+}
+
+/* ---------- winning chance above the moves ---------- */
+
+@media (min-width: 1001px) {
+  .side-panel > .eval-graph-wrap .eval-graph {
+    height: 88px;
+  }
+}
+.eg-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eg-now strong {
+  color: var(--text);
+}
+
+/* ---------- phone: board on top, the shown move and the curve in the room below it ---------- */
+
+.an-bar-title strong {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-info {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.pc-info > .move-strip {
+  flex: none;
+  margin-top: auto;
+}
+.an-page.phone .an-banner {
+  flex: none;
+  align-items: flex-start;
+  min-height: 48px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: none;
+}
+.an-page.phone .an-banner > img,
+.an-page.phone .an-banner > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.an-page.phone .an-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+  white-space: normal;
+}
+.an-banner-why {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+@media (max-width: 640px) {
+  .an-page.phone:not(.sheet) .board-area {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    row-gap: 6px;
+  }
+  .an-page.phone:not(.sheet) .board-area > .player-line.pl-top {
+    grid-row: 1 !important;
+  }
+  .an-page.phone:not(.sheet) .board-area > .evalbar,
+  .an-page.phone:not(.sheet) .board-area > .board-fx-wrap {
+    grid-row: 2 !important;
+  }
+  .an-page.phone:not(.sheet) .board-area > .player-line.pl-bot {
+    grid-row: 3 !important;
+  }
+  .an-page.phone:not(.sheet) .board-area > .pc-info {
+    grid-row: 4;
+  }
+  .an-page.phone:not(.sheet) .board-area > .pc-controls {
+    grid-column: 1 / -1;
+    grid-row: 5 !important;
+  }
+}
+.an-page.phone .pc-info .eval-graph-wrap {
+  flex: 0 1 164px;
+  min-height: 0;
+}
+.an-page.phone .pc-info .eval-graph {
+  height: 100%;
+}
+/* Short screens (browser bars shown): the reason matters more than the curve. */
+@media (max-width: 640px) and (max-height: 820px) {
+  .pc-info > .eval-graph-wrap {
+    display: none;
+  }
+  .an-banner-why {
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* ---------- free analysis board ---------- */
+
+.fb-load > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.fb-load > summary::-webkit-details-marker {
+  display: none;
+}
+.fb-load > summary svg {
+  width: 16px;
+  height: 16px;
+}
+.fb-load[open] > summary {
+  margin-bottom: 14px;
+}
+.fb-load[open] > summary svg {
+  transform: rotate(90deg);
+}
+/* Title and tabs stand above the board here, so it leaves them room and the buttons stay on screen. */
+@media (min-width: 1024px) {
+  .fb-page .analysis {
+    grid-template-columns: minmax(0, min(calc(100dvh - 260px), 62%)) minmax(340px, 1fr);
+  }
 }
