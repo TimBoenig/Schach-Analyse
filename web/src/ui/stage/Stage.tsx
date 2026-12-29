@@ -164,8 +164,6 @@ export function Stage({
   return (
     <div class={`stage stage-${layout}`} role="dialog" aria-modal="true" aria-label={`${COACH_NAME}: ${say}`} tabIndex={-1} ref={root}>
       <div class="stage-bg" aria-hidden="true">
-        <span class="stage-blob a" />
-        <span class="stage-blob b" />
         <span class="stage-grid" />
       </div>
       <header class="stage-top">

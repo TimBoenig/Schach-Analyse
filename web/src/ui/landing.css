@@ -34,7 +34,7 @@
   font-size: clamp(30px, 4vw, 52px);
   font-weight: 640;
   line-height: 1.04;
-  letter-spacing: -0.038em;
+  letter-spacing: -0.01em;
 }
 .landing h3 {
   font-size: 17px;
@@ -136,9 +136,6 @@
   flex: none;
 }
 @media (max-width: 760px) {
-  .ld-nav {
-    display: none;
-  }
   .ld-open {
     margin-left: auto;
   }
@@ -174,31 +171,14 @@
   z-index: 1;
 }
 .ld-hero h1 {
-  max-width: 12ch;
   font-size: clamp(42px, 6.4vw, 88px);
   font-weight: 660;
   line-height: 0.98;
-  letter-spacing: -0.048em;
+  letter-spacing: -0.01em;
 }
 .ld-hero .ld-lead {
   margin-top: 24px;
   max-width: 46ch;
-}
-.ld-cta-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 34px;
-}
-.ld-cta.btn.big {
-  min-height: 54px;
-  padding: 0 26px;
-  font-size: 16px;
-}
-.ld-ghost.btn.big {
-  min-height: 54px;
-  background: none;
-  font-size: 16px;
 }
 .ld-assure {
   display: flex;
@@ -220,11 +200,6 @@
   }
   .ld-hero::before {
     top: 30%;
-  }
-}
-@media (max-width: 520px) {
-  .ld-cta-row .btn {
-    flex: 1 1 100%;
   }
 }
 
@@ -268,22 +243,10 @@
 }
 .ld-stage-board {
   position: relative;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   box-shadow: var(--shadow-lg);
   animation: sp-in 0.7s 0.15s var(--ease) both;
-}
-.ld-stage-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 32px;
-  color: var(--text-3);
-  font-size: 13px;
-}
-.ld-stage-foot .btn svg {
-  width: 15px;
-  height: 15px;
 }
 @keyframes ld-orb-in {
   from {
@@ -319,7 +282,7 @@
   position: relative;
   margin: 0;
   padding: 10px;
-  border-radius: 22px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   /* The only glow on the page: Lucena's colours under her report. */
   box-shadow:
@@ -331,7 +294,7 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 4px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .sp-tab {
@@ -560,7 +523,7 @@
   grid-template-columns: 26px 1fr;
   column-gap: 12px;
   padding: 11px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1px var(--border);
   counter-increment: sp;
 }
@@ -599,7 +562,7 @@
   gap: 12px;
   margin-top: 6px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--ai-soft);
 }
 .sp-say > :first-child {
@@ -638,7 +601,6 @@
   }
 }
 
-
 /* ---------- one game or many ---------- */
 
 .ld-why-head .ld-lead {
@@ -662,7 +624,7 @@
   gap: 22px;
   margin: 0;
   padding: clamp(18px, 2.4vw, 28px);
-  border-radius: 20px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -677,7 +639,7 @@
 .ld-lab-head b {
   color: var(--text);
   font-size: 20px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 .ld-lab-head .btn {
   margin-left: auto;
@@ -774,7 +736,7 @@
   gap: 12px;
   min-height: 76px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--ai-soft);
 }
 .ld-lab-say > :first-child {
@@ -1089,7 +1051,7 @@
   display: grid;
   gap: 22px;
   padding: clamp(18px, 2.4vw, 28px);
-  border-radius: 20px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -1127,7 +1089,7 @@
   justify-items: center;
   gap: 4px;
   padding: 14px 8px;
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   text-align: center;
   transition: border-color 0.3s, opacity 0.3s, background 0.3s;
@@ -1558,39 +1520,6 @@
   height: 16px;
   color: var(--win);
 }
-.ld-free {
-  display: grid;
-  grid-template-columns: auto repeat(4, minmax(0, 1fr));
-  align-items: center;
-  gap: 8px 26px;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 18px var(--ld-pad);
-  border-block: 1px solid var(--border);
-}
-.ld-free h2 {
-  font-size: 17px;
-  letter-spacing: -0.01em;
-}
-.ld-free ul {
-  display: contents;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ld-free li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-2);
-  font-size: 14.5px;
-}
-.ld-free li svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--win);
-}
 .ld-cmp-block h3 {
   margin: 0 0 12px;
   font-size: 17px;
@@ -1606,12 +1535,6 @@
   display: none;
 }
 @media (max-width: 760px) {
-  .ld-free {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .ld-free h2 {
-    grid-column: 1 / -1;
-  }
   .ld-reel-clips button {
     font-size: 11px;
   }
@@ -1696,7 +1619,7 @@
   min-height: 54px;
   padding: 0 18px;
   border: 1px solid var(--border-strong, var(--border));
-  border-radius: 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -1878,7 +1801,7 @@
     margin: 10px 0 14px;
     padding: 11px;
     border: 1px solid var(--border-strong);
-    border-radius: 12px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text);
     font: inherit;

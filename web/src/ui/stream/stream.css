@@ -1,3 +1,11 @@
+/* The overlays keep the corners and the text face they were laid out with (tokens.css sets the app's). */
+html.stream-page {
+  --radius: 20px;
+  --radius-sm: 12px;
+  --radius-xs: 8px;
+  --font-display: var(--font);
+}
+
 /* Stream overlays: a 1920x1080 stage scaled into the browser source. Transparent
    wherever nothing is drawn, so it can lie over a webcam or a capture. */
 html.stream-page,

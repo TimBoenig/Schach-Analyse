@@ -259,7 +259,7 @@ function Lizenzen() {
           {tj("{x} – Apache-2.0; {x2} – MIT-Lizenz; Sprachmodell {x3} – MIT-Lizenz (nur im Video-Studio)", { x: <strong>Transformers.js</strong>, x2: <strong>ONNX Runtime Web</strong>, x3: <strong>Whisper</strong> })}
         </li>
         <li>
-          {tj("{x} und {x2} (Schriften) – SIL Open Font License 1.1", { x: <strong>Geist</strong>, x2: <strong>Instrument Serif</strong> })}
+          {tj("{x}, {x3} und {x2} (Schriften) – SIL Open Font License 1.1", { x: <strong>Geist</strong>, x3: <strong>Archivo</strong>, x2: <strong>Instrument Serif</strong> })}
         </li>
         <li>
           {tj("{x} aus lichess-org/chess-openings – CC0 (gemeinfrei)", { x: <strong>{t("Eröffnungsnamen")}</strong> })}

@@ -16,7 +16,6 @@
 .page-title {
   font-size: 26px;
   font-weight: 700;
-  letter-spacing: -0.03em;
   line-height: 1.15;
   margin: 0 0 12px;
 }
@@ -49,7 +48,6 @@
   }
 }
 
-
 /* Filters: three slim selects. */
 .page-toolbar .filters select,
 .page-title select {
@@ -57,39 +55,6 @@
   padding-top: 6px;
   padding-bottom: 6px;
   font-size: 13px;
-}
-
-/* ---------- start page greeting ---------- */
-
-.home-greeting > span:first-child {
-  font-family: var(--font);
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  background: none;
-  color: var(--text);
-  padding: 0;
-}
-.home-greeting {
-  gap: 2px;
-}
-.home-date {
-  font-size: 11px;
-  letter-spacing: 0.1em;
-}
-@media (max-width: 760px) {
-  .home-greeting > span:first-child {
-    font-size: 22px;
-  }
-}
-
-/* ---------- wide screens ---------- */
-
-@media (min-width: 1024px) {
-  .main {
-    max-width: 1760px;
-  }
 }
 
 /* ---------- type: smaller, denser ---------- */
@@ -103,16 +68,12 @@
 .lg-hero-title {
   font-size: clamp(22px, 2.3vw, 32px);
   line-height: 1.08;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.01em;
   margin: 6px 0 6px;
 }
 .lg-hero-sub {
   font-size: 14px;
   max-width: 76ch;
-}
-.lg-kicker {
-  font-size: 11px;
-  color: var(--accent);
 }
 .lg-hero-place {
   font-size: 28px;
@@ -120,26 +81,11 @@
 }
 .lg-hero-me {
   padding: 8px 16px 8px 14px;
-  border-radius: 14px;
-}
-.section-head h2 {
-  font-family: var(--font);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-.dash > .section-head {
-  padding-top: 22px;
-  margin-top: 8px;
-}
-.ar-answer {
-  font-size: 14px;
-  padding: 11px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
 .ar-stat {
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
 .ar-stat-value {
   font-size: 23px;
@@ -253,19 +199,15 @@
 /* Findings: green where it is a strength, coral where it costs points. */
 .insight {
   padding: 10px 12px 10px 14px;
-  box-shadow: inset 3px 0 0 var(--border-strong);
 }
 .insight.pos {
   background: var(--pos-soft);
-  box-shadow: inset 3px 0 0 var(--win);
 }
 .insight.neg {
   background: var(--neg-soft);
-  box-shadow: inset 3px 0 0 var(--loss);
 }
 .insight.mid {
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--cta);
 }
 .insight .t {
   font-size: 14px;
@@ -276,30 +218,16 @@
   color: var(--text-3);
 }
 
-.players-section .section-head h2,
-.dash > .section-head h2 {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
 
 /* ---------- phones: smaller, tighter, less to read ---------- */
 
 @media (max-width: 560px) {
-  .main {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-  .dash {
-    gap: 10px;
-  }
   .card,
   .card.tile {
     padding: 14px;
-    border-radius: 14px;
+    border-radius: var(--radius-sm);
   }
-  .lg-hero,
-  .card.lg-hero.home-hero {
+  .lg-hero {
     padding: 16px 14px 14px;
   }
   .lg-hero-title {
@@ -318,15 +246,6 @@
   .card h3,
   .tile-head h3 {
     font-size: 15px;
-  }
-  .btn.big {
-    min-height: 44px;
-    padding: 10px 18px;
-    font-size: 15px;
-  }
-  .ar-answer {
-    font-size: 13px;
-    padding: 10px 12px;
   }
   .ar-block {
     margin-top: 14px;
@@ -354,19 +273,6 @@
   }
 
   /* Start: the week strip and the shortcuts repeat what the tab bar offers. */
-  .hero-links .link-chip:nth-child(n + 2) {
-    display: none;
-  }
-  .home-today {
-    margin-top: 12px;
-  }
-  .today-strip {
-    padding: 12px;
-    gap: 10px;
-  }
-  .form-card .tile-head .tile-sub:last-child {
-    display: none;
-  }
   /* Twelve results on one line. */
   .ar-ribbon {
     display: flex;
@@ -382,30 +288,6 @@
     font-size: 11px;
   }
   /* Six figures in two rows of three. */
-  .form-card .ar-stat-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .form-card .ar-stat {
-    padding: 9px 10px;
-    border-radius: 10px;
-  }
-  .form-card .ar-stat .kpi-label {
-    font-size: 9.5px;
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .form-card .ar-stat-value {
-    font-size: 18px;
-  }
-  .form-card .ar-stat .faint {
-    display: none;
-  }
-  .recent-row:nth-child(n + 5) {
-    display: none;
-  }
   .journey-bar {
     margin: 28px 4px 2px;
   }

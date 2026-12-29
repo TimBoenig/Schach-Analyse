@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Shell: icon rail (tablets and desktops), floating tab bar (phones), the
-   page frame and the page header. Markup lives in Shell.tsx and Layout.tsx.
+   Shell: icon rail (tablets), named list with sub-pages (wide screens), tab
+   bar (phones), the page frame and the page header. Markup lives in Shell.tsx and Layout.tsx.
    ========================================================================== */
 
 .app {
@@ -80,7 +80,7 @@
   place-items: center;
   width: 52px;
   height: 32px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   transition:
     background 0.2s var(--ease),
     color 0.2s var(--ease),
@@ -174,7 +174,134 @@
   display: none;
 }
 
-/* ---------- floating tab bar (phones and small tablets) ---------- */
+.side-brand .side-label,
+.side-tool .side-label,
+.side-tool kbd,
+.side-sub {
+  display: none;
+}
+
+/* ---------- wide screens: a list with names ---------- */
+
+@media (min-width: 1280px) {
+  :root {
+    --side-w: 212px;
+  }
+  .side {
+    gap: 1px;
+    padding-inline: 12px;
+  }
+  .side-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 6px 22px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .side-brand img {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+  }
+  .side-brand .side-label {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight: 700;
+  }
+  .side-nav {
+    gap: 1px;
+  }
+  .side-item,
+  .side-tool {
+    flex-direction: row;
+    gap: 8px;
+    padding: 0 10px 0 0;
+    border-radius: var(--radius-sm);
+    color: var(--text-2);
+    font-size: 15px;
+    text-align: left;
+  }
+  .side-item:hover {
+    background: var(--surface);
+  }
+  .side-item:hover .side-ico {
+    background: none;
+  }
+  .side-ico,
+  .side-tool .side-ico {
+    width: 40px;
+    height: 40px;
+  }
+  .side-item.active {
+    font-weight: 650;
+  }
+  /* The open area is marked by its icon square; the row itself stays quiet. */
+  .side-item.active .side-ico,
+  .side-item.active:hover .side-ico {
+    background: var(--cta);
+  }
+  .side-tool .side-label,
+  .side-account .side-label {
+    display: block;
+  }
+  .side-tool kbd {
+    display: block;
+    margin-left: auto;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--text-3);
+    font: inherit;
+    font-size: 12px;
+  }
+  .side-account .account-avatar {
+    width: 28px;
+    height: 28px;
+    margin: 6px;
+  }
+  .side-status {
+    right: 4px;
+  }
+  .side-job {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .side-job-bar {
+    width: 110px;
+  }
+  .side-sub {
+    display: flex;
+    flex-direction: column;
+    margin: 2px 0 10px 48px;
+  }
+  .side-sub button {
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--text-3);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .side-sub button:hover,
+  .side-sub button.active {
+    color: var(--text);
+  }
+  .side-sub button.active {
+    font-weight: 600;
+  }
+  /* The list above names the pages of the area, so the tabs would say it twice. */
+  .ph .area-tabs {
+    display: none;
+  }
+}
+
+/* ---------- tab bar (phones and small tablets) ---------- */
 
 .dock {
   display: none;
@@ -185,21 +312,14 @@
   }
   .dock {
     position: fixed;
-    left: 10px;
-    right: 10px;
-    bottom: calc(8px + var(--safe-bottom));
+    inset: auto 0 0;
     z-index: 40;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    padding: 6px 4px;
-    border-radius: 24px;
-    background: color-mix(in srgb, var(--surface) 86%, transparent);
-    backdrop-filter: saturate(160%) blur(20px);
-    -webkit-backdrop-filter: saturate(160%) blur(20px);
-    box-shadow:
-      inset 0 0 0 1px var(--border-strong),
-      0 12px 32px -8px rgba(0, 0, 0, 0.6);
+    padding: 6px 6px calc(6px + var(--safe-bottom));
+    border-top: 1px solid var(--border-strong);
+    background: var(--bg);
   }
   .dock-tab {
     display: flex;
@@ -240,14 +360,14 @@
     position: fixed;
     left: 10px;
     right: 10px;
-    bottom: calc(var(--nav-h) + 14px + var(--safe-bottom));
+    bottom: calc(var(--nav-h) + 8px + var(--safe-bottom));
     z-index: 39;
     display: flex;
     align-items: center;
     gap: 9px;
     padding: 8px 12px;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--surface-2) 92%, transparent);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -321,8 +441,6 @@
 }
 .ph-eyebrow {
   color: var(--text-3);
-  font-size: 13px;
-  font-weight: 550;
 }
 .ph-title {
   display: flex;
@@ -330,10 +448,9 @@
   flex-wrap: wrap;
   gap: 10px;
   margin: 0;
-  font-size: 30px;
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.05;
 }
 .ph-spacer {
   flex: 1;
@@ -359,15 +476,16 @@
   font-size: 13px;
 }
 
-/* Tabs between the pages of an area: pills, the open one filled. */
+/* Tabs between the pages of an area: plain words on one line, the open one underlined. */
 .area-tabs {
   margin: 0;
   padding: 0;
   border: 0;
+  border-bottom: 1px solid var(--border);
 }
 .area-tabs-row {
   display: flex;
-  gap: 6px;
+  gap: 22px;
   padding: 0;
   border: 0;
   background: none;
@@ -384,35 +502,27 @@
 .area-tabs-row button,
 .area-tabs-row button:first-child {
   flex-shrink: 0;
-  min-height: 36px;
-  padding: 0 16px;
+  min-height: 40px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: var(--surface);
+  border-radius: 0;
+  background: none;
   box-shadow: none;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 550;
   white-space: nowrap;
   transition:
     background 0.2s var(--ease),
     color 0.2s var(--ease);
 }
-@media (max-width: 560px) {
-  /* Phones draw the page at 86 %: 36 px was a 31 px tap. */
-  .area-tabs-row button,
-  .area-tabs-row button:first-child {
-    min-height: 40px;
-  }
-}
 .area-tabs-row button:hover {
-  background: var(--surface-2);
   color: var(--text);
 }
 .area-tabs-row button.active {
-  background: var(--text);
-  box-shadow: none;
-  color: var(--bg);
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--text);
+  color: var(--text);
 }
 @media (max-width: 1023px) {
   .ph-tools.wide {
@@ -428,7 +538,7 @@
     margin-bottom: 16px;
   }
   .ph-title {
-    font-size: 24px;
+    font-size: 30px;
   }
   .ph-mobile {
     display: inline-flex;
@@ -443,7 +553,7 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--text-3);
 }
 .lang-toggle svg {
@@ -455,7 +565,7 @@
   min-width: 30px;
   padding: 3px 7px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;
