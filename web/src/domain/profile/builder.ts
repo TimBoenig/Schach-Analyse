@@ -20,7 +20,7 @@ import { buildErrorPatterns } from "./errorPatterns";
 import { buildMoveTally, monthKey } from "./moves";
 import { buildOpeningInsights, openingMain } from "./openings";
 import { detectPatterns } from "./patterns";
-import { computeSkills, settleSkills } from "./skills";
+import { computeSkills, settleSkills, vsTypical } from "./skills";
 import { buildStyle } from "./style";
 import { buildTrainingPlan } from "./training";
 import type { GameErrorPoint } from "../training/transfer";
@@ -253,27 +253,16 @@ function strengthsWeaknesses(skills: SkillScore[], rating: number | null): [Insi
   const reliable = skills.filter((s) => s.reliable);
   if (!reliable.length) return [[], []];
   const mean = avg(reliable.map((s) => s.score));
-  const ranked = [...reliable].sort((a, b) => b.score - a.score);
-  // With a rating, "strong" means clearly above what is typical at that rating;
-  // without one, the player's own average is the yardstick.
-  const ref = (s: SkillScore) => (s.typical !== null && s.typical !== undefined ? s.typical : mean);
+  // Against the reference where there is one (the opponents of the same games
+  // or the usual value for the rating), otherwise against the fixed scale and
+  // the player's own average.
+  const ref = (s: SkillScore) => s.typical ?? mean;
   const delta = (s: SkillScore) => s.score - ref(s);
+  const strong = (s: SkillScore) => (vsTypical(s) ?? (s.score >= 65 || delta(s) >= 8 ? 1 : 0)) > 0;
+  const weak = (s: SkillScore) => (vsTypical(s) ?? (s.score < 45 || delta(s) <= -8 ? -1 : 0)) < 0;
   const byDelta = [...reliable].sort((a, b) => delta(b) - delta(a));
-  let strengths =
-    rating !== null
-      ? byDelta.filter((s) => delta(s) >= 8 || s.score >= 75).slice(0, 3)
-      : ranked.filter((s) => s.score >= 65 || s.score >= mean + 8).slice(0, 3);
-  let weaknesses =
-    rating !== null
-      ? [...byDelta].reverse().filter((s) => delta(s) <= -8 || s.score < 30).slice(0, 3)
-      : [...ranked].reverse().filter((s) => s.score < 45 || s.score <= mean - 8).slice(0, 3);
-  // Otherwise name the most pronounced one, relative to the player's own level,
-  // but only when its gap is larger than the skill's own uncertainty.
-  const clear = (s: SkillScore) => Math.abs(delta(s)) >= Math.max(4, (s.margin ?? 0) / 2);
-  if (!strengths.length && byDelta.length >= 3 && delta(byDelta[0]) > 0 && clear(byDelta[0])) strengths = byDelta.slice(0, 1);
-  const last = byDelta[byDelta.length - 1];
-  if (!weaknesses.length && byDelta.length >= 3 && last && delta(last) < 0 && clear(last)) weaknesses = [last];
-  weaknesses = weaknesses.filter((w) => !strengths.includes(w));
+  const strengths = byDelta.filter(strong).slice(0, 3);
+  const weaknesses = byDelta.filter((s) => weak(s) && !strengths.includes(s)).reverse().slice(0, 3);
   const vs = (s: SkillScore) =>
     rating !== null && s.typical !== null && s.typical !== undefined
       ? t(" · {fmtDe} Punkte, {1}: {fmtDe2}", { fmtDe: fmtDe(s.score, 0), 1: s.typical_from === "opponents" ? t("deine Gegner") : t("typisch für {rating}", { rating }), fmtDe2: fmtDe(s.typical, 0) })

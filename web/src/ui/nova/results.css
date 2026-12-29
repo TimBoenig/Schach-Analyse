@@ -13,11 +13,11 @@
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
-  color: #fff;
+  color: var(--accent-text);
   cursor: pointer;
   transition: transform 0.15s var(--ease);
 }
@@ -132,12 +132,15 @@
 /* Charts you can ask: bars are buttons, the line below answers in plain words. */
 .bar-row.pick,
 .column.pick {
+  /* .pick alone is the boxed opening tip (styles.css). */
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 .bar-row.pick {
-  margin: -6px -8px;
-  padding: 6px 8px;
-  border-radius: 10px;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
 }
 .bar-row.pick:hover,
 .bar-row.pick.on {
@@ -148,18 +151,44 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.st-hint {
+  margin: 0;
+}
 .readout {
   margin: 14px 0 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  box-shadow: inset 3px 0 0 var(--border-strong);
+  color: var(--text-2);
+  line-height: 1.5;
 }
 .readout.good {
-  box-shadow: inset 3px 0 0 var(--win);
+  color: var(--win);
 }
 .readout.bad {
-  box-shadow: inset 3px 0 0 var(--loss);
+  color: var(--loss);
+}
+
+/* The findings of the overview: plain sentences in two columns, the tone in the title. */
+.key-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.key-list li {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.key-list strong {
+  display: block;
+}
+.key-list .tone-good strong {
+  color: var(--win);
+}
+.key-list .tone-bad strong {
+  color: var(--loss);
 }
 .finder-list-btn {
   justify-self: start;

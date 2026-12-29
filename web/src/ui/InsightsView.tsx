@@ -1,5 +1,4 @@
 import {
-  type DeepInsights,
   type PlayerProfile,
   type GameTypeStat,
   type MoveBucket,
@@ -12,10 +11,8 @@ import {
 import { MIN_BUCKET_MOVES, MIN_GROUP_GAMES } from "../domain/profile/evidence";
 import { AreaChart, BarList, ColumnChart, StackBar } from "./charts";
 import type { BarRow, Column } from "./charts";
-import { IconSpark } from "./icons";
 import { CountUp, Foot, Hero, HeroStat, WdlBar } from "./kit";
 import { balanceText } from "./labels";
-import { navigate } from "./router";
 import type { StoredGame } from "../domain/types";
 import { ConditionFinder } from "./stats/Lab";
 import { Readable } from "./stats/Readable";
@@ -74,85 +71,6 @@ function typeRows(types: GameTypeStat[], overall: number): BarRow[] {
 
 /** Bars with their short label, as the sentence under the chart names them. */
 const named = <T extends { label: string }>(bars: T[]): T[] => bars.map((b) => ({ ...b, label: b.label.split(" (")[0] }));
-
-const fmtChange = (v: number, unit: string) => (unit ? `${v.toFixed(1).replace(".", dec())} ${unit}` : v.toFixed(2).replace(".", dec()));
-
-/** Development over time: accuracy per block of games and a before/after test per metric. */
-function EvolutionTiles({ d }: { d: DeepInsights }) {
-  const evo = d.evolution;
-  const points = evo.blocks
-    .filter((b) => b.accuracy !== null)
-    .map((b) => ({ label: b.label.split("–")[0], value: b.accuracy as number, detail: `${b.label} · ${plural(b.games, t("Partie"), t("Partien"))}` }));
-  const phaseRow = (label: string, pick: (b: (typeof evo.blocks)[number]) => number | null) => (
-    <tr>
-      <th>{label}</th>
-      {evo.blocks.map((b, i) => {
-        const v = pick(b);
-        const prev = i > 0 ? pick(evo.blocks[i - 1]) : null;
-        const tone = v !== null && prev !== null ? (v < prev - 0.5 ? "ok" : v > prev + 0.5 ? "bad" : "") : "";
-        return (
-          <td key={i} class={`tnum ${tone}`}>
-            {v !== null ? v.toFixed(1).replace(".", dec()) : "–"}
-          </td>
-        );
-      })}
-    </tr>
-  );
-  return (
-    <>
-      <Tile title={t("Deine Entwicklung")} sub={evo.blocks.length ? t("Genauigkeit in {length} Abschnitten deiner Partien", { length: evo.blocks.length }) : undefined} span={8}>
-        {points.length >= 2 ? (
-          <>
-            <AreaChart points={points} format={(v) => `${Math.round(v)} %`} height={200} />
-            <div class="table-scroll">
-              <table class="evo-table">
-                <thead>
-                  <tr>
-                    <th>{t("Schwere Fehler je 100 Züge")}</th>
-                    {evo.blocks.map((b, i) => (
-                      <th key={i} class="tnum">
-                        {b.label.split("–")[0]}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {t("{phaseRow}{phaseRow2}{phaseRow3}", { phaseRow: phaseRow(t("Eröffnung"), (b) => b.opening_errors), phaseRow2: phaseRow(t("Mittelspiel"), (b) => b.middlegame_errors), phaseRow3: phaseRow(t("Endspiel"), (b) => b.endgame_errors) })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        ) : (
-          <p class="muted small">{t("Ab etwa zehn analysierten Partien siehst du hier, wie sich dein Spiel entwickelt.")}</p>
-        )}
-      </Tile>
-      <Tile title={t("Was sich verändert hat")} sub={evo.half ? t("letzte {half} gegen die {half2} davor", { half: evo.half, half2: evo.half }) : undefined} span={4}>
-        {evo.changes.length ? (
-          <ul class="change-list">
-            {evo.changes.map((c) => (
-              <li key={c.key} class={c.significant ? (c.improved ? "up" : "down") : "flat"}>
-                <span class="change-icon" aria-hidden="true">
-                  {c.significant ? (c.improved ? "▲" : "▼") : "•"}
-                </span>
-                <span class="change-label">
-                  {c.label}
-                  <span class="faint small">
-                    {fmtChange(c.earlier, c.unit)} → {fmtChange(c.recent, c.unit)}
-                  </span>
-                </span>
-                <span class="change-tag small">{c.significant ? (c.improved ? t("besser") : t("schlechter")) : t("im Rauschen")}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p class="muted small">{t("Für einen belastbaren Vorher-nachher-Vergleich braucht es mindestens zehn analysierte Partien.")}</p>
-        )}
-        <Foot>{t("„Besser“ oder „schlechter“ steht nur da, wo der Unterschied größer ist als normale Schwankung.")}</Foot>
-      </Tile>
-
-    </>
-  );
-}
 
 /** Score against the Elo expectation, game curve, consistency and turnarounds, as separate tiles for the sections. */
 function precisionTiles(p: PrecisionStats, scoreBars: (buckets: (ScoreBucket | ScoreStat)[]) => preact.ComponentChildren) {
@@ -252,12 +170,12 @@ function precisionTiles(p: PrecisionStats, scoreBars: (buckets: (ScoreBucket | S
       </Tile>
     ),
     length: (
-      <Tile title={t("Nach Partielänge")} sub={t("Punkte-Quote")} span={4}>
+      <Tile title={t("Nach Partielänge")} sub={t("Punkte-Quote")} span={6}>
         {scoreBars(p.by_length)}
       </Tile>
     ),
     color: (
-      <Tile title={t("Nach Farbe")} sub={t("Punkte-Quote")} span={4}>
+      <Tile title={t("Nach Farbe")} sub={t("Punkte-Quote")} span={6}>
         {scoreBars(p.by_color)}
         <Foot>{t("± ist der 95-%-Bereich: So weit kann die Quote allein durch Zufall schwanken. Mehr Partien machen ihn kleiner.")}</Foot>
       </Tile>
@@ -311,7 +229,13 @@ export function InsightsBody({ profile, games, usernames }: { profile: PlayerPro
   const clocked = d.by_think_time.some((b) => b.moves > 0);
   const pressure = [...d.time_trouble, ...d.after_book].filter((b) => b.moves > 0);
   const pressureRows = errorRows(pressure);
-  const rowsMax = errorMax;
+  // Two splits share the card, clock and theory: each is judged on its own pair,
+  // because "in Zeitnot" against "right after theory" compares nothing.
+  const sayPressure = (i: number | null) => {
+    if (i !== null) return rateReadout(pressure, i);
+    const found = [d.time_trouble, d.after_book].map((pair) => rateReadout(pair, null));
+    return found.find((r) => r?.tone) ?? found.find(Boolean) ?? null;
+  };
 
   const sec = (id: InsightsSection) => sectionOf("insights", id);
   const total = { games: o.games, score_pct: overall };
@@ -331,9 +255,8 @@ export function InsightsBody({ profile, games, usernames }: { profile: PlayerPro
       </Readable>
     );
   };
-  const typeChart = (types: GameTypeStat[]) => (
-    <Readable say={(i) => scoreReadout(types, total, i)}>{(picked, onPick) => <BarList rows={typeRows(types, overall)} referenceLabel={t("Dein Schnitt")} picked={picked} onPick={onPick} />}</Readable>
-  );
+  // Said once per chapter, not under every chart.
+  const tapHint = <p class="span-12 muted small st-hint">{t("Tippe einen Balken an, um mehr zu erfahren.")}</p>;
   const pt = precisionTiles(d.precision, (buckets) => scoreChart(buckets, true));
 
   return (
@@ -363,81 +286,41 @@ export function InsightsBody({ profile, games, usernames }: { profile: PlayerPro
           }
         >
           <WdlBar wins={o.wins} draws={o.draws} losses={o.losses} />
-          {profile.facts.length > 0 && <ConditionFinder facts={profile.facts} games={games} usernames={usernames} />}
         </Hero>
-        <Section section={sec("resultate")} defaultOpen>
+        <Section section={sec("resultate")} quiet>
           <ResultsBlock profile={profile} />
         </Section>
-        {d.feedback.length > 0 && (
-          <section class="card tile span-12 feedback-card">
-            <div class="tile-head">
-              <h3>
-                <IconSpark />  {t("Dein persönliches Feedback")}
-              </h3>
-              <span class="tile-sub">{t("aus deinen eigenen Partien berechnet")}</span>
-            </div>
-            <ul class="feedback-list">
-              {d.feedback.map((f) => (
-                <li key={f.title + f.text} class={`tone-${f.tone}`}>
-                  <strong>{f.title}</strong> {f.text}
-                </li>
-              ))}
-            </ul>
+        {profile.facts.length > 0 && (
+          <section class="card tile span-12">
+            <ConditionFinder facts={profile.facts} games={games} usernames={usernames} />
           </section>
         )}
 
-        <section class="card tile span-12 facts-card">
-          <div class="tile-head">
-            <h3>{t("Das Wichtigste auf einen Blick")}</h3>
-            <span class="tile-sub">{t("aus {n}", { n: plural(profile.analyzed_games, t("analysierten Partie"), t("analysierten Partien")) })}</span>
-            <span class="spacer" />
-            <button class="btn small" onClick={() => navigate({ view: "training" })}>
-              
-              {t("Zum Trainingsplan")}
-            </button>
-          </div>
-          {d.facts.length ? (
-            <ol class="fact-list">
-              {d.facts.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ol>
-          ) : (
-            <p class="muted small" style={{ margin: 0 }}>
-              
-              {t("Noch keine deutlichen Auffälligkeiten. Mit mehr analysierten Partien (ab etwa 20) werden die Befunde belastbarer.")}
-            </p>
-          )}
-        </section>
-
-        <Section section={sec("entwicklung")}>
-          <EvolutionTiles d={d} />
-        </Section>
-
-        <Section section={sec("ergebnisse")}>
+        <Section section={sec("ergebnisse")} quiet>
+          {tapHint}
           {pt.expectation}
           <Tile title={t("Nach Partietyp")} sub={t("Punkte-Quote")} span={6}>
             {d.game_types.length ? (
-              typeChart(d.game_types)
+              <Readable say={(i) => scoreReadout(d.game_types, total, i)}>
+                {(picked, onPick) => <BarList rows={typeRows(d.game_types, overall)} referenceLabel={t("Dein Schnitt")} picked={picked} onPick={onPick} />}
+              </Readable>
             ) : (
               <p class="muted small">{t("Analysiere ein paar Partien, dann erkennt die App, welche Art von Partie dir liegt.")}</p>
             )}
-          </Tile>
-          <Tile title={t("Nach Bedenkzeit")} sub={t("Punkte-Quote")} span={4}>
-            {typeChart(d.speeds)}
           </Tile>
           {pt.color}
           {pt.length}
         </Section>
 
-        <Section section={sec("verlauf")}>
+        <Section section={sec("verlauf")} quiet>
           {pt.curve}
           {pt.turnarounds}
           {pt.consistency}
           {pt.byResult}
         </Section>
 
-        <Section section={sec("gewohnheiten")}>
+        <Section section={sec("gewohnheiten")} quiet>
+          {tapHint}
           <Tile title={t("Bedenkzeit pro Zug")} sub={t("schwere Fehler je 100 Züge")} span={6}>
             {clocked ? (
               <Readable say={(i) => rateReadout(d.by_think_time, i)}>{(picked, onPick) => <ColumnChart columns={thinkCols} picked={picked} onPick={onPick} />}</Readable>
@@ -448,7 +331,7 @@ export function InsightsBody({ profile, games, usernames }: { profile: PlayerPro
 
           <Tile title={t("Unter Druck")} sub={t("schwere Fehler je 100 Züge")} span={6}>
             {pressureRows.length ? (
-              <Readable say={(i) => rateReadout(pressure, i)}>{(picked, onPick) => <BarList rows={pressureRows} max={rowsMax(pressureRows)} picked={picked} onPick={onPick} />}</Readable>
+              <Readable say={sayPressure}>{(picked, onPick) => <BarList rows={pressureRows} max={errorMax(pressureRows)} picked={picked} onPick={onPick} />}</Readable>
             ) : (
               <p class="muted small">{t("Für Zeitnot braucht es Uhrzeiten, für die Theorie analysierte Partien.")}</p>
             )}

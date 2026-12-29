@@ -193,7 +193,7 @@ function FormatsTile({ profile }: { profile: PlayerProfile }) {
   if (formats.length < 2) return null;
   const overall = profile.overview.score_pct as number;
   return (
-    <Tile title={t("Nach Bedenkzeit im Überblick")} sub={t("Bilanz je Zeitformat")} span={12}>
+    <Tile title={t("Nach Bedenkzeit")} sub={t("Bilanz je Zeitformat")} span={12}>
       <div class="table-scroll">
         <table class="rs-table">
           <thead>
