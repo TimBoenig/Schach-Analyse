@@ -1,4 +1,4 @@
-// The hero's stage: Lucena next to a board that plays by itself, like a short
+// The hero's stage: a board that plays by itself with Lucena's comment below, like a short
 // video. Puzzles get solved and famous games run, and every move shows the
 // badge the app would give it (brilliant, best move, blunder...). Nobody has to
 // click anything to see what the product does; the controls only let a visitor
@@ -76,50 +76,52 @@ export function HeroStage() {
   const badge = f.badge ? badgeFor(f.badge) : null;
   return (
     <div class={`ld-stage mood-${f.mood}`} ref={root} role="group" aria-label={t("Kurzfilm: Aufgaben und Partien, Zug für Zug bewertet")}>
-      <div class="ld-stage-coach">
-        <div class="ld-stage-orb">
-          <CoachAvatar mood={f.mood} size={200} />
-        </div>
-        <p class="ld-stage-say" aria-live="off" key={`${scene}:${f.say}`}>
-          {f.say}
-        </p>
-      </div>
       <div class="ld-stage-board">
         <Board key={scene} fen={f.fen} lastMove={f.last} badge={f.badge} />
         {f.badge === "Brilliant" && f.last && <BrilliantFx key={`${scene}:${frame}`} square={f.last.to} flipped={false} />}
       </div>
-      <div class="ld-reel-tag" aria-live="polite">
-        {f.label ? (
-          <span class={`ld-reel-chip${f.badge ? ` q-${f.badge}` : ""}`} key={`${scene}:${frame}`}>
-            {badge && <img src={badge} alt="" />}
-            <b>{f.badge ? classLabel(f.badge) : t("Gespielt")}</b>
-            <span>{f.label}</span>
-          </span>
-        ) : (
-          <span class="ld-reel-chip idle">{SCENES[scene].kind === "puzzle" ? t("Rätsel") : t("Ganze Partie")}</span>
-        )}
-      </div>
-      <div class="ld-reel-bar">
-        <div class="ld-reel-clips" role="tablist" aria-label={t("Kurzfilme")}>
-          {SCENES.map((s, i) => (
-            <button key={s.id} role="tab" aria-label={s.title} aria-selected={i === scene} class={i === scene ? "on" : ""} onClick={() => goScene(i)}>
-              <span class="ld-reel-name">{s.title}</span>
-              <span class="ld-reel-prog">
-                <span style={{ width: i < scene ? "100%" : i === scene ? `${(frame / (frames.length - 1)) * 100}%` : "0%" }} />
-              </span>
-            </button>
-          ))}
+      <div class="ld-stage-foot">
+        <div class="ld-stage-coach">
+          <div class="ld-stage-orb">
+            <CoachAvatar mood={f.mood} size={44} />
+          </div>
+          <p class="ld-stage-say" aria-live="off" key={`${scene}:${f.say}`}>
+            {f.say}
+          </p>
         </div>
-        <div class="ld-reel-ctl">
-          <button class="btn small ghost" onClick={() => step(-1)} aria-label={t("Ein Zug zurück")}>
-            <IconPrev />
-          </button>
-          <button class="btn small ghost" onClick={() => setPlaying(!playing)} aria-label={playing ? t("Anhalten") : t("Abspielen")}>
-            {playing ? <IconPause /> : <IconPlay />}
-          </button>
-          <button class="btn small ghost" onClick={() => step(1)} aria-label={t("Ein Zug vor")}>
-            <IconNext />
-          </button>
+        <div class="ld-reel-tag" aria-live="polite">
+          {f.label ? (
+            <span class={`ld-reel-chip${f.badge ? ` q-${f.badge}` : ""}`} key={`${scene}:${frame}`}>
+              {badge && <img src={badge} alt="" />}
+              <b>{f.badge ? classLabel(f.badge) : t("Gespielt")}</b>
+              <span>{f.label}</span>
+            </span>
+          ) : (
+            <span class="ld-reel-chip idle">{SCENES[scene].kind === "puzzle" ? t("Rätsel") : t("Ganze Partie")}</span>
+          )}
+        </div>
+        <div class="ld-reel-bar">
+          <div class="ld-reel-clips" role="tablist" aria-label={t("Kurzfilme")}>
+            {SCENES.map((s, i) => (
+              <button key={s.id} role="tab" aria-label={s.title} aria-selected={i === scene} class={i === scene ? "on" : ""} onClick={() => goScene(i)}>
+                <span class="ld-reel-name">{s.title}</span>
+                <span class="ld-reel-prog">
+                  <span style={{ width: i < scene ? "100%" : i === scene ? `${(frame / (frames.length - 1)) * 100}%` : "0%" }} />
+                </span>
+              </button>
+            ))}
+          </div>
+          <div class="ld-reel-ctl">
+            <button class="btn small ghost" onClick={() => step(-1)} aria-label={t("Ein Zug zurück")}>
+              <IconPrev />
+            </button>
+            <button class="btn small ghost" onClick={() => setPlaying(!playing)} aria-label={playing ? t("Anhalten") : t("Abspielen")}>
+              {playing ? <IconPause /> : <IconPlay />}
+            </button>
+            <button class="btn small ghost" onClick={() => step(1)} aria-label={t("Ein Zug vor")}>
+              <IconNext />
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -13,7 +13,7 @@ import { AiExportCard } from "./AiExportCard";
 import { AnalysisSettingsCards, SettingsHead } from "./AnalysisSettingsCard";
 import { LangChoice } from "./LangSwitch";
 import { IconCloud, IconInfo, IconPalette, IconProfile, IconGlobe } from "./icons";
-import { Coach, COACH_NAME, resetTips } from "./Coach";
+import { COACH_NAME, resetTips } from "./Coach";
 import { resetSeen } from "./stage/store";
 import { setStudioUnlocked, studioUnlocked, UNLOCK_TAPS } from "./studio/access";
 import { clearAdmin } from "../app/adminApi";
@@ -232,7 +232,7 @@ function BackupCard() {
     }
   };
   return (
-    <div class="card settings-card settings-wide" id="export">
+    <div class="card settings-card" id="export">
       <h3>{t("Export & Datensicherung")}</h3>
       <p class="muted small" style={{ marginTop: 0 }}>
         
@@ -322,12 +322,11 @@ export function SettingsView({ tab }: { tab?: SettingsTab }) {
       <PageHeader />
       <div class="settings-cols">
         <div class="card settings-card settings-wide settings-names">
-          <div class="settings-names-intro">
-            <SettingsHead icon={<IconProfile />} title={t("Deine Spielernamen")} />
-            <Coach size={44} title={t("Wie heißt du beim Schach?")}>
-              {t("Trag deine Namen von chess.com, Lichess oder aus deinen PGN-Dateien ein. Daran erkenne ich, welche Seite du gespielt hast, und baue dein Profil.")}
-            </Coach>
-          </div>
+          <SettingsHead
+            icon={<IconProfile />}
+            title={t("Deine Spielernamen")}
+            sub={t("Deine Namen von chess.com, Lichess oder aus deinen PGN-Dateien. Daran erkennt die App, welche Seite du gespielt hast.")}
+          />
           <div class="settings-names-form">
             <label class="field">
               <span>{t("Namen, mit Komma getrennt")}</span>
