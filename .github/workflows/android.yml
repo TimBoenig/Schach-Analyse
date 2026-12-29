@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -26,8 +26,10 @@ jobs:
       - run: gradle --no-daemon lintRelease assembleRelease
         working-directory: android
       # Unsigned on purpose: the repository is public, the signing key is not in it (android/README.md).
-      - uses: actions/upload-artifact@v4
-        with:
-          name: endgameking-unsigned
-          path: android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+      # A draft release is only visible to people who can write to the repository.
+      - name: Put the APK on the draft release "android"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --draft --title "Android app (unsigned build)" --notes "Built by the Android app workflow, see android/README.md."
+          gh release upload android android/app/build/outputs/apk/release/app-release-unsigned.apk --clobber
