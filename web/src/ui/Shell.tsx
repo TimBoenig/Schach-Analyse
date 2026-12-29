@@ -1,6 +1,7 @@
 // The app's frame around every page: a slim rail of icons with their names on
 // tablets and desktops, a floating tab bar on phones. Both read AREAS, so a
 // page sits in the same place everywhere.
+import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { QueueState } from "../app/analysisService";
@@ -9,7 +10,7 @@ import { batchProgress, type BatchProgress } from "../domain/firstPass";
 import { useSyncStatus } from "./useSyncStatus";
 import { IconAccount, IconSearch } from "./icons";
 import { MOD } from "./keys";
-import { AREAS, type Area, MAIN_AREAS } from "./Layout";
+import { AREAS, type Area, MAIN_AREAS, subPageOf } from "./Layout";
 import { navigate, type Route } from "./router";
 import { setChatOpen } from "./chat/store";
 import { subscribeLater } from "./lazyView";
@@ -70,18 +71,32 @@ export interface ShellNavProps {
   onSearch: () => void;
 }
 
-/** Tablets and desktops: a slim rail of icons with their names. The pages of an area are the tabs under its title. */
 /** A coral dot on the league's icon while someone has passed the user there. */
 function LigaDot({ names }: { names: string[] }) {
   return names.length ? <span class="side-status liga-dot" title={t("{name} hat dich in der Liga überholt", { name: names[0] })} /> : null;
 }
 
+/** Wide screens: the pages of the open area listed under its entry (shell.css hides them on the slim rail, which has tabs instead). */
+function SubPages({ area, route, onNavigate }: Pick<ShellNavProps, "area" | "route" | "onNavigate">) {
+  if (area.sub.length < 2) return null;
+  const current = subPageOf(route);
+  return (
+    <div class="side-sub">
+      {area.sub.map((s) => (
+        <button key={s.label} class={s === current ? "active" : ""} aria-current={s === current ? "page" : undefined} onClick={() => onNavigate(s.route)}>
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Tablets: a slim rail of icons with their names. Wide screens: a list with the pages of the open area. */
 export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellNavProps) {
   const job = useJob();
   const liga = useLigaNews();
   const item = (a: Area) => (
     <button
-      key={a.id}
       class={`side-item${area.id === a.id ? " active" : ""}`}
       onClick={() => onNavigate(a.sub[0].route)}
       aria-current={area.id === a.id ? "page" : undefined}
@@ -97,11 +112,17 @@ export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellN
   );
   return (
     <aside class="side" aria-label={t("Hauptnavigation")}>
-      <a class="side-brand" href="#/" title={BRAND}>
-        <img src={`${import.meta.env.BASE_URL}icons/logo.svg`} alt={BRAND} />
+      <a class="side-brand" href="#/" title={BRAND} aria-label={BRAND}>
+        <img src={`${import.meta.env.BASE_URL}icons/logo.svg`} alt="" />
+        <span class="side-label">{BRAND}</span>
       </a>
       <nav class="side-nav" aria-label={t("Bereiche")}>
-        {MAIN_AREAS.map(item)}
+        {MAIN_AREAS.map((a) => (
+          <Fragment key={a.id}>
+            {item(a)}
+            {area.id === a.id && <SubPages area={a} route={route} onNavigate={onNavigate} />}
+          </Fragment>
+        ))}
       </nav>
       <div class="side-spacer" />
       {job && (
@@ -114,17 +135,22 @@ export function Sidebar({ route, area, analysing, onNavigate, onSearch }: ShellN
         <span class="side-ico">
           <IconSearch />
         </span>
+        <span class="side-label">{t("Suchen")}</span>
+        <kbd>{MOD} K</kbd>
       </button>
       <button class="side-item side-tool" onClick={() => setChatOpen(true)} title={t("Lucena fragen")} aria-label={t("Lucena fragen")}>
         <span class="side-ico">
           <span class="orb-mini" aria-hidden="true" />
         </span>
+        <span class="side-label">{t("Lucena fragen")}</span>
       </button>
       <button class={`side-item side-tool${area.id === "settings" && route.view !== "account" ? " active" : ""}`} onClick={() => onNavigate(SETTINGS_AREA.sub[0].route)} title={SETTINGS_AREA.label} aria-label={SETTINGS_AREA.label}>
         <span class="side-ico">
           <SETTINGS_AREA.icon />
         </span>
+        <span class="side-label">{SETTINGS_AREA.label}</span>
       </button>
+      {area.id === "settings" && <SubPages area={area} route={route} onNavigate={onNavigate} />}
       <AccountItem active={route.view === "account"} onClick={() => onNavigate({ view: "account" })} />
     </aside>
   );

@@ -146,9 +146,6 @@
   height: 44px;
   border-radius: var(--radius-sm);
 }
-.chat-fab {
-  display: none;
-}
 @media (max-width: 899px) {
   .chat {
     inset: 0;
@@ -156,22 +153,6 @@
     height: auto;
     border-radius: 0;
     padding-top: var(--safe-top);
-  }
-  /* Phones have no rail: her button floats above the tab bar. */
-  .chat-fab {
-    position: fixed;
-    right: 14px;
-    bottom: calc(var(--nav-h) + 22px + var(--safe-bottom));
-    z-index: 38;
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    border: 0;
-    border-radius: 50%;
-    background: var(--surface-2);
-    box-shadow: var(--shadow-pop);
-    -webkit-tap-highlight-color: transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {

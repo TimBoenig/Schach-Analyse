@@ -17,6 +17,7 @@ import {
   IconSettings,
   IconTraining,
 } from "./icons";
+import { setChatOpen } from "./chat/store";
 import { navigate, type Route } from "./router";
 import { ENGINE_NAME } from "../engine/info";
 import { t } from "../i18n";
@@ -249,6 +250,9 @@ export function PageHeader({
         {toolbar && <div class="ph-tools wide">{toolbar}</div>}
         {actions}
         <span class="ph-mobile">
+          <button class="btn icon ghost" onClick={() => setChatOpen(true)} aria-label={t("Lucena fragen")}>
+            <span class="orb-mini" aria-hidden="true" />
+          </button>
           <button class="btn icon ghost" onClick={openPalette} aria-label={t("Suchen")}>
             <IconSearch />
           </button>

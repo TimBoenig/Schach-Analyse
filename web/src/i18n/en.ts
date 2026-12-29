@@ -489,7 +489,7 @@ export const EN: Record<string, string> = {
   "{x} in den letzten {CALENDAR_WEEKS} Wochen, zusammen {n}.": "{x} in the last {CALENDAR_WEEKS} weeks, {n} in total.",
   "{x} öffnen": "{x} open",
   "{x} Soll ich sie gleich analysieren? Danach siehst du zu jedem Zug, wie gut er war.": "{x} Shall I analyse them right away? Then you'll see how good every move was.",
-  "{x} und {x2} (Schriften) – SIL Open Font License 1.1": "{x} and {x2} (fonts) – SIL Open Font License 1.1",
+  "{x}, {x3} und {x2} (Schriften) – SIL Open Font License 1.1": "{x}, {x3} and {x2} (fonts) – SIL Open Font License 1.1",
   "{x} wiederholten Aufgaben auf Anhieb gelöst": "{x} repeated tasks solved at the first try",
   "{x}{x2} wählen": "{x}{x2} select",
   "{x}Lucena denkt …": "{x}Lucena is thinking …",
