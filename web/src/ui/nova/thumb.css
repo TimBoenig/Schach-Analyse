@@ -172,6 +172,11 @@
     grid-column: 1 / -1;
   }
 
+  /* An empty left half still took its gap and pushed the main button of Lucena's shows off centre. */
+  :root .stage-foot > :empty {
+    display: none;
+  }
+
   /* ---------- stat tiles in pairs ---------- */
   :root .pf-stats .stat:nth-child(odd) {
     padding-right: 12px;
