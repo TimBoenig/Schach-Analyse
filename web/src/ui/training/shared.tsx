@@ -46,6 +46,9 @@ export const plural = (n: number, one: string, many: string): string => `${n} ${
 
 export const pct = (v: number): string => `${Math.round(v)} %`;
 
+/** "Im Aufbau" in fill bars: a pale win colour, because accent and win are the same lime. */
+export const LEARNING_COLOR = "color-mix(in srgb, var(--win) 40%, var(--surface-3))";
+
 /** The state of an exercise as a quiet word with a dot in its colour. */
 export function StateTag({ state }: { state: ExerciseState }) {
   return <span class={`tn-state ${state}`}>{STATE_LABEL[state]}</span>;

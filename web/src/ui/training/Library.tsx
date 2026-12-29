@@ -1,7 +1,7 @@
 // Training, "Übungen": the whole pool as a library. The areas stand on the
 // left with their fill level, the chosen one opens on the right with its
 // numbers, one button that starts a set, and the single exercises below.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import {
   CATEGORIES,
@@ -17,29 +17,28 @@ import {
   LIBRARY_GROUPS,
   motifExercises,
   pickSession,
-  poolTotals,
   SESSION_SIZE,
   startCategory,
 } from "../../domain/training";
 import type { ErrorMotif } from "../../domain/profile/errorMotifs";
-import { IconChevron, IconPlay } from "../icons";
-import { CountUp, Foot } from "../kit";
+import { IconPlay } from "../icons";
+import { Foot } from "../kit";
 import { CLASSIFICATION_DE } from "../labels";
-import { LucenaNote } from "../LucenaNote";
 import { MOTIF_LABELS } from "../moves/motifs";
+import { MiniBoard } from "../openings/MiniBoard";
 import { useNarrow } from "../useNarrow";
-import { SplitBar, Stat } from "../viz/Bars";
+import { SplitBar } from "../viz/Bars";
 import { OpeningPick } from "./OpeningPick";
-import { pct, plural, type StartSession, StateTag } from "./shared";
+import { LEARNING_COLOR, pct, plural, type StartSession, StateTag } from "./shared";
 import type { TrainingState } from "./useTraining";
 import { t, tj } from "../../i18n";
 
-// Single exercises listed before "show all": enough to see what is in an area.
-const ROWS = 8;
+// Single positions shown before "show all": enough to see what is in an area.
+const ROWS = 10;
 
 const fillParts = (c: { fresh: number; learning: number; mastered: number }) => [
   { key: "mastered", label: t("Sicher"), value: c.mastered, color: "var(--win)" },
-  { key: "learning", label: t("Im Aufbau"), value: c.learning, color: "var(--accent)" },
+  { key: "learning", label: t("Im Aufbau"), value: c.learning, color: LEARNING_COLOR },
   { key: "fresh", label: t("Neu"), value: c.fresh, color: "var(--surface-3)" },
 ];
 
@@ -58,32 +57,16 @@ function sourceLine(e: Exercise): string {
   return "";
 }
 
-function Summary({ t: tk, rows, start }: { t: TrainingState; rows: CategoryOverview[]; start: StartSession }) {
-  const totals = poolTotals(rows);
-  const due = dueExercises(tk.pool, tk.progress, tk.today);
-  return (
-    <section class="card span-12 tx-sum">
-      <Stat label={t("Übungen")} value={<CountUp value={totals.total} />} sub={t("aus deinen Partien, deinen Eröffnungen und den Grundlagen")}>
-        <SplitBar parts={fillParts(totals)} height={8} />
-      </Stat>
-      <Stat label={t("Neu")} value={<CountUp value={totals.fresh} />} sub={t("noch nie versucht")} />
-      <Stat label={t("Im Aufbau")} value={<CountUp value={totals.learning} />} sub={t("versucht, noch nicht sicher")} />
-      <Stat label={t("Sicher")} value={<CountUp value={totals.mastered} />} sub={t("dreimal in Folge auf Anhieb")} tone={totals.mastered ? "good" : undefined} />
-      <Stat label={t("Heute fällig")} value={<CountUp value={due.length} />} sub={due.length ? t("Wiederholungen, die älteste zuerst") : t("nichts offen")}>
-        {due.length > 0 && (
-          <button class="btn small primary" onClick={() => start({ title: t("Fällige Wiederholungen"), ids: due.slice(0, SESSION_SIZE) })}>
-            <IconPlay /> {due.length > SESSION_SIZE ? t("{SESSION_SIZE} wiederholen", { SESSION_SIZE }) : t("Wiederholen")}
-          </button>
-        )}
-      </Stat>
-    </section>
-  );
-}
-
 function AreaList({ rows, selected, onSelect }: { rows: CategoryOverview[]; selected: Category; onSelect: (c: Category) => void }) {
   const by = new Map(rows.map((r) => [r.category, r]));
+  const nav = useRef<HTMLElement>(null);
+  // Phones show the areas as one scrolling row: the chosen one must be in view.
+  useEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>(".tx-area.on");
+    if (on) nav.current!.scrollLeft = on.offsetLeft - 12;
+  }, [selected]);
   return (
-    <nav class="card span-4 tx-areas" aria-label={t("Bereiche")}>
+    <nav ref={nav} class="card span-4 tx-areas" aria-label={t("Bereiche")}>
       {LIBRARY_GROUPS.map((g) => (
         <div key={g.key} class="tx-group">
           <span class="eyebrow">{g.label}</span>
@@ -149,7 +132,7 @@ function AreaDetail({ t: tk, row, start }: { t: TrainingState; row: CategoryOver
                 <span>
                   <i style={{ background: "var(--win)" }} /> {t("{mastered} sicher", { mastered: row.mastered })}</span>
                 <span>
-                  <i style={{ background: "var(--accent)" }} /> {t("{learning} im Aufbau", { learning: row.learning })}
+                  <i style={{ background: LEARNING_COLOR }} /> {t("{learning} im Aufbau", { learning: row.learning })}
                 </span>
                 <span>
                   <i style={{ background: "var(--surface-3)" }} /> {t("{fresh} neu", { fresh: row.fresh })}</span>
@@ -161,19 +144,20 @@ function AreaDetail({ t: tk, row, start }: { t: TrainingState; row: CategoryOver
           </div>
           <div class="tx-list">
             <span class="eyebrow">{c === "basics" ? t("Lehrstellungen") : row.due ? t("Als Nächstes dran: fällige zuerst, dann neue") : t("Als Nächstes dran")}</span>
-            {shown.map((e) => {
-              const line = sourceLine(e);
-              return (
-                <button key={e.id} class="tn-row" onClick={() => start({ title: info.label, ids: [e.id] })}>
-                  <span class="tn-row-title">
-                    {e.title}
+            <div class="eg-lessons">
+              {shown.map((e) => {
+                const line = sourceLine(e);
+                const state = exerciseState(tk.progress[e.id], tk.today);
+                return (
+                  <button key={e.id} class={`eg-lesson${state === "mastered" ? " done" : ""}`} onClick={() => start({ title: info.label, ids: [e.id] })}>
+                    {e.kind !== "repertoire" && <MiniBoard fen={e.fen} flipped={e.fen.split(" ")[1] === "b"} label={e.title} />}
+                    <strong>{e.title}</strong>
                     {line && <small>{line}</small>}
-                  </span>
-                  <StateTag state={exerciseState(tk.progress[e.id], tk.today)} />
-                  <IconChevron />
-                </button>
-              );
-            })}
+                    <StateTag state={state} />
+                  </button>
+                );
+              })}
+            </div>
             {order.length > ROWS && (
               <button class="btn small ghost tx-more" onClick={() => setAll(!all)}>
                 {all ? t("Weniger zeigen") : t("Alle {length} zeigen", { length: order.length })}
@@ -196,46 +180,38 @@ function AreaDetail({ t: tk, row, start }: { t: TrainingState; row: CategoryOver
 const MIN_MOTIF_DRILL = 3;
 
 /**
- * Lucena points at the error patterns that have their own positions in the
- * pool: the player's most frequent kinds of mistakes, drilled on exactly the
- * positions where they happened.
+ * Sets that cut across the areas, one chip each: what is due, the player's
+ * most frequent kinds of mistakes, and the drills for middlegame, clock and
+ * consistency.
  */
-function MotifDrills({ t: tk, start }: { t: TrainingState; start: StartSession }) {
+function Drills({ t: tk, start }: { t: TrainingState; start: StartSession }) {
+  const due = dueExercises(tk.pool, tk.progress, tk.today);
   const counts = new Map<ErrorMotif, number>();
   for (const e of tk.pool) if (e.kind === "puzzle" && e.motif && e.motif !== "positional") counts.set(e.motif, (counts.get(e.motif) ?? 0) + 1);
-  const top = [...counts].filter(([, n]) => n >= MIN_MOTIF_DRILL).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  if (!top.length) return null;
+  const motifs = [...counts].filter(([, n]) => n >= MIN_MOTIF_DRILL).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const focus = FOCUS_SKILLS.map((s) => focusDrill(s, tk.pool, tk.progress, tk.today)).filter((d) => d !== null);
+  if (!due.length && !motifs.length && !focus.length) return null;
   return (
-    <LucenaNote
-      class="span-12"
-      mood="think"
-      action={top.map(([m, n]) => (
-        <button key={m} class="btn ghost small" onClick={() => start({ title: MOTIF_LABELS[m].label, ids: motifExercises(tk.pool, m).slice(0, SESSION_SIZE) })}>
-          {MOTIF_LABELS[m].label} <span class="muted tnum">{n}</span>
-        </button>
-      ))}
-    >
-      {t("Übe gezielt deine typischen Fehler: jede Aufgabe ist eine Stellung, in der dir genau das passiert ist.")}
-    </LucenaNote>
-  );
-}
-
-/** Drills for middlegame, clock and consistency, built from the same own positions. */
-function FocusDrills({ t: tk, start }: { t: TrainingState; start: StartSession }) {
-  const drills = FOCUS_SKILLS.map((s) => focusDrill(s, tk.pool, tk.progress, tk.today)).filter((d) => d !== null);
-  if (!drills.length) return null;
-  return (
-    <LucenaNote
-      class="span-12"
-      mood="happy"
-      action={drills.map((d) => (
-        <button key={d.skill} class="btn ghost small" onClick={() => start(d)}>
-          {d.title}
-        </button>
-      ))}
-    >
-      {t("Deine Stellungen, anders geübt: Mittelspiel-Entscheidungen, mit Uhr gegen die Zeitnot oder als Serie ohne Fehler für mehr Konstanz.")}
-    </LucenaNote>
+    <section class="card span-12 tx-drills">
+      <h3>{t("Gezielt üben")}</h3>
+      <div class="tx-chips">
+        {due.length > 0 && (
+          <button class="chip due" onClick={() => start({ title: t("Fällige Wiederholungen"), ids: due.slice(0, SESSION_SIZE) })}>
+            {t("Fällige Wiederholungen")} <span class="tnum">{due.length}</span>
+          </button>
+        )}
+        {motifs.map(([m, n]) => (
+          <button key={m} class="chip" onClick={() => start({ title: MOTIF_LABELS[m].label, ids: motifExercises(tk.pool, m).slice(0, SESSION_SIZE) })}>
+            {MOTIF_LABELS[m].label} <span class="tnum">{n}</span>
+          </button>
+        ))}
+        {focus.map((d) => (
+          <button key={d.skill} class="chip" onClick={() => start(d)}>
+            {d.title}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -252,9 +228,7 @@ export function LibraryPage({ t: tk, start, initial }: { t: TrainingState; start
   };
   return (
     <div class="dash tn">
-      <Summary t={tk} rows={rows} start={start} />
-      <MotifDrills t={tk} start={start} />
-      <FocusDrills t={tk} start={start} />
+      <Drills t={tk} start={start} />
       <AreaList rows={rows} selected={selected} onSelect={select} />
       <AreaDetail t={tk} row={row} start={start} />
     </div>

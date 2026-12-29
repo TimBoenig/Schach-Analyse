@@ -27,7 +27,6 @@ import { IconClose, IconPlay } from "../icons";
 import { CountUp, Foot, Hero, HeroStat } from "../kit";
 import { Level, Stat } from "../viz/Bars";
 import { TrendChart, type TrendPoint } from "../viz/TrendChart";
-import { navigate } from "../router";
 import { PuzzleRunner } from "./Runners";
 import { useFocusMode } from "./Session";
 import { dayDate, dayShort, pct } from "./shared";
@@ -222,25 +221,6 @@ export function PuzzlesPage({ header }: { header: ComponentChildren }) {
       </div>
     </div>
     </div>
-  );
-}
-
-/** "Heute": the puzzle rating and a way in, for a quick round besides the plan. */
-export function PuzzleTeaser() {
-  const [s] = usePuzzleState();
-  if (!s) return null;
-  const today = s.days[localDay()]?.[0] ?? 0;
-  return (
-    <section class="card span-6 pz-teaser">
-      <div>
-        <div class="card-title">{t("Puzzles von Lichess")}</div>
-        <p class="small faint">{today ? t("Heute schon {n} Puzzles. Noch eins?", { n: today }) : t("Kurz und leicht zum Einstieg: ein Puzzle dauert keine Minute.")}</p>
-      </div>
-      <span class="pz-teaser-rating tnum">{s.rating}</span>
-      <button class="btn primary" onClick={() => navigate({ view: "training", tab: "puzzles" })}>
-        <IconPlay /> {t("Puzzles lösen")}
-      </button>
-    </section>
   );
 }
 

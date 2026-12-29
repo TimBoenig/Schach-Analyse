@@ -5,6 +5,7 @@ import { EXCLUDE_BULLET_KEY, statsFormat } from "../../domain/analysisDepth";
 import type { PlayerProfile } from "../../domain/profile";
 import {
   buildDailyPlan,
+  buildExercisePool,
   buildWeekPlan,
   categoryNeeds,
   type DailyPlan,
@@ -36,6 +37,9 @@ const K = {
   week: "training.week",
   legacySolved: "training.solved",
 } as const;
+
+// Endgame lessons and the opening library work without a player name or games.
+const BASE_POOL = buildExercisePool([]);
 
 const ALL = { format: "All Formats", date: "All Time", color: "All Colors" };
 
@@ -156,7 +160,7 @@ export function useTraining() {
     };
   }, []);
 
-  const pool = profile?.exercises ?? [];
+  const pool = profile?.exercises ?? BASE_POOL;
   const byId = useMemo(() => new Map(pool.map((e) => [e.id, e])), [pool]);
 
   const record = (ex: Exercise, success: boolean) => {
