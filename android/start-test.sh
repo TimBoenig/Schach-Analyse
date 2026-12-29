@@ -7,8 +7,11 @@ keytool -genkeypair -keystore /tmp/test.jks -alias t -keyalg RSA -dname CN=test 
 "$tools/apksigner" sign --ks /tmp/test.jks --ks-pass pass:testtest --out /tmp/test.apk "$apk"
 adb install /tmp/test.apk
 adb logcat -c
-adb shell am start -W -n com.endgameking.app/com.google.androidbrowserhelper.trusted.LauncherActivity
-sleep 15
+# Twice: the second start takes another path through the launcher.
+for _ in 1 2; do
+  adb shell am start -W -n com.endgameking.app/com.google.androidbrowserhelper.trusted.LauncherActivity
+  sleep 15
+done
 adb logcat -d -b crash
 adb shell dumpsys activity activities | grep -m3 -i "resumedactivity" || true
 if adb logcat -d -b crash | grep -q com.endgameking.app; then
