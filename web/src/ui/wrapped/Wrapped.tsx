@@ -86,7 +86,6 @@ function Loading({ games }: { games: number }) {
   return (
     <div class="wr-loading" aria-live="polite">
       <div class="wr-orb-big">
-        <span class="wr-halo" aria-hidden="true" />
         <CoachAvatar mood="think" size={150} />
       </div>
       <p class="wr-loading-say">{games > 0 ? t("{n} Partien. Ich lese mich ein …", { n: games }) : t("Ich lese mich ein …")}</p>
@@ -128,7 +127,7 @@ export function Wrapped({ period: initial, onClose }: { period: WrappedPeriodKey
         </MeContext.Provider>
       ) : (
         <div class="wr-frame-wrap">
-          <div class="wr-frame" data-tone="iris">
+          <div class="wr-frame">
             <Backdrop />
             <button class="wr-x" onClick={onClose} aria-label={t("Schließen")}>
               <IconClose />
@@ -181,14 +180,7 @@ export function Wrapped({ period: initial, onClose }: { period: WrappedPeriodKey
 }
 
 function Backdrop() {
-  return (
-    <div class="wr-bg" aria-hidden="true">
-      <span class="wr-blob a" />
-      <span class="wr-blob b" />
-      <span class="wr-blob c" />
-      <span class="wr-grain" />
-    </div>
-  );
+  return <div class="wr-bg" aria-hidden="true" />;
 }
 
 /** A spray of sparks behind a "wow" slide; replayed on every visit by its key. */

@@ -623,10 +623,10 @@ function PickList({ picks, empty }: { picks: OpeningPick[]; empty: string }) {
   return (
     <div class="picks">
       {picks.map((p, i) => (
-        <div class={`pick${i === 0 && p.value >= 5 ? " top" : ""}`} key={p.key}>
+        <div class={`pick${i === 0 ? " top" : ""}`} key={p.key}>
           <div class="pick-head">
             <strong>{p.title}</strong>
-            {i === 0 && p.value >= 5 && <span class="pill accent">{t("Empfehlung")}</span>}
+            {i === 0 && <span class="pill accent">{t("Empfehlung")}</span>}
             <span class="spacer" />
             <span class={`pill ${p.their_score_pct !== null && p.their_score_pct <= 40 ? "win" : p.their_score_pct !== null && p.their_score_pct >= 60 ? "loss" : "draw"}`}>
               {t("holt {n}", { n: pct0(p.their_score_pct) })}
@@ -839,7 +839,7 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
         )}
         {online && (
           <button
-            class="btn"
+            class="btn ghost"
             disabled={Boolean(busy)}
             onClick={() => void refresh(true)}
             title={t("Alle Partien seit Kontoeröffnung laden, nicht nur die neuesten. Bereits geladene werden übersprungen.")}
@@ -892,8 +892,6 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
           <FaceOff name={player.name} tone={tone} h2h={h2h} matchup={matchup} them={them} mine={data.mine} duel={duel} />
 
           {player.friend && week && <WeekDuelCard name={player.name} tone={tone} pic={pictureAccount(player.accounts)} mePic={myAccount(games, me)} duel={week} />}
-          {player.friend && matchup && <TaleOfTape name={player.name} tone={tone} matchup={matchup} />}
-          {player.friend && duel && duel.games.length > 0 && <DuelStory name={player.name} duel={duel} />}
 
           <section class="card tile span-12">
             <div class="tile-head">
@@ -920,6 +918,8 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
             )}
           </section>
 
+          {(report.as_white.length > 0 || report.as_black.length > 0) && (
+            <>
           <section class="card tile span-6">
             <div class="tile-head">
               <h3>{t("Du hast Weiß")}</h3>
@@ -935,11 +935,13 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
             </div>
             <PickList picks={report.as_black} empty={t("Keine Antwort, gegen die {name} mit Weiß klar schwach punktet (gezählt ab {MIN_LINE_GAMES} Partien pro Antwort).", { name: player.name, MIN_LINE_GAMES })} />
           </section>
+            </>
+          )}
 
           {preview && <NextGameCard name={player.name} preview={preview} />}
 
           {report.cautions.length > 0 && (
-            <section class="card tile span-6">
+            <section class="card tile span-12">
               <div class="tile-head">
                 <h3>{t("Vorsicht")}</h3>
                 <span class="tile-sub">{t("Stärken von {name}", { name: player.name })}</span>
@@ -954,6 +956,9 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
               </div>
             </section>
           )}
+
+          {player.friend && matchup && <TaleOfTape name={player.name} tone={tone} matchup={matchup} />}
+          {player.friend && duel && duel.games.length > 0 && <DuelStory name={player.name} duel={duel} />}
 
           <div class="span-12">
             <Fold title={t("Mehr über {name}", { name: player.name })} sub={t("Repertoire, Stil, Wertung, neueste Partien")}>
@@ -992,7 +997,11 @@ function PlayerDetail({ id, players, games, me }: { id: string; players: Tracked
         </div>
       )}
 
-      <PlayerSettings player={player} />
+      <div class="player-settings">
+        <Fold title={t("Spieler verwalten")} sub={t("Freund, Sichtbarkeit, Entfernen")}>
+          <PlayerSettings player={player} />
+        </Fold>
+      </div>
     </div>
   );
 }
@@ -1047,10 +1056,7 @@ function PlayerExtras({ name, them }: { name: string; them: PlayerProfile }) {
 function PlayerSettings({ player }: { player: TrackedPlayer }) {
   const [confirm, setConfirm] = useState(false);
   return (
-    <section class="card tile player-settings">
-      <div class="tile-head">
-        <h3>{t("Spieler verwalten")}</h3>
-      </div>
+    <section class="card tile">
       <label class="toggle-row">
         <input type="checkbox" checked={player.friend} onChange={(e) => void updatePlayer(player.id, { friend: e.currentTarget.checked })} />
         <span>
@@ -1122,7 +1128,6 @@ export function PlayersView({ playerId, tab, invite }: { playerId?: string; tab?
   return (
     <div>
       <PageHeader actions={<GuideButton id="players" />} />
-      <FriendsFresh players={players} />
       {!me.length && (
         <div class="notice" style={{ marginBottom: "14px" }}>
           
@@ -1138,6 +1143,7 @@ export function PlayersView({ playerId, tab, invite }: { playerId?: string; tab?
       ) : (
         <LigaStart players={players} games={games} me={me} onAdd={setAdding} />
       )}
+      <FriendsFresh players={players} />
       {adding !== undefined && <AddPlayerDialog initial={adding ?? undefined} onClose={() => setAdding(undefined)} />}
       {invite !== undefined && <InviteDialog invite={invite} players={players} me={me} />}
     </div>

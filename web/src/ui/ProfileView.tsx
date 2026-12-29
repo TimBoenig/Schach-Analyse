@@ -42,6 +42,30 @@ function ProfileRemark({ profile }: { profile: PlayerProfile }) {
   );
 }
 
+/** The findings that stand out, each a full sentence: what the page would say if it had only one card. */
+function KeyFindings({ profile }: { profile: PlayerProfile }) {
+  const d = profile.deep;
+  // The feedback leads: it names the change and the next step; the facts fill up to six.
+  const items = [...(d?.feedback ?? []).map((f) => ({ ...f, key: f.title + f.text })), ...(d?.facts ?? []).map((text) => ({ key: text, title: "", text, tone: "neutral" as const }))].slice(0, 6);
+  if (!items.length) return null;
+  return (
+    <section class="card tile span-12">
+      <div class="tile-head">
+        <h3>{t("Das Wichtigste")}</h3>
+        <span class="tile-sub">{t("aus {n}", { n: `${profile.analyzed_games} ${profile.analyzed_games === 1 ? t("analysierten Partie") : t("analysierten Partien")}` })}</span>
+      </div>
+      <ul class="key-list">
+        {items.map((f) => (
+          <li key={f.key} class={`tone-${f.tone}`}>
+            {f.title && <strong>{f.title}</strong>}
+            {f.text}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Überblick part of the Statistik page: the hero, skills, strengths and style, as grid children of its `.dash`. */
 export function ProfileBody({ profile }: { profile: PlayerProfile }) {
   const rc = profile.rating;
@@ -52,6 +76,7 @@ export function ProfileBody({ profile }: { profile: PlayerProfile }) {
         <div class="card notice span-12">{t("Noch keine deiner Partien ist analysiert. Analysiere ein paar Partien, dann erscheinen hier Fähigkeiten, Stärken, Schwächen und dein Stil.")}</div>
       ) : (
         <>
+          <KeyFindings profile={profile} />
           <SkillsCard profile={profile} />
           <ProfileRemark profile={profile} />
           <StrengthsCard profile={profile} />

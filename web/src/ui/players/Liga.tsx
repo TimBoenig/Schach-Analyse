@@ -50,7 +50,7 @@ import {
 import type { StoredGame } from "../../domain/types";
 import { locale, t } from "../../i18n";
 import { IconCheck, IconCrown, IconFlame, IconPlus, IconStar, IconSwords } from "../icons";
-import { Hero, HeroStat, WdlBar } from "../kit";
+import { Hero, HeroStat } from "../kit";
 import { ShellContext } from "../Layout";
 import { navigate } from "../router";
 import { useBulletPrefs } from "../useAnalysisPrefs";
@@ -59,7 +59,7 @@ import { InviteButton } from "./Invite";
 import { WeekWrap } from "./LigaWrap";
 
 // The ticker is for a glance: the newest events only.
-const TICKER_MAX = 8;
+const TICKER_MAX = 5;
 /** How often an open league page reads the clock again. */
 const CLOCK_MS = 5 * 60 * 1000;
 /** Below this many friends the page asks for more: a race of two is soon decided. */
@@ -134,7 +134,6 @@ interface TableRow {
   rank: number | null;
   value: string;
   note: string;
-  wdl?: [number, number, number];
   /** Share of the leader's value (0 to 1): the length of the row's lane. */
   bar?: number;
 }
@@ -147,8 +146,7 @@ const tableRows = (rows: LigaRow[]): TableRow[] => {
     is_me: r.is_me,
     rank: r.rank,
     value: r.rank !== null ? pts(r.points) : "–",
-    note: r.rank !== null ? plural(r.games, t("Partie"), t("Partien")) : t("noch keine Partie"),
-    wdl: r.games ? [r.wins, r.draws, r.losses] : undefined,
+    note: r.rank !== null ? `${plural(r.games, t("Partie"), t("Partien"))} · ${t("{w} S · {d} R · {l} N", { w: r.wins, d: r.draws, l: r.losses })}` : t("noch keine Partie"),
     bar: r.points / top,
   }));
 };
@@ -212,7 +210,6 @@ export function LigaRows({ rows, players, mePic, honors }: { rows: TableRow[]; p
               <span class="liga-name">
                 <strong>{r.name}</strong>
                 <span class="faint small">{r.note}</span>
-                {r.wdl && <WdlBar wins={r.wdl[0]} draws={r.wdl[1]} losses={r.wdl[2]} />}
               </span>
               {honors && <Badges id={r.id} honors={honors} />}
               <strong class="liga-value tnum">{r.value}</strong>
@@ -402,7 +399,6 @@ function Rules({ onClose }: { onClose: () => void }) {
 /** The first three of the week on steps, the leader in the middle. */
 function Podium({ rows, players, mePic, honors }: { rows: LigaRow[]; players: TrackedPlayer[]; mePic: Account | null; honors: Honors }) {
   const top = rows.filter((r) => r.rank !== null).slice(0, 3);
-  if (top.length < 2) return null;
   return (
     <ol class="liga-stage">
       {top.map((r, i) => (
@@ -518,6 +514,8 @@ export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer
 
   const mine = week.find((r) => r.is_me);
   const stand = standing(week);
+  // A podium needs two players with points; before that the own figure stands there.
+  const podium = week.filter((r) => r.rank !== null).length >= 2;
   const hours = (weekEndOf(now) - now) / 3600;
   const left = hours > 24 ? t("noch {n} Tage", { n: Math.ceil(hours / 24) }) : hours >= 2 ? t("noch {n} Stunden", { n: Math.floor(hours) }) : t("endet gleich");
   const names = new Map(league.map((p) => [p.id, p.name]));
@@ -543,10 +541,14 @@ export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer
         }
         title={stand.title}
         sub={nextStep(week, self, now)}
-        aside={<HeroStat big={mine?.games ? pts(mine.points) : "–"} label={t("Liga-Punkte")} sub={plural(mine?.games ?? 0, t("Partie"), t("Partien"))} />}
-      >
-        <Podium rows={week} players={players} mePic={mePic} honors={honors} />
-      </Hero>
+        aside={
+          podium ? (
+            <Podium rows={week} players={players} mePic={mePic} honors={honors} />
+          ) : (
+            <HeroStat big={mine?.games ? pts(mine.points) : "–"} label={t("Liga-Punkte")} sub={plural(mine?.games ?? 0, t("Partie"), t("Partien"))} />
+          )
+        }
+      />
 
       {passed.length > 0 && mine && (
         <section class="card tile span-12 liga-passed" role="status">
@@ -561,39 +563,8 @@ export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer
         </section>
       )}
 
-      {rules && (
-        <Rules
-          onClose={() => {
-            store(RULES_KEY, "1");
-            setRules(false);
-          }}
-        />
-      )}
-
-      {news.length > 0 && (
-        <section class="card tile span-12 liga-news">
-          <span class="lg-kicker">{t("Seit deinem letzten Besuch")}</span>
-          <ul>
-            {news.map((x) => (
-              <li key={x.id}>
-                <button onClick={() => navigate({ view: "players", playerId: x.id })}>
-                  <Avatar name={name(x.id)} tone={toneOf(players, x.id)} size="sm" pic={picOf(x.id)} />
-                  <span class="liga-name">
-                    <strong>{name(x.id)}</strong>
-                    <span class="faint small">
-                      {plural(x.games, t("Partie"), t("Partien"))}
-                      {x.rank !== null && x.before !== null && x.rank < x.before ? ` · ${t("jetzt Platz {rank}", { rank: x.rank })}` : ""}
-                    </span>
-                  </span>
-                  <strong class="liga-plus tnum">+{pts(x.points)}</strong>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section class="card tile span-7">
+      <div class="span-7 liga-side">
+      <section class="card tile">
         <div class="tile-head">
           <h3>{t("Rennen")}</h3>
           <span class="spacer" />
@@ -624,6 +595,13 @@ export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer
         </div>
         {friends.length < FEW_FRIENDS && <p class="faint small liga-few">{t("Zu zweit ist das Rennen schnell entschieden. Lade noch ein paar Freunde ein, dann wird es eng.")}</p>}
       </section>
+      <section class="card tile">
+        <div class="tile-head">
+          <h3>{t("Wochenverlauf")}</h3>
+        </div>
+        <WeekChart league={league} players={players} now={now} />
+      </section>
+      </div>
 
       <div class="span-5 liga-side">
         {goals && (
@@ -684,6 +662,38 @@ export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer
         </section>
       </div>
 
+      {rules && (
+        <Rules
+          onClose={() => {
+            store(RULES_KEY, "1");
+            setRules(false);
+          }}
+        />
+      )}
+
+      {news.length > 0 && (
+        <section class="card tile span-12 liga-news">
+          <span class="lg-kicker">{t("Seit deinem letzten Besuch")}</span>
+          <ul>
+            {news.map((x) => (
+              <li key={x.id}>
+                <button onClick={() => navigate({ view: "players", playerId: x.id })}>
+                  <Avatar name={name(x.id)} tone={toneOf(players, x.id)} size="sm" pic={picOf(x.id)} />
+                  <span class="liga-name">
+                    <strong>{name(x.id)}</strong>
+                    <span class="faint small">
+                      {plural(x.games, t("Partie"), t("Partien"))}
+                      {x.rank !== null && x.before !== null && x.rank < x.before ? ` · ${t("jetzt Platz {rank}", { rank: x.rank })}` : ""}
+                    </span>
+                  </span>
+                  <strong class="liga-plus tnum">+{pts(x.points)}</strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {duels.length > 0 && (
         <section class="card tile span-12">
           <div class="tile-head">
@@ -715,7 +725,7 @@ export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer
         </section>
       )}
 
-      <section class="card tile span-5">
+      <section class="card tile span-12">
         <div class="tile-head">
           <h3>{t("Meine Woche")}</h3>
           <span class="tile-sub">{t("Es zählen deine {n} besten Partien", { n: WEEK_BEST })}</span>
@@ -737,13 +747,6 @@ export function LigaPage({ players, games, me, onAdd }: { players: TrackedPlayer
         ) : (
           <p class="muted small">{t("Noch keine Partie in dieser Woche. Ein Sieg gegen einen Gleichstarken bringt 10 Punkte.")}</p>
         )}
-      </section>
-
-      <section class="card tile span-7">
-        <div class="tile-head">
-          <h3>{t("Wochenverlauf")}</h3>
-        </div>
-        <WeekChart league={league} players={players} now={now} />
       </section>
     </div>
   );

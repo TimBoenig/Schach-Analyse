@@ -8,7 +8,7 @@ describe("chapters of the statistics page", () => {
     expect(chapterOf("ueberblick")).toBe("ueberblick");
     expect(chapterOf("stil")).toBe("ueberblick");
     expect(chapterOf("resultate")).toBe("blick");
-    expect(chapterOf("patterns")).toBe("bilanz");
+    expect(chapterOf("fehler")).toBe("patterns");
     expect(chapterOf("glanz")).toBe("glanz");
     for (const s of [...STAT_SECTIONS.profile, ...STAT_SECTIONS.insights, ...STAT_SECTIONS.moves]) {
       expect(STATS_JUMPS.map((j) => j.id)).toContain(chapterOf(s.id));

@@ -41,9 +41,9 @@ export function MovesBody({
         <FindingsCard t={tk} />
         {profile.deep && <PunishCard punish={profile.deep.punish} />}
       </div>
-      <PatternsSection patterns={profile.error_patterns} />
       <QualityTrend full={full.profile} loading={full.loading} />
       <PhaseTable profile={profile} t={tk} />
+      <PatternsSection patterns={profile.error_patterns} />
       <ErrorSection deep={profile.deep} facts={profile.facts} />
       <ShineSection t={tk} />
     </>

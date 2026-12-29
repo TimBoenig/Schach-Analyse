@@ -278,6 +278,22 @@ function timeSkill(stats: Dict, analyzed: GameFeatures[]): SkillScore {
   );
 }
 
+// Closer than this to the reference counts as "about the same"; a wider
+// margin of the score itself widens the band.
+const SAME_BAND = 3;
+
+/**
+ * Better (1), worse (-1) or about the same (0) as the reference, null without
+ * one. The skill table and the named strengths and weaknesses both ask here,
+ * so a skill "like your opponents" is never called a weakness.
+ */
+export function vsTypical(s: SkillScore): -1 | 0 | 1 | null {
+  if (s.typical === null || s.typical === undefined) return null;
+  const diff = s.score - s.typical;
+  if (Math.abs(diff) < Math.max(SAME_BAND, s.margin ?? 0)) return 0;
+  return diff > 0 ? 1 : -1;
+}
+
 /** Evidence behind a skill in the units of its PRIOR_WEIGHT. */
 export function evidenceOf(s: SkillScore): number {
   if (!MOVE_SKILLS.has(s.key)) return s.sample;

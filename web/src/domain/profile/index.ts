@@ -44,7 +44,7 @@ export type {
   StyleProfile,
   TrainingItem,
 } from "./models";
-export { PRIOR_WEIGHT, RELIABLE_MARGIN, settleSkills, SKILL_NAMES } from "./skills";
+export { PRIOR_WEIGHT, RELIABLE_MARGIN, settleSkills, SKILL_NAMES, vsTypical } from "./skills";
 export { STYLE_MIN_GAMES } from "./style";
 export * as evidence from "./evidence";
 export { activityCalendar, comparePeriods, dailyActivity, focusNotes, formSummary, SKILL_TREND_POINTS, trendOf } from "./dashboard";
