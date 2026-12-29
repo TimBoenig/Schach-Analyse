@@ -21,7 +21,6 @@
   margin: 0;
   font-size: clamp(24px, 2.4vw, 32px);
   font-weight: 700;
-  letter-spacing: -0.035em;
   line-height: 1.12;
 }
 .mv-title span {
@@ -163,10 +162,8 @@ button.mv-row:hover {
   border-bottom: 1px solid var(--border);
   border-radius: 0;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 .mv-row .num,
 .mv-n,
@@ -288,14 +285,11 @@ button.mv-row:hover {
 .mv-side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--seam, 16px);
   min-width: 0;
 }
 .mv-side > .card {
   margin: 0;
-}
-.mv-find {
-  flex: 1;
 }
 .mv-find .fd-list {
   margin: 0;
@@ -364,16 +358,13 @@ button.mv-row:hover {
   padding-top: 0;
   padding-bottom: 10px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 .mv-ph-head small {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0;
-  text-transform: none;
 }
 .mv-ph .num {
   text-align: right;
@@ -728,7 +719,7 @@ button.mv-row:hover {
     grid-column: 1 / -1;
     margin-bottom: -6px;
     color: var(--text-3);
-    font-size: 11.5px;
+    font-size: 12.5px;
     content: attr(data-label);
   }
   .mv-ph-split {

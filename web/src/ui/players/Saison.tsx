@@ -152,7 +152,7 @@ function CrosstableCard({
       </div>
       <Foot>
         {mode === "results"
-          ? t("Punkte der Zeile gegen die Spalte aus {plural}. Tippe auf ein Feld: dann battlen die beiden unten.", { plural: plural(cross.total_games, t("direkten Partie"), t("direkten Partien")) })
+          ? t("Punkte der Zeile gegen die Spalte aus {plural}.", { plural: plural(cross.total_games, t("direkten Partie"), t("direkten Partien")) })
           : t("Erwartete Punkte der Zeile gegen die Spalte in Prozent, aus eurem Spiel ohne Wertung und den direkten Partien.")}
       </Foot>
     </section>
@@ -335,8 +335,6 @@ function HallOfFame({ records, tones }: { records: GroupRecord[]; tones: Tones }
     </section>
   );
 }
-
-// ---------- explanation ----------
 
 // Months before this one whose champions are listed.
 const PAST_SEASONS = 3;
