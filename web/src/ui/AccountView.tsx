@@ -108,7 +108,7 @@ const SYNCED = [
   [t("Training & Einstellungen"), t("Fortschritt, Tagesplan, Namen, Analysetiefe, Aussehen")],
 ] as const;
 
-/** Why an account is worth it; shown before signing in and ticked off after. */
+/** Why an account is worth it; shown before signing in. */
 const BENEFITS = [
   [t("Nichts geht verloren"), t("Leert der Browser seinen Speicher oder geht das Handy kaputt, holst du mit einer Anmeldung alles zurück.")],
   [t("Auf jedem Gerät"), t("PC, iPad und Handy zeigen dasselbe Profil, dieselben Statistiken und dieselbe Liga.")],
@@ -117,9 +117,9 @@ const BENEFITS = [
   [t("Kostenlos und in deiner Hand"), t("Keine Werbung. Du kannst alles jederzeit herunterladen oder dein Konto mit einem Klick löschen.")],
 ] as const;
 
-function BenefitList({ done }: { done?: boolean }) {
+function BenefitList() {
   return (
-    <ul class={`benefit-list${done ? " done" : ""}`}>
+    <ul class="benefit-list">
       {BENEFITS.map(([tk, d]) => (
         <li key={tk}>
           <span class="benefit-tick" aria-hidden="true">
@@ -230,91 +230,183 @@ function SignedIn({ status, recovery }: { status: SyncStatus; recovery: boolean 
   const allSafe = counts && counts.games > 0 && online !== null && online.games >= counts.games && online.analysed >= counts.analysed;
   return (
     <div class="dash">
-      <section class="card tile span-6 account-hero">
-        <div class="account-id">
-          <span class="account-avatar">{(shownName || "?").slice(0, 1).toUpperCase()}</span>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            {editName ? (
-              <form
-                class="row"
-                style={{ gap: "6px" }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void run(async () => {
-                    await setDisplayName(name);
-                    setInfo((i) => (i ? { ...i, displayName: name.trim() } : i));
-                    setEditName(false);
-                  });
-                }}
-              >
-                <input
-                  type="text"
-                  style={{ flex: 1, minWidth: 0 }}
-                  value={name}
-                  maxLength={40}
-                  placeholder={t("Wie sollen wir dich nennen?")}
-                  aria-label={t("Anzeigename")}
-                  onInput={(e) => setName(e.currentTarget.value)}
-                />
-                <button class="btn primary" disabled={busy}>
+      <div class="settings-stack span-6">
+        <section class="card tile">
+          <div class="account-id">
+            <span class="account-avatar">{(shownName || "?").slice(0, 1).toUpperCase()}</span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              {editName ? (
+                <form
+                  class="row"
+                  style={{ gap: "6px" }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void run(async () => {
+                      await setDisplayName(name);
+                      setInfo((i) => (i ? { ...i, displayName: name.trim() } : i));
+                      setEditName(false);
+                    });
+                  }}
+                >
+                  <input
+                    type="text"
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={name}
+                    maxLength={40}
+                    placeholder={t("Wie sollen wir dich nennen?")}
+                    aria-label={t("Anzeigename")}
+                    onInput={(e) => setName(e.currentTarget.value)}
+                  />
+                  <button class="btn primary" disabled={busy}>
                   
-                  {t("Speichern")}
-                </button>
-              </form>
-            ) : (
-              <>
-                <strong class="account-name">
-                  {shownName}{" "}
-                  <button class="link-btn small" onClick={() => setEditName(true)}>
-                    
-                    {t("ändern")}
+                    {t("Speichern")}
                   </button>
-                </strong>
-                <div class="small muted account-mail">{status.email}</div>
-                {info?.createdAt ? <div class="faint small">{t("Dabei seit {memberSince}", { memberSince: memberSince(info.createdAt) })}</div> : null}
-              </>
-            )}
+                </form>
+              ) : (
+                <>
+                  <strong class="account-name">
+                    {shownName}{" "}
+                    <button class="link-btn small" onClick={() => setEditName(true)}>
+                    
+                      {t("ändern")}
+                    </button>
+                  </strong>
+                  <div class="small muted account-mail">{status.email}</div>
+                  {info?.createdAt ? <div class="faint small">{t("Dabei seit {memberSince}", { memberSince: memberSince(info.createdAt) })}</div> : null}
+                </>
+              )}
+            </div>
           </div>
-        </div>
-        <div class={`sync-state ${status.phase}`}>
-          <span class="sync-dot" />
-          {running
-            ? t("Wird abgeglichen …")
-            : status.phase === "error"
-              ? status.error
-              : t("Abgeglichen {ago}", { ago: ago(status.lastAt) })}
-        </div>
-        <div class="row" style={{ flexWrap: "wrap", gap: "8px" }}>
-          <button
-            class="btn primary"
-            disabled={busy || running}
-            onClick={() =>
-              run(async () => {
-                // The button compares everything, not only what changed since the last round.
-                const r = await syncNow({ full: true });
-                setMsg({
-                  text: r.failed
-                    ? t("{pulled} empfangen, {pushed} gesendet. {failed} Einträge folgen im nächsten Versuch.", { pulled: r.pulled, pushed: r.pushed, failed: r.failed })
-                    : r.pulled || r.pushed
-                      ? t("Fertig: {pulled} empfangen, {pushed} gesendet.", { pulled: r.pulled, pushed: r.pushed })
-                      : t("Alles ist auf dem neuesten Stand."),
-                });
-              })
-            }
-          >
-            <IconSync />  {t("Jetzt abgleichen")}
-          </button>
-          <button class="btn" disabled={busy} onClick={() => run(signOut)}>
+          <div class={`sync-state ${status.phase}`}>
+            <span class="sync-dot" />
+            {running
+              ? t("Wird abgeglichen …")
+              : status.phase === "error"
+                ? status.error
+                : t("Abgeglichen {ago}", { ago: ago(status.lastAt) })}
+          </div>
+          <div class="row" style={{ flexWrap: "wrap", gap: "8px" }}>
+            <button
+              class="btn primary"
+              disabled={busy || running}
+              onClick={() =>
+                run(async () => {
+                  // The button compares everything, not only what changed since the last round.
+                  const r = await syncNow({ full: true });
+                  setMsg({
+                    text: r.failed
+                      ? t("{pulled} empfangen, {pushed} gesendet. {failed} Einträge folgen im nächsten Versuch.", { pulled: r.pulled, pushed: r.pushed, failed: r.failed })
+                      : r.pulled || r.pushed
+                        ? t("Fertig: {pulled} empfangen, {pushed} gesendet.", { pulled: r.pulled, pushed: r.pushed })
+                        : t("Alles ist auf dem neuesten Stand."),
+                  });
+                })
+              }
+            >
+              <IconSync />  {t("Jetzt abgleichen")}
+            </button>
+            <button class="btn" disabled={busy} onClick={() => run(signOut)}>
             
-            {t("Abmelden")}
-          </button>
-        </div>
-        {msg && <p class={`small ${msg.error ? "error" : "ok"}`}>{msg.text}</p>}
-      </section>
-
+              {t("Abmelden")}
+            </button>
+          </div>
+          {msg && <p class={`small ${msg.error ? "error" : "ok"}`}>{msg.text}</p>}
+        </section>
+        <section class="card tile">
+          <div class="tile-head">
+            <h3>{t("Sicherheit & Daten")}</h3>
+          </div>
+          {showPw ? (
+            <div class="account-form">
+              {recovery && <p style={{ marginTop: 0 }}>{t("Du hast den Link zum Zurücksetzen geöffnet. Lege jetzt ein neues Passwort fest.")}</p>}
+              <PasswordField label={t("Neues Passwort")} value={pw} onInput={setPw} autocomplete="new-password" />
+              <p class="faint small">{t("Mindestens {MIN_PASSWORD} Zeichen, mit einer Zahl oder einem Sonderzeichen.", { MIN_PASSWORD })}</p>
+              <div class="row" style={{ gap: "8px" }}>
+                <button
+                  class="btn primary"
+                  disabled={busy || !!passwordProblem(pw)}
+                  onClick={() =>
+                    run(async () => {
+                      await changePassword(pw);
+                      clearAuthCallback();
+                      setPw("");
+                      setShowPw(false);
+                      setMsg({ text: t("Neues Passwort gespeichert.") });
+                    })
+                  }
+                >
+                
+                  {t("Passwort speichern")}
+                </button>
+                {!recovery && (
+                  <button class="btn ghost" onClick={() => setShowPw(false)}>
+                  
+                    {t("Abbrechen")}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : confirm ? (
+            <div class="danger-zone">
+              <p style={{ marginTop: 0 }}>
+                {confirm === "data"
+                  ? t("Löscht alles, was dieses Konto online gespeichert hat, und meldet dich ab. Die Partien auf diesem Gerät bleiben erhalten.")
+                  : t("Löscht dein Konto und alle Online-Daten endgültig. Die Partien auf diesem Gerät bleiben erhalten. Das lässt sich nicht rückgängig machen.")}
+              </p>
+              <div class="row" style={{ flexWrap: "wrap", gap: "8px" }}>
+                <button
+                  class="btn danger"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      if (confirm === "data") return void (await deleteCloudData());
+                      const full = await deleteAccount();
+                      if (!full) {
+                        setMsg({
+                          text: t("Deine Online-Daten sind gelöscht. Die Anmeldung selbst konnte der Server noch nicht entfernen; schreib dafür kurz an {SUPPORT_EMAIL}.", { SUPPORT_EMAIL }),
+                          error: true,
+                        });
+                      }
+                    })
+                  }
+                >
+                  {confirm === "data" ? t("Ja, Online-Daten löschen") : t("Ja, Konto endgültig löschen")}
+                </button>
+                <button class="btn ghost" onClick={() => setConfirm(null)}>
+                
+                  {t("Abbrechen")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div class="account-actions">
+              <button class="btn" onClick={() => setShowPw(true)}>
+              
+                {t("Passwort ändern")}
+              </button>
+              <button class="btn" onClick={() => navigate({ view: "settings", tab: "daten" })}>
+              
+                {t("Alle Daten herunterladen")}
+              </button>
+              <button class="btn ghost" onClick={() => setConfirm("data")}>
+              
+                {t("Online-Daten löschen")}
+              </button>
+              <button class="btn ghost danger-text" onClick={() => setConfirm("account")}>
+              
+                {t("Konto löschen")}
+              </button>
+            </div>
+          )}
+          <p class="faint small" style={{ marginBottom: 0 }}>
+          
+            {t("Passwörter speichert nur der Anmeldedienst und nur als sicherer Hash. Jede Zeile online ist an dein Konto gebunden; andere Nutzer können sie nicht lesen.")}
+          </p>
+        </section>
+      </div>
       <section class="card tile span-6">
         <div class="tile-head">
-          <h3>{t("Dein Konto bringt dir")}</h3>
+          <h3>{t("Online gespeichert")}</h3>
           <span class={`tile-sub${allSafe ? " ok" : ""}`}>
             {counts && counts.games > 0 && online !== null
               ? allSafe
@@ -324,15 +416,6 @@ function SignedIn({ status, recovery }: { status: SyncStatus; recovery: boolean 
                   : t("{analysed} von {analysed2} Analysen online", { analysed: online.analysed, analysed2: counts.analysed })
               : " "}
           </span>
-        </div>
-        <BenefitList done />
-      </section>
-      {PLUS_ENABLED && <PlusCard />}
-
-      <section class="card tile span-6">
-        <div class="tile-head">
-          <h3>{t("Online gespeichert")}</h3>
-          <span class="tile-sub">{counts ? t("{analysed} analysiert", { analysed: counts.analysed }) : " "}</span>
         </div>
         <ul class="synced-list">
           {SYNCED.map(([tk, d]) => (
@@ -347,99 +430,8 @@ function SignedIn({ status, recovery }: { status: SyncStatus; recovery: boolean 
           {t("Lange Engine-Varianten und der Rechen-Cache bleiben auf dem Gerät, auf dem sie entstanden sind. Eine analysierte Partie braucht online nur wenige Kilobyte.")}
         </p>
       </section>
-
-      <section class="card tile span-6">
-        <div class="tile-head">
-          <h3>{t("Sicherheit & Daten")}</h3>
-        </div>
-        {showPw ? (
-          <div class="account-form">
-            {recovery && <p style={{ marginTop: 0 }}>{t("Du hast den Link zum Zurücksetzen geöffnet. Lege jetzt ein neues Passwort fest.")}</p>}
-            <PasswordField label={t("Neues Passwort")} value={pw} onInput={setPw} autocomplete="new-password" />
-            <p class="faint small">{t("Mindestens {MIN_PASSWORD} Zeichen, mit einer Zahl oder einem Sonderzeichen.", { MIN_PASSWORD })}</p>
-            <div class="row" style={{ gap: "8px" }}>
-              <button
-                class="btn primary"
-                disabled={busy || !!passwordProblem(pw)}
-                onClick={() =>
-                  run(async () => {
-                    await changePassword(pw);
-                    clearAuthCallback();
-                    setPw("");
-                    setShowPw(false);
-                    setMsg({ text: t("Neues Passwort gespeichert.") });
-                  })
-                }
-              >
-                
-                {t("Passwort speichern")}
-              </button>
-              {!recovery && (
-                <button class="btn ghost" onClick={() => setShowPw(false)}>
-                  
-                  {t("Abbrechen")}
-                </button>
-              )}
-            </div>
-          </div>
-        ) : confirm ? (
-          <div class="danger-zone">
-            <p style={{ marginTop: 0 }}>
-              {confirm === "data"
-                ? t("Löscht alles, was dieses Konto online gespeichert hat, und meldet dich ab. Die Partien auf diesem Gerät bleiben erhalten.")
-                : t("Löscht dein Konto und alle Online-Daten endgültig. Die Partien auf diesem Gerät bleiben erhalten. Das lässt sich nicht rückgängig machen.")}
-            </p>
-            <div class="row" style={{ flexWrap: "wrap", gap: "8px" }}>
-              <button
-                class="btn danger"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    if (confirm === "data") return void (await deleteCloudData());
-                    const full = await deleteAccount();
-                    if (!full) {
-                      setMsg({
-                        text: t("Deine Online-Daten sind gelöscht. Die Anmeldung selbst konnte der Server noch nicht entfernen; schreib dafür kurz an {SUPPORT_EMAIL}.", { SUPPORT_EMAIL }),
-                        error: true,
-                      });
-                    }
-                  })
-                }
-              >
-                {confirm === "data" ? t("Ja, Online-Daten löschen") : t("Ja, Konto endgültig löschen")}
-              </button>
-              <button class="btn ghost" onClick={() => setConfirm(null)}>
-                
-                {t("Abbrechen")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div class="account-actions">
-            <button class="btn" onClick={() => setShowPw(true)}>
-              
-              {t("Passwort ändern")}
-            </button>
-            <button class="btn" onClick={() => navigate({ view: "settings", tab: "daten" })}>
-              
-              {t("Alle Daten herunterladen")}
-            </button>
-            <button class="btn ghost" onClick={() => setConfirm("data")}>
-              
-              {t("Online-Daten löschen")}
-            </button>
-            <button class="btn ghost danger-text" onClick={() => setConfirm("account")}>
-              
-              {t("Konto löschen")}
-            </button>
-          </div>
-        )}
-        <p class="faint small" style={{ marginBottom: 0 }}>
-          
-          {t("Passwörter speichert nur der Anmeldedienst und nur als sicherer Hash. Jede Zeile online ist an dein Konto gebunden; andere Nutzer können sie nicht lesen.")}
-        </p>
-      </section>
-      <div class="span-12">
+      {PLUS_ENABLED && <PlusCard />}
+      <div class="span-12 account-legal">
         <LegalLinks />
       </div>
     </div>
@@ -666,7 +658,7 @@ function SignedOut({ initialMode, notice }: { initialMode: Mode; notice: Msg }) 
           </>
         )}
       </section>
-      <div class="span-12">
+      <div class="span-12 account-legal">
         <LegalLinks />
       </div>
     </div>

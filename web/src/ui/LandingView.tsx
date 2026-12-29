@@ -2,7 +2,7 @@
 // at /hello from social media). It shows the product before asking for
 // anything: a showreel of puzzles and games that play themselves with the
 // app's badges, the pattern many games reveal, a fair comparison, the sample
-// report and the 3D king and cup. That it is completely free is said in the
+// report and the 3D cup. That it is completely free is said in the
 // hero (with the start form and the list of what is free), in the table and in the price answer.
 // Price, privacy and the person behind it are answered where a visitor looks
 // for them; the founder only shows when someone opens that question.
@@ -10,7 +10,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { BRAND, SUPPORT_EMAIL } from "../brand";
-import { COACH_NAME, CoachAvatar } from "./Coach";
+import { COACH_NAME } from "./Coach";
 import { IconBolt, IconCheck, IconChevron } from "./icons";
 import { MAKER, PRICE, QUOTES } from "./landing/content";
 import { HeroStage } from "./landing/HeroStage";
@@ -174,17 +174,13 @@ export function LandingView() {
         <button class="btn ghost ld-open ld-open-app" onClick={openApp}>
           {t("App öffnen")}
         </button>
-        <button class="btn primary ld-open ld-open-start" onClick={startAnalysis}>
+        <button class="btn ld-open ld-open-start" onClick={startAnalysis}>
           {t("Kostenlos starten")}
         </button>
       </header>
 
       <section class="ld-hero">
         <div class="ld-hero-text">
-          <p class="ld-pill">
-            <IconCheck />
-            {t("Komplett kostenlos")}
-          </p>
           <h1>{t("Finde heraus, warum du Partien verlierst.")}</h1>
           <p class="ld-lead">
             {t("{BRAND} lädt deine Partien von chess.com oder Lichess, findet die Fehler, die du immer wieder machst, und macht daraus Übungen. Du trainierst mit Stellungen aus deinen eigenen Partien statt mit zufälligen Rätseln.", { BRAND })}
@@ -222,23 +218,18 @@ export function LandingView() {
           <h2 id="ld-why-title">{t("Eine Partie zeigt dir einen Fehler. Viele Partien zeigen dir dein Muster.")}</h2>
           <p class="ld-lead">{t("Die Analyse nach der Partie ist gut für den Moment. Woran du arbeiten solltest, sieht man erst über viele Partien: Jedes Kästchen ist eine Partie, und erst wenn genug zusammenkommen, nenne ich ein Muster.")}</p>
         </div>
-        <div class="ld-why-grid">
-          <PatternLab />
-          <div class="ld-cmp-block" id="vergleich">
-            <h3>{t("Im Vergleich zum Game Review auf Chess.com")}</h3>
-            <CompareTable />
-          </div>
-        </div>
+        <PatternLab />
+      </section>
+
+      <section class="ld-compare" id="vergleich" aria-labelledby="ld-compare-title">
+        <h2 id="ld-compare-title">{t("Im Vergleich zum Game Review auf Chess.com")}</h2>
+        <CompareTable />
       </section>
 
       <section class="ld-get" id="profil" aria-labelledby="ld-get-title">
         <div class="ld-get-text">
           <h2 id="ld-get-title">{t("Dein Profil, berechnet aus deinen eigenen Partien.")}</h2>
           <p class="ld-lead">{t("Du siehst, in welcher Phase du Punkte verlierst, welche Eröffnungen dir liegen und welcher Zug dich am meisten gekostet hat. Bei jeder Aussage steht, auf wie vielen Partien sie beruht.")}</p>
-          <div class="ld-get-king">
-            <Model3D kind="king" size={150} label={t("Schachkönig in 3D, zum Drehen ziehen")} />
-            <span>{t("Zieh am König, er dreht sich.")}</span>
-          </div>
         </div>
         <Specimen />
       </section>
@@ -314,11 +305,11 @@ export function LandingView() {
       </section>
 
       <section class="ld-final">
-        <CoachAvatar mood="happy" size={96} />
-        <h2>{t("Finde heraus, was dich Punkte kostet.")}</h2>
-        <p class="ld-lead">{t("Gib deinen Benutzernamen ein. {COACH_NAME} holt deine Partien und zeigt dir deinen ersten Befund.", { COACH_NAME })}</p>
+        <div>
+          <h2>{t("Finde heraus, was dich Punkte kostet.")}</h2>
+          <p class="ld-lead">{t("Gib deinen Benutzernamen ein. {COACH_NAME} holt deine Partien und zeigt dir deinen ersten Befund.", { COACH_NAME })}</p>
+        </div>
         <StartForm id="ld-name-final" />
-        <p class="ld-assure ld-assure-final">{t("Komplett kostenlos, ohne Anmeldung, in wenigen Minuten.")}</p>
       </section>
 
       <StickyCta />

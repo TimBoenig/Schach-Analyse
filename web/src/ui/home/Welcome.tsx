@@ -1,6 +1,5 @@
 // The start page before the app knows who is playing: Lucena introduces
 // herself and the one button opens her guided setup in full screen.
-import { BRAND } from "../../brand";
 import { syncAvailable } from "../../storage/sync";
 import { CoachAvatar, COACH_NAME } from "../Coach";
 import { IconPlay, IconUpload } from "../icons";
@@ -18,10 +17,6 @@ export function Welcome() {
   return (
     <div class="hm-welcome">
       <section class="card hm-welcome-card">
-        <p class="brand-mark">
-          <img src={`${import.meta.env.BASE_URL}icons/logo.svg`} alt="" />
-          {BRAND}
-        </p>
         <CoachAvatar size={132} mood="wow" />
         <h1>{t("Hi, ich bin {COACH_NAME}.", { COACH_NAME })}</h1>
         <p class="hm-welcome-lead">{t("Ich bin dein Coach. In drei Schritten richten wir alles ein, danach führe ich dich durch die App.")}</p>

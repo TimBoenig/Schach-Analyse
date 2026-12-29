@@ -272,9 +272,10 @@ dialog {
   gap: 28px;
   align-items: center;
 }
-.settings-names-intro .settings-head {
+.settings-names > .settings-head {
   border-bottom: 0;
   padding-bottom: 0;
+  margin-bottom: 0;
 }
 .settings-names-form {
   display: flex;
