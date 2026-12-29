@@ -1,11 +1,12 @@
 // A running training session. The app steps back (no sidebar, no tab bar):
 // one position, one progress line, one way out. Between the parts of the
 // daily plan and at the end Lucena takes the whole screen for a moment.
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
 import { type Exercise, type RepertoireExercise, sessionResult, streak } from "../../domain/training";
 import { CountUp } from "../kit";
 import { IconChevron, IconClose, IconPlay } from "../icons";
+import { ShellContext } from "../Layout";
 import { navigate } from "../router";
 import { Stage } from "../stage/Stage";
 import { PlayoutRunner, PuzzleRunner, RepertoireRunner } from "./Runners";
@@ -24,11 +25,14 @@ function needsLearning(ex: RepertoireExercise, p: TrainingState["progress"][stri
 
 /** While a session runs the shell hides its navigation, so nothing competes with the board. */
 export function useFocusMode(): void {
+  // Pages stay mounted when left with the back button: the bars must come back then.
+  const { active } = useContext(ShellContext);
   useEffect(() => {
+    if (!active) return;
     document.documentElement.classList.add("focus-mode");
     window.scrollTo(0, 0);
     return () => document.documentElement.classList.remove("focus-mode");
-  }, []);
+  }, [active]);
 }
 
 export function Session({ spec, t: tk, onExit }: { spec: SessionSpec; t: TrainingState; onExit: () => void }) {

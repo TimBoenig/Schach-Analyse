@@ -16,7 +16,7 @@ import { ProgressPage } from "./training/Progress";
 import { PuzzlesPage } from "./training/Puzzles";
 import { Session } from "./training/Session";
 import type { SessionSpec } from "./training/shared";
-import { TodayPage } from "./training/Today";
+import { QuickTiles, TodayPage } from "./training/Today";
 import { useTraining } from "./training/useTraining";
 import { t } from "../i18n";
 
@@ -103,11 +103,13 @@ function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; 
       </div>
     );
   }
-  if (tk.usernames && !tk.usernames.length) {
+  const noName = Boolean(tk.usernames && !tk.usernames.length);
+  if (noName && (tab === "heute" || tab === "fortschritt")) {
     return (
       <div>
         {header}
         <NeedNames what={t("baue ich dir aus deinen Partien Übungen und einen Trainingsplan.")} />
+        <QuickTiles t={tk} start={setSession} />
       </div>
     );
   }
@@ -123,7 +125,7 @@ function OwnTraining({ tab, category }: { tab: Exclude<TrainingTab, "puzzles">; 
   return (
     <div>
       {header}
-      {tk.profile?.is_empty && tab !== "heute" && (
+      {tk.profile?.is_empty && tab === "uebungen" && (
         <div class="card notice tn-notice">
           <span>{t("Noch keine Partie analysiert: Endspiel-Grundlagen und Eröffnungen kannst du schon üben. Aufgaben aus deinen Fehlern kommen dazu, sobald Partien analysiert sind.")}</span>
           <button class="btn small" onClick={() => navigate({ view: "games" })}>

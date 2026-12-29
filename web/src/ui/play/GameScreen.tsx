@@ -354,8 +354,10 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
     const opp = isOpp(color);
     const ms = remaining(color);
     const active = live && turn === color;
+    // The opponent speaks in its own bar, never over the pieces.
+    const line = opp && live ? say : null;
     return (
-      <div class={`pl-bar${active ? " active" : ""}${opp ? " opp" : ""}`}>
+      <div class={`pl-bar${line ? " talks" : ""}${active ? " active" : ""}${opp ? " opp" : ""}`}>
         <div class="pl-who">
           {opp ? <Avatar def={def} size={40} live={r.pending} /> : <Me color={myColor} />}
           <div class="pl-names">
@@ -379,7 +381,13 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
               )}
             </span>
           </div>
-          <Captured pieces={color === "white" ? taken.white : taken.black} color={color} lead={lead(color)} />
+          {line ? (
+            <span class="pl-say" key={line.id} role="status">
+              {line.text}
+            </span>
+          ) : (
+            <Captured pieces={color === "white" ? taken.white : taken.black} color={color} lead={lead(color)} />
+          )}
         </div>
         {tc && <span class={`pl-clock${active ? " on" : ""}${ms < 10_000 ? " low" : ""}`}>{formatClock(ms)}</span>}
       </div>
@@ -442,12 +450,6 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
             annotate
           />
           {extras && live && <RatingPop verdict={lastVerdict} prefs={fun} flipped={flipped} board />}
-          {say && live && (
-            <div class={`pl-say${isOpp(top) ? " top" : " bottom"}`} key={say.id} role="status">
-              <Avatar def={def} size={26} />
-              <span>{say.text}</span>
-            </div>
-          )}
           {o && (
             <div class={`pl-result ${o.winner === null ? "draw" : o.winner === myColor ? "win" : "loss"}`} role="dialog" aria-label={headline}>
               <span class="pl-kicker">{def.name}</span>
@@ -492,17 +494,6 @@ export function GameScreen({ def, config, onExit, onRematch }: { def: OpponentDe
       </div>
 
       <div class="pl-side">
-        <div class="card pl-opp-card">
-          <Avatar def={def} size={56} live={r.pending} />
-          <div>
-            <h3>{def.name}</h3>
-            <span class="pl-sub">
-              {def.title ?? ""} {def.title ? "·" : ""} {eloText(def)}
-            </span>
-            <p class="muted small">{def.tagline}</p>
-          </div>
-        </div>
-
         {PanelComp && <PanelComp fen={fen} history={r.moves} myColor={myColor} gameOver={Boolean(o)} onHint={setHint} onTakeback={takeBack} />}
 
         <div class="card pl-moves-card">

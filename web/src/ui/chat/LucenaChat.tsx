@@ -11,6 +11,7 @@ import { loadPlayers } from "../../app/players";
 import { lang, t } from "../../i18n";
 import { COACH_NAME, CoachAvatar } from "../Coach";
 import { IconArrow, IconClose, IconTrash } from "../icons";
+import { InsightText } from "../kit";
 import { standing, useLiga } from "../players/Liga";
 import { navigate } from "../router";
 import { useCoachProfile } from "../stage/coachStore";
@@ -94,7 +95,7 @@ function Answer({ reply: r, onAsk, onAskText, onLink }: { reply: Reply; onAsk: (
           {r.points.map((p, i) => (
             <li key={i}>
               {p.head && <b>{p.head}</b>}
-              <span>{p.text}</span>
+              <InsightText text={p.text} />
             </li>
           ))}
         </ul>

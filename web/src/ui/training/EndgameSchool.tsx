@@ -1,10 +1,12 @@
 // The endgame school: every theory position of the training pool as one path
 // in chapters, with a rank that grows with the lessons solved. The lessons
 // themselves run as normal play-out exercises (same progress, same repetition).
+import { useState } from "preact/hooks";
+
 import { ENDGAME_RANKS, exerciseState, type PlayoutExercise, schoolState } from "../../domain/training";
 import { t } from "../../i18n";
 import { IconPlay } from "../icons";
-import { Hero, HeroStat, Meter } from "../kit";
+import { Hero, HeroStat } from "../kit";
 import { MiniBoard } from "../openings/MiniBoard";
 import { GOAL_TEXT } from "./Runners";
 import { type StartSession, StateTag } from "./shared";
@@ -15,6 +17,9 @@ const RANK_PIECES = ["pawn", "knight", "bishop", "rook", "queen", "king"];
 export function EndgameSchool({ t: tk, start }: { t: TrainingState; start: StartSession }) {
   const s = schoolState(tk.progress);
   const solved = (e: PlayoutExercise) => (tk.progress[e.id]?.solved ?? 0) > 0;
+  // The chapter of the next lesson is open; all 25 boards at once made the page 5,000 px long on a phone.
+  const [picked, setPicked] = useState<string | null>(null);
+  const chapter = (s.chapters.find((c) => c.chapter.key === picked) ?? s.chapters.find((c) => s.next && c.chapter.lessons.includes(s.next)) ?? s.chapters[0]).chapter;
   const top = s.rank === ENDGAME_RANKS.length - 1;
   return (
     <div class="dash tn">
@@ -45,36 +50,32 @@ export function EndgameSchool({ t: tk, start }: { t: TrainingState; start: Start
           </button>
         )}
       </Hero>
-      {s.chapters.map(({ chapter, solved: n }, i) => (
-        <section class="card span-12 eg-chapter" key={chapter.key}>
-          <header class="card-head">
-            <div>
-              <span class="eyebrow">{t("Kapitel {n}", { n: i + 1 })}</span>
-              <h3>{chapter.title}</h3>
-              <p class="card-sub">{chapter.about}</p>
-            </div>
-            <span class="card-tag tnum">{t("{n} von {total}", { n, total: chapter.lessons.length })}</span>
-          </header>
-          <Meter value={n} max={chapter.lessons.length} />
-          {/* Only the chapter of the next lesson starts open: all 25 boards made the page 5,000 px long on a phone. */}
-          <details class="eg-fold" open={s.next ? chapter.lessons.includes(s.next) : i === 0}>
-            <summary>{t("{toNext} Lehrstellungen", { toNext: chapter.lessons.length })}</summary>
-          <div class="eg-lessons">
-            {chapter.lessons.map((e) => (
-              <button key={e.id} class={`eg-lesson${solved(e) ? " done" : ""}`} onClick={() => start({ title: chapter.title, ids: [e.id] })}>
-                <MiniBoard fen={e.fen} flipped={e.fen.split(" ")[1] === "b"} label={e.title} />
-                <strong>{e.title}</strong>
-                <small>{GOAL_TEXT[e.goal]}</small>
-                <StateTag state={exerciseState(tk.progress[e.id], tk.today)} />
-              </button>
-            ))}
-          </div>
-          </details>
-          <button class="btn small ghost" onClick={() => start({ title: chapter.title, ids: chapter.lessons.map((e) => e.id) })}>
-            <IconPlay /> {t("Ganzes Kapitel der Reihe nach")}
-          </button>
-        </section>
-      ))}
+      <section class="card span-12 eg-chapter">
+        <div class="tx-chips" role="tablist" aria-label={t("Kapitel")}>
+          {s.chapters.map(({ chapter: c, solved: n }) => (
+            <button key={c.key} role="tab" aria-selected={c === chapter} class={`chip${c === chapter ? " on" : ""}`} onClick={() => setPicked(c.key)}>
+              {c.title}{" "}
+              <span class="tnum">
+                {n}/{c.lessons.length}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p class="eg-about">{chapter.about}</p>
+        <div class="eg-lessons">
+          {chapter.lessons.map((e) => (
+            <button key={e.id} class={`eg-lesson${solved(e) ? " done" : ""}`} onClick={() => start({ title: chapter.title, ids: [e.id] })}>
+              <MiniBoard fen={e.fen} flipped={e.fen.split(" ")[1] === "b"} label={e.title} />
+              <strong>{e.title}</strong>
+              <small>{GOAL_TEXT[e.goal]}</small>
+              <StateTag state={exerciseState(tk.progress[e.id], tk.today)} />
+            </button>
+          ))}
+        </div>
+        <button class="btn" onClick={() => start({ title: chapter.title, ids: chapter.lessons.map((e) => e.id) })}>
+          <IconPlay /> {t("Ganzes Kapitel der Reihe nach")}
+        </button>
+      </section>
     </div>
   );
 }
