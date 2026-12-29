@@ -157,11 +157,11 @@
   min-width: 0;
 }
 .td-title {
+  font-family: var(--font-display);
   max-width: 24ch;
   margin: 0;
   font-size: clamp(26px, 2.7vw, 38px);
   font-weight: 700;
-  letter-spacing: -0.035em;
   line-height: 1.08;
   text-wrap: balance;
 }
@@ -1246,11 +1246,11 @@ html.focus-mode .main {
   height: 12px;
 }
 .ts-count {
+  font-family: var(--font-display);
   flex-shrink: 0;
   min-width: 78px;
   font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.02em;
   text-align: right;
 }
 .ts-count small {

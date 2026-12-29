@@ -8,10 +8,10 @@
   line-height: 1.05;
 }
 .arc-num strong {
+  font-family: var(--font-display);
   font-size: 34px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
 }
 .arc-num strong small {
   font-size: 0.5em;
@@ -98,6 +98,7 @@
   min-width: 0;
 }
 .arc-hero h2 {
+  font-family: var(--font-display);
   margin: 6px 0;
   font-size: 38px;
   line-height: 1.05;

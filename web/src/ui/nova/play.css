@@ -242,9 +242,9 @@
   gap: 2px 14px;
 }
 .pl-engine-elo b {
+  font-family: var(--font-display);
   font-size: 52px;
   line-height: 1;
-  letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
 .pl-engine-elo span {
@@ -329,10 +329,10 @@
   min-width: 0;
 }
 .pl-setup-who h3 {
+  font-family: var(--font-display);
   margin: 0;
   font-size: 24px;
   line-height: 1.15;
-  letter-spacing: -0.03em;
 }
 .pl-setup-who .pl-power {
   margin-top: 10px;
@@ -620,9 +620,9 @@
   animation: pl-fade 0.4s ease both;
 }
 .pl-result h2 {
+  font-family: var(--font-display);
   margin: 0;
   font-size: clamp(26px, 5vw, 38px);
-  letter-spacing: -0.035em;
 }
 .pl-result.win h2 {
   color: var(--win);
