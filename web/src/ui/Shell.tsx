@@ -53,7 +53,7 @@ function AccountItem({ active, onClick }: { active: boolean; onClick: () => void
   const state = s.phase === "running" ? t("Gleicht ab …") : s.phase === "error" ? t("Abgleich gestört") : t("Online gesichert");
   return (
     <button class={`side-item side-account${active ? " active" : ""}`} onClick={onClick} aria-current={active ? "page" : undefined} title={signedIn ? `${s.email ?? t("Konto")} · ${state}` : t("Anmelden")}>
-      <span class={`account-avatar small${signedIn ? "" : " empty"}`}>
+      <span class={`account-avatar small${signedIn ? "" : " signed-out"}`}>
         {signedIn ? (s.email ?? "?").slice(0, 1).toUpperCase() : <IconAccount />}
         {signedIn && <span class={`sync-dot ${s.phase}`} />}
       </span>

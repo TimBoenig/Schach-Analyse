@@ -64,12 +64,11 @@ p {
 
 /* Lime fills that older rules paint with the text accent: on a light page the
    text accent is a dark green, so the fill takes the lime itself. */
-.account-avatar:not(.empty),
+.account-avatar:not(.signed-out),
 .crumb.on,
 .move-strip button.active,
 .plan-num,
 .fact-list li::before,
-.benefit-list.done .benefit-tick,
 .cal .cal-day.l4,
 .cal-day.l4,
 .switch-pill input:checked,

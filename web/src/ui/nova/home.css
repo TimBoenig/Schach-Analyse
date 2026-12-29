@@ -642,7 +642,7 @@
 .hm-welcome-steps {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--seam);
   width: 100%;
   margin: 8px 0;
   padding: 0;

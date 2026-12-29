@@ -1,11 +1,11 @@
 /* The front door (LandingView and ui/landing/*). Nova tokens only, so light
-   and dark follow the app. The one loud thing is the hero stage: Lucena large,
-   with a board the visitor plays on. Everything after it is quiet: one
-   typeface, open space, iris for "you / next step", teal good, coral bad,
-   the Lucena gradient only where she speaks. */
+   and dark follow the app. The one loud thing is the board that plays itself:
+   it fills the right half of the first screen up to the edge. Everything after
+   it is quiet, and the closing call is one lime field.
+   Lime = you / next step, coral = bad. */
 
 .landing {
-  --ld-w: 1180px;
+  --ld-w: 1240px;
   --ld-pad: clamp(16px, 4vw, 40px);
   --ld-gap: clamp(72px, 11vw, 148px);
   min-height: 100vh;
@@ -30,10 +30,10 @@
   text-wrap: balance;
 }
 .landing h2 {
-  max-width: 20ch;
-  font-size: clamp(30px, 4vw, 52px);
-  font-weight: 640;
-  line-height: 1.04;
+  max-width: 22ch;
+  font-size: clamp(36px, 4.8vw, 68px);
+  font-weight: 700;
+  line-height: 1;
   letter-spacing: -0.01em;
 }
 .landing h3 {
@@ -143,136 +143,97 @@
 
 /* ---------- hero ---------- */
 
-.ld-hero {
-  position: relative;
+.landing > .ld-hero {
+  /* The board: half the window, but never taller than the first screen leaves room for. */
+  --ld-board: min(50vw, 100dvh - 190px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 500px);
+  grid-template-columns: minmax(0, 1fr) var(--ld-board);
   align-items: center;
-  gap: clamp(32px, 5vw, 80px);
-  padding-top: clamp(36px, 7vw, 96px);
-}
-/* Lucena's light: one soft glow behind the stage, in her gradient. */
-.ld-hero::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  right: -8%;
-  top: 0;
-  width: min(760px, 90vw);
-  aspect-ratio: 1;
-  background:
-    radial-gradient(closest-side, color-mix(in srgb, var(--ai-a) 26%, transparent), transparent 70%),
-    radial-gradient(closest-side at 70% 65%, color-mix(in srgb, var(--ai-b) 16%, transparent), transparent 70%);
-  filter: blur(20px);
-  pointer-events: none;
-}
-.ld-hero > * {
-  position: relative;
-  z-index: 1;
+  gap: clamp(28px, 4vw, 64px);
+  width: 100%;
+  padding-left: max(var(--ld-pad), (100vw - var(--ld-w)) / 2);
 }
 .ld-hero h1 {
-  font-size: clamp(42px, 6.4vw, 88px);
-  font-weight: 660;
-  line-height: 0.98;
+  font-size: clamp(50px, 6.3vw, 112px);
+  font-weight: 750;
+  line-height: 0.94;
   letter-spacing: -0.01em;
 }
 .ld-hero .ld-lead {
   margin-top: 24px;
   max-width: 46ch;
 }
-.ld-assure {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 20px !important;
-  color: var(--text-2);
-  font-size: 14px;
-}
-.ld-assure svg {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  color: var(--win);
-}
 @media (max-width: 980px) {
-  .ld-hero {
+  .landing > .ld-hero {
+    --ld-board: 100vw;
     grid-template-columns: minmax(0, 1fr);
+    padding: 36px 0 0;
   }
-  .ld-hero::before {
-    top: 30%;
+  .ld-hero-text {
+    padding-inline: var(--ld-pad);
+  }
+}
+@media (min-width: 620px) and (max-width: 980px) {
+  .ld-stage {
+    --ld-board: 560px;
+    margin-left: var(--ld-pad);
   }
 }
 
-/* The stage: Lucena above the board, her words beside her. */
+/* The stage: the board, then Lucena's words and the verdict on the move below it. */
 .ld-stage {
+  width: var(--ld-board);
+  min-width: 0;
+}
+.ld-stage-board {
+  position: relative;
+  overflow: hidden;
+}
+.ld-stage .board {
+  border-radius: 0;
+}
+.ld-stage-foot {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  max-width: 500px;
-  width: 100%;
-  justify-self: end;
+  /* Her words and the verdict on the move share a row, the clips sit below. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 14px 20px 14px 0;
 }
 .ld-stage-coach {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-bottom: -26px;
+  gap: 12px;
+  /* Two lines of speech, so the page never jumps between moves. */
+  min-height: 48px;
 }
 .ld-stage-orb {
   flex: none;
-  margin: -24px -10px -24px -24px;
-  animation: ld-orb-in 0.9s var(--ease) both;
 }
 .ld-stage-say {
-  position: relative;
   flex: 1;
   min-width: 0;
-  padding: 14px 16px;
-  border-radius: 16px 16px 16px 4px;
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
   font-size: 15px;
   line-height: 1.45;
   animation: sp-in 0.4s var(--ease) both;
 }
-.ld-stage.mood-wow .ld-stage-say {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--win) 55%, transparent), 0 14px 34px -14px rgba(0, 0, 0, 0.6);
+.ld-stage-foot > .ld-reel-bar {
+  grid-column: 1 / -1;
 }
-.ld-stage.mood-sad .ld-stage-say {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--loss) 45%, transparent), 0 14px 34px -14px rgba(0, 0, 0, 0.6);
-}
-.ld-stage-board {
-  position: relative;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  box-shadow: var(--shadow-lg);
-  animation: sp-in 0.7s 0.15s var(--ease) both;
-}
-@keyframes ld-orb-in {
-  from {
-    opacity: 0;
-    transform: scale(0.7);
+@media (max-width: 560px) {
+  .ld-stage-foot > * {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 980px) {
-  .ld-stage {
-    justify-self: start;
+  .ld-stage-foot {
+    padding-right: var(--ld-pad);
+    padding-left: var(--ld-pad);
   }
 }
-@media (max-width: 520px) {
-  .ld-stage-orb {
-    margin: -18px -12px -18px -18px;
-  }
-  .ld-stage-orb .coach-avatar {
-    width: 112px;
-    height: 112px;
-  }
-  .ld-stage-coach {
-    margin-bottom: -10px;
-  }
-  .ld-stage-say {
-    font-size: 14px;
-    padding: 12px 13px;
+@media (min-width: 620px) and (max-width: 980px) {
+  .ld-stage-foot {
+    padding-left: 0;
   }
 }
 
@@ -284,10 +245,6 @@
   padding: 10px;
   border-radius: var(--radius-sm);
   background: var(--surface);
-  /* The only glow on the page: Lucena's colours under her report. */
-  box-shadow:
-    var(--shadow-lg),
-    0 50px 140px -50px color-mix(in srgb, var(--ai-a) 55%, transparent);
 }
 .sp-tabs {
   display: grid;
@@ -563,7 +520,7 @@
   margin-top: 6px;
   padding: 12px 14px;
   border-radius: var(--radius-sm);
-  background: var(--ai-soft);
+  background: var(--surface-2);
 }
 .sp-say > :first-child {
   flex: none;
@@ -603,18 +560,17 @@
 
 /* ---------- one game or many ---------- */
 
-.ld-why-head .ld-lead {
-  margin-top: 18px;
-}
-.ld-why-grid {
+.ld-why {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: clamp(28px, 4vw, 56px);
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 80px);
   align-items: start;
-  margin-top: clamp(32px, 4vw, 52px);
+}
+.ld-why-head .ld-lead {
+  margin-top: 20px;
 }
 @media (max-width: 960px) {
-  .ld-why-grid {
+  .ld-why {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -737,7 +693,7 @@
   min-height: 76px;
   padding: 12px 14px;
   border-radius: var(--radius-sm);
-  background: var(--ai-soft);
+  background: var(--surface-2);
 }
 .ld-lab-say > :first-child {
   flex: none;
@@ -786,7 +742,7 @@
   line-height: 1.4;
 }
 .ld-cmp td {
-  width: 24%;
+  width: 21%;
   text-align: center;
 }
 .ld-cmp thead th:not(:first-child) {
@@ -866,14 +822,6 @@
 .ld-get-text .ld-lead {
   margin-top: 18px;
 }
-.ld-get-king {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 26px;
-  color: var(--text-3);
-  font-size: 13px;
-}
 .landing .model3d canvas {
   cursor: grab;
   touch-action: pan-y;
@@ -904,29 +852,8 @@
   place-items: center;
   min-height: 300px;
 }
-/* A spotlight under the cup: the one place the page dresses up an object. */
-.ld-league-cup::before {
-  content: "";
-  position: absolute;
-  inset: 8% 6% 0;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent 75%);
-}
-.ld-league-cup::after {
-  content: "";
-  position: absolute;
-  bottom: 22px;
-  width: 52%;
-  height: 26px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), transparent);
-}
-:root[data-theme="light"] .ld-league-cup::after {
-  background: radial-gradient(closest-side, rgba(14, 18, 32, 0.18), transparent);
-}
 .ld-league-cup .model3d {
   position: relative;
-  z-index: 1;
 }
 .ld-league-text .ld-lead {
   margin-top: 18px;
@@ -951,7 +878,7 @@
   height: 8px;
   border-radius: 2px;
   background: var(--accent);
-  transform: translateY(-1px) rotate(45deg);
+  transform: translateY(-1px);
 }
 @media (max-width: 860px) {
   .ld-league {
@@ -963,76 +890,66 @@
   }
 }
 
-/* ---------- steps (a real sequence, so numbered) ---------- */
+/* ---------- steps (a real sequence, so numbered): four squares of one row ---------- */
 
 .ld-steps ol {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
+  gap: var(--seam);
   margin: clamp(28px, 4vw, 48px) 0 0;
   padding: 0;
   list-style: none;
-  counter-reset: none;
 }
 .ld-steps li {
-  position: relative;
-  padding: 0 24px 0 0;
-}
-.ld-steps li::before {
-  content: "";
-  position: absolute;
-  top: 17px;
-  left: 44px;
-  right: 8px;
-  height: 1px;
-  background: var(--border-strong);
-}
-.ld-steps li:last-child::before {
-  display: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 250px;
+  padding: 20px 22px 24px;
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 .ld-step-no {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 18px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--text);
+  margin-bottom: auto;
+  color: var(--text-3);
+  font-family: var(--font-display);
+  font-size: 56px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
-.ld-steps li:first-child .ld-step-no {
+/* The first square is the visitor's move. */
+.ld-steps li:first-child {
   background: var(--cta);
+}
+.ld-steps li:first-child > * {
   color: var(--accent-text);
 }
 .ld-steps p {
-  margin-top: 8px;
+  margin-top: 6px;
   color: var(--text-2);
   font-size: 15px;
-  line-height: 1.55;
+  line-height: 1.5;
 }
-@media (max-width: 860px) {
+@media (max-width: 980px) {
+  .ld-steps ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
   .ld-steps ol {
     grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
   }
   .ld-steps li {
-    padding: 0 0 0 54px;
-  }
-  .ld-steps li::before {
-    top: 44px;
-    bottom: -18px;
-    left: 17px;
-    right: auto;
-    width: 1px;
-    height: auto;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    min-height: 0;
+    padding: 16px;
   }
   .ld-step-no {
-    position: absolute;
-    left: 0;
-    top: -6px;
-    margin: 0;
+    grid-row: span 2;
+    font-size: 40px;
+  }
+  .ld-steps p {
+    margin-top: 2px;
   }
 }
 
@@ -1342,21 +1259,54 @@
 
 /* ---------- closing call ---------- */
 
-.ld-final {
+.landing > .ld-final {
   display: grid;
-  justify-items: center;
-  gap: 18px;
-  padding-block: clamp(20px, 4vw, 40px);
-  text-align: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 560px);
+  gap: 28px clamp(32px, 5vw, 80px);
+  align-items: end;
+  padding: clamp(28px, 5vw, 64px);
+  border-radius: var(--radius);
+  background: var(--cta);
 }
-.ld-final h2 {
-  max-width: 16ch;
+/* Everything on the lime field is its dark ink. */
+.ld-final :is(h2, .ld-lead, .ld-start-note, .ld-start-note svg, .ld-start-other) {
+  color: var(--accent-text);
 }
 .ld-final .ld-lead {
-  max-width: 44ch;
+  margin-top: 16px;
+  max-width: 40ch;
 }
-.ld-final .btn {
-  margin-top: 8px;
+.ld-final .ld-start {
+  margin: 0;
+}
+.ld-final .ld-start-sites,
+.ld-final .ld-start-row input {
+  border-color: transparent;
+  background: rgb(11 13 2 / 0.12);
+  color: var(--accent-text);
+}
+.ld-final .ld-start-sites button {
+  color: var(--accent-text);
+}
+.ld-final .ld-start-row input {
+  box-shadow: none;
+}
+.ld-final .ld-start-row input::placeholder {
+  color: rgb(11 13 2 / 0.7);
+}
+.ld-final .ld-start-row input:focus-visible {
+  outline-color: var(--accent-text);
+}
+.ld-final .ld-start-sites button[aria-pressed="true"],
+.ld-final .btn.primary,
+.ld-final .btn.primary:hover:not(:disabled) {
+  background: var(--accent-text);
+  color: var(--cta);
+}
+@media (max-width: 980px) {
+  .landing > .ld-final {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .ld-foot {
   display: flex;
@@ -1403,7 +1353,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 14px 6px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: var(--shadow);
   font-size: 14px;
@@ -1503,27 +1453,8 @@
 
 /* ---------- free band, comparison note, sticky start button ---------- */
 
-.ld-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 16px;
-  padding: 6px 14px 6px 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--win) 14%, transparent);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 650;
-}
-.ld-pill svg {
-  width: 16px;
-  height: 16px;
-  color: var(--win);
-}
-.ld-cmp-block h3 {
-  margin: 0 0 12px;
-  font-size: 17px;
-  letter-spacing: -0.01em;
+.ld-compare h2 {
+  margin-bottom: clamp(20px, 3vw, 36px);
 }
 .ld-cmp-wrap {
   margin: 0;
@@ -1576,9 +1507,6 @@
 }
 
 /* ---------- start form: site + name right in the hero ---------- */
-.ld-hero h1 {
-  max-width: 14ch;
-}
 .ld-start {
   display: grid;
   gap: 12px;
@@ -1591,14 +1519,14 @@
   padding: 3px;
   gap: 2px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 .ld-start-sites button {
   min-height: 34px;
   padding: 0 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-2);
   font: inherit;
@@ -1626,7 +1554,7 @@
   font-size: 16px;
 }
 .ld-start-row input:focus-visible {
-  outline: 2px solid var(--ai-a);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .ld-start-row .btn.big {
@@ -1683,14 +1611,6 @@
   height: 15px;
   color: var(--win);
 }
-.ld-final .ld-start {
-  margin-inline: auto;
-  justify-items: center;
-}
-.ld-final .ld-start-sites,
-.ld-final .ld-start-other {
-  justify-self: center;
-}
 @media (max-width: 520px) {
   .ld-start-row {
     flex-direction: column;
@@ -1727,7 +1647,7 @@
     flex: none;
     padding: 6px 12px;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     font-size: 13px;
   }
   .landing > section[id] {
@@ -1744,8 +1664,12 @@
   }
   .ld-lang.lang-toggle button {
     min-width: 42px;
-    padding: 9px 10px;
+    padding: 11px 10px;
     font-size: 13px;
+  }
+  .landing .ld-start-sites button,
+  .landing .ld-reel-clips button {
+    min-height: 42px;
   }
   /* Phones draw the page at 86 %: notes below 13 px end up under 11 real pixels, taps below 42 px under 36. */
   .ld-note,
@@ -1808,18 +1732,6 @@
     font-weight: 600;
     font-size: 14px;
     cursor: pointer;
-  }
-  /* Steps as a tight list right under the hero. */
-  .ld-steps ol {
-    gap: 16px;
-  }
-  .ld-steps p {
-    margin-top: 4px;
-    font-size: 14px;
-  }
-  /* Decoration only: the drag-me king costs a WebGL context and a screen of space. */
-  .ld-get-king {
-    display: none;
   }
   .ld-league-cup {
     min-height: 180px;

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { enqueue } from "../app/analysisService";
 import { trFilter, trSpeed } from "../domain/i18n";
 import { getUserColor, inDateFilter, isBulletGame } from "../domain/metrics";
-import { comparePeriods, dailyActivity, focusNotes, type PlayerProfile, trendOf } from "../domain/profile";
+import { comparePeriods, dailyActivity, focusNotes, type PlayerProfile, trendOf, weaknessPlan } from "../domain/profile";
 import { CATEGORIES, localDay, type ProgressMap, type PuzzleExercise, puzzleOfTheDay } from "../domain/training";
 import { Calendar } from "./home/Activity";
 import { FocusCard } from "./home/Focus";
@@ -274,8 +274,8 @@ export function HomeView() {
         <HomeNudge games={games.length} />
         <div class="ph-stack">
           <PhoneToday mood={heroMood} title={heroTitle} today={today} />
-          <StreakCard s={streak} compact />
           <PhoneForm profile={profile} kpis={cmp.kpis} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} label={comparison.label} />
+          <StreakCard s={streak} compact />
           <PatternNote patterns={profile.error_patterns} teaser class="hm-lucena" />
           <section class="card ph-recent">
             <header class="ph-recent-head">
@@ -287,7 +287,7 @@ export function HomeView() {
             <RecentGames profile={profile} limit={4} />
           </section>
           {full?.rating && seriesFull.length >= 2 && (
-            <Fold title={t("Dein Ziel")} sub={`${full.rating.rating} · ${trSpeed(full.rating.speed)}`}>
+            <Fold title={t("Wertungsziel")} sub={`${full.rating.rating} · ${trSpeed(full.rating.speed)}`}>
               <div class="card">
                 <Journey series={seriesFull} speed={trSpeed(full.rating.speed)} lever={lever} />
               </div>
@@ -334,15 +334,16 @@ export function HomeView() {
         />
         <RatingCard profile={profile} full={full} ratingKpi={cmp.kpis.find((k) => k.key === "rating")} accuracy={acc} period={comparison.label} lever={lever} />
         <FormCard profile={profile} kpis={cmp.kpis} label={comparison.label} />
-        <PatternNote patterns={profile.error_patterns} teaser class="span-12 hm-lucena" />
+        {/* "Deine Baustellen" below names the same pattern whenever it is one of the biggest weaknesses. */}
+        {!weaknessPlan(comparison.current).some((i) => i.motif) && <PatternNote patterns={profile.error_patterns} teaser class="span-12 hm-lucena" />}
         <DailyPuzzle ex={puzzle} onResult={(ex, ok) => void recordTrainingResult(ex, ok).then(refreshToday)} />
         <FocusCard current={comparison.current} cmp={cmp} label={comparison.label} />
         <StreakCard s={streak} compact class="span-5" />
-        <LeagueTeaser games={games} me={names} />
-        {curveCard}
-        {changesCard}
         {recentCard}
         {activityCard}
+        {curveCard}
+        {changesCard}
+        <LeagueTeaser games={games} me={names} />
         <MyGoals profile={coach} kpis={cmp.kpis} />
       </div>
     </div>
