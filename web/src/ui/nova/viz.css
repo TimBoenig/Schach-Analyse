@@ -70,8 +70,8 @@
 }
 .delta {
   display: inline-flex;
-  /* In a column of figures it stays as wide as its number. */
-  align-self: flex-start;
+  /* In a column of figures it stays as wide as its number, in a row it keeps the row's alignment. */
+  width: fit-content;
   align-items: center;
   padding: 2px 7px;
   border-radius: 6px;
