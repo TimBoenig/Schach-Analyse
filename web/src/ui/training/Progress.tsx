@@ -390,15 +390,17 @@ function ErrorDeckSection({ t: tk, start }: { t: TrainingState; start: StartSess
           <p class="card-sub">{t("Jede Stellung aus deinen Partien, in der du danebengegriffen hast. Tippe eine an, um sie zu üben.")}</p>
         </div>
       </header>
-      <div class="tn-deck-plan" role="img" aria-label={t("Wiederholungen der nächsten 7 Tage: {0}", { 0: forecast.map((f) => f.n).join(", ") })}>
-        {forecast.map((f, i) => (
-          <span key={f.date} class={`tn-deck-day${i === 0 ? " today" : ""}`}>
-            <b class="tnum">{f.n || ""}</b>
-            <i style={{ height: `${Math.max(f.n ? 8 : 2, (f.n / peak) * 48)}px` }} />
-            <small>{i === 0 ? t("heute") : weekdayShort(f.date)}</small>
-          </span>
-        ))}
-      </div>
+      {forecast.some((f) => f.n > 0) && (
+        <div class="tn-deck-plan" role="img" aria-label={t("Wiederholungen der nächsten 7 Tage: {0}", { 0: forecast.map((f) => f.n).join(", ") })}>
+          {forecast.map((f, i) => (
+            <span key={f.date} class={`tn-deck-day${i === 0 ? " today" : ""}`}>
+              <b class="tnum">{f.n || ""}</b>
+              <i style={{ height: `${Math.max(f.n ? 8 : 2, (f.n / peak) * 48)}px` }} />
+              <small>{i === 0 ? t("heute") : weekdayShort(f.date)}</small>
+            </span>
+          ))}
+        </div>
+      )}
       <div class="ar-choice" role="group" aria-label={t("Stand der Karten")}>
         {DECK_GROUPS.map((g) => (
           <button key={g} class={`chip${g === group ? " on" : ""}`} aria-pressed={g === group} onClick={() => (setPick(g), setAll(false))}>

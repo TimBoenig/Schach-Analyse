@@ -431,6 +431,7 @@
   }
 }
 .tn-deck-plan {
+  margin-bottom: 16px;
   grid-area: plan;
   display: flex;
   gap: 8px;
@@ -1382,6 +1383,7 @@ html.focus-mode .main {
   }
   /* The areas become one scrolling row above the detail. */
   .tx-areas {
+    position: relative;
     flex-direction: row;
     gap: 6px;
     padding: 10px;

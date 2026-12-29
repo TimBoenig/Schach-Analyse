@@ -1,7 +1,7 @@
 // Training, "Übungen": the whole pool as a library. The areas stand on the
 // left with their fill level, the chosen one opens on the right with its
 // numbers, one button that starts a set, and the single exercises below.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import {
   CATEGORIES,
@@ -59,8 +59,14 @@ function sourceLine(e: Exercise): string {
 
 function AreaList({ rows, selected, onSelect }: { rows: CategoryOverview[]; selected: Category; onSelect: (c: Category) => void }) {
   const by = new Map(rows.map((r) => [r.category, r]));
+  const nav = useRef<HTMLElement>(null);
+  // Phones show the areas as one scrolling row: the chosen one must be in view.
+  useEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>(".tx-area.on");
+    if (on) nav.current!.scrollLeft = on.offsetLeft - 12;
+  }, [selected]);
   return (
-    <nav class="card span-4 tx-areas" aria-label={t("Bereiche")}>
+    <nav ref={nav} class="card span-4 tx-areas" aria-label={t("Bereiche")}>
       {LIBRARY_GROUPS.map((g) => (
         <div key={g.key} class="tx-group">
           <span class="eyebrow">{g.label}</span>
